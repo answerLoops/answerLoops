@@ -369,6 +369,10 @@ The visitor can start typing their next question while an answer is still arrivi
 
 Reply text shows bold, italic, inline code, short lists and links as formatted text. Nothing else in a reply is interpreted: images, headings, tables and HTML never appear, and a link must be `http` or `https`, opening in a new tab.
 
+Paragraphs and lists inside a reply are evenly spaced, and a long list item wraps under its own text rather than under its bullet or number. Messages from the same side sit close together, with a larger gap when the conversation passes between your visitor and the assistant. When the assistant sends several messages in a row, such as a reply followed by a card, they share one avatar beside the first. Replies are kept to a comfortable line length when the chat is wide, and use the full width on a phone.
+
+Your visitors' messages use your brand color, with text in white or near-black, whichever reads better. Links and other brand-colored text in replies use a shade of your brand color that stays readable on the chat's light backgrounds, so a very pale brand color gets a darker shade of itself.
+
 ## Copying a reply
 
 Each finished reply has a **Copy** button under it, so a visitor can take a list of steps, an address or a command with them without selecting text by hand. With a mouse, the button appears when the visitor hovers over the reply or moves keyboard focus to it. On a touch screen it is always shown.
@@ -386,6 +390,16 @@ Before a reply starts, three dots fade in turn in a reply-shaped bubble, and the
 - **Sending.** Sending a question always brings the conversation to the bottom, so the visitor sees their question and the reply.
 - **Reduced motion.** When the visitor's device asks for reduced motion, the dots and placeholders do not animate and the conversation jumps rather than glides when it scrolls.
 - **Screen readers.** Screen readers hear "Typing" once while the assistant works, not every piece of the reply as it streams.
+
+## Keyboard and screen readers
+
+The chat works without a mouse, and with a screen reader:
+
+- **Opening and closing.** The chat button is announced as "Open support chat" or "Close support chat" and says whether the chat is open. **Esc** closes the chat from anywhere inside it or on your page, and puts focus back on the chat button.
+- **Tab order.** While the chat is open, Tab moves through New chat, the conversation's links and buttons in reading order, the question box and the send button. While it is closed, nothing in it can be reached with Tab, so your page's own Tab order is unchanged.
+- **Focus.** Every button, link and field in the chat shows a clear focus ring when reached with the keyboard. It uses your brand color when that color stands out against the white chat, and a dark ring otherwise, so it stays visible whatever color you choose.
+- **Announcements.** Each reply is read out once, after it has finished, never word by word as it arrives. A failed reply and a "session timed out" message are announced too.
+- **Reduced motion.** When the visitor's device asks for reduced motion, the chat opens and closes without scaling or fading, the chat button does not grow on hover, and nothing else in the chat animates.
 
 ## Keeping the conversation
 

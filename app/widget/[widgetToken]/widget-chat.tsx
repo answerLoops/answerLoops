@@ -28,6 +28,7 @@ import {
 import { ChatMarkdown } from './chat-markdown'
 import { QuestionBox, hasFinePointer } from './question-box'
 import { useFollowLatest } from './use-follow-latest'
+import { GAP_CLASS, threadLayout, type RowLayout } from '@/lib/widget/thread-layout'
 import { REPLY_FAILURE_COPY, classifyReplyFailure, type ReplyFailure } from '@/lib/widget/reply-failure'
 import { AnswerFeedback, type AnswerFeedbackConfig } from './answer-feedback'
 import { CopyReply } from './copy-reply'
@@ -206,9 +207,11 @@ function sleep(ms: number): Promise<void> {
 type ToolCallLike = NonNullable<Extract<Message, { role: 'assistant' }>['toolCalls']>[number]
 
 const EMPTY_QUESTIONS: string[] = []
+// For a message the chat draws nothing for; MessageRow returns null for it anyway.
+const HIDDEN_ROW: RowLayout = { gap: 'none', avatar: false }
 
 const AssistantAvatar = ({ logoUrl }: { logoUrl: string | null }) => (
-  <LogoAvatar logoUrl={logoUrl} size={24} className="mr-2 mt-0.5" testId="reply-avatar" />
+  <LogoAvatar logoUrl={logoUrl} size={24} className="mr-2 mt-0.5 self-start" testId="reply-avatar" />
 )
 
 /**
@@ -240,7 +243,7 @@ function ReplyFailedBubble({
           onClick={onRetry}
           disabled={retrying}
           aria-busy={retrying}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 text-xs font-medium text-on-brand transition-colors hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 text-xs font-medium text-on-brand transition-colors hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2 disabled:opacity-60"
         >
           {retrying ? 'Retrying…' : 'Retry'}
         </button>
@@ -288,7 +291,12 @@ interface MessageRowProps {
   answerToken: string | null
   // False while this reply is still arriving: no Copy button until it is complete.
   complete: boolean
+  // Gap above this row and whether its reply text gets the avatar (lib/widget/thread-layout.ts).
+  layout: RowLayout
 }
+
+/** Holds the avatar's place for a reply that continues a run, so it lines up under the first. */
+const AvatarSpace = () => <span className="mr-2 w-6 shrink-0" aria-hidden="true" />
 
 /**
  * One chat row. Memoised: while a reply streams, only the message being
@@ -296,15 +304,15 @@ interface MessageRowProps {
  * instead of the whole thread re-rendering on each token.
  */
 const MessageRow = memo(
-  function MessageRow({ message, toolResults, logoUrl, feedback, answerToken, complete }: MessageRowProps) {
+  function MessageRow({ message, toolResults, logoUrl, feedback, answerToken, complete, layout }: MessageRowProps) {
     const renderToolCall = useRenderToolCall()
     // The rendered reply, so Copy takes the text the visitor reads.
     const bubbleRef = useRef<HTMLDivElement>(null)
 
     if (message.role === 'user') {
       return (
-        <div className="flex justify-end">
-          <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-brand-600 px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap break-words text-on-brand">
+        <div className={`flex justify-end ${GAP_CLASS[layout.gap]}`}>
+          <div className="max-w-[min(80%,28rem)] rounded-2xl rounded-br-sm bg-brand-600 px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words text-on-brand">
             {typeof message.content === 'string' ? message.content : ''}
           </div>
         </div>
@@ -325,30 +333,34 @@ const MessageRow = memo(
     if (!text && cards.length === 0) return null
 
     return (
-      <>
+      <div className={`space-y-1.5 ${GAP_CLASS[layout.gap]}`}>
         {text && (
           // `group` lets the Copy button appear while the reply is hovered or focused.
           <div className="group">
-            <div className="flex justify-start">
-              <AssistantAvatar logoUrl={logoUrl} />
+            {/* Copy sits beside the bubble's bottom edge with a mouse (hidden until hover, so it
+                takes no space between messages) and wraps below it on a touch screen. */}
+            <div className="flex flex-wrap items-end justify-start">
+              {layout.avatar ? <AssistantAvatar logoUrl={logoUrl} /> : <AvatarSpace />}
+              {/* Capped so lines stay a comfortable length on a wide panel; at phone width it uses the full row. */}
               <div
                 ref={bubbleRef}
-                className="max-w-[80%] rounded-2xl rounded-bl-sm bg-gray-100 px-3 py-2 text-xs leading-relaxed break-words text-gray-800"
+                className="max-w-[min(calc(100%-2rem),28rem)] rounded-2xl rounded-bl-sm bg-gray-100 px-3.5 py-2.5 text-xs leading-relaxed break-words text-gray-800"
               >
                 <ChatMarkdown text={text} />
               </div>
+              {/* Only on the reply's text, never on a card-only message, and only once it has finished arriving. */}
+              {complete && <CopyReply bubbleRef={bubbleRef} />}
             </div>
-            {/* Only on the reply's text, never on a card-only message, and only once it has finished arriving. */}
-            {complete && <CopyReply bubbleRef={bubbleRef} />}
           </div>
         )}
         {text && feedback && answerToken && <AnswerFeedback config={feedback} answerToken={answerToken} />}
         {cards.length > 0 && <div className="space-y-2 pl-8">{cards}</div>}
-      </>
+      </div>
     )
   },
   (prev, next) => {
     if (prev.canReply !== next.canReply || prev.logoUrl !== next.logoUrl || prev.complete !== next.complete) return false
+    if (prev.layout.gap !== next.layout.gap || prev.layout.avatar !== next.layout.avatar) return false
     if (prev.feedback !== next.feedback || prev.answerToken !== next.answerToken) return false
     if (prev.message === next.message && prev.toolResults === next.toolResults) return true
     const a = prev.message
@@ -515,6 +527,20 @@ function WidgetChatBody({
   const ready = stored.loaded
   const input = typed ?? stored.draft
 
+  // Esc inside the chat closes the panel. Key presses here never reach the
+  // host page, so the chat asks the embed script (public/widget.js) to close
+  // it; the script then puts focus back on the bubble. The message carries
+  // nothing but its type.
+  useEffect(() => {
+    if (window.parent === window) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      window.parent.postMessage({ type: 'answerloops:close-panel' }, '*')
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   function changeInput(value: string) {
     setTyped(value)
     saveDraft(widgetToken, value)
@@ -558,6 +584,10 @@ function WidgetChatBody({
   // Set the moment Retry is pressed, before React re-renders, so a second
   // press in the same instant cannot send the question twice.
   const retryInFlightRef = useRef(false)
+  // The newest finished reply, read out once by screen readers (never each
+  // streamed piece, never a reply restored from an earlier visit).
+  const [announcement, setAnnouncement] = useState('')
+  const announcedIdRef = useRef<string | null>(null)
   // The chat call is refused (HTTP 403) once the page's short-lived pass has
   // expired, which is what happens when a visitor leaves the chat open and
   // comes back. Reloading the panel gets a fresh one.
@@ -634,6 +664,9 @@ function WidgetChatBody({
     const { unsubscribe } = agent.subscribe({
       onEvent: ({ messages: current }) => setMessages([...current]),
       onRunInitialized: () => {
+        // Cleared at the start of each run, so the next reply is read out even
+        // when its words match the last one.
+        setAnnouncement('')
         runFailedRef.current = false
         setIsLoading(true)
       },
@@ -645,6 +678,18 @@ function WidgetChatBody({
         if (!runFailedRef.current) {
           setFailure(null)
           setRetrying(false)
+        }
+        // Announce the reply this run produced, once, and only when the run
+        // finished without failing (the failure bubble is announced on its
+        // own). An earlier reply is never read out again.
+        const reply = runFailedRef.current
+          ? undefined
+          : [...(agent.messages as Message[])]
+              .reverse()
+              .find((m) => m.role === 'assistant' && typeof m.content === 'string' && m.content.trim() !== '')
+        if (reply && reply.id !== announcedIdRef.current) {
+          announcedIdRef.current = reply.id
+          setAnnouncement(`Reply: ${reply.content as string}`)
         }
         // A failed run never reaches the chat route's onFinish, so the stash
         // this reads has nothing for it — the fetch above just resolves to
@@ -910,12 +955,21 @@ function WidgetChatBody({
   const gatePassed = emailSubmitted || stored.restored.length > 0 || stored.pending !== null
 
   const lastMessage = messages[messages.length - 1]
+  // Spacing and avatar placement for each drawn message (lib/widget/thread-layout.ts).
+  const rowLayouts = useMemo(() => threadLayout(messages as Message[]), [messages])
+  // Anything drawn after the messages (typing dots, notices) starts a new turn;
+  // with no messages yet it needs no gap.
+  const afterThreadGap = rowLayouts.size > 0 ? GAP_CLASS.change : GAP_CLASS.none
   // The dots only fill the gap before the reply starts; once text or a card
   // is streaming, the message itself is the progress indicator.
   const showTyping = isLoading && (!lastMessage || lastMessage.role !== 'assistant')
 
   return (
     <WidgetActionsProvider value={actions}>
+    {/* Each finished reply, read out once by screen readers. */}
+    <output className="sr-only" aria-live="polite" data-testid="reply-announcer">
+      {announcement}
+    </output>
     <div
       className="flex flex-col h-screen bg-white font-sans text-sm"
       // Only generated #rrggbb tokens from brandPalette() reach this style.
@@ -936,7 +990,7 @@ function WidgetChatBody({
             type="button"
             onClick={handleNewChat}
             aria-label="New chat"
-            className="-my-2 -mr-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 transition-colors"
+            className="-my-2 -mr-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2 transition-colors"
           >
             <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
@@ -963,21 +1017,22 @@ function WidgetChatBody({
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              aria-label="Your email"
               placeholder="you@example.com"
-              className="w-full rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-xs text-gray-900 placeholder-gray-400 focus:border-brand-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 transition-colors"
+              className="w-full rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-xs text-gray-900 placeholder-gray-400 focus:border-brand-focus focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-focus/30 transition-colors"
             />
             {emailError && <p className="break-words text-[0.625rem] text-red-500">{emailError}</p>}
             <button
               type="submit"
               disabled={emailPending}
-              className="w-full rounded-lg bg-brand-600 py-2.5 text-xs font-medium text-on-brand hover:bg-brand-700 disabled:opacity-50 transition-colors"
+              className="w-full rounded-lg bg-brand-600 py-2.5 text-xs font-medium text-on-brand hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2 disabled:opacity-50 transition-colors"
             >
               {emailPending ? 'Starting…' : 'Start chat'}
             </button>
             <button
               type="button"
               onClick={() => setEmailSubmitted(true)}
-              className="w-full text-[0.625rem] text-gray-400 hover:text-gray-600 transition-colors"
+              className="w-full rounded-sm text-[0.625rem] text-gray-400 hover:text-gray-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2"
             >
               Skip
             </button>
@@ -988,7 +1043,7 @@ function WidgetChatBody({
           {/* Messages. The wrapper positions "Jump to latest" over the bottom of
               the conversation, just above the question box. */}
           <div className="relative flex min-h-0 flex-1 flex-col">
-          <div ref={setThreadEl} className="flex-1 overflow-y-auto px-4 py-4 space-y-3" data-testid="chat-thread">
+          <div ref={setThreadEl} className="flex-1 overflow-y-auto px-4 py-4" data-testid="chat-thread">
             {messages.length === 0 && (
               <div
                 className="-mx-4 -mt-4 bg-gradient-to-b from-brand-50 to-white px-5 pb-5 pt-9 text-center"
@@ -1008,7 +1063,7 @@ function WidgetChatBody({
                         type="button"
                         onClick={() => sendMessage(question)}
                         disabled={isLoading}
-                        className="min-h-11 max-w-full break-words rounded-2xl border border-brand-300 bg-white px-3.5 py-2.5 text-center text-xs font-medium leading-snug text-gray-800 shadow-sm transition-colors hover:border-brand-400 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50"
+                        className="min-h-11 max-w-full break-words rounded-2xl border border-brand-300 bg-white px-3.5 py-2.5 text-center text-xs font-medium leading-snug text-gray-800 shadow-sm transition-colors hover:border-brand-400 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2 disabled:opacity-50"
                       >
                         {question}
                       </button>
@@ -1020,6 +1075,7 @@ function WidgetChatBody({
 
             {messages.map((m) => (
               <MessageRow
+                layout={rowLayouts.get(m.id) ?? HIDDEN_ROW}
                 key={m.id}
                 message={m}
                 toolResults={toolResultsByMessage.get(m.id) ?? EMPTY_RESULTS}
@@ -1031,19 +1087,28 @@ function WidgetChatBody({
               />
             ))}
 
-            {showTyping && !retrying && <TypingIndicator logoUrl={logoUrl} />}
+            {/* What follows the conversation starts a new speaker's turn, so it gets the larger gap. */}
+            {showTyping && !retrying && (
+              <div className={afterThreadGap}>
+                <TypingIndicator logoUrl={logoUrl} />
+              </div>
+            )}
 
             {shownFailure && (
-              <ReplyFailedBubble failure={shownFailure} logoUrl={logoUrl} retrying={retrying} onRetry={retryLast} />
+              <div className={afterThreadGap}>
+                <ReplyFailedBubble failure={shownFailure} logoUrl={logoUrl} retrying={retrying} onRetry={retryLast} />
+              </div>
             )}
 
             {sessionExpired && (
-              <div className="space-y-3 px-2 text-center" data-testid="session-expired">
-                <p className="break-words text-xs leading-relaxed text-gray-600">This chat session timed out. Start a new one to keep going.</p>
+              <div className={`space-y-3 px-2 text-center ${afterThreadGap}`} data-testid="session-expired">
+                <output className="block break-words text-xs leading-relaxed text-gray-600" aria-live="polite">
+                  This chat session timed out. Start a new one to keep going.
+                </output>
                 <button
                   type="button"
                   onClick={() => window.location.reload()}
-                  className="mx-auto block min-h-11 w-full max-w-[16rem] rounded-lg bg-brand-600 px-4 py-2.5 text-xs font-medium text-on-brand hover:bg-brand-700 transition-colors"
+                  className="mx-auto block min-h-11 w-full max-w-[16rem] rounded-lg bg-brand-600 px-4 py-2.5 text-xs font-medium text-on-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2 hover:bg-brand-700 transition-colors"
                 >
                   Start a new session
                 </button>
@@ -1051,7 +1116,7 @@ function WidgetChatBody({
             )}
 
             {failurePrompt && (
-              <div className="rounded-xl border border-brand-100 bg-brand-50 px-3 py-2.5 space-y-2" data-testid="failure-lead-prompt">
+              <div className={`rounded-xl border border-brand-100 bg-brand-50 px-3 py-2.5 space-y-2 ${afterThreadGap}`} data-testid="failure-lead-prompt">
                 <p className="break-words text-xs text-gray-700">{ON_FAILURE_PROMPT_COPY[failurePrompt.signal]}</p>
                 {failureEmailError && (
                   <p className="break-words text-[0.6875rem] text-red-500">{failureEmailError}</p>
@@ -1061,21 +1126,22 @@ function WidgetChatBody({
                     type="email"
                     value={failureEmail}
                     onChange={(e) => setFailureEmail(e.target.value)}
+                    aria-label="Your email"
                     placeholder="you@example.com"
-                    className="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-900 placeholder-gray-400 focus:border-brand-300 focus:outline-none focus:ring-2 focus:ring-brand-100 transition-colors"
+                    className="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-900 placeholder-gray-400 focus:border-brand-focus focus:outline-none focus:ring-2 focus:ring-brand-focus/30 transition-colors"
                   />
                   <div className="flex items-center gap-1.5">
                     <button
                       type="submit"
                       disabled={failureEmailPending || !failureEmail.trim()}
-                      className="min-w-[4.5rem] shrink-0 rounded-lg bg-brand-600 px-3 py-1.5 text-center text-[0.6875rem] font-medium text-on-brand hover:bg-brand-700 disabled:opacity-50 transition-colors"
+                      className="min-w-[4.5rem] shrink-0 rounded-lg bg-brand-600 px-3 py-1.5 text-center text-[0.6875rem] font-medium text-on-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2 hover:bg-brand-700 disabled:opacity-50 transition-colors"
                     >
                       {failureEmailPending ? 'Sending…' : 'Send'}
                     </button>
                     <button
                       type="button"
                       onClick={dismissFailurePrompt}
-                      className="shrink-0 text-[0.6875rem] text-gray-400 hover:text-gray-600 transition-colors"
+                      className="shrink-0 rounded-sm text-[0.6875rem] text-gray-400 hover:text-gray-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2"
                     >
                       No thanks
                     </button>
@@ -1090,7 +1156,7 @@ function WidgetChatBody({
               type="button"
               onClick={jumpToLatest}
               data-testid="jump-to-latest"
-              className="absolute bottom-3 left-1/2 flex min-h-9 -translate-x-1/2 items-center gap-1 rounded-full bg-brand-600 px-3.5 text-xs font-medium text-on-brand shadow-md hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2"
+              className="absolute bottom-3 left-1/2 flex min-h-9 -translate-x-1/2 items-center gap-1 rounded-full bg-brand-600 px-3.5 text-xs font-medium text-on-brand shadow-md hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2"
             >
               <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 5v14M5 12l7 7 7-7" />
