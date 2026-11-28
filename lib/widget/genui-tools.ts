@@ -11,6 +11,7 @@ import {
   stepsSchema,
   type GenuiResult,
 } from '@/lib/widget/genui'
+import { figuresGrounded, knowledgeBaseFigures } from '@/lib/widget/figures'
 
 /**
  * Mastra tools behind the widget's rich components.
@@ -21,17 +22,26 @@ import {
  * visitor. Links and contact details are only allowed through when they appear
  * verbatim in the knowledge-base context this answer was grounded in, so the
  * model can't invent a URL, email or phone number and present it in an
- * official-looking card. The client renders the *result*, not the arguments.
+ * official-looking card. Figures in a card's text (prices, counts, limits,
+ * percentages) must appear in that context too (lib/widget/figures.ts); a card
+ * with one that does not is refused, and the text answer still stands. The
+ * client renders the *result*, not the arguments.
  */
 
 const normalise = (s: string) => s.toLowerCase().replace(/\/+$/, '')
 const digitsOnly = (s: string) => s.replace(/\D/g, '')
 
-/** Whether a URL, email or phone number is present in the grounded KB text. */
+/** Whether a URL, email, phone number or figures are present in the grounded KB text. */
 function makeGroundingCheck(groundedText: string) {
   const haystack = normalise(groundedText)
   const haystackDigits = digitsOnly(groundedText)
+  let kbFigures: Set<string> | null = null
   return {
+    /** Whether every figure in these card texts is in the knowledge base. Text without figures passes. */
+    figures(values: readonly (string | undefined)[]): boolean {
+      kbFigures ??= knowledgeBaseFigures(groundedText)
+      return figuresGrounded(values.filter((v): v is string => typeof v === 'string'), kbFigures)
+    },
     url(url: string): boolean {
       return haystack.includes(normalise(url))
     },
@@ -49,6 +59,8 @@ const ok = <T>(data: T): GenuiResult<T> => ({ ok: true, data })
 const refused: GenuiResult<never> = { ok: false }
 
 const USAGE = `Use at most one component per reply, only when it is clearly clearer than plain text, and keep any accompanying text to a sentence or two.`
+// Every card with text: figures in it must come from the knowledge base.
+const FIGURES = `Any number in the card (a price, count, limit, percentage or duration) must appear in the knowledge base context; a card with any other number is discarded.`
 
 export interface GenuiToolOptions {
   /**
@@ -74,44 +86,59 @@ export function buildGenuiTools(groundedText: string | (() => string), options: 
   return {
     [GENUI_TOOL_NAMES.steps]: createTool({
       id: GENUI_TOOL_NAMES.steps,
-      description: `Show a numbered step-by-step guide card (setup, how-to, troubleshooting sequence). ${USAGE}`,
+      description: `Show a numbered step-by-step guide card (setup, how-to, troubleshooting sequence). ${FIGURES} ${USAGE}`,
       inputSchema: stepsSchema,
-      execute: async (input) => ok(stepsSchema.parse(input)),
+      execute: async (input) => {
+        const parsed = stepsSchema.parse(input)
+        const text = [parsed.title, ...parsed.steps.flatMap((s) => [s.title, s.detail])]
+        return grounding().figures(text) ? ok(parsed) : refused
+      },
     }),
 
     [GENUI_TOOL_NAMES.choices]: createTool({
       id: GENUI_TOOL_NAMES.choices,
-      description: `Show tappable quick-reply buttons when the question is ambiguous and 2-5 short options would narrow it down. The visitor's tap is sent back as their next message. ${USAGE}`,
+      description: `Show tappable quick-reply buttons when the question is ambiguous and 2-5 short options would narrow it down. The visitor's tap is sent back as their next message. ${FIGURES} ${USAGE}`,
       inputSchema: choicesSchema,
-      execute: async (input) => ok(choicesSchema.parse(input)),
+      execute: async (input) => {
+        const parsed = choicesSchema.parse(input)
+        return grounding().figures([parsed.prompt, ...parsed.options.map((o) => o.label)]) ? ok(parsed) : refused
+      },
     }),
 
     [GENUI_TOOL_NAMES.callout]: createTool({
       id: GENUI_TOOL_NAMES.callout,
-      description: `Show a highlighted note: an important warning, a tip, or a confirmation. ${USAGE}`,
+      description: `Show a highlighted note: an important warning, a tip, or a confirmation. ${FIGURES} ${USAGE}`,
       inputSchema: calloutSchema,
-      execute: async (input) => ok(calloutSchema.parse(input)),
+      execute: async (input) => {
+        const parsed = calloutSchema.parse(input)
+        return grounding().figures([parsed.title, parsed.body]) ? ok(parsed) : refused
+      },
     }),
 
     [GENUI_TOOL_NAMES.linkCard]: createTool({
       id: GENUI_TOOL_NAMES.linkCard,
-      description: `Show a card linking to a page. Only use a URL that appears in the knowledge base context; any other URL is discarded. ${USAGE}`,
+      description: `Show a card linking to a page. Only use a URL that appears in the knowledge base context; any other URL is discarded. ${FIGURES} ${USAGE}`,
       inputSchema: linkCardSchema,
       execute: async (input) => {
         const parsed = linkCardSchema.parse(input)
         const url = safeHttpsUrl(parsed.url)
-        if (!url || !grounding().url(parsed.url)) return refused
+        const grounded = grounding()
+        if (!url || !grounded.url(parsed.url)) return refused
+        if (!grounded.figures([parsed.title, parsed.description, parsed.cta])) return refused
         return ok({ ...parsed, url })
       },
     }),
 
     [GENUI_TOOL_NAMES.contact]: createTool({
       id: GENUI_TOOL_NAMES.contact,
-      description: `Show contact options (email, phone, support page) when the visitor needs a human or the knowledge base can't answer. Only use values that appear in the knowledge base context; any other value is discarded. ${USAGE}`,
+      description: `Show contact options (email, phone, support page) when the visitor needs a human or the knowledge base can't answer. Only use values that appear in the knowledge base context; any other value is discarded. ${FIGURES} ${USAGE}`,
       inputSchema: contactSchema,
       execute: async (input) => {
         const parsed = contactSchema.parse(input)
         const grounded = grounding()
+        // The message's own figures (opening hours, response times) are checked;
+        // the email, phone and link values have their own checks below.
+        if (!grounded.figures([parsed.message])) return refused
         const options = parsed.options.filter((o) => {
           if (!safeContactHref(o.kind, o.value)) return false
           if (o.kind === 'email') return grounded.email(o.value)
@@ -128,11 +155,17 @@ export function buildGenuiTools(groundedText: string | (() => string), options: 
       ? {
           [GENUI_TOOL_NAMES.followUps]: createTool({
             id: GENUI_TOOL_NAMES.followUps,
-            description: `Show two or three short questions the visitor might ask next, as tappable buttons, after a helpful answer. Only suggest questions the knowledge base context can answer; any others are discarded. Never after a short factual answer, a refusal, an "I don't know", a contact or support answer, or in a reply that already has another card. ${USAGE}`,
+            description: `Show two or three short questions the visitor might ask next, as tappable buttons, after a helpful answer. Only suggest questions the knowledge base context can answer; any others are discarded. ${FIGURES} Never after a short factual answer, a refusal, an "I don't know", a contact or support answer, or in a reply that already has another card. ${USAGE}`,
             inputSchema: followUpsSchema,
             execute: async (input: unknown) => {
               const parsed = followUpsSchema.parse(input)
-              const kept = await followUps.ground(parsed.questions.map((q) => q.label))
+              const grounded = grounding()
+              // A question with a figure the knowledge base does not contain is
+              // dropped on its own, like a question it cannot answer.
+              if (parsed.prompt && !grounded.figures([parsed.prompt])) return refused
+              const labels = parsed.questions.map((q) => q.label).filter((label) => grounded.figures([label]))
+              if (labels.length < 2) return refused
+              const kept = await followUps.ground(labels)
               if (kept.length < 2) return refused
               return ok({ ...(parsed.prompt ? { prompt: parsed.prompt } : {}), questions: kept.map((label) => ({ label })) })
             },
