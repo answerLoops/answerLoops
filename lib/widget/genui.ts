@@ -14,6 +14,7 @@ import { z } from 'zod'
 
 export const GENUI_TOOL_NAMES = {
   steps: 'show_steps',
+  checklist: 'show_checklist',
   choices: 'show_choices',
   callout: 'show_callout',
   linkCard: 'show_link_card',
@@ -27,6 +28,17 @@ export const stepsSchema = z.object({
     .array(z.object({ title: z.string().min(1).max(100), detail: z.string().max(300).optional() }))
     .min(2)
     .max(8),
+})
+
+/**
+ * Things to have in place before starting (requirements, prerequisites), in
+ * any order, unlike steps. Each item is one short line of plain text; the
+ * visitor can tick items off for themselves, and nothing about that is kept.
+ */
+export const CHECKLIST_ITEM_MAX_CHARS = 160
+export const checklistSchema = z.object({
+  title: z.string().trim().min(1).max(80),
+  items: z.array(z.string().trim().min(1).max(CHECKLIST_ITEM_MAX_CHARS)).min(2).max(8),
 })
 
 export const choicesSchema = z.object({
@@ -73,6 +85,7 @@ export const contactSchema = z.object({
 })
 
 export type StepsData = z.infer<typeof stepsSchema>
+export type ChecklistData = z.infer<typeof checklistSchema>
 export type ChoicesData = z.infer<typeof choicesSchema>
 export type FollowUpsData = z.infer<typeof followUpsSchema>
 export type CalloutData = z.infer<typeof calloutSchema>
