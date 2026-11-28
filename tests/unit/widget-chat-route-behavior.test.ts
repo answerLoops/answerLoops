@@ -187,23 +187,23 @@ describe('widget chat route: genui tools are grounded in the same context block 
     },
   ]
 
-  it('registers exactly the five display-only tools and the knowledge-base search', async () => {
+  it('registers exactly the six display-only tools and the knowledge-base search', async () => {
     const res = await callRoute('tools question')
     await drain(res)
     expect(Object.keys(h.agentConfigs[0].tools).sort()).toEqual(
-      ['search_knowledge_base', 'show_callout', 'show_choices', 'show_contact_options', 'show_link_card', 'show_steps'].sort()
+      ['search_knowledge_base', 'show_callout', 'show_checklist', 'show_choices', 'show_contact_options', 'show_link_card', 'show_steps'].sort()
     )
   })
 
   describe('follow-up suggestions', () => {
-    const FIVE = ['search_knowledge_base', 'show_callout', 'show_choices', 'show_contact_options', 'show_link_card', 'show_steps']
+    const SIX = ['search_knowledge_base', 'show_callout', 'show_checklist', 'show_choices', 'show_contact_options', 'show_link_card', 'show_steps']
 
-    it('on a plan that includes them, adds the sixth tool and tells the assistant about it', async () => {
+    it('on a plan that includes them, adds the seventh tool and tells the assistant about it', async () => {
       h.orgHasFeature.mockResolvedValue(true)
       const res = await callRoute('follow ups on')
       await drain(res)
       const config = h.agentConfigs[0]
-      expect(Object.keys(config.tools).sort()).toEqual([...FIVE, 'show_follow_ups'].sort())
+      expect(Object.keys(config.tools).sort()).toEqual([...SIX, 'show_follow_ups'].sort())
       expect(config.instructions).toContain('show_follow_ups')
       expect(h.orgHasFeature).toHaveBeenCalledWith(77, 'white_label_widget')
     })
