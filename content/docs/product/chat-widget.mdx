@@ -459,9 +459,13 @@ Besides text, the assistant can answer with a small set of prebuilt cards when o
 - **Link card** — a card pointing to a page from your knowledge base.
 - **Contact options** — email, phone or support-page buttons when a visitor needs a person.
 
-The assistant only fills in the content of these cards; it never produces markup or code, and the widget draws every card with its own components, so cards match the widget's look and work on mobile. Links and contact details only appear in a card when they are written in your knowledge base articles — the assistant can't invent a URL, email address or phone number. Links must be `https`, and they open in a new tab. If a card's content doesn't pass those checks, the widget shows nothing for it and the text answer stands on its own.
+The assistant only fills in the content of these cards; it never produces markup or code, and the widget draws every card with its own components, so cards match the widget's look and work on mobile. Links and contact details only appear in a card when they are written in your knowledge base articles — the assistant can't invent a URL, email address or phone number. Links must be `https`, and they open in a new tab.
 
-To get contact or link cards, put the addresses and URLs you want visitors to see in your knowledge base articles. There is nothing to configure.
+Figures in any card, such as prices, counts, limits, percentages and durations, also only come from your knowledge base. A figure counts when the same number is in your articles, however it is written: `$1,428`, `1,428` and `1 428` all match `1428`, and `5%` matches `5 percent`. The number itself has to match exactly, so 14 never matches 140 and 1.5 never matches 15. This checks that the number is in your articles, not that it sits next to the right label.
+
+If a card's content doesn't pass these checks, the widget shows nothing for it and the text answer stands on its own. A suggested follow-up question with a figure your articles don't contain is left out on its own, the same as one your articles can't answer.
+
+To get contact or link cards, put the addresses and URLs you want visitors to see in your knowledge base articles, and keep prices and limits up to date there. There is nothing to configure.
 
 ## Rate limits and input caps
 
