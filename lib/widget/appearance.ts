@@ -290,6 +290,32 @@ export function focusRingColor(brand: string): string {
   return contrastRatio(brand, ON_BRAND_LIGHT) >= FOCUS_RING_MIN_CONTRAST ? brand : ON_BRAND_DARK
 }
 
+/** WCAG AA contrast for normal-size text. */
+export const TEXT_MIN_CONTRAST = 4.5
+
+/**
+ * The backgrounds brand-colored text sits on in the chat panel: the white
+ * panel and cards, the light grey reply bubble, and the brand tint behind
+ * choice buttons.
+ */
+export const BRAND_TEXT_BACKGROUNDS = ['#ffffff', '#f3f4f6'] as const
+
+/**
+ * The color for brand-colored text in the chat (links in replies, link cards,
+ * choice buttons): the first of the brand's own shades, from the chosen color
+ * down to the darkest, that reads at AA contrast on every background it sits
+ * on, including the palette's own lightest tint. A pale brand color gets a
+ * darker shade of itself; if no shade is dark enough, near-black.
+ */
+export function readableBrandText(palette: BrandPalette): string {
+  const backgrounds = [...BRAND_TEXT_BACKGROUNDS, palette['--brand-50']].filter(Boolean)
+  for (const step of ['600', '700', '800', '900', '950']) {
+    const shade = palette[`--brand-${step}`]
+    if (shade && backgrounds.every((bg) => contrastRatio(shade, bg) >= TEXT_MIN_CONTRAST)) return shade
+  }
+  return ON_BRAND_DARK
+}
+
 export function brandPalette(color: string): BrandPalette {
   const base = isValidBrandColor(color) ? color.toLowerCase() : DEFAULT_WIDGET_BRAND_COLOR
   const [r, g, b] = hexToRgb(base)
@@ -306,6 +332,7 @@ export function brandPalette(color: string): BrandPalette {
   }
   palette['--brand-on'] = readableTextColor(base)
   palette['--brand-focus'] = focusRingColor(base)
+  palette['--brand-link'] = readableBrandText(palette)
   return palette
 }
 

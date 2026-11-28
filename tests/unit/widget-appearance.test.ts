@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BRAND_TEXT_BACKGROUNDS,
   DEFAULT_WIDGET_BRAND_COLOR,
   FOCUS_RING_MIN_CONTRAST,
+  TEXT_MIN_CONTRAST,
   ON_BRAND_DARK,
   ON_BRAND_LIGHT,
   STARTER_QUESTIONS_LIMIT_MESSAGE,
@@ -156,7 +158,7 @@ describe('brand palette', () => {
     for (const color of ['#2563eb', '#ffd60a', '#0b1f4d', '#000000', '#ffffff']) {
       const palette = brandPalette(color)
       expect(Object.keys(palette).sort()).toEqual(
-        [...STEPS.map((s) => `--brand-${s}`), '--brand-on', '--brand-focus'].sort()
+        [...STEPS.map((s) => `--brand-${s}`), '--brand-on', '--brand-focus', '--brand-link'].sort()
       )
       for (const [name, value] of Object.entries(palette)) {
         expect(value, `${color} ${name}`).toMatch(HEX)
@@ -203,6 +205,23 @@ describe('brand palette', () => {
     for (const color of ['#2563eb', '#ffd60a', '#0b1f4d', '#000000', '#ffffff', '#808080', '#a5f3fc']) {
       expect(contrastRatio(brandPalette(color)['--brand-focus'], '#ffffff')).toBeGreaterThanOrEqual(FOCUS_RING_MIN_CONTRAST)
     }
+  })
+
+  it('gives brand-colored text a shade that reads at AA contrast on every panel background, for any brand color', () => {
+    for (const color of ['#2563eb', '#ffd60a', '#0b1f4d', '#000000', '#ffffff', '#808080', '#a5f3fc', '#22c55e', '#ff00ff']) {
+      const palette = brandPalette(color)
+      const link = palette['--brand-link']
+      for (const bg of [...BRAND_TEXT_BACKGROUNDS, palette['--brand-50']]) {
+        expect(contrastRatio(link, bg), `${color} link on ${bg}`).toBeGreaterThanOrEqual(TEXT_MIN_CONTRAST)
+      }
+    }
+  })
+
+  it('keeps that shade in the brand when it can: a dark brand color is used as it is, a pale one gets a darker shade of itself', () => {
+    expect(brandPalette('#0b1f4d')['--brand-link']).toBe('#0b1f4d')
+    const yellow = brandPalette('#ffd60a')
+    expect(yellow['--brand-link']).not.toBe('#ffd60a')
+    expect(['600', '700', '800', '900', '950'].map((s) => yellow[`--brand-${s}`])).toContain(yellow['--brand-link'])
   })
 
   it('never passes raw input through: an invalid color gives the default scale', () => {

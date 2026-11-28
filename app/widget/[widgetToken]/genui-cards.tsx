@@ -96,7 +96,7 @@ export function ChoicesCard({ data }: { data: ChoicesData }) {
               className={`max-w-full break-words rounded-2xl border px-3 py-1.5 text-left text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2 ${
                 selected
                   ? 'border-brand-600 bg-brand-600 text-on-brand'
-                  : 'border-brand-200 bg-brand-50 text-brand-700 hover:border-brand-300 hover:bg-brand-100 disabled:opacity-50 disabled:hover:bg-brand-50'
+                  : 'border-brand-200 bg-brand-50 text-brand-link hover:border-brand-300 hover:bg-brand-100 disabled:opacity-50 disabled:hover:bg-brand-50'
               }`}
             >
               {option.label}
@@ -201,7 +201,7 @@ export function LinkCard({ data }: { data: LinkCardData }) {
       <p className="truncate text-[0.625rem] text-gray-400">{host}</p>
       <p className="mt-0.5 break-words text-xs font-semibold text-gray-900">{data.title}</p>
       {data.description && <p className="mt-0.5 break-words text-xs leading-relaxed text-gray-500">{data.description}</p>}
-      <span className="mt-2 inline-flex max-w-full items-center gap-1 text-xs font-medium text-brand-600 group-hover:text-brand-700">
+      <span className="mt-2 inline-flex max-w-full items-center gap-1 text-xs font-medium text-brand-link group-hover:underline">
         <span className="min-w-0 break-words">{data.cta || 'Open'}</span>
         <svg className="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" d="M7 17L17 7M9 7h8v8" />
@@ -235,7 +235,7 @@ export function ContactCard({ data }: { data: ContactData }) {
               className="flex items-center gap-2.5 rounded-xl border border-gray-100 bg-gray-50 px-3 py-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2 hover:border-brand-200 hover:bg-brand-50"
             >
               <svg
-                className="h-3.5 w-3.5 shrink-0 text-brand-600"
+                className="h-3.5 w-3.5 shrink-0 text-brand-link"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
