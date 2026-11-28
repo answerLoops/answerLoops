@@ -50,6 +50,10 @@
   /* Keyboard focus rings in the chat panel: the brand color when it stands out
      against white, else near-black (lib/widget/appearance.ts focusRingColor). */
   --color-brand-focus: var(--brand-focus, #2563eb);
+  /* Brand-colored text in the chat panel (links, link cards, choices): a shade
+     of the brand that reads at AA contrast (lib/widget/appearance.ts
+     readableBrandText). */
+  --color-brand-link: var(--brand-link, #2563eb);
 
   /* Charcoal neutrals (aligned to gray scale for dashboards) */
   --color-ink-50:  var(--ink-50, #f9fafb);

@@ -28,6 +28,7 @@ import {
 import { ChatMarkdown } from './chat-markdown'
 import { QuestionBox, hasFinePointer } from './question-box'
 import { useFollowLatest } from './use-follow-latest'
+import { GAP_CLASS, threadLayout, type RowLayout } from '@/lib/widget/thread-layout'
 import { REPLY_FAILURE_COPY, classifyReplyFailure, type ReplyFailure } from '@/lib/widget/reply-failure'
 import { AnswerFeedback, type AnswerFeedbackConfig } from './answer-feedback'
 import { CopyReply } from './copy-reply'
@@ -206,9 +207,11 @@ function sleep(ms: number): Promise<void> {
 type ToolCallLike = NonNullable<Extract<Message, { role: 'assistant' }>['toolCalls']>[number]
 
 const EMPTY_QUESTIONS: string[] = []
+// For a message the chat draws nothing for; MessageRow returns null for it anyway.
+const HIDDEN_ROW: RowLayout = { gap: 'none', avatar: false }
 
 const AssistantAvatar = ({ logoUrl }: { logoUrl: string | null }) => (
-  <LogoAvatar logoUrl={logoUrl} size={24} className="mr-2 mt-0.5" testId="reply-avatar" />
+  <LogoAvatar logoUrl={logoUrl} size={24} className="mr-2 mt-0.5 self-start" testId="reply-avatar" />
 )
 
 /**
@@ -288,7 +291,12 @@ interface MessageRowProps {
   answerToken: string | null
   // False while this reply is still arriving: no Copy button until it is complete.
   complete: boolean
+  // Gap above this row and whether its reply text gets the avatar (lib/widget/thread-layout.ts).
+  layout: RowLayout
 }
+
+/** Holds the avatar's place for a reply that continues a run, so it lines up under the first. */
+const AvatarSpace = () => <span className="mr-2 w-6 shrink-0" aria-hidden="true" />
 
 /**
  * One chat row. Memoised: while a reply streams, only the message being
@@ -296,15 +304,15 @@ interface MessageRowProps {
  * instead of the whole thread re-rendering on each token.
  */
 const MessageRow = memo(
-  function MessageRow({ message, toolResults, logoUrl, feedback, answerToken, complete }: MessageRowProps) {
+  function MessageRow({ message, toolResults, logoUrl, feedback, answerToken, complete, layout }: MessageRowProps) {
     const renderToolCall = useRenderToolCall()
     // The rendered reply, so Copy takes the text the visitor reads.
     const bubbleRef = useRef<HTMLDivElement>(null)
 
     if (message.role === 'user') {
       return (
-        <div className="flex justify-end">
-          <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-brand-600 px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap break-words text-on-brand">
+        <div className={`flex justify-end ${GAP_CLASS[layout.gap]}`}>
+          <div className="max-w-[min(80%,28rem)] rounded-2xl rounded-br-sm bg-brand-600 px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words text-on-brand">
             {typeof message.content === 'string' ? message.content : ''}
           </div>
         </div>
@@ -325,30 +333,34 @@ const MessageRow = memo(
     if (!text && cards.length === 0) return null
 
     return (
-      <>
+      <div className={`space-y-1.5 ${GAP_CLASS[layout.gap]}`}>
         {text && (
           // `group` lets the Copy button appear while the reply is hovered or focused.
           <div className="group">
-            <div className="flex justify-start">
-              <AssistantAvatar logoUrl={logoUrl} />
+            {/* Copy sits beside the bubble's bottom edge with a mouse (hidden until hover, so it
+                takes no space between messages) and wraps below it on a touch screen. */}
+            <div className="flex flex-wrap items-end justify-start">
+              {layout.avatar ? <AssistantAvatar logoUrl={logoUrl} /> : <AvatarSpace />}
+              {/* Capped so lines stay a comfortable length on a wide panel; at phone width it uses the full row. */}
               <div
                 ref={bubbleRef}
-                className="max-w-[80%] rounded-2xl rounded-bl-sm bg-gray-100 px-3 py-2 text-xs leading-relaxed break-words text-gray-800"
+                className="max-w-[min(calc(100%-2rem),28rem)] rounded-2xl rounded-bl-sm bg-gray-100 px-3.5 py-2.5 text-xs leading-relaxed break-words text-gray-800"
               >
                 <ChatMarkdown text={text} />
               </div>
+              {/* Only on the reply's text, never on a card-only message, and only once it has finished arriving. */}
+              {complete && <CopyReply bubbleRef={bubbleRef} />}
             </div>
-            {/* Only on the reply's text, never on a card-only message, and only once it has finished arriving. */}
-            {complete && <CopyReply bubbleRef={bubbleRef} />}
           </div>
         )}
         {text && feedback && answerToken && <AnswerFeedback config={feedback} answerToken={answerToken} />}
         {cards.length > 0 && <div className="space-y-2 pl-8">{cards}</div>}
-      </>
+      </div>
     )
   },
   (prev, next) => {
     if (prev.canReply !== next.canReply || prev.logoUrl !== next.logoUrl || prev.complete !== next.complete) return false
+    if (prev.layout.gap !== next.layout.gap || prev.layout.avatar !== next.layout.avatar) return false
     if (prev.feedback !== next.feedback || prev.answerToken !== next.answerToken) return false
     if (prev.message === next.message && prev.toolResults === next.toolResults) return true
     const a = prev.message
@@ -943,6 +955,11 @@ function WidgetChatBody({
   const gatePassed = emailSubmitted || stored.restored.length > 0 || stored.pending !== null
 
   const lastMessage = messages[messages.length - 1]
+  // Spacing and avatar placement for each drawn message (lib/widget/thread-layout.ts).
+  const rowLayouts = useMemo(() => threadLayout(messages as Message[]), [messages])
+  // Anything drawn after the messages (typing dots, notices) starts a new turn;
+  // with no messages yet it needs no gap.
+  const afterThreadGap = rowLayouts.size > 0 ? GAP_CLASS.change : GAP_CLASS.none
   // The dots only fill the gap before the reply starts; once text or a card
   // is streaming, the message itself is the progress indicator.
   const showTyping = isLoading && (!lastMessage || lastMessage.role !== 'assistant')
@@ -1026,7 +1043,7 @@ function WidgetChatBody({
           {/* Messages. The wrapper positions "Jump to latest" over the bottom of
               the conversation, just above the question box. */}
           <div className="relative flex min-h-0 flex-1 flex-col">
-          <div ref={setThreadEl} className="flex-1 overflow-y-auto px-4 py-4 space-y-3" data-testid="chat-thread">
+          <div ref={setThreadEl} className="flex-1 overflow-y-auto px-4 py-4" data-testid="chat-thread">
             {messages.length === 0 && (
               <div
                 className="-mx-4 -mt-4 bg-gradient-to-b from-brand-50 to-white px-5 pb-5 pt-9 text-center"
@@ -1058,6 +1075,7 @@ function WidgetChatBody({
 
             {messages.map((m) => (
               <MessageRow
+                layout={rowLayouts.get(m.id) ?? HIDDEN_ROW}
                 key={m.id}
                 message={m}
                 toolResults={toolResultsByMessage.get(m.id) ?? EMPTY_RESULTS}
@@ -1069,14 +1087,21 @@ function WidgetChatBody({
               />
             ))}
 
-            {showTyping && !retrying && <TypingIndicator logoUrl={logoUrl} />}
+            {/* What follows the conversation starts a new speaker's turn, so it gets the larger gap. */}
+            {showTyping && !retrying && (
+              <div className={afterThreadGap}>
+                <TypingIndicator logoUrl={logoUrl} />
+              </div>
+            )}
 
             {shownFailure && (
-              <ReplyFailedBubble failure={shownFailure} logoUrl={logoUrl} retrying={retrying} onRetry={retryLast} />
+              <div className={afterThreadGap}>
+                <ReplyFailedBubble failure={shownFailure} logoUrl={logoUrl} retrying={retrying} onRetry={retryLast} />
+              </div>
             )}
 
             {sessionExpired && (
-              <div className="space-y-3 px-2 text-center" data-testid="session-expired">
+              <div className={`space-y-3 px-2 text-center ${afterThreadGap}`} data-testid="session-expired">
                 <output className="block break-words text-xs leading-relaxed text-gray-600" aria-live="polite">
                   This chat session timed out. Start a new one to keep going.
                 </output>
@@ -1091,7 +1116,7 @@ function WidgetChatBody({
             )}
 
             {failurePrompt && (
-              <div className="rounded-xl border border-brand-100 bg-brand-50 px-3 py-2.5 space-y-2" data-testid="failure-lead-prompt">
+              <div className={`rounded-xl border border-brand-100 bg-brand-50 px-3 py-2.5 space-y-2 ${afterThreadGap}`} data-testid="failure-lead-prompt">
                 <p className="break-words text-xs text-gray-700">{ON_FAILURE_PROMPT_COPY[failurePrompt.signal]}</p>
                 {failureEmailError && (
                   <p className="break-words text-[0.6875rem] text-red-500">{failureEmailError}</p>
