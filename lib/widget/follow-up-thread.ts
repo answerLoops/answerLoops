@@ -1,5 +1,5 @@
 import type { Message } from '@ag-ui/client'
-import { GENUI_TOOL_NAMES } from '@/lib/widget/genui'
+import { GENUI_TOOL_NAMES, SOURCE_LINKS_TOOL_NAME } from '@/lib/widget/genui'
 
 /**
  * Which follow-up suggestions on screen are still live.
@@ -41,7 +41,9 @@ export function latestFollowUpCallId(messages: readonly Message[]): string | nul
     const message = messages[i]
     if (message.role === 'user') return null
     if (message.role !== 'assistant') continue
-    const allCalls = (message.toolCalls ?? []) as ToolCallLike[]
+    // The Sources row the server adds under a reply is not a card, so it never
+    // takes the place of suggestions.
+    const allCalls = ((message.toolCalls ?? []) as ToolCallLike[]).filter((call) => call.function.name !== SOURCE_LINKS_TOOL_NAME)
     const calls = allCalls.filter(isFollowUpCall)
     // One card per reply: a reply that already carries another card gets no
     // suggestions, whatever the assistant asked for.

@@ -19,6 +19,9 @@ import {
   timelineSchema,
   comparisonSchema,
   codeSnippetSchema,
+  sourceLinksSchema,
+  SOURCE_LINKS_TOOL_NAME,
+  type SourceLinksData,
 } from '@/lib/widget/genui'
 import {
   CalloutCard,
@@ -33,6 +36,7 @@ import {
   TimelineCard,
   ComparisonCard,
   CodeSnippetCard,
+  SourceLinksRow,
   WidgetActionsProvider,
 } from './genui-cards'
 import { ChatMarkdown } from './chat-markdown'
@@ -85,6 +89,11 @@ interface WidgetChatProps {
    * post-turn lookup or the answers changes unless the server turns it on.
    */
   answerFlagsEnabled?: boolean
+  /**
+   * Whether replies show links to the knowledge-base pages they drew on (the
+   * owner's switch, on a plan that includes it). Off by default.
+   */
+  sourceLinksEnabled?: boolean
 }
 
 /**
@@ -363,6 +372,9 @@ interface MessageRowProps {
   complete: boolean
   // Gap above this row and whether its reply text gets the avatar (lib/widget/thread-layout.ts).
   layout: RowLayout
+  // Whether the owner has source links switched on. Checked here as well as on
+  // the server, so switching them off hides them on saved replies too.
+  sourceLinks: boolean
 }
 
 /** Holds the avatar's place for a reply that continues a run, so it lines up under the first. */
@@ -374,7 +386,7 @@ const AvatarSpace = () => <span className="mr-2 w-6 shrink-0" aria-hidden="true"
  * instead of the whole thread re-rendering on each token.
  */
 const MessageRow = memo(
-  function MessageRow({ message, toolResults, logoUrl, feedback, answerToken, complete, layout }: MessageRowProps) {
+  function MessageRow({ message, toolResults, logoUrl, feedback, answerToken, complete, layout, sourceLinks }: MessageRowProps) {
     const renderToolCall = useRenderToolCall()
     // The rendered reply, so Copy takes the text the visitor reads.
     const bubbleRef = useRef<HTMLDivElement>(null)
@@ -392,15 +404,23 @@ const MessageRow = memo(
 
     const text = typeof message.content === 'string' ? message.content : ''
     const cards: ReactElement[] = []
+    let sources: SourceLinksData | null = null
     for (const toolCall of (message.toolCalls ?? []) as ToolCallLike[]) {
       const result = toolResults[toolCall.id]
+      // The Sources row is not a card: it is drawn under the reply, below.
+      if (toolCall.function.name === SOURCE_LINKS_TOOL_NAME) {
+        if (sourceLinks && result !== undefined) sources = parseGenuiResult(result, sourceLinksSchema)
+        continue
+      }
       const rendered = renderToolCall({
         toolCall,
         toolMessage: result === undefined ? undefined : { id: `${toolCall.id}-result`, role: 'tool', toolCallId: toolCall.id, content: result },
       })
       if (rendered) cards.push(<div key={toolCall.id} className="flex justify-start">{rendered}</div>)
     }
-    if (!text && cards.length === 0) return null
+    // Only once the reply has finished arriving, like Copy.
+    const sourcesRow = complete && sources ? <SourceLinksRow data={sources} /> : null
+    if (!text && cards.length === 0 && !sourcesRow) return null
 
     return (
       <div className={`space-y-1.5 ${GAP_CLASS[layout.gap]}`}>
@@ -424,6 +444,7 @@ const MessageRow = memo(
           </div>
         )}
         {text && feedback && answerToken && <AnswerFeedback config={feedback} answerToken={answerToken} />}
+        {sourcesRow}
         {cards.length > 0 && <div className="space-y-2 pl-8">{cards}</div>}
       </div>
     )
@@ -432,6 +453,7 @@ const MessageRow = memo(
     if (prev.canReply !== next.canReply || prev.logoUrl !== next.logoUrl || prev.complete !== next.complete) return false
     if (prev.layout.gap !== next.layout.gap || prev.layout.avatar !== next.layout.avatar) return false
     if (prev.feedback !== next.feedback || prev.answerToken !== next.answerToken) return false
+    if (prev.sourceLinks !== next.sourceLinks) return false
     if (prev.message === next.message && prev.toolResults === next.toolResults) return true
     const a = prev.message
     const b = next.message
@@ -486,6 +508,7 @@ export function WidgetChat({
   logoUrl = null,
   brandStyle = null,
   answerFlagsEnabled = false,
+  sourceLinksEnabled = false,
 }: WidgetChatProps) {
   const visitorId = useMemo(() => getOrCreateVisitorId(), [])
 
@@ -510,6 +533,7 @@ export function WidgetChat({
         logoUrl={logoUrl}
         brandStyle={brandStyle}
         answerFlagsEnabled={answerFlagsEnabled}
+        sourceLinksEnabled={sourceLinksEnabled}
       />
     </CopilotKitProvider>
   )
@@ -529,6 +553,7 @@ function WidgetChatBody({
   logoUrl,
   brandStyle,
   answerFlagsEnabled,
+  sourceLinksEnabled,
 }: {
   widgetToken: string
   renderToken: string
@@ -543,6 +568,7 @@ function WidgetChatBody({
   logoUrl: string | null
   brandStyle: Record<string, string> | null
   answerFlagsEnabled: boolean
+  sourceLinksEnabled: boolean
 }) {
   // The scrolling conversation area. Held in state (set by a callback ref)
   // because it only appears once the saved conversation has been read.
@@ -1025,6 +1051,18 @@ function WidgetChatBody({
   const gatePassed = emailSubmitted || stored.restored.length > 0 || stored.pending !== null
 
   const lastMessage = messages[messages.length - 1]
+  // The reply being written while a run is going: the newest assistant message
+  // after the visitor's latest question, even when a card's result has arrived
+  // after it. Before the new reply's first words there is none, so the previous
+  // reply stays complete (it keeps Copy and its Sources) while the dots show.
+  const replyInProgressId = useMemo(() => {
+    if (!isLoading) return undefined
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === 'user') return undefined
+      if (messages[i].role === 'assistant') return messages[i].id
+    }
+    return undefined
+  }, [isLoading, messages])
   // Spacing and avatar placement for each drawn message (lib/widget/thread-layout.ts).
   const rowLayouts = useMemo(() => threadLayout(messages as Message[]), [messages])
   // Anything drawn after the messages (typing dots, notices) starts a new turn;
@@ -1153,7 +1191,8 @@ function WidgetChatBody({
                 logoUrl={logoUrl}
                 feedback={feedbackConfig}
                 answerToken={answerTokens[m.id] ?? null}
-                complete={!(isLoading && m.id === lastMessage?.id)}
+                complete={m.id !== replyInProgressId}
+                sourceLinks={sourceLinksEnabled}
               />
             ))}
 

@@ -22,9 +22,11 @@ import {
   normalizeWidgetWelcome,
   normalizeStarterQuestions,
   readFollowUpsEnabled,
+  readSourceLinksEnabled,
   readStarterEnabled,
   readWidgetAppearance,
   serializeFollowUpsEnabled,
+  serializeSourceLinksEnabled,
   serializeStarterEnabled,
   serializeStarterQuestions,
   type WidgetAppearance,
@@ -83,6 +85,7 @@ async function findWidgetOrg(match: SQL): Promise<WidgetOrg | null> {
       widget_starter_questions: orgs.widgetStarterQuestions,
       widget_starter_enabled: orgs.widgetStarterEnabled,
       widget_follow_ups_enabled: orgs.widgetFollowUpsEnabled,
+      widget_source_links_enabled: orgs.widgetSourceLinksEnabled,
       plan_id: subscriptions.planId,
     })
     .from(orgs)
@@ -142,6 +145,7 @@ async function findWidgetOrg(match: SQL): Promise<WidgetOrg | null> {
       starterQuestions: row.widget_starter_questions,
       starterEnabled: row.widget_starter_enabled,
       followUpsEnabled: row.widget_follow_ups_enabled,
+      sourceLinksEnabled: row.widget_source_links_enabled,
     }),
   }
 }
@@ -296,6 +300,7 @@ export async function getWidgetAppearance(orgId: number): Promise<WidgetAppearan
       starterQuestions: orgs.widgetStarterQuestions,
       starterEnabled: orgs.widgetStarterEnabled,
       followUpsEnabled: orgs.widgetFollowUpsEnabled,
+      sourceLinksEnabled: orgs.widgetSourceLinksEnabled,
     })
     .from(orgs)
     .where(eq(orgs.id, orgId))
@@ -307,6 +312,7 @@ export async function getWidgetAppearance(orgId: number): Promise<WidgetAppearan
     starterQuestions: row?.starterQuestions,
     starterEnabled: row?.starterEnabled,
     followUpsEnabled: row?.followUpsEnabled,
+    sourceLinksEnabled: row?.sourceLinksEnabled,
   })
 }
 
@@ -317,7 +323,7 @@ export async function getWidgetAppearance(orgId: number): Promise<WidgetAppearan
  */
 export async function setWidgetAppearance(
   orgId: number,
-  input: { title: unknown; welcome: unknown; brandColor: unknown; starterQuestions?: unknown; starterEnabled?: unknown; followUpsEnabled?: unknown }
+  input: { title: unknown; welcome: unknown; brandColor: unknown; starterQuestions?: unknown; starterEnabled?: unknown; followUpsEnabled?: unknown; sourceLinksEnabled?: unknown }
 ): Promise<WidgetAppearance> {
   const title = normalizeWidgetTitle(input.title)
   if (!title.ok) throw new Error(title.error)
@@ -329,6 +335,7 @@ export async function setWidgetAppearance(
   if (!starters.ok) throw new Error(starters.error)
   const starterEnabled = readStarterEnabled(input.starterEnabled)
   const followUpsEnabled = readFollowUpsEnabled(input.followUpsEnabled)
+  const sourceLinksEnabled = readSourceLinksEnabled(input.sourceLinksEnabled)
   await getDb()
     .update(orgs)
     .set({
@@ -338,9 +345,10 @@ export async function setWidgetAppearance(
       widgetStarterQuestions: serializeStarterQuestions(starters.value),
       widgetStarterEnabled: serializeStarterEnabled(starterEnabled),
       widgetFollowUpsEnabled: serializeFollowUpsEnabled(followUpsEnabled),
+      widgetSourceLinksEnabled: serializeSourceLinksEnabled(sourceLinksEnabled),
     })
     .where(eq(orgs.id, orgId))
-  return { title: title.value, welcome: welcome.value, brandColor: color.value, starterQuestions: starters.value, starterEnabled, followUpsEnabled }
+  return { title: title.value, welcome: welcome.value, brandColor: color.value, starterQuestions: starters.value, starterEnabled, followUpsEnabled, sourceLinksEnabled }
 }
 
 /** The org's current public slug, or null when none has been chosen. */

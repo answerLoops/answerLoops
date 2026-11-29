@@ -140,6 +140,28 @@ export const codeSnippetSchema = z.object({
     .refine((code) => code.trim().length > 0),
 })
 
+/**
+ * The "Sources" row under a completed reply: up to three published knowledge-
+ * base pages, each a plain title and the https address it was imported from.
+ * Not a card the assistant chooses: the chat route adds it after the reply
+ * when the owner has switched source links on (lib/widget/source-links.ts).
+ */
+export const SOURCE_LINKS_TOOL_NAME = 'show_sources'
+export const SOURCE_LINKS_MAX = 3
+export const SOURCE_LINK_TITLE_MAX_CHARS = 80
+export const sourceLinksSchema = z.object({
+  links: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(SOURCE_LINK_TITLE_MAX_CHARS),
+        url: z.string().min(1).max(2000),
+      })
+    )
+    .min(1)
+    .max(SOURCE_LINKS_MAX),
+})
+export type SourceLinksData = z.infer<typeof sourceLinksSchema>
+
 export const choicesSchema = z.object({
   prompt: z.string().min(1).max(160),
   options: z.array(z.object({ label: z.string().min(1).max(60) })).min(2).max(5),

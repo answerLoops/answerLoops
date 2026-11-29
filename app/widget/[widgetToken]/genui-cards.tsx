@@ -13,6 +13,7 @@ import {
   type LinkCardData,
   type ChecklistData,
   type KeyFactsData,
+  type SourceLinksData,
   type StepsData,
   type TimelineData,
 } from '@/lib/widget/genui'
@@ -550,5 +551,48 @@ export function ContactCard({ data }: { data: ContactData }) {
         ))}
       </ul>
     </section>
+  )
+}
+
+/**
+ * The small Sources row under a completed reply: up to three links to the
+ * knowledge-base pages the answer drew on, in the order it used them. Titles
+ * are plain text, every address is rebuilt through safeHttpsUrl, and each link
+ * opens in a new tab. The row wraps onto more lines on a narrow screen instead
+ * of making the chat scroll sideways. Nothing is drawn without a usable link.
+ */
+export function SourceLinksRow({ data }: { data: SourceLinksData }) {
+  const links = data.links.flatMap((link) => {
+    const href = safeHttpsUrl(link.url)
+    return href ? [{ title: link.title, href }] : []
+  })
+  if (links.length === 0) return null
+  return (
+    <nav aria-label="Sources" className="pl-8">
+      <ul className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.6875rem] leading-5">
+        <li aria-hidden="true" className="text-gray-500">
+          Sources
+        </li>
+        {links.map((link, i) => (
+          <li key={i} className="flex min-w-0 max-w-full items-center">
+            {/* The link itself is at least 24px tall, so it is easy to tap. Its text
+                flows inline, so the arrow follows the last word when a long title
+                wraps, and a title with no spaces still breaks to fit. */}
+            <a
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block min-h-6 min-w-0 max-w-full rounded py-0.5 font-medium text-brand-link underline-offset-2 [overflow-wrap:anywhere] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2"
+            >
+              <span>{link.title}</span>
+              <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="ml-0.5 inline-block align-[-1px]" aria-hidden="true">
+                <path d="M7 17 17 7M8 7h9v9" />
+              </svg>
+              <span className="sr-only">(opens in a new tab)</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
   )
 }
