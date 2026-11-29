@@ -1,15 +1,19 @@
 'use client'
 
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useId, useState } from 'react'
 import {
   safeContactHref,
   safeHttpsUrl,
   type CalloutData,
   type ChoicesData,
+  type ComparisonData,
   type ContactData,
   type FollowUpsData,
   type LinkCardData,
+  type ChecklistData,
+  type KeyFactsData,
   type StepsData,
+  type TimelineData,
 } from '@/lib/widget/genui'
 
 /**
@@ -46,6 +50,94 @@ export function CardSkeleton() {
   )
 }
 
+/**
+ * Things to have in place before starting, in any order. The visitor can tick
+ * items off as they go. The ticks are only for them while the card is on
+ * screen: they live in this component's state, so nothing is saved, sent to
+ * the workspace or kept after a reload.
+ *
+ * Each item is a real checkbox, so the keyboard (Tab, then Space) and screen
+ * readers ("checked", "not checked") work without anything extra. The whole
+ * row is the tap target, at least 44px tall, and the box takes the brand color.
+ */
+export function ChecklistCard({ data }: { data: ChecklistData }) {
+  const [ticked, setTicked] = useState<ReadonlySet<number>>(() => new Set())
+  const baseId = useId()
+
+  function toggle(index: number) {
+    setTicked((current) => {
+      const next = new Set(current)
+      if (next.has(index)) next.delete(index)
+      else next.add(index)
+      return next
+    })
+  }
+
+  return (
+    <section className={`${cardBase} p-3`} aria-label={data.title}>
+      <h3 className="mb-1.5 break-words text-xs font-semibold text-gray-900">{data.title}</h3>
+      <ul className="space-y-0.5">
+        {data.items.map((item, i) => {
+          const id = `${baseId}-item-${i}`
+          const checked = ticked.has(i)
+          return (
+            <li key={i}>
+              <label
+                htmlFor={id}
+                className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg px-1 py-2 hover:bg-brand-50/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-focus has-[:focus-visible]:ring-offset-1"
+              >
+                <input
+                  id={id}
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => toggle(i)}
+                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded accent-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2"
+                />
+                <span className={`min-w-0 flex-1 break-words text-xs leading-5 ${checked ? 'text-gray-500' : 'text-gray-900'}`}>
+                  {item}
+                </span>
+              </label>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+/**
+ * Two to four important numbers, each shown large in the brand color with a
+ * short label under it. It is a description list, so a screen reader hears
+ * each label with its value ("Response time, 24 hours"), while the value is
+ * drawn first to stand out.
+ *
+ * On a touch screen the facts stack, one under another. With a mouse or
+ * trackpad they sit side by side: two or three share one row, and four sit two
+ * by two. A fact is never narrower than its longest word, so a value like
+ * "100 requests per minute" moves to a line of its own rather than being split
+ * mid-word when the row is too narrow for all of them. Words are short enough
+ * (see keyFactsSchema) that a fact always fits inside the card.
+ */
+export function KeyFactsCard({ data }: { data: KeyFactsData }) {
+  const width = data.facts.length === 4 ? 'pointer-fine:basis-[calc(50%-0.25rem)]' : 'pointer-fine:basis-0'
+  return (
+    <section className={`${cardBase} p-3`} aria-label={data.title ?? 'Key facts'}>
+      {data.title && <h3 className="mb-2 break-words text-xs font-semibold text-gray-900">{data.title}</h3>}
+      <dl className="flex flex-col gap-2 pointer-fine:flex-row pointer-fine:flex-wrap">
+        {data.facts.map((fact, i) => (
+          <div
+            key={i}
+            className={`flex min-w-0 flex-col-reverse justify-end rounded-xl bg-brand-50 px-3 py-2 pointer-fine:min-w-min pointer-fine:grow ${width}`}
+          >
+            <dt className="mt-0.5 break-words text-[0.6875rem] leading-4 text-gray-600">{fact.label}</dt>
+            <dd className="break-words text-lg font-semibold leading-6 text-brand-link">{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
 export function StepsCard({ data }: { data: StepsData }) {
   return (
     <section className={`${cardBase} p-3`} aria-label={data.title}>
@@ -69,6 +161,129 @@ export function StepsCard({ data }: { data: StepsData }) {
           )
         })}
       </ol>
+    </section>
+  )
+}
+
+type StageState = 'done' | 'current' | 'upcoming' | 'plain'
+
+function stageState(index: number, current: number | undefined): StageState {
+  if (current === undefined) return 'plain'
+  const position = index + 1
+  if (position < current) return 'done'
+  return position === current ? 'current' : 'upcoming'
+}
+
+/**
+ * Stages that happen over time, always as one vertical list with a line
+ * joining them. When the card marks a current stage, earlier stages show a
+ * check, the current one is filled in the brand color with a "Now" badge (so
+ * it is never shown by color alone), and later ones are hollow and quieter.
+ * Screen readers hear "Done" on earlier stages and the current one is marked
+ * with aria-current="step".
+ */
+export function TimelineCard({ data }: { data: TimelineData }) {
+  return (
+    <section className={`${cardBase} p-3`} aria-label={data.title}>
+      <h3 className="mb-2.5 break-words text-xs font-semibold text-gray-900">{data.title}</h3>
+      <ol className="space-y-0">
+        {data.stages.map((stage, i) => {
+          const state = stageState(i, data.current)
+          const isLast = i === data.stages.length - 1
+          const lineDone = state === 'done'
+          return (
+            <li key={i} className="flex gap-2.5" aria-current={state === 'current' ? 'step' : undefined} data-state={state}>
+              <div className="flex flex-col items-center" aria-hidden="true">
+                <span
+                  className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+                    state === 'done'
+                      ? 'bg-brand-600 text-on-brand'
+                      : state === 'current'
+                        ? 'bg-brand-600 ring-4 ring-brand-100'
+                        : state === 'upcoming'
+                          ? 'border-2 border-gray-300 bg-white'
+                          : 'border-2 border-brand-600 bg-white'
+                  }`}
+                >
+                  {state === 'done' && (
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2.5} className="h-2.5 w-2.5">
+                      <path d="M3.5 8.5l3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
+                </span>
+                {!isLast && <span className={`my-1 w-0.5 flex-1 rounded-full ${lineDone ? 'bg-brand-300' : 'bg-gray-200'}`} />}
+              </div>
+              <div className={`min-w-0 flex-1 ${isLast ? '' : 'pb-3'}`}>
+                <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                  <span
+                    className={`min-w-0 break-words text-xs leading-5 ${
+                      state === 'current' ? 'font-semibold text-gray-900' : state === 'upcoming' ? 'font-medium text-gray-500' : 'font-medium text-gray-900'
+                    }`}
+                  >
+                    {stage.label}
+                  </span>
+                  {state === 'done' && <span className="sr-only">(done)</span>}
+                  {state === 'current' && (
+                    <span className="rounded-full bg-brand-50 px-1.5 text-[0.625rem] font-semibold leading-4 text-brand-link">Now</span>
+                  )}
+                </p>
+                <p className={`mt-0.5 break-words text-xs leading-relaxed ${state === 'upcoming' ? 'text-gray-500' : 'text-gray-600'}`}>
+                  {stage.detail}
+                </p>
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+    </section>
+  )
+}
+
+/**
+ * Two to four options side by side. On a touch screen the options stack, one
+ * under another. With a mouse or trackpad they sit side by side, each at least
+ * 7rem wide so its points stay readable: two or three share a row when the
+ * window is wide enough, and four sit two by two. Nothing scrolls sideways.
+ *
+ * A highlighted option gets a brand-colored border and a label in text above
+ * its title ("Recommended" unless the card names another), so it is never
+ * marked by color alone and a screen reader reads the label with the option.
+ */
+export function ComparisonCard({ data }: { data: ComparisonData }) {
+  const width = data.options.length === 4 ? 'pointer-fine:basis-[calc(50%-0.25rem)]' : 'pointer-fine:basis-28'
+  return (
+    <section className={`${cardBase} p-3`} aria-label={data.title ?? 'Comparison'}>
+      {data.title && <h3 className="mb-2 break-words text-xs font-semibold text-gray-900">{data.title}</h3>}
+      <ul className="flex flex-col gap-2 pointer-fine:flex-row pointer-fine:flex-wrap">
+        {data.options.map((option, i) => {
+          const highlighted = data.highlighted === i + 1
+          return (
+            <li
+              key={i}
+              data-highlighted={highlighted || undefined}
+              className={`flex min-w-0 flex-col rounded-xl border-2 px-3 py-2.5 pointer-fine:grow ${width} ${
+                highlighted ? 'border-brand-600 bg-brand-50/40' : 'border-gray-100'
+              }`}
+            >
+              {highlighted && (
+                <span className="mb-1.5 max-w-full self-start break-words rounded-full bg-brand-600 px-2 text-[0.625rem] font-semibold leading-4 text-on-brand">
+                  {data.highlightLabel ?? 'Recommended'}
+                </span>
+              )}
+              <h4 className="break-words text-xs font-semibold leading-5 text-gray-900">{option.title}</h4>
+              {option.value && <p className="break-words text-base font-semibold leading-6 text-brand-link">{option.value}</p>}
+              <ul className="mt-1.5 space-y-1">
+                {option.points.map((point, j) => (
+                  <li key={j} className="flex gap-1.5 text-xs leading-5 text-gray-700">
+                    <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-brand-600" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 break-words">{point}</span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }
