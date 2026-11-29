@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, useEffect, useId, useState } from 'react'
+import { useActionState, useId, useState } from 'react'
 import { updateTicketStatusAction } from '@/lib/actions/tickets'
 import { Button } from '@/components/ui/button'
 import type { TicketStatus } from '@/types'
@@ -8,11 +8,12 @@ import type { TicketStatus } from '@/types'
 export function TicketStatusForm({ ticketId, currentStatus }: { ticketId: number; currentStatus: TicketStatus }) {
   const [state, formAction, isPending] = useActionState(updateTicketStatusAction, null)
   const [status, setStatus] = useState<TicketStatus>(currentStatus)
-  const id = useId()
-
-  useEffect(() => {
+  const [savedStatus, setSavedStatus] = useState<TicketStatus>(currentStatus)
+  if (currentStatus !== savedStatus) {
+    setSavedStatus(currentStatus)
     setStatus(currentStatus)
-  }, [currentStatus])
+  }
+  const id = useId()
 
   return (
     <form action={formAction} className="space-y-3">
