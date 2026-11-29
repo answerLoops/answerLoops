@@ -134,6 +134,15 @@ describe('FAQ page', () => {
     expect(screen.getByTestId('faq-draft')).toBeInTheDocument()
   })
 
+  it('shows the error and leaves Loading when the FAQ cannot be read', async () => {
+    fetchMock.mockImplementation(() => json({ error: 'You do not have permission to do that.' }, 403))
+    render(<FAQPage />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('You do not have permission to do that.')
+    expect(screen.queryByText('Loading…')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
   it('disables every action while one is running', async () => {
     let finish: (r: Response) => void = () => {}
     serve({ live, draft, can_manage: true }, {
