@@ -10,6 +10,11 @@ import { DEFAULT_ORG_ID } from '../lib/db/schema'
 // gone after a reload. Loaded with a customer referrer, as an embed is.
 
 const CUSTOMER_SITE = 'https://customer.example/help'
+
+// This file loads the widget from its own client address (the e2e server reads
+// it from cf-connecting-ip), so its page loads count against its own
+// per-address load limit and never use up the one the other widget specs share.
+test.use({ extraHTTPHeaders: { 'cf-connecting-ip': '203.0.113.21' } })
 const sql = postgres(process.env.DATABASE_URL!, { max: 1 })
 let previous: { widget_allowed_origins: string | null; widget_lead_capture_mode: string } | null = null
 

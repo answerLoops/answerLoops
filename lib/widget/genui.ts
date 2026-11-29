@@ -15,6 +15,7 @@ import { z } from 'zod'
 export const GENUI_TOOL_NAMES = {
   steps: 'show_steps',
   checklist: 'show_checklist',
+  keyFacts: 'show_key_facts',
   choices: 'show_choices',
   callout: 'show_callout',
   linkCard: 'show_link_card',
@@ -39,6 +40,36 @@ export const CHECKLIST_ITEM_MAX_CHARS = 160
 export const checklistSchema = z.object({
   title: z.string().trim().min(1).max(80),
   items: z.array(z.string().trim().min(1).max(CHECKLIST_ITEM_MAX_CHARS)).min(2).max(8),
+})
+
+/**
+ * Two to four important numbers that answer the question, each a short value
+ * shown large ("24 hours", "10 GB") with a short label under it ("Response
+ * time"). Values must each hold a number; the server also checks every number
+ * against the knowledge base and refuses links (see genui-tools.ts).
+ *
+ * Words are kept short too. With a mouse the facts sit side by side, and a fact
+ * is never narrower than its longest word so no word is split; a short longest
+ * word means a fact always fits inside the card.
+ */
+export const KEY_FACT_VALUE_MAX_CHARS = 24
+export const KEY_FACT_LABEL_MAX_CHARS = 40
+export const KEY_FACT_VALUE_WORD_MAX_CHARS = 14
+export const KEY_FACT_LABEL_WORD_MAX_CHARS = 20
+// Only ordinary spaces end a word here: a line can't break at a no-break
+// space, so words joined by one count as a single word.
+const wordsAtMost = (max: number) => (text: string) => text.split(/[ \t\n\r]+/).every((word) => word.length <= max)
+export const keyFactsSchema = z.object({
+  title: z.string().trim().min(1).max(80).optional(),
+  facts: z
+    .array(
+      z.object({
+        value: z.string().trim().min(1).max(KEY_FACT_VALUE_MAX_CHARS).refine(wordsAtMost(KEY_FACT_VALUE_WORD_MAX_CHARS)),
+        label: z.string().trim().min(1).max(KEY_FACT_LABEL_MAX_CHARS).refine(wordsAtMost(KEY_FACT_LABEL_WORD_MAX_CHARS)),
+      })
+    )
+    .min(2)
+    .max(4),
 })
 
 export const choicesSchema = z.object({
@@ -86,6 +117,7 @@ export const contactSchema = z.object({
 
 export type StepsData = z.infer<typeof stepsSchema>
 export type ChecklistData = z.infer<typeof checklistSchema>
+export type KeyFactsData = z.infer<typeof keyFactsSchema>
 export type ChoicesData = z.infer<typeof choicesSchema>
 export type FollowUpsData = z.infer<typeof followUpsSchema>
 export type CalloutData = z.infer<typeof calloutSchema>

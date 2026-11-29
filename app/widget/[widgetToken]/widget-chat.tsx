@@ -15,6 +15,7 @@ import {
   parseGenuiResult,
   stepsSchema,
   checklistSchema,
+  keyFactsSchema,
 } from '@/lib/widget/genui'
 import {
   CalloutCard,
@@ -25,6 +26,7 @@ import {
   LinkCard,
   StepsCard,
   ChecklistCard,
+  KeyFactsCard,
   WidgetActionsProvider,
 } from './genui-cards'
 import { ChatMarkdown } from './chat-markdown'
@@ -125,6 +127,18 @@ function useGenuiRenderers() {
         if (status !== 'complete') return <CardSkeleton />
         const data = parseGenuiResult(result, checklistSchema)
         return data ? <ChecklistCard data={data} /> : null
+      },
+    },
+    []
+  )
+  useRenderTool(
+    {
+      name: GENUI_TOOL_NAMES.keyFacts,
+      parameters: keyFactsSchema,
+      render: ({ status, result }) => {
+        if (status !== 'complete') return <CardSkeleton />
+        const data = parseGenuiResult(result, keyFactsSchema)
+        return data ? <KeyFactsCard data={data} /> : null
       },
     },
     []
