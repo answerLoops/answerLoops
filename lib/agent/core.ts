@@ -4,7 +4,7 @@ import { chatModel, DEFAULT_CHAT_MODEL, NoAIProviderConfiguredError } from '@/li
 import { aiUnavailableMessage } from '@/lib/ai/errors'
 import { embedText } from '@/lib/ai/embed'
 import { searchArticles, getKBContext } from '@/lib/db/queries/kb'
-import { REFERENCE_MATERIAL_NOTICE, renderReferenceBlock } from '@/lib/ai/reference-block'
+import { referenceMessage } from '@/lib/ai/reference-block'
 import { getLatestFAQ } from '@/lib/db/queries/faq'
 import { getTickets, encodeTicketCursor, decodeTicketCursor } from '@/lib/db/queries/tickets'
 import { processCommunityMessage } from '@/lib/ingest/pipeline'
@@ -115,7 +115,7 @@ interface FaqResult {
 
 export async function getFaqCore(orgId: number): Promise<CoreResult<FaqResult>> {
   const faq = await getLatestFAQ(orgId)
-  if (!faq) return ok({ message: 'No FAQ has been generated for this organization yet.' })
+  if (!faq) return ok({ message: 'No FAQ has been published for this organization yet.' })
   return ok({
     week_start: faq.week_start,
     week_end: faq.week_end,
@@ -309,19 +309,27 @@ export async function generateAnswerCore(
     const priorAnswers = await getKBContext(vector, 3, orgId)
     groundingContext = priorAnswers
     gradingSources = priorAnswers.map((p) => ({ question: p.summary, answer: p.answer }))
-    const context = priorAnswers.length
-      ? `\n\nPrior resolved answers for similar questions — prefer reusing these. ${REFERENCE_MATERIAL_NOTICE}\n${renderReferenceBlock(priorAnswers.map((p) => ({ question: p.summary, answer: p.answer })))}`
-      : ''
+    // Knowledge base text goes in a user message ahead of the question, never
+    // in the system instructions, so it is read as material to answer from.
+    const messages = [
+      ...(priorAnswers.length
+        ? [referenceMessage(
+            'Prior resolved answers for similar questions — prefer reusing these.',
+            priorAnswers.map((p) => ({ question: p.summary, answer: p.answer }))
+          )]
+        : []),
+      { role: 'user' as const, content: question },
+    ]
 
     // Agent instantiated per-call — see lib/ai/agent.ts for why (model is
     // resolved per-org/per-purpose, so no single instance is valid across orgs).
     const answerAgent = new Agent({
       id: 'generate-answer-agent',
       name: 'generate-answer-agent',
-      instructions: `You are a technical support agent. Answer using the knowledge base context provided. Do not invent product-specific details not present in the context — if the context doesn't cover the question, say so honestly instead of guessing. Be concise.${context}`,
+      instructions: `You are a technical support agent. Answer the user's last message using the knowledge base reference material in the conversation, if any. Do not invent product-specific details not present in that material — if it doesn't cover the question, say so honestly instead of guessing. Be concise.`,
       model: (await chatModel(DEFAULT_CHAT_MODEL, orgId)) as MastraModelConfig,
     })
-    const result = await answerAgent.generate(question)
+    const result = await answerAgent.generate(messages)
     text = result.text
   } catch (e) {
     if (e instanceof NoAIProviderConfiguredError) {
