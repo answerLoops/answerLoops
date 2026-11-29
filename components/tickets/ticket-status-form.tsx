@@ -1,12 +1,18 @@
 'use client'
 
-import { useActionState, useId } from 'react'
+import { useActionState, useId, useState } from 'react'
 import { updateTicketStatusAction } from '@/lib/actions/tickets'
 import { Button } from '@/components/ui/button'
 import type { TicketStatus } from '@/types'
 
 export function TicketStatusForm({ ticketId, currentStatus }: { ticketId: number; currentStatus: TicketStatus }) {
   const [state, formAction, isPending] = useActionState(updateTicketStatusAction, null)
+  const [status, setStatus] = useState<TicketStatus>(currentStatus)
+  const [savedStatus, setSavedStatus] = useState<TicketStatus>(currentStatus)
+  if (currentStatus !== savedStatus) {
+    setSavedStatus(currentStatus)
+    setStatus(currentStatus)
+  }
   const id = useId()
 
   return (
@@ -14,7 +20,13 @@ export function TicketStatusForm({ ticketId, currentStatus }: { ticketId: number
       <input type="hidden" name="ticketId" value={ticketId} />
       <div>
         <label htmlFor={`${id}-status`} className="block text-xs font-medium text-gray-600 mb-1">Status</label>
-        <select id={`${id}-status`} name="status" defaultValue={currentStatus} className="w-full rounded-md border border-gray-200 px-2 py-1.5 text-sm">
+        <select
+          id={`${id}-status`}
+          name="status"
+          value={status}
+          onChange={(e) => setStatus(e.target.value as TicketStatus)}
+          className="w-full rounded-md border border-gray-200 px-2 py-1.5 text-sm"
+        >
           <option value="open">Open</option>
           <option value="in_progress">In Progress</option>
           <option value="resolved">Resolved</option>
