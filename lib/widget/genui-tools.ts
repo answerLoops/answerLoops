@@ -2,6 +2,7 @@ import { createTool } from '@mastra/core/tools'
 import {
   GENUI_TOOL_NAMES,
   calloutSchema,
+  checklistSchema,
   choicesSchema,
   contactSchema,
   followUpsSchema,
@@ -59,6 +60,9 @@ const ok = <T>(data: T): GenuiResult<T> => ({ ok: true, data })
 const refused: GenuiResult<never> = { ok: false }
 
 const USAGE = `Use at most one component per reply, only when it is clearly clearer than plain text, and keep any accompanying text to a sentence or two.`
+// A web address or email in text that is meant to be plain.
+const LINK_LIKE = /\bhttps?:\/\/|\bwww\.|[^\s@]+@[^\s@]+\.[a-z]{2,}/i
+
 // Every card with text: figures in it must come from the knowledge base.
 const FIGURES = `Any number in the card (a price, count, limit, percentage or duration) must appear in the knowledge base context; a card with any other number is discarded.`
 
@@ -91,6 +95,19 @@ export function buildGenuiTools(groundedText: string | (() => string), options: 
       execute: async (input) => {
         const parsed = stepsSchema.parse(input)
         const text = [parsed.title, ...parsed.steps.flatMap((s) => [s.title, s.detail])]
+        return grounding().figures(text) ? ok(parsed) : refused
+      },
+    }),
+
+    [GENUI_TOOL_NAMES.checklist]: createTool({
+      id: GENUI_TOOL_NAMES.checklist,
+      description: `Show a checklist card of 2-8 things to have in place before starting: requirements, prerequisites or a before-you-start list, in any order. Use show_steps instead for actions to do one after another. Each item is one short plain-text line taken from the knowledge base context, with no links. The visitor can tick items off for themselves. ${FIGURES} ${USAGE}`,
+      inputSchema: checklistSchema,
+      execute: async (input) => {
+        const parsed = checklistSchema.parse(input)
+        const text = [parsed.title, ...parsed.items]
+        // Plain text only: an item with a link in it is not drawn at all.
+        if (text.some((t) => LINK_LIKE.test(t))) return refused
         return grounding().figures(text) ? ok(parsed) : refused
       },
     }),

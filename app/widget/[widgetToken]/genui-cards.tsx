@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useId, useState } from 'react'
 import {
   safeContactHref,
   safeHttpsUrl,
@@ -9,6 +9,7 @@ import {
   type ContactData,
   type FollowUpsData,
   type LinkCardData,
+  type ChecklistData,
   type StepsData,
 } from '@/lib/widget/genui'
 
@@ -43,6 +44,61 @@ export function CardSkeleton() {
       <div className="h-2 w-full animate-pulse rounded bg-gray-100 motion-reduce:animate-none" />
       <div className="h-2 w-4/5 animate-pulse rounded bg-gray-100 motion-reduce:animate-none" />
     </div>
+  )
+}
+
+/**
+ * Things to have in place before starting, in any order. The visitor can tick
+ * items off as they go. The ticks are only for them while the card is on
+ * screen: they live in this component's state, so nothing is saved, sent to
+ * the workspace or kept after a reload.
+ *
+ * Each item is a real checkbox, so the keyboard (Tab, then Space) and screen
+ * readers ("checked", "not checked") work without anything extra. The whole
+ * row is the tap target, at least 44px tall, and the box takes the brand color.
+ */
+export function ChecklistCard({ data }: { data: ChecklistData }) {
+  const [ticked, setTicked] = useState<ReadonlySet<number>>(() => new Set())
+  const baseId = useId()
+
+  function toggle(index: number) {
+    setTicked((current) => {
+      const next = new Set(current)
+      if (next.has(index)) next.delete(index)
+      else next.add(index)
+      return next
+    })
+  }
+
+  return (
+    <section className={`${cardBase} p-3`} aria-label={data.title}>
+      <h3 className="mb-1.5 break-words text-xs font-semibold text-gray-900">{data.title}</h3>
+      <ul className="space-y-0.5">
+        {data.items.map((item, i) => {
+          const id = `${baseId}-item-${i}`
+          const checked = ticked.has(i)
+          return (
+            <li key={i}>
+              <label
+                htmlFor={id}
+                className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg px-1 py-2 hover:bg-brand-50/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-focus has-[:focus-visible]:ring-offset-1"
+              >
+                <input
+                  id={id}
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => toggle(i)}
+                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded accent-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2"
+                />
+                <span className={`min-w-0 flex-1 break-words text-xs leading-5 ${checked ? 'text-gray-500' : 'text-gray-900'}`}>
+                  {item}
+                </span>
+              </label>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 
