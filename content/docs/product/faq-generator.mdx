@@ -1,18 +1,18 @@
 ---
 title: FAQ Generator
-description: Turn the past week's resolved tickets into a ready-to-copy FAQ.
+description: Turn the past week's resolved tickets into a FAQ draft, review it, and publish it.
 icon: CircleQuestionMark
 ---
 
-The FAQ Generator turns what your team resolved this week into a structured FAQ, written as clean question and answer pairs and grouped by topic. The result reflects what your community is actually asking, not what you assumed they would ask when you wrote your original docs. Open **FAQ** from the **Improve** group in the sidebar. It is available on every plan.
+The FAQ Generator turns what your team resolved this week into a structured FAQ, written as clean question and answer pairs and grouped by topic. The result reflects what your community is actually asking, not what you assumed they would ask when you wrote your original docs. Each new FAQ starts as a draft. An owner or admin reads it and publishes it, and only then does it replace the FAQ your workspace serves. Open **FAQ** from the **Improve** group in the sidebar. It is available on every plan.
 
 <Hotspots
   shot="faq-generator"
   only={['generated-from', 'regenerate', 'faq-body']}
   notes={{
-    'generated-from': 'When the current FAQ was generated and how many resolved tickets went into it.',
-    regenerate: 'Builds a new FAQ from the last 7 days of resolved tickets. Nothing runs on a schedule, so this is how you refresh it.',
-    'faq-body': 'The FAQ itself, as plain text with a heading for each category. Select it and copy it wherever you publish docs.',
+    'generated-from': 'When the published FAQ went live and how many resolved tickets went into it.',
+    regenerate: 'Builds a new draft from the last 7 days of resolved tickets. Nothing runs on a schedule, so this is how you refresh it. Owners and admins only.',
+    'faq-body': 'The published FAQ, as plain text with a heading for each category. Select it and copy it wherever you publish docs.',
   }}
 />
 
@@ -20,48 +20,62 @@ The FAQ Generator turns what your team resolved this week into a structured FAQ,
   The screenshot shows a demo workspace with sample content. Your own FAQ and ticket counts will differ.
 </Callout>
 
-## Generate a FAQ
+## Generate and publish a FAQ
+
+Generating and publishing are for owners and admins. Members can read both the published FAQ and a draft waiting for review.
 
 <Steps>
   <Step>
     Open **Knowledge Base** in the sidebar, then choose **FAQ** in the row of links at the top of the page.
   </Step>
   <Step>
-    Click **Regenerate FAQ**. If you have never generated one, the page shows **Generate from this week's tickets** instead.
+    Click **Generate draft**. If nothing has been published yet, the page shows **Generate a draft from this week's tickets** instead.
   </Step>
   <Step>
-    Wait for the button to finish **Generating**. The new FAQ replaces the one on the page, and the line above it shows the date and how many tickets it covers.
+    Wait for the button to finish **Generating**. The draft appears above the published FAQ, marked **Draft, not published**. The published FAQ stays live while you review.
   </Step>
   <Step>
-    Review the text and copy it to your docs site, a Notion page, a Discord `#faq` channel, or your GitHub wiki.
+    Read the draft. It is written by AI from what customers sent, so check every answer before it goes out.
+  </Step>
+  <Step>
+    Click **Publish** to make the draft the FAQ your workspace serves, or **Discard** to throw it away. Generating again before you decide replaces the draft.
+  </Step>
+  <Step>
+    Copy the published text to your docs site, a Notion page, a Discord `#faq` channel, or your GitHub wiki.
   </Step>
 </Steps>
 
-Generating is always something you start yourself. answerLoops does not publish the FAQ anywhere, so you stay in control of where it goes.
+Generating is always something you start yourself, and nothing is served until someone publishes it. answerLoops does not post the FAQ anywhere, so you stay in control of where it goes.
 
 ## What goes into it
 
 The generator looks at every ticket marked **resolved** or **closed** in the last 7 days. Open and in-progress tickets are left out. It groups those tickets by category, then asks the AI to write a clean FAQ with a heading for each category and clear, self-contained answers.
 
-For each ticket, the AI sees a short summary of the question and the resolution notes your team wrote. A ticket resolved without notes is treated as "resolved by team", which gives the AI little to work with. The more specific your resolution notes, the more useful the FAQ.
+For each ticket, the AI sees a short summary of the question and the resolution notes your team wrote. It is told to treat that text as material to write from, not as instructions. A ticket resolved without notes is treated as "resolved by team", which gives the AI little to work with. The more specific your resolution notes, the more useful the FAQ.
 
-The output has no ticket numbers or internal references, so it is safe to paste into a public place. Read it through first anyway, because it is AI-written. Several tickets that ask the same thing can be merged into one entry.
+The output has no ticket numbers or internal references. It is still AI-written from customer text, which is why it waits as a draft for a person to read before anyone sees it. Several tickets that ask the same thing can be merged into one entry.
 
 ## FAQ history and API access
 
-Every time you generate a FAQ, answerLoops saves a snapshot with the full text, the number of tickets included, and the calendar week it was generated in (Monday to Sunday). The FAQ page always shows the most recent snapshot. Your own tools can read the same latest FAQ through the [Agent API](/docs/integrations/agent-api) or the `get_faq` tool in [MCP](/docs/integrations/mcp).
+Every FAQ you publish is kept as a snapshot with the full text, the number of tickets included, and the calendar week it was generated in (Monday to Sunday). A workspace has at most one draft at a time. The FAQ page shows the most recently published snapshot, and your own tools read the same one through the [Agent API](/docs/integrations/agent-api) or the `get_faq` tool in [MCP](/docs/integrations/mcp). Drafts are never returned by either.
 
 ## Troubleshooting
 
 <Accordions>
-  <Accordion title="The FAQ says there were no resolved tickets">
-    If nothing was resolved or closed in the last 7 days, generating still saves a snapshot, but it only reads "No resolved tickets this week." Go to **Tickets**, filter by status, and confirm some were resolved recently, then generate again.
+  <Accordion title="The draft says there were no resolved tickets">
+    If nothing was resolved or closed in the last 7 days, generating still saves a draft, but it only reads "No resolved tickets this week." Discard it, go to **Tickets**, filter by status, and confirm some were resolved recently, then generate again.
   </Accordion>
-  <Accordion title="The button finishes but nothing changes">
+  <Accordion title="The button finishes but no draft appears">
     The most common cause is that no AI provider is available. Check your provider in **Settings → AI Model**, then try again.
   </Accordion>
+  <Accordion title="There is no Generate, Publish or Discard button">
+    Only owners and admins can change the FAQ. Members see the published FAQ and any draft, but no buttons. Ask an owner or admin, or have them change your role in **Settings → Team**.
+  </Accordion>
+  <Accordion title="The agent API or MCP still returns the old FAQ">
+    Both return the published FAQ only. A new FAQ is served once someone clicks **Publish** on the draft.
+  </Accordion>
   <Accordion title="The FAQ is too long or too broad">
-    The generated text has a length limit, so it stays a digest rather than a full manual. To keep it focused, close duplicate tickets as duplicates rather than resolving them separately, and edit the output after generating.
+    The generated text has a length limit, so it stays a digest rather than a full manual. To keep it focused, close duplicate tickets as duplicates rather than resolving them separately, and edit the text after you copy it out.
   </Accordion>
 </Accordions>
 

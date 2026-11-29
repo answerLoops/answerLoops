@@ -22,7 +22,7 @@ icon: Code
   ]}
   outcomes={[
     { tone: 'post', title: 'Search the knowledge base', text: 'GET /api/v1/agent/kb/search returns matching published articles with a score.' },
-    { tone: 'post', title: 'Read the FAQ and tickets', text: 'GET /api/v1/agent/faq returns the latest FAQ digest. GET /api/v1/agent/tickets lists tickets with optional filters.' },
+    { tone: 'post', title: 'Read the FAQ and tickets', text: 'GET /api/v1/agent/faq returns the latest published FAQ digest. GET /api/v1/agent/tickets lists tickets with optional filters.' },
     { tone: 'post', title: 'Open a ticket', text: 'POST /api/v1/agent/tickets creates a ticket and returns its ID once triage and drafting finish. An idempotency key makes retries safe.' },
     { tone: 'post', title: 'Generate an answer', text: 'POST /api/v1/agent/answers returns a grounded answer with a confidence score, without opening a ticket.' },
   ]}
@@ -74,7 +74,7 @@ Every key carries a set of least-privilege scopes. Each operation requires exact
 | Scope | Grants | Operations |
 |---|---|---|
 | `kb:read` | Search the knowledge base | `GET /api/v1/agent/kb/search`, MCP `search_kb` |
-| `faq:read` | Read the latest FAQ digest | `GET /api/v1/agent/faq`, MCP `get_faq` |
+| `faq:read` | Read the latest published FAQ digest | `GET /api/v1/agent/faq`, MCP `get_faq` |
 | `tickets:read` | List support tickets | `GET /api/v1/agent/tickets`, MCP `get_tickets` |
 | `tickets:write` | Open tickets on behalf of a user | `POST /api/v1/agent/tickets`, MCP `create_ticket` |
 | `answers:write` | Generate grounded answers | `POST /api/v1/agent/answers`, MCP `generate_answer` |
@@ -90,7 +90,7 @@ All paths below are relative to your base URL: `https://answerloops.com` on the 
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/v1/agent/kb/search` | Semantic search over published KB articles |
-| `GET` | `/api/v1/agent/faq` | Fetch the most recently generated FAQ digest |
+| `GET` | `/api/v1/agent/faq` | Fetch the most recently published FAQ digest |
 | `GET` | `/api/v1/agent/tickets` | List tickets, optionally filtered |
 | `POST` | `/api/v1/agent/tickets` | Open a new ticket — runs the same AI triage pipeline as every other channel |
 | `POST` | `/api/v1/agent/answers` | Generate a KB-grounded answer with a confidence score, without opening a ticket |
@@ -115,7 +115,7 @@ curl -H "Authorization: Bearer al_live_..." \
   https://your-instance.example.com/api/v1/agent/faq
 ```
 
-No parameters. Returns the latest weekly FAQ digest, or `{ "message": "No FAQ has been generated for this organization yet." }`.
+No parameters. Returns the latest published FAQ digest, or `{ "message": "No FAQ has been published for this organization yet." }`.
 
 ### GET /api/v1/agent/tickets
 

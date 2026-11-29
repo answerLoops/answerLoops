@@ -1229,6 +1229,9 @@ async function main() {
       weekEnd: new Date(end - DAY).toISOString().slice(0, 10),
       ticketCount: randInt(14, 24),
       generatedAt: iso(end + 2 * HOUR),
+      // Past weeks' FAQs were reviewed and published; new ones start as drafts.
+      status: 'published',
+      publishedAt: iso(end + 3 * HOUR),
       // The FAQ page shows this text as-is (no markdown rendering), so keep it plain.
       content: `Frequently asked this week\n\n${entries.map(([q, a], i) => `${i + 1}. ${q}\n${a}\n`).join('\n')}`,
     }
