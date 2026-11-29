@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/auth/org', () => ({ requireOrgAccess: h.requireOrgAccess }))
+vi.mock('@/lib/db/queries/orgs', () => ({ getOrg: async () => ({ id: 5, name: 'Acme' }) }))
 vi.mock('@/lib/billing/entitlements-server', () => ({ orgHasFeature: h.orgHasFeature }))
 vi.mock('@/lib/db/queries/widget-logos', () => ({
   getWidgetLogoVersion: h.getWidgetLogoVersion,
