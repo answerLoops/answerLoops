@@ -46,7 +46,8 @@ import { GAP_CLASS, threadLayout, type RowLayout } from '@/lib/widget/thread-lay
 import { REPLY_FAILURE_COPY, classifyReplyFailure, type ReplyFailure } from '@/lib/widget/reply-failure'
 import { AnswerFeedback, type AnswerFeedbackConfig } from './answer-feedback'
 import { CopyReply } from './copy-reply'
-import { LogoAvatar, WelcomeAvatar } from './welcome-avatar'
+import { WelcomeAvatar } from './welcome-avatar'
+import { AssistantAvatar, PoweredBy, REPLY_BUBBLE_CLASS, VISITOR_BUBBLE_CLASS, WelcomeCard, WidgetHeader } from './widget-frame'
 import { followUpCallIds, latestFollowUpCallId } from '@/lib/widget/follow-up-thread'
 import {
   isWidgetLeadSignal,
@@ -289,10 +290,6 @@ const EMPTY_QUESTIONS: string[] = []
 // For a message the chat draws nothing for; MessageRow returns null for it anyway.
 const HIDDEN_ROW: RowLayout = { gap: 'none', avatar: false }
 
-const AssistantAvatar = ({ logoUrl }: { logoUrl: string | null }) => (
-  <LogoAvatar logoUrl={logoUrl} size={24} className="mr-2 mt-0.5 self-start" testId="reply-avatar" />
-)
-
 /**
  * Shown in the conversation when a reply did not come through: plain words for
  * the kind of problem, in the assistant's own bubble, and a Retry that sends the
@@ -394,7 +391,7 @@ const MessageRow = memo(
     if (message.role === 'user') {
       return (
         <div className={`flex justify-end ${GAP_CLASS[layout.gap]}`}>
-          <div className="max-w-[min(80%,28rem)] rounded-2xl rounded-br-sm bg-brand-600 px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words text-on-brand">
+          <div className={VISITOR_BUBBLE_CLASS}>
             {typeof message.content === 'string' ? message.content : ''}
           </div>
         </div>
@@ -431,11 +428,7 @@ const MessageRow = memo(
                 takes no space between messages) and wraps below it on a touch screen. */}
             <div className="flex flex-wrap items-end justify-start">
               {layout.avatar ? <AssistantAvatar logoUrl={logoUrl} /> : <AvatarSpace />}
-              {/* Capped so lines stay a comfortable length on a wide panel; at phone width it uses the full row. */}
-              <div
-                ref={bubbleRef}
-                className="max-w-[min(calc(100%-2rem),28rem)] rounded-2xl rounded-bl-sm bg-gray-100 px-3.5 py-2.5 text-xs leading-relaxed break-words text-gray-800"
-              >
+              <div ref={bubbleRef} className={REPLY_BUBBLE_CLASS}>
                 <ChatMarkdown text={text} />
               </div>
               {/* Only on the reply's text, never on a card-only message, and only once it has finished arriving. */}
@@ -1084,15 +1077,7 @@ function WidgetChatBody({
       style={brandStyle ? (brandStyle as CSSProperties) : undefined}
       data-brand-colored={brandStyle ? 'true' : undefined}
     >
-      {/* Header */}
-      <div className="flex items-center gap-2.5 px-4 py-3 border-b border-gray-100 bg-white shrink-0">
-        {/* A light tint of the brand color, like the reply avatars: the logo mark is dark,
-              so it stays visible on any brand color, including a very dark one. */}
-        <LogoAvatar logoUrl={logoUrl} size={28} testId="header-avatar" />
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold text-gray-900 text-sm truncate">{title ?? `${orgName} Support`}</p>
-          <p className="text-xs text-green-500 font-medium">Online</p>
-        </div>
+      <WidgetHeader title={title} orgName={orgName} logoUrl={logoUrl}>
         {ready && messages.length > 0 && (
           <button
             type="button"
@@ -1107,7 +1092,7 @@ function WidgetChatBody({
             <span className="max-[300px]:hidden">New chat</span>
           </button>
         )}
-      </div>
+      </WidgetHeader>
 
       {/* Nothing below until this browser's saved conversation has been read. */}
       {!ready ? (
@@ -1153,32 +1138,7 @@ function WidgetChatBody({
           <div className="relative flex min-h-0 flex-1 flex-col">
           <div ref={setThreadEl} className="flex-1 overflow-y-auto px-4 py-4" data-testid="chat-thread">
             {messages.length === 0 && (
-              <div
-                className="-mx-4 -mt-4 bg-gradient-to-b from-brand-50 to-white px-5 pb-5 pt-9 text-center"
-                data-testid="welcome-card"
-              >
-                <div className="mb-3">
-                  <WelcomeAvatar logoUrl={logoUrl} />
-                </div>
-                <h2 className="mx-auto max-w-[20rem] break-words text-base font-semibold leading-snug text-gray-900">
-                  {welcome ?? '👋 Hi! How can I help you today?'}
-                </h2>
-                {starterQuestions.length > 0 && (
-                  <div className="mt-5 flex flex-wrap justify-center gap-2" data-testid="starter-questions">
-                    {starterQuestions.map((question) => (
-                      <button
-                        key={question}
-                        type="button"
-                        onClick={() => sendMessage(question)}
-                        disabled={isLoading}
-                        className="min-h-11 max-w-full break-words rounded-2xl border border-brand-300 bg-white px-3.5 py-2.5 text-center text-xs font-medium leading-snug text-gray-800 shadow-sm transition-colors hover:border-brand-400 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2 disabled:opacity-50"
-                      >
-                        {question}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <WelcomeCard welcome={welcome} logoUrl={logoUrl} starterQuestions={starterQuestions} onPick={sendMessage} disabled={isLoading} />
             )}
 
             {messages.map((m) => (
@@ -1284,9 +1244,7 @@ function WidgetChatBody({
               busy={isLoading}
               boxRef={questionBoxRef}
             />
-            {showBranding && (
-              <p className="text-center text-[0.625rem] text-gray-300 mt-2">Powered by answerLoops</p>
-            )}
+            {showBranding && <PoweredBy />}
           </div>
         </>
       )}
