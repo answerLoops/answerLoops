@@ -45,8 +45,8 @@ async function dispatch(
 ): Promise<string | null> {
   if (platform === 'github' && ticketId) {
     const ticket = await getTicketById(ticketId, orgId)
-    if (!ticket?.source_channel_id || !ticket?.source_message_id) return null
-    return postReplyToGithub(ticket.source_channel_id, ticket.source_message_id, content, orgId)
+    if (!ticket) return null
+    return postReplyToGithub(ticket, content, orgId)
   }
   return postReply(channelId, content, orgId, platform, ticketId, slackChannelId, slackThreadTs)
 }
