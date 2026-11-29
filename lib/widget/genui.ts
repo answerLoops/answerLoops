@@ -16,6 +16,7 @@ export const GENUI_TOOL_NAMES = {
   steps: 'show_steps',
   checklist: 'show_checklist',
   keyFacts: 'show_key_facts',
+  timeline: 'show_timeline',
   choices: 'show_choices',
   callout: 'show_callout',
   linkCard: 'show_link_card',
@@ -72,6 +73,23 @@ export const keyFactsSchema = z.object({
     .max(4),
 })
 
+/**
+ * Stages something moves through over time (how a request is reviewed, the
+ * phases of a trial), in order, unlike steps, which are actions the visitor
+ * takes. `current` optionally marks where things stand, as a stage number
+ * counted from 1; it must name one of the stages.
+ */
+export const timelineSchema = z
+  .object({
+    title: z.string().trim().min(1).max(80),
+    stages: z
+      .array(z.object({ label: z.string().trim().min(1).max(60), detail: z.string().trim().min(1).max(160) }))
+      .min(3)
+      .max(6),
+    current: z.number().int().min(1).max(6).optional(),
+  })
+  .refine((t) => t.current === undefined || t.current <= t.stages.length, { path: ['current'] })
+
 export const choicesSchema = z.object({
   prompt: z.string().min(1).max(160),
   options: z.array(z.object({ label: z.string().min(1).max(60) })).min(2).max(5),
@@ -118,6 +136,7 @@ export const contactSchema = z.object({
 export type StepsData = z.infer<typeof stepsSchema>
 export type ChecklistData = z.infer<typeof checklistSchema>
 export type KeyFactsData = z.infer<typeof keyFactsSchema>
+export type TimelineData = z.infer<typeof timelineSchema>
 export type ChoicesData = z.infer<typeof choicesSchema>
 export type FollowUpsData = z.infer<typeof followUpsSchema>
 export type CalloutData = z.infer<typeof calloutSchema>
