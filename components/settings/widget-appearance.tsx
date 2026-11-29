@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+import { WidgetPreview } from '@/components/settings/widget-preview'
 import { resetWidgetAppearanceAction, saveWidgetAppearanceAction } from '@/lib/actions/widget'
 import { LOGO_ERROR_MESSAGES, LOGO_MAX_BYTES } from '@/lib/images/logo-limits'
 import {
@@ -32,12 +33,15 @@ export function WidgetAppearanceSettings({
   customizationAvailable,
   initialAppearance,
   initialLogoUrl = null,
+  orgName = 'Your workspace',
 }: {
   canManage: boolean
   customizationAvailable: boolean
   initialAppearance: WidgetAppearance
   /** The address of the workspace's current logo, or null for the answerLoops mark. */
   initialLogoUrl?: string | null
+  /** The workspace's name, for the default chat title in the preview. */
+  orgName?: string
 }) {
   const [saved, setSaved] = useState<WidgetAppearance>(initialAppearance)
   const [title, setTitle] = useState(initialAppearance.title ?? '')
@@ -74,6 +78,15 @@ export function WidgetAppearanceSettings({
   const startersResult = normalizeStarterQuestions(starters)
   const starterCount = starters.split(/\r?\n/).filter((line) => line.trim() !== '').length
   const startersValid = startersResult.ok
+  // What the preview shows while typing: the cleaned questions once they are
+  // valid, otherwise the first few lines as typed, so it keeps up with every key.
+  const previewStarters = startersResult.ok
+    ? startersResult.value
+    : starters
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line !== '')
+        .slice(0, WIDGET_STARTER_QUESTIONS_MAX)
 
   const unchanged =
     title.trim() === (saved.title ?? '') &&
@@ -199,324 +212,341 @@ export function WidgetAppearanceSettings({
     'w-full rounded border border-gray-200 bg-white px-3 py-2 text-base text-gray-700 disabled:bg-gray-50 disabled:text-gray-400 sm:text-xs'
 
   return (
-    <div className="space-y-3 border-t border-gray-100 pt-3" data-testid="widget-appearance">
-      <div>
-        <p className="text-xs font-medium text-gray-900">Widget appearance</p>
-        <p className="text-[0.6875rem] text-gray-500">
-          Make the chat look like your own: the title in its header, the first thing visitors see, and your brand color.
-        </p>
-      </div>
-
-      {locked && (
-        <div
-          className="space-y-2 rounded-md border border-brand-100 bg-brand-50 px-3 py-2.5"
-          data-testid="widget-appearance-locked"
-        >
-          <p className="text-[0.6875rem] text-gray-700">
-            Customizing the widget is included with Pro and above. On your current plan the chat keeps the answerLoops look.
+    // The preview sits beside the controls on a wide screen and below them otherwise.
+    <div className="grid gap-6 border-t border-gray-100 pt-3 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start" data-testid="widget-appearance">
+      <div className="min-w-0 space-y-3">
+        <div>
+          <p className="text-xs font-medium text-gray-900">Widget appearance</p>
+          <p className="text-[0.6875rem] text-gray-500">
+            Make the chat look like your own: the title in its header, the first thing visitors see, and your brand color.
           </p>
-          <Link
-            href="/billing"
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-brand-600 px-4 text-xs font-medium text-white hover:bg-brand-700 sm:min-h-8 sm:w-auto"
-          >
-            Upgrade to customize
-          </Link>
         </div>
-      )}
 
-      {!canManage && !locked && (
-        <p className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-[0.6875rem] text-gray-600">
-          Only owners and admins can change this.
-        </p>
-      )}
-
-      <div className="space-y-2" data-testid="widget-logo-control">
-        <p className="text-[0.6875rem] font-medium text-gray-700" id="widget-logo-label">
-          Logo
-        </p>
-        <div className="flex flex-wrap items-center gap-3">
+        {locked && (
           <div
-            className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-brand-50"
-            data-testid="widget-logo-preview"
+            className="space-y-2 rounded-md border border-brand-100 bg-brand-50 px-3 py-2.5"
+            data-testid="widget-appearance-locked"
           >
-            {logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={logoUrl} src={logoUrl} alt="Your chat logo" width={64} height={64} className="h-full w-full object-cover" />
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key="default-mark" src="/logo.png" alt="The answerLoops mark" width={36} height={36} className="h-9 w-9 object-contain" />
-            )}
-          </div>
-          <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <input
-              ref={fileInput}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              className="sr-only"
-              tabIndex={-1}
-              aria-labelledby="widget-logo-label"
-              data-testid="widget-logo-file"
-              disabled={!editable || logoBusy !== null}
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) void uploadLogo(file)
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => fileInput.current?.click()}
-              disabled={!editable || logoBusy !== null}
-              className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-gray-300 bg-white px-4 text-xs font-medium text-gray-800 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9 sm:w-auto"
+            <p className="text-[0.6875rem] text-gray-700">
+              Customizing the widget is included with Pro and above. On your current plan the chat keeps the answerLoops look.
+            </p>
+            <Link
+              href="/billing"
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-brand-600 px-4 text-xs font-medium text-white hover:bg-brand-700 sm:min-h-8 sm:w-auto"
             >
-              {logoBusy === 'uploading' ? 'Uploading…' : logoUrl ? 'Replace logo' : 'Upload logo'}
-            </button>
-            {logoUrl && (
+              Upgrade to customize
+            </Link>
+          </div>
+        )}
+
+        {!canManage && !locked && (
+          <p className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-[0.6875rem] text-gray-600">
+            Only owners and admins can change this.
+          </p>
+        )}
+
+        <div className="space-y-2" data-testid="widget-logo-control">
+          <p className="text-[0.6875rem] font-medium text-gray-700" id="widget-logo-label">
+            Logo
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <div
+              className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-brand-50"
+              data-testid="widget-logo-preview"
+            >
+              {logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={logoUrl} src={logoUrl} alt="Your chat logo" width={64} height={64} className="h-full w-full object-cover" />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key="default-mark" src="/logo.png" alt="The answerLoops mark" width={36} height={36} className="h-9 w-9 object-contain" />
+              )}
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <input
+                ref={fileInput}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="sr-only"
+                tabIndex={-1}
+                aria-labelledby="widget-logo-label"
+                data-testid="widget-logo-file"
+                disabled={!editable || logoBusy !== null}
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) void uploadLogo(file)
+                }}
+              />
               <button
                 type="button"
-                onClick={removeLogo}
+                onClick={() => fileInput.current?.click()}
                 disabled={!editable || logoBusy !== null}
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-gray-200 bg-white px-4 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9 sm:w-auto"
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-gray-300 bg-white px-4 text-xs font-medium text-gray-800 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9 sm:w-auto"
               >
-                {logoBusy === 'removing' ? 'Removing…' : 'Remove'}
+                {logoBusy === 'uploading' ? 'Uploading…' : logoUrl ? 'Replace logo' : 'Upload logo'}
               </button>
+              {logoUrl && (
+                <button
+                  type="button"
+                  onClick={removeLogo}
+                  disabled={!editable || logoBusy !== null}
+                  className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-gray-200 bg-white px-4 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9 sm:w-auto"
+                >
+                  {logoBusy === 'removing' ? 'Removing…' : 'Remove'}
+                </button>
+              )}
+            </div>
+          </div>
+          <p className="text-[0.6875rem] text-gray-500">
+            Shown in the chat header, beside each reply and on the chat bubble. PNG, JPEG or WebP, up to 1 MB. We crop it to a square and shrink it.
+          </p>
+          {logoError && (
+            <p className="break-words text-[0.6875rem] text-red-600" role="alert">
+              {logoError}
+            </p>
+          )}
+          {logoNote && (
+            <p className="break-words text-[0.6875rem] text-gray-600" role="status">
+              {logoNote}
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="widget-title" className="block text-[0.6875rem] font-medium text-gray-700">
+            Chat title
+          </label>
+          <input
+            id="widget-title"
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={WIDGET_TITLE_MAX_CHARS}
+            disabled={!editable}
+            placeholder="Acme Support"
+            className={inputClass}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[0.6875rem] text-gray-500">
+              {title.length} / {WIDGET_TITLE_MAX_CHARS}
+            </span>
+            {fieldError?.field === 'title' && (
+              <p className="break-words text-[0.6875rem] text-red-600">{fieldError.error}</p>
             )}
           </div>
         </div>
-        <p className="text-[0.6875rem] text-gray-500">
-          Shown in the chat header, beside each reply and on the chat bubble. PNG, JPEG or WebP, up to 1 MB. We crop it to a square and shrink it.
-        </p>
-        {logoError && (
-          <p className="break-words text-[0.6875rem] text-red-600" role="alert">
-            {logoError}
-          </p>
-        )}
-        {logoNote && (
-          <p className="break-words text-[0.6875rem] text-gray-600" role="status">
-            {logoNote}
-          </p>
-        )}
-      </div>
 
-      <div className="space-y-1">
-        <label htmlFor="widget-title" className="block text-[0.6875rem] font-medium text-gray-700">
-          Chat title
-        </label>
-        <input
-          id="widget-title"
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          maxLength={WIDGET_TITLE_MAX_CHARS}
-          disabled={!editable}
-          placeholder="Acme Support"
-          className={inputClass}
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[0.6875rem] text-gray-500">
-            {title.length} / {WIDGET_TITLE_MAX_CHARS}
-          </span>
-          {fieldError?.field === 'title' && (
-            <p className="break-words text-[0.6875rem] text-red-600">{fieldError.error}</p>
-          )}
-        </div>
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="widget-welcome" className="block text-[0.6875rem] font-medium text-gray-700">
-          Welcome message
-        </label>
-        <textarea
-          id="widget-welcome"
-          value={welcome}
-          onChange={(e) => setWelcome(e.target.value)}
-          maxLength={WIDGET_WELCOME_MAX_CHARS}
-          rows={3}
-          disabled={!editable}
-          placeholder="Hi! Ask us anything about your order."
-          className={`${inputClass} resize-y`}
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[0.6875rem] text-gray-500">
-            {welcome.length} / {WIDGET_WELCOME_MAX_CHARS}
-          </span>
-          {fieldError?.field === 'welcome' && (
-            <p className="break-words text-[0.6875rem] text-red-600">{fieldError.error}</p>
-          )}
-        </div>
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="widget-starter-questions" className="block text-[0.6875rem] font-medium text-gray-700">
-          Starter questions
-        </label>
-        <label
-          htmlFor="widget-starter-enabled"
-          className={`flex min-h-11 items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2 ${editable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
-        >
-          <input
-            id="widget-starter-enabled"
-            type="checkbox"
-            role="switch"
-            aria-checked={startersOn}
-            checked={startersOn}
-            onChange={(e) => setStartersOn(e.target.checked)}
+        <div className="space-y-1">
+          <label htmlFor="widget-welcome" className="block text-[0.6875rem] font-medium text-gray-700">
+            Welcome message
+          </label>
+          <textarea
+            id="widget-welcome"
+            value={welcome}
+            onChange={(e) => setWelcome(e.target.value)}
+            maxLength={WIDGET_WELCOME_MAX_CHARS}
+            rows={3}
             disabled={!editable}
-            className="h-5 w-5 shrink-0 accent-brand-600"
+            placeholder="Hi! Ask us anything about your order."
+            className={`${inputClass} resize-y`}
           />
-          <span className="min-w-0 text-xs text-gray-800">
-            Show starter questions
-            <span className="block text-[0.6875rem] text-gray-500">
-              Switch off to hide the buttons without deleting your questions.
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[0.6875rem] text-gray-500">
+              {welcome.length} / {WIDGET_WELCOME_MAX_CHARS}
             </span>
-          </span>
-        </label>
-        <textarea
-          id="widget-starter-questions"
-          value={starters}
-          onChange={(e) => setStarters(e.target.value)}
-          rows={4}
-          disabled={!editable}
-          placeholder={'How does it work?\nWhat does it cost?'}
-          spellCheck={false}
-          className={`${inputClass} resize-y`}
-        />
-        <p className="text-[0.6875rem] text-gray-500">
-          One question per line. They appear as buttons under the greeting; tapping one sends it. Up to {WIDGET_STARTER_QUESTIONS_MAX}, {WIDGET_STARTER_QUESTION_MAX_CHARS} characters each.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[0.6875rem] text-gray-500">
-            {starterCount} / {WIDGET_STARTER_QUESTIONS_MAX} questions
-          </span>
-          {!startersValid && (
-            <p className="break-words text-[0.6875rem] text-red-600">{STARTER_QUESTIONS_LIMIT_MESSAGE}</p>
-          )}
-          {fieldError?.field === 'starterQuestions' && startersValid && (
-            <p className="break-words text-[0.6875rem] text-red-600">{fieldError.error}</p>
-          )}
+            {fieldError?.field === 'welcome' && (
+              <p className="break-words text-[0.6875rem] text-red-600">{fieldError.error}</p>
+            )}
+          </div>
         </div>
-      </div>
 
-      <div className="space-y-1">
-        <label
-          htmlFor="widget-follow-ups-enabled"
-          className={`flex min-h-11 items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2 ${editable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
-        >
-          <input
-            id="widget-follow-ups-enabled"
-            type="checkbox"
-            role="switch"
-            aria-checked={followUpsOn}
-            checked={followUpsOn}
-            onChange={(e) => setFollowUpsOn(e.target.checked)}
-            disabled={!editable}
-            className="h-5 w-5 shrink-0 accent-brand-600"
-          />
-          <span className="min-w-0 text-xs text-gray-800">
-            Suggest follow-up questions
-            <span className="block text-[0.6875rem] text-gray-500">
-              After some answers, the chat offers a few questions the visitor might ask next, taken from your knowledge base.
+        <div className="space-y-1">
+          <label htmlFor="widget-starter-questions" className="block text-[0.6875rem] font-medium text-gray-700">
+            Starter questions
+          </label>
+          <label
+            htmlFor="widget-starter-enabled"
+            className={`flex min-h-11 items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2 ${editable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
+          >
+            <input
+              id="widget-starter-enabled"
+              type="checkbox"
+              role="switch"
+              aria-checked={startersOn}
+              checked={startersOn}
+              onChange={(e) => setStartersOn(e.target.checked)}
+              disabled={!editable}
+              className="h-5 w-5 shrink-0 accent-brand-600"
+            />
+            <span className="min-w-0 text-xs text-gray-800">
+              Show starter questions
+              <span className="block text-[0.6875rem] text-gray-500">
+                Switch off to hide the buttons without deleting your questions.
+              </span>
             </span>
-          </span>
-        </label>
-      </div>
-
-      <div className="space-y-1">
-        <label
-          htmlFor="widget-source-links-enabled"
-          className={`flex min-h-11 items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2 ${editable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
-        >
-          <input
-            id="widget-source-links-enabled"
-            type="checkbox"
-            role="switch"
-            aria-checked={sourceLinksOn}
-            checked={sourceLinksOn}
-            onChange={(e) => setSourceLinksOn(e.target.checked)}
+          </label>
+          <textarea
+            id="widget-starter-questions"
+            value={starters}
+            onChange={(e) => setStarters(e.target.value)}
+            rows={4}
             disabled={!editable}
-            className="h-5 w-5 shrink-0 accent-brand-600"
-          />
-          <span className="min-w-0 text-xs text-gray-800">
-            Show source links under answers
-            <span className="block text-[0.6875rem] text-gray-500">
-              Each answer lists up to three of your published pages it drew on. Only articles imported from a web page have a link.
-            </span>
-          </span>
-        </label>
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="widget-brand-color" className="block text-[0.6875rem] font-medium text-gray-700">
-          Brand color
-        </label>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="color"
-            aria-label="Pick a brand color"
-            value={previewColor}
-            onChange={(e) => setColor(e.target.value)}
-            disabled={!editable}
-            className="h-11 w-14 shrink-0 cursor-pointer rounded border border-gray-200 bg-white p-1 disabled:cursor-not-allowed disabled:opacity-50 sm:h-9"
-          />
-          <input
-            id="widget-brand-color"
-            type="text"
-            value={color}
-            onChange={(e) => setColor(e.target.value)}
-            maxLength={7}
-            disabled={!editable}
-            placeholder={DEFAULT_WIDGET_BRAND_COLOR}
+            placeholder={'How does it work?\nWhat does it cost?'}
             spellCheck={false}
-            autoCapitalize="off"
-            aria-invalid={!colorValid}
-            className={`${inputClass} min-w-0 flex-1 font-mono sm:max-w-[10rem]`}
+            className={`${inputClass} resize-y`}
           />
+          <p className="text-[0.6875rem] text-gray-500">
+            One question per line. They appear as buttons under the greeting; tapping one sends it. Up to {WIDGET_STARTER_QUESTIONS_MAX}, {WIDGET_STARTER_QUESTION_MAX_CHARS} characters each.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[0.6875rem] text-gray-500">
+              {starterCount} / {WIDGET_STARTER_QUESTIONS_MAX} questions
+            </span>
+            {!startersValid && (
+              <p className="break-words text-[0.6875rem] text-red-600">{STARTER_QUESTIONS_LIMIT_MESSAGE}</p>
+            )}
+            {fieldError?.field === 'starterQuestions' && startersValid && (
+              <p className="break-words text-[0.6875rem] text-red-600">{fieldError.error}</p>
+            )}
+          </div>
         </div>
-        <p className="mt-2 text-[0.6875rem] font-medium text-gray-500">Preview</p>
-        <div
-          aria-hidden="true"
-          className="mt-1 flex min-h-10 cursor-default select-none items-center justify-center rounded-lg px-3 py-2 text-center text-xs font-medium sm:max-w-xs"
-          style={{ backgroundColor: previewColor, color: previewText }}
-          data-testid="widget-brand-preview"
-        >
-          Sample button
+
+        <div className="space-y-1">
+          <label
+            htmlFor="widget-follow-ups-enabled"
+            className={`flex min-h-11 items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2 ${editable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
+          >
+            <input
+              id="widget-follow-ups-enabled"
+              type="checkbox"
+              role="switch"
+              aria-checked={followUpsOn}
+              checked={followUpsOn}
+              onChange={(e) => setFollowUpsOn(e.target.checked)}
+              disabled={!editable}
+              className="h-5 w-5 shrink-0 accent-brand-600"
+            />
+            <span className="min-w-0 text-xs text-gray-800">
+              Suggest follow-up questions
+              <span className="block text-[0.6875rem] text-gray-500">
+                After some answers, the chat offers a few questions the visitor might ask next, taken from your knowledge base.
+              </span>
+            </span>
+          </label>
         </div>
-        <p className="pt-1 text-[0.6875rem] text-gray-500">
-          The text on your color is chosen automatically ({previewText === '#ffffff' ? 'white' : 'dark'}) so it is always readable. Leave empty for the answerLoops blue.
-        </p>
-        {!colorValid && (
-          <p className="break-words text-[0.6875rem] text-red-600">Choose a color like #1a73e8.</p>
+
+        <div className="space-y-1">
+          <label
+            htmlFor="widget-source-links-enabled"
+            className={`flex min-h-11 items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2 ${editable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
+          >
+            <input
+              id="widget-source-links-enabled"
+              type="checkbox"
+              role="switch"
+              aria-checked={sourceLinksOn}
+              checked={sourceLinksOn}
+              onChange={(e) => setSourceLinksOn(e.target.checked)}
+              disabled={!editable}
+              className="h-5 w-5 shrink-0 accent-brand-600"
+            />
+            <span className="min-w-0 text-xs text-gray-800">
+              Show source links under answers
+              <span className="block text-[0.6875rem] text-gray-500">
+                Each answer lists up to three of your published pages it drew on. Only articles imported from a web page have a link.
+              </span>
+            </span>
+          </label>
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="widget-brand-color" className="block text-[0.6875rem] font-medium text-gray-700">
+            Brand color
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="color"
+              aria-label="Pick a brand color"
+              value={previewColor}
+              onChange={(e) => setColor(e.target.value)}
+              disabled={!editable}
+              className="h-11 w-14 shrink-0 cursor-pointer rounded border border-gray-200 bg-white p-1 disabled:cursor-not-allowed disabled:opacity-50 sm:h-9"
+            />
+            <input
+              id="widget-brand-color"
+              type="text"
+              value={color}
+              onChange={(e) => setColor(e.target.value)}
+              maxLength={7}
+              disabled={!editable}
+              placeholder={DEFAULT_WIDGET_BRAND_COLOR}
+              spellCheck={false}
+              autoCapitalize="off"
+              aria-invalid={!colorValid}
+              className={`${inputClass} min-w-0 flex-1 font-mono sm:max-w-[10rem]`}
+            />
+          </div>
+          <p className="mt-2 text-[0.6875rem] font-medium text-gray-500">Preview</p>
+          <div
+            aria-hidden="true"
+            className="mt-1 flex min-h-10 cursor-default select-none items-center justify-center rounded-lg px-3 py-2 text-center text-xs font-medium sm:max-w-xs"
+            style={{ backgroundColor: previewColor, color: previewText }}
+            data-testid="widget-brand-preview"
+          >
+            Sample button
+          </div>
+          <p className="pt-1 text-[0.6875rem] text-gray-500">
+            The text on your color is chosen automatically ({previewText === '#ffffff' ? 'white' : 'dark'}) so it is always readable. Leave empty for the answerLoops blue.
+          </p>
+          {!colorValid && (
+            <p className="break-words text-[0.6875rem] text-red-600">Choose a color like #1a73e8.</p>
+          )}
+          {fieldError?.field === 'brandColor' && colorValid && (
+            <p className="break-words text-[0.6875rem] text-red-600">{fieldError.error}</p>
+          )}
+        </div>
+
+        {editable && (
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <Button
+              size="sm"
+              onClick={save}
+              disabled={saving || resetting || unchanged || !colorValid || !startersValid}
+              className="min-h-11 w-full sm:min-h-0 sm:w-auto"
+            >
+              {saving ? 'Saving…' : 'Save appearance'}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={reset}
+              disabled={saving || resetting || nothingCustomized}
+              className="min-h-11 w-full sm:min-h-0 sm:w-auto"
+            >
+              {resetting ? 'Resetting…' : 'Reset to default'}
+            </Button>
+          </div>
         )}
-        {fieldError?.field === 'brandColor' && colorValid && (
-          <p className="break-words text-[0.6875rem] text-red-600">{fieldError.error}</p>
+        {message && (
+          <p className="break-words text-[0.6875rem] text-gray-600" role="status">
+            {message}
+          </p>
         )}
       </div>
 
-      {editable && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <Button
-            size="sm"
-            onClick={save}
-            disabled={saving || resetting || unchanged || !colorValid || !startersValid}
-            className="min-h-11 w-full sm:min-h-0 sm:w-auto"
-          >
-            {saving ? 'Saving…' : 'Save appearance'}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={reset}
-            disabled={saving || resetting || nothingCustomized}
-            className="min-h-11 w-full sm:min-h-0 sm:w-auto"
-          >
-            {resetting ? 'Resetting…' : 'Reset to default'}
-          </Button>
-        </div>
-      )}
-      {message && (
-        <p className="break-words text-[0.6875rem] text-gray-600" role="status">
-          {message}
-        </p>
-      )}
+      <div className="min-w-0 xl:sticky xl:top-4">
+        <WidgetPreview
+          orgName={orgName}
+          title={title}
+          welcome={welcome}
+          starterQuestions={startersOn ? previewStarters : []}
+          brandColor={isValidBrandColor(colorTrimmed) ? colorTrimmed.toLowerCase() : null}
+          logoUrl={logoUrl}
+          followUps={followUpsOn}
+          sourceLinks={sourceLinksOn}
+          locked={locked}
+        />
+      </div>
     </div>
   )
 }
