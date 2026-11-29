@@ -70,7 +70,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const sidebarContent = (
     <>
       <div className="border-b border-slate-200 px-4 py-5">
-        <Link href="/" className="flex items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-slate-50">
+        <Link href="/dashboard" className="flex items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-slate-50">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-300/15 bg-blue-400/10 shadow-[inset_0_1px_rgba(255,255,255,0.06)]">
             <LogoMark size={25} />
           </div>

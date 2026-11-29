@@ -12,6 +12,7 @@ import { ORDERED_PLANS, TRIAL_DAYS } from '@/lib/billing/plans'
 import { SupportedChannels } from '@/components/marketing/supported-channels'
 import { LoopBackdrop, SignInShowcase } from '@/components/auth/sign-in-showcase'
 import { RETURNING_VISITOR_COOKIE, verifyReturningVisitor } from '@/lib/auth/returning-visitor'
+import { HomeLogo } from '@/components/home-logo'
 
 export const dynamic = 'force-dynamic'
 
@@ -95,9 +96,9 @@ export default async function LoginPage({ searchParams }: Props) {
   return (
     <div className="flex min-h-screen flex-col bg-[#f5f5f3]">
       <header className="mx-auto flex w-full max-w-6xl items-center px-5 py-3 sm:px-8">
-        <Link href="/" aria-label="answerLoops home" className="inline-flex">
+        <HomeLogo>
           <Logo width={76} />
-        </Link>
+        </HomeLogo>
       </header>
 
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-5 pb-8 sm:px-8">
@@ -220,7 +221,7 @@ function ReturningSignIn({ errorMessage, idleSignOut, providers, trialHref }: Re
     <div className="flex min-h-screen bg-white">
       <div className="flex flex-1 flex-col px-5 py-8 sm:px-8 lg:w-1/2 lg:flex-none">
         <header className="flex justify-center">
-          <Link href="/" aria-label="answerLoops home" className="inline-flex">
+          <HomeLogo>
             <Image
               src="/checkout-logo.png"
               alt="answerLoops"
@@ -229,7 +230,7 @@ function ReturningSignIn({ errorMessage, idleSignOut, providers, trialHref }: Re
               priority
               className="h-auto w-[180px] sm:w-[200px]"
             />
-          </Link>
+          </HomeLogo>
         </header>
 
         <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12 text-center">
