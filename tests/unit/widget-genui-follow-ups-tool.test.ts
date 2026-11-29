@@ -20,7 +20,7 @@ describe('show_follow_ups', () => {
   it('is registered, beside the others, when they are available', () => {
     const tools = buildGenuiTools('', { followUps: { ground: async (l) => l } })
     expect(Object.keys(tools)).toContain('show_follow_ups')
-    expect(Object.keys(tools)).toHaveLength(8)
+    expect(Object.keys(tools)).toHaveLength(11)
   })
 
   it('draws the questions the check keeps, in order, with the lead-in', async () => {

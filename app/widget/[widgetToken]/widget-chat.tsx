@@ -16,6 +16,9 @@ import {
   stepsSchema,
   checklistSchema,
   keyFactsSchema,
+  timelineSchema,
+  comparisonSchema,
+  codeSnippetSchema,
 } from '@/lib/widget/genui'
 import {
   CalloutCard,
@@ -27,6 +30,9 @@ import {
   StepsCard,
   ChecklistCard,
   KeyFactsCard,
+  TimelineCard,
+  ComparisonCard,
+  CodeSnippetCard,
   WidgetActionsProvider,
 } from './genui-cards'
 import { ChatMarkdown } from './chat-markdown'
@@ -139,6 +145,42 @@ function useGenuiRenderers() {
         if (status !== 'complete') return <CardSkeleton />
         const data = parseGenuiResult(result, keyFactsSchema)
         return data ? <KeyFactsCard data={data} /> : null
+      },
+    },
+    []
+  )
+  useRenderTool(
+    {
+      name: GENUI_TOOL_NAMES.timeline,
+      parameters: timelineSchema,
+      render: ({ status, result }) => {
+        if (status !== 'complete') return <CardSkeleton />
+        const data = parseGenuiResult(result, timelineSchema)
+        return data ? <TimelineCard data={data} /> : null
+      },
+    },
+    []
+  )
+  useRenderTool(
+    {
+      name: GENUI_TOOL_NAMES.comparison,
+      parameters: comparisonSchema,
+      render: ({ status, result }) => {
+        if (status !== 'complete') return <CardSkeleton />
+        const data = parseGenuiResult(result, comparisonSchema)
+        return data ? <ComparisonCard data={data} /> : null
+      },
+    },
+    []
+  )
+  useRenderTool(
+    {
+      name: GENUI_TOOL_NAMES.codeSnippet,
+      parameters: codeSnippetSchema,
+      render: ({ status, result }) => {
+        if (status !== 'complete') return <CardSkeleton />
+        const data = parseGenuiResult(result, codeSnippetSchema)
+        return data ? <CodeSnippetCard data={data} /> : null
       },
     },
     []

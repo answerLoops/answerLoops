@@ -4,6 +4,9 @@ import {
   calloutSchema,
   checklistSchema,
   keyFactsSchema,
+  timelineSchema,
+  comparisonSchema,
+  codeSnippetSchema,
   choicesSchema,
   contactSchema,
   followUpsSchema,
@@ -34,10 +37,13 @@ const normalise = (s: string) => s.toLowerCase().replace(/\/+$/, '')
 const digitsOnly = (s: string) => s.replace(/\D/g, '')
 
 /** Whether a URL, email, phone number or figures are present in the grounded KB text. */
+const collapseSpace = (s: string) => s.replace(/\s+/g, ' ').trim()
+
 function makeGroundingCheck(groundedText: string) {
   const haystack = normalise(groundedText)
   const haystackDigits = digitsOnly(groundedText)
   let kbFigures: Set<string> | null = null
+  let kbCode: string | null = null
   return {
     /** Whether every figure in these card texts is in the knowledge base. Text without figures passes. */
     figures(values: readonly (string | undefined)[]): boolean {
@@ -53,6 +59,17 @@ function makeGroundingCheck(groundedText: string) {
     phone(phone: string): boolean {
       const d = digitsOnly(phone)
       return d.length >= 6 && haystackDigits.includes(d)
+    },
+    /**
+     * Whether every non-empty line of `code` is in the knowledge base, word for
+     * word. Runs of spaces, tabs and line breaks count as one space on both
+     * sides, so indentation and wrapping do not matter; letters, symbols and
+     * case do.
+     */
+    code(code: string): boolean {
+      kbCode ??= collapseSpace(groundedText)
+      const lines = code.split('\n').map(collapseSpace).filter((line) => line !== '')
+      return lines.length > 0 && lines.every((line) => kbCode!.includes(line))
     },
   }
 }
@@ -125,6 +142,50 @@ export function buildGenuiTools(groundedText: string | (() => string), options: 
         // Every value is a number from the knowledge base, never just words.
         if (parsed.facts.some((f) => figuresIn(f.value).length === 0)) return refused
         return grounding().figures(text) ? ok(parsed) : refused
+      },
+    }),
+
+    [GENUI_TOOL_NAMES.timeline]: createTool({
+      id: GENUI_TOOL_NAMES.timeline,
+      description: `Show a timeline card of 3-6 stages that happen over time, in order: how a process works, review stages, trial or onboarding phases. Use show_steps instead for actions the visitor takes one after another. Each stage has a short label and a one-line description taken from the knowledge base context, in plain text with no links. Never add a date or duration the knowledge base does not state. Set current (the stage number, counting from 1) only when the knowledge base or the visitor's own message makes clear which stage they are at. ${FIGURES} ${USAGE}`,
+      inputSchema: timelineSchema,
+      execute: async (input) => {
+        const parsed = timelineSchema.parse(input)
+        const text = [parsed.title, ...parsed.stages.flatMap((s) => [s.label, s.detail])]
+        // Plain text only: a stage with a link in it is not drawn at all.
+        if (text.some((t) => LINK_LIKE.test(t))) return refused
+        return grounding().figures(text) ? ok(parsed) : refused
+      },
+    }),
+
+    [GENUI_TOOL_NAMES.comparison]: createTool({
+      id: GENUI_TOOL_NAMES.comparison,
+      description: `Show a comparison card when the visitor is weighing two to four options (plans, versions or setups) and the knowledge base context describes each of them. Each option has a short title, an optional short headline value such as a price, and one to six short points. Do not use it for a single option, or when the knowledge base does not cover every option. Set highlighted (the option number, counting from 1) only when the knowledge base recommends one option or the visitor's needs clearly point to it, with an optional short highlightLabel such as "Recommended". Plain text only, with no links. ${FIGURES} ${USAGE}`,
+      inputSchema: comparisonSchema,
+      execute: async (input) => {
+        const parsed = comparisonSchema.parse(input)
+        const text = [
+          parsed.title ?? '',
+          parsed.highlightLabel ?? '',
+          ...parsed.options.flatMap((o) => [o.title, o.value ?? '', ...o.points]),
+        ]
+        // Plain text only: an option with a link in it is not drawn at all.
+        if (text.some((t) => LINK_LIKE.test(t))) return refused
+        return grounding().figures(text) ? ok(parsed) : refused
+      },
+    }),
+
+    [GENUI_TOOL_NAMES.codeSnippet]: createTool({
+      id: GENUI_TOOL_NAMES.codeSnippet,
+      description: `Show a code card with a Copy button for a command, an embed snippet or a configuration line taken word for word from the knowledge base context. Copy the code exactly; never write, change or combine code of your own, and every line must appear in the knowledge base or the card is discarded. Give it a short plain-text title and, if useful, a one-word language label such as bash, html or json. ${FIGURES} ${USAGE}`,
+      inputSchema: codeSnippetSchema,
+      execute: async (input) => {
+        const parsed = codeSnippetSchema.parse(input)
+        const labels = [parsed.title, parsed.language ?? '']
+        // The title and label are plain text: one with a link in it is not drawn.
+        if (labels.some((t) => LINK_LIKE.test(t))) return refused
+        const grounded = grounding()
+        return grounded.code(parsed.code) && grounded.figures(labels) ? ok(parsed) : refused
       },
     }),
 
