@@ -5,7 +5,7 @@ import type { FAQSnapshot, FAQSnapshotStatus } from '@/types'
 
 // A generated FAQ is saved as a draft. Only an owner or admin can publish it,
 // and only published snapshots are served (the FAQ page's live FAQ, the agent
-// API and MCP get_faq). See drizzle/0092_faq_snapshot_review.sql.
+// API and MCP get_faq). See drizzle/0093_faq_snapshot_review.sql.
 
 function toFAQ(row: typeof faqSnapshots.$inferSelect): FAQSnapshot {
   return {

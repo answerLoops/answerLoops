@@ -2,13 +2,13 @@ import { describe, it, expect } from 'vitest'
 import fs from 'fs'
 import path from 'path'
 
-// drizzle/0092_faq_snapshot_review.sql makes a generated FAQ a draft until an
+// drizzle/0093_faq_snapshot_review.sql makes a generated FAQ a draft until an
 // owner or admin publishes it. These assertions pin the parts that keep
 // existing workspaces serving their FAQ after the migration runs, keep the
 // migration safe to re-run, and keep lib/db/schema.ts in step with the SQL.
 
 const ROOT = process.cwd()
-const MIGRATION = 'drizzle/0092_faq_snapshot_review.sql'
+const MIGRATION = 'drizzle/0093_faq_snapshot_review.sql'
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), 'utf-8')
 
 // Comments stripped, so assertions only look at executable SQL.
@@ -34,8 +34,8 @@ describe(MIGRATION, () => {
   it('sorts after every other migration, so the runner applies it last', () => {
     const files = fs.readdirSync(path.join(ROOT, 'drizzle')).filter((f) => f.endsWith('.sql')).sort()
     expect(files[files.length - 1]).toBe(path.basename(MIGRATION))
-    // No other migration shares the 0092 prefix.
-    expect(files.filter((f) => f.startsWith('0092_'))).toEqual([path.basename(MIGRATION)])
+    // No other migration shares the 0093 prefix.
+    expect(files.filter((f) => f.startsWith('0093_'))).toEqual([path.basename(MIGRATION)])
   })
 
   it('separates statements with breakpoint markers so each runs on its own', () => {

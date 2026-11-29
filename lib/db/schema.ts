@@ -376,7 +376,7 @@ export const faqSnapshots = pgTable('faq_snapshots', {
   ticketCount: integer('ticket_count').notNull(),
   generatedAt: text('generated_at').notNull().default(now),
   // 'draft' until an owner or admin publishes it; only published snapshots
-  // are served (drizzle/0092_faq_snapshot_review.sql).
+  // are served (drizzle/0093_faq_snapshot_review.sql).
   status: text('status').notNull().default('draft'),
   publishedAt: text('published_at'),
   publishedBy: integer('published_by').references(() => users.id, { onDelete: 'set null' }),
