@@ -1,11 +1,12 @@
 'use client'
 
-import { createContext, useContext, useId, useState } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import {
   safeContactHref,
   safeHttpsUrl,
   type CalloutData,
   type ChoicesData,
+  type CodeSnippetData,
   type ComparisonData,
   type ContactData,
   type FollowUpsData,
@@ -15,6 +16,8 @@ import {
   type StepsData,
   type TimelineData,
 } from '@/lib/widget/genui'
+import { copyPlainText } from '@/lib/widget/reply-plain-text'
+import { COPY_CONFIRM_MS } from './copy-reply'
 
 /**
  * Prebuilt rich cards for the widget assistant.
@@ -284,6 +287,83 @@ export function ComparisonCard({ data }: { data: ComparisonData }) {
           )
         })}
       </ul>
+    </section>
+  )
+}
+
+type CopyStatus = 'idle' | 'copied' | 'failed'
+
+/**
+ * A command, embed snippet or configuration in a monospace box, with a Copy
+ * button. The code is a React text node inside <pre>, so it is shown exactly
+ * as written and never read as formatting or links. Long lines scroll sideways
+ * inside the box only; the box can be focused, so the keyboard can scroll it.
+ *
+ * Copy puts the exact code on the clipboard, the button reads "Copied" for a
+ * couple of seconds, and screen readers hear "Code copied". Nothing about
+ * copying is recorded or sent.
+ */
+export function CodeSnippetCard({ data }: { data: CodeSnippetData }) {
+  const [status, setStatus] = useState<CopyStatus>('idle')
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+    },
+    []
+  )
+
+  async function copy() {
+    const ok = await copyPlainText(data.code)
+    setStatus(ok ? 'copied' : 'failed')
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => setStatus('idle'), COPY_CONFIRM_MS)
+  }
+
+  const label = status === 'copied' ? 'Copied' : status === 'failed' ? "Couldn't copy" : 'Copy'
+
+  return (
+    <section className={`${cardBase} p-3`} aria-label={data.title}>
+      {/* The title keeps at least 8rem; when the label and Copy don't fit beside
+          it, they wrap onto their own line instead of squeezing it. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="flex min-w-32 flex-1 items-start gap-2">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0 text-brand-link" aria-hidden="true">
+            <path d="m8 9-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12" />
+          </svg>
+          <h3 className="min-w-0 flex-1 break-words text-xs font-semibold text-gray-900">{data.title}</h3>
+        </div>
+        <div className="ml-auto flex min-w-0 max-w-full items-center gap-2">
+          {data.language && (
+            <span className="min-w-0 break-all rounded bg-gray-100 px-1.5 font-mono text-[0.625rem] leading-4 text-gray-600">{data.language}</span>
+          )}
+          <button
+            type="button"
+            aria-label="Copy code"
+            onClick={() => void copy()}
+            className="inline-flex min-h-11 min-w-24 shrink-0 items-center justify-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2.5 text-[0.6875rem] font-medium text-brand-link hover:bg-brand-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2 pointer-fine:min-h-7"
+          >
+            {label}
+          </button>
+        </div>
+      </div>
+      {/* Long lines scroll sideways in here only. It can take focus, so the
+          keyboard can scroll it, and is named for screen readers. */}
+      <section
+        className="mt-2 max-h-72 overflow-auto rounded-lg bg-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2"
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A sideways-scrolling code box needs keyboard focus so arrow keys can reveal long lines.
+        tabIndex={0}
+        aria-label={`${data.title}, code`}
+      >
+        <pre className="w-max min-w-full p-3 font-mono text-[0.6875rem] leading-5 whitespace-pre text-gray-100">
+          <code>{data.code}</code>
+        </pre>
+      </section>
+      {/* Announced once per copy; the button's own name stays "Copy code". */}
+      <output className="sr-only" aria-live="polite">
+        {status === 'copied' ? 'Code copied' : status === 'failed' ? "Couldn't copy the code" : ''}
+      </output>
     </section>
   )
 }
