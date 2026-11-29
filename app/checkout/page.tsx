@@ -1,6 +1,7 @@
 import { PRICING_HREF } from '@/components/marketing/nav-shared'
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { HomeLogo } from '@/components/home-logo'
 import { redirect } from 'next/navigation'
 import { auth } from '@/auth'
 import { LogoMark } from '@/components/logo'
@@ -98,12 +99,12 @@ export default async function CheckoutPage({
     <div className="landing-monochrome brand-system min-h-screen bg-[#f5f5f3]">
       <header className="border-b border-slate-200/80 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
-          <Link href="/" className="flex items-center gap-2.5">
+          <HomeLogo className="flex items-center gap-2.5">
             <LogoMark size={28} />
             <span className="text-base font-semibold tracking-tight text-slate-950">
               answer<span className="text-blue-600">Loops</span>
             </span>
-          </Link>
+          </HomeLogo>
           <Link
             href={PRICING_HREF}
             className="text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
