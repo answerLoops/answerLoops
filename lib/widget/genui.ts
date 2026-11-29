@@ -17,6 +17,7 @@ export const GENUI_TOOL_NAMES = {
   checklist: 'show_checklist',
   keyFacts: 'show_key_facts',
   timeline: 'show_timeline',
+  comparison: 'show_comparison',
   choices: 'show_choices',
   callout: 'show_callout',
   linkCard: 'show_link_card',
@@ -90,6 +91,31 @@ export const timelineSchema = z
   })
   .refine((t) => t.current === undefined || t.current <= t.stages.length, { path: ['current'] })
 
+/**
+ * Two to four options side by side (plans, versions, setups), each with a
+ * title, an optional headline value such as a price, and a few short points.
+ * `highlighted` optionally marks one option, as a column number counted from 1,
+ * with a short label ("Recommended" unless another is given). Plain text only;
+ * the server checks every figure against the knowledge base and refuses links.
+ */
+export const comparisonSchema = z
+  .object({
+    title: z.string().trim().min(1).max(80).optional(),
+    options: z
+      .array(
+        z.object({
+          title: z.string().trim().min(1).max(40),
+          value: z.string().trim().min(1).max(24).optional(),
+          points: z.array(z.string().trim().min(1).max(80)).min(1).max(6),
+        })
+      )
+      .min(2)
+      .max(4),
+    highlighted: z.number().int().min(1).max(4).optional(),
+    highlightLabel: z.string().trim().min(1).max(24).optional(),
+  })
+  .refine((c) => c.highlighted === undefined || c.highlighted <= c.options.length, { path: ['highlighted'] })
+
 export const choicesSchema = z.object({
   prompt: z.string().min(1).max(160),
   options: z.array(z.object({ label: z.string().min(1).max(60) })).min(2).max(5),
@@ -137,6 +163,7 @@ export type StepsData = z.infer<typeof stepsSchema>
 export type ChecklistData = z.infer<typeof checklistSchema>
 export type KeyFactsData = z.infer<typeof keyFactsSchema>
 export type TimelineData = z.infer<typeof timelineSchema>
+export type ComparisonData = z.infer<typeof comparisonSchema>
 export type ChoicesData = z.infer<typeof choicesSchema>
 export type FollowUpsData = z.infer<typeof followUpsSchema>
 export type CalloutData = z.infer<typeof calloutSchema>
