@@ -59,17 +59,76 @@ describe('TicketContent', () => {
     expect(screen.getByText('Unsafe link')).toBeInTheDocument()
   })
 
-  it('renders safe images responsively', () => {
+  it('renders GitHub-hosted images responsively', () => {
     render(
       <TicketContent
         sourcePlatform="github"
-        content="![Architecture diagram](https://example.com/architecture.png)"
+        content="![Architecture diagram](https://github.com/user-attachments/assets/architecture.png)"
       />
     )
 
     const image = screen.getByRole('img', { name: 'Architecture diagram' })
-    expect(image).toHaveAttribute('src', 'https://example.com/architecture.png')
+    expect(image).toHaveAttribute('src', 'https://github.com/user-attachments/assets/architecture.png')
     expect(image).toHaveClass('max-w-full', 'h-auto')
+  })
+
+  it('renders images on githubusercontent.com subdomains inline', () => {
+    render(
+      <TicketContent
+        sourcePlatform="github"
+        content="![Screenshot](https://private-user-images.githubusercontent.com/1/shot.png)"
+      />
+    )
+
+    expect(screen.getByRole('img', { name: 'Screenshot' })).toHaveAttribute(
+      'src',
+      'https://private-user-images.githubusercontent.com/1/shot.png'
+    )
+  })
+
+  it('shows images from other hosts as a label without loading them', () => {
+    const { container } = render(
+      <TicketContent
+        sourcePlatform="github"
+        content="![status](https://outside.example/beacon?ref=4821)"
+      />
+    )
+
+    expect(container.querySelector('img')).toBeNull()
+    const label = screen.getByTestId('blocked-image')
+    expect(label).toHaveTextContent('Image from outside.example: status')
+    expect(label).toHaveAttribute('title', 'https://outside.example/beacon?ref=4821')
+    expect(label.tagName).toBe('SPAN')
+  })
+
+  it('does not nest a link inside a link when an outside image is wrapped in one', () => {
+    const { container } = render(
+      <TicketContent
+        sourcePlatform="github"
+        content="[![badge](https://badges.example/ci.svg)](https://example.com/ci)"
+      />
+    )
+
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('a a')).toBeNull()
+    expect(screen.getByRole('link', { name: /badges\.example/ })).toHaveAttribute('href', 'https://example.com/ci')
+  })
+
+  it('does not load images from hosts that only look like GitHub', () => {
+    const { container } = render(
+      <TicketContent
+        sourcePlatform="github"
+        content={[
+          '![a](https://github.com.outside.example/a.png)',
+          '![b](https://githubusercontent.com.outside.example/b.png)',
+          '![c](https://notgithub.com/c.png)',
+          '![d](http://github.com/user-attachments/assets/d.png)',
+        ].join('\n\n')}
+      />
+    )
+
+    expect(container.querySelector('img')).toBeNull()
+    expect(screen.getAllByTestId('blocked-image')).toHaveLength(4)
   })
 
   it('preserves attachment links in GitHub messages', () => {
