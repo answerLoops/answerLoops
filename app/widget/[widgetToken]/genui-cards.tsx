@@ -6,6 +6,7 @@ import {
   safeHttpsUrl,
   type CalloutData,
   type ChoicesData,
+  type ComparisonData,
   type ContactData,
   type FollowUpsData,
   type LinkCardData,
@@ -234,6 +235,55 @@ export function TimelineCard({ data }: { data: TimelineData }) {
           )
         })}
       </ol>
+    </section>
+  )
+}
+
+/**
+ * Two to four options side by side. On a touch screen the options stack, one
+ * under another. With a mouse or trackpad they sit side by side, each at least
+ * 7rem wide so its points stay readable: two or three share a row when the
+ * window is wide enough, and four sit two by two. Nothing scrolls sideways.
+ *
+ * A highlighted option gets a brand-colored border and a label in text above
+ * its title ("Recommended" unless the card names another), so it is never
+ * marked by color alone and a screen reader reads the label with the option.
+ */
+export function ComparisonCard({ data }: { data: ComparisonData }) {
+  const width = data.options.length === 4 ? 'pointer-fine:basis-[calc(50%-0.25rem)]' : 'pointer-fine:basis-28'
+  return (
+    <section className={`${cardBase} p-3`} aria-label={data.title ?? 'Comparison'}>
+      {data.title && <h3 className="mb-2 break-words text-xs font-semibold text-gray-900">{data.title}</h3>}
+      <ul className="flex flex-col gap-2 pointer-fine:flex-row pointer-fine:flex-wrap">
+        {data.options.map((option, i) => {
+          const highlighted = data.highlighted === i + 1
+          return (
+            <li
+              key={i}
+              data-highlighted={highlighted || undefined}
+              className={`flex min-w-0 flex-col rounded-xl border-2 px-3 py-2.5 pointer-fine:grow ${width} ${
+                highlighted ? 'border-brand-600 bg-brand-50/40' : 'border-gray-100'
+              }`}
+            >
+              {highlighted && (
+                <span className="mb-1.5 max-w-full self-start break-words rounded-full bg-brand-600 px-2 text-[0.625rem] font-semibold leading-4 text-on-brand">
+                  {data.highlightLabel ?? 'Recommended'}
+                </span>
+              )}
+              <h4 className="break-words text-xs font-semibold leading-5 text-gray-900">{option.title}</h4>
+              {option.value && <p className="break-words text-base font-semibold leading-6 text-brand-link">{option.value}</p>}
+              <ul className="mt-1.5 space-y-1">
+                {option.points.map((point, j) => (
+                  <li key={j} className="flex gap-1.5 text-xs leading-5 text-gray-700">
+                    <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-brand-600" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 break-words">{point}</span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }
