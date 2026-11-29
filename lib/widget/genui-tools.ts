@@ -4,6 +4,7 @@ import {
   calloutSchema,
   checklistSchema,
   keyFactsSchema,
+  timelineSchema,
   choicesSchema,
   contactSchema,
   followUpsSchema,
@@ -124,6 +125,19 @@ export function buildGenuiTools(groundedText: string | (() => string), options: 
         if (text.some((t) => LINK_LIKE.test(t))) return refused
         // Every value is a number from the knowledge base, never just words.
         if (parsed.facts.some((f) => figuresIn(f.value).length === 0)) return refused
+        return grounding().figures(text) ? ok(parsed) : refused
+      },
+    }),
+
+    [GENUI_TOOL_NAMES.timeline]: createTool({
+      id: GENUI_TOOL_NAMES.timeline,
+      description: `Show a timeline card of 3-6 stages that happen over time, in order: how a process works, review stages, trial or onboarding phases. Use show_steps instead for actions the visitor takes one after another. Each stage has a short label and a one-line description taken from the knowledge base context, in plain text with no links. Never add a date or duration the knowledge base does not state. Set current (the stage number, counting from 1) only when the knowledge base or the visitor's own message makes clear which stage they are at. ${FIGURES} ${USAGE}`,
+      inputSchema: timelineSchema,
+      execute: async (input) => {
+        const parsed = timelineSchema.parse(input)
+        const text = [parsed.title, ...parsed.stages.flatMap((s) => [s.label, s.detail])]
+        // Plain text only: a stage with a link in it is not drawn at all.
+        if (text.some((t) => LINK_LIKE.test(t))) return refused
         return grounding().figures(text) ? ok(parsed) : refused
       },
     }),

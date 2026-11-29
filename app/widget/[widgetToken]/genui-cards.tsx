@@ -12,6 +12,7 @@ import {
   type ChecklistData,
   type KeyFactsData,
   type StepsData,
+  type TimelineData,
 } from '@/lib/widget/genui'
 
 /**
@@ -154,6 +155,80 @@ export function StepsCard({ data }: { data: StepsData }) {
               <div className={`min-w-0 flex-1 ${isLast ? '' : 'pb-3'}`}>
                 <p className="break-words text-xs font-medium leading-5 text-gray-900">{step.title}</p>
                 {step.detail && <p className="mt-0.5 break-words text-xs leading-relaxed text-gray-500">{step.detail}</p>}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+    </section>
+  )
+}
+
+type StageState = 'done' | 'current' | 'upcoming' | 'plain'
+
+function stageState(index: number, current: number | undefined): StageState {
+  if (current === undefined) return 'plain'
+  const position = index + 1
+  if (position < current) return 'done'
+  return position === current ? 'current' : 'upcoming'
+}
+
+/**
+ * Stages that happen over time, always as one vertical list with a line
+ * joining them. When the card marks a current stage, earlier stages show a
+ * check, the current one is filled in the brand color with a "Now" badge (so
+ * it is never shown by color alone), and later ones are hollow and quieter.
+ * Screen readers hear "Done" on earlier stages and the current one is marked
+ * with aria-current="step".
+ */
+export function TimelineCard({ data }: { data: TimelineData }) {
+  return (
+    <section className={`${cardBase} p-3`} aria-label={data.title}>
+      <h3 className="mb-2.5 break-words text-xs font-semibold text-gray-900">{data.title}</h3>
+      <ol className="space-y-0">
+        {data.stages.map((stage, i) => {
+          const state = stageState(i, data.current)
+          const isLast = i === data.stages.length - 1
+          const lineDone = state === 'done'
+          return (
+            <li key={i} className="flex gap-2.5" aria-current={state === 'current' ? 'step' : undefined} data-state={state}>
+              <div className="flex flex-col items-center" aria-hidden="true">
+                <span
+                  className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+                    state === 'done'
+                      ? 'bg-brand-600 text-on-brand'
+                      : state === 'current'
+                        ? 'bg-brand-600 ring-4 ring-brand-100'
+                        : state === 'upcoming'
+                          ? 'border-2 border-gray-300 bg-white'
+                          : 'border-2 border-brand-600 bg-white'
+                  }`}
+                >
+                  {state === 'done' && (
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2.5} className="h-2.5 w-2.5">
+                      <path d="M3.5 8.5l3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
+                </span>
+                {!isLast && <span className={`my-1 w-0.5 flex-1 rounded-full ${lineDone ? 'bg-brand-300' : 'bg-gray-200'}`} />}
+              </div>
+              <div className={`min-w-0 flex-1 ${isLast ? '' : 'pb-3'}`}>
+                <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                  <span
+                    className={`min-w-0 break-words text-xs leading-5 ${
+                      state === 'current' ? 'font-semibold text-gray-900' : state === 'upcoming' ? 'font-medium text-gray-500' : 'font-medium text-gray-900'
+                    }`}
+                  >
+                    {stage.label}
+                  </span>
+                  {state === 'done' && <span className="sr-only">(done)</span>}
+                  {state === 'current' && (
+                    <span className="rounded-full bg-brand-50 px-1.5 text-[0.625rem] font-semibold leading-4 text-brand-link">Now</span>
+                  )}
+                </p>
+                <p className={`mt-0.5 break-words text-xs leading-relaxed ${state === 'upcoming' ? 'text-gray-500' : 'text-gray-600'}`}>
+                  {stage.detail}
+                </p>
               </div>
             </li>
           )
