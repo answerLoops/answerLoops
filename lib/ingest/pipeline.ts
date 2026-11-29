@@ -330,7 +330,7 @@ export async function runBackgroundEnrichment(
 
     // AI agent
     await withRetry(
-      () => runAIAgent(ticketId, content, threadId ?? channelId, priorAnswers, orgId, platform, category ?? 'general_question', duplicates, orgTicketNumber, channelId, threadId),
+      () => runAIAgent(ticketId, content, threadId ?? channelId, priorAnswers, orgId, platform, category ?? 'general_question', duplicates, orgTicketNumber, channelId, threadId, threadId ? undefined : (ticket.source_message_id ?? undefined)),
       'AI agent',
       { module: MOD, ticketId }
     )

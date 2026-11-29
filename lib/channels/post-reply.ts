@@ -30,9 +30,14 @@ export async function postReply(
   // param, but wrong for Slack, which always needs the real channel id in
   // `channel` plus thread_ts as its own field. See lib/slack/send.ts.
   slackChannelId?: string,
-  slackThreadTs?: string
+  slackThreadTs?: string,
+  // Slack and Discord: the customer's own message, given only when the ticket
+  // has no thread. The reply goes under it (a Slack thread on that message, a
+  // Discord reply to it) rather than as a new message in the channel, so the
+  // conversation stays in one place.
+  replyToMessageId?: string
 ): Promise<string | null> {
-  if (platform === 'slack') return sendToSlackChannel(slackChannelId ?? channelId, content, orgId, slackThreadTs)
+  if (platform === 'slack') return sendToSlackChannel(slackChannelId ?? channelId, content, orgId, slackThreadTs ?? replyToMessageId)
   if (platform === 'google_chat') {
     // channelId here is "thread id if in a thread, else space id" (the
     // Discord-style convention every caller already passes) — a Google Chat
@@ -70,7 +75,7 @@ export async function postReply(
   // integration configured) or 404 against Discord's API using an
   // "owner/repo" string as a channel id.
   if (platform === 'github') return null
-  return sendToChannel(channelId, content, orgId)
+  return sendToChannel(channelId, content, orgId, replyToMessageId)
 }
 
 // Google Chat's own client shows "[App] is not responding" to everyone in
