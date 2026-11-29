@@ -18,6 +18,7 @@ export const GENUI_TOOL_NAMES = {
   keyFacts: 'show_key_facts',
   timeline: 'show_timeline',
   comparison: 'show_comparison',
+  codeSnippet: 'show_code_snippet',
   choices: 'show_choices',
   callout: 'show_callout',
   linkCard: 'show_link_card',
@@ -116,6 +117,29 @@ export const comparisonSchema = z
   })
   .refine((c) => c.highlighted === undefined || c.highlighted <= c.options.length, { path: ['highlighted'] })
 
+/**
+ * A command, embed snippet or configuration from the knowledge base, shown in
+ * a monospace box with a Copy button. The code is displayed as text, never run
+ * or read as formatting. The server only lets it through when every line of it
+ * is in the knowledge base (see genui-tools.ts).
+ */
+export const CODE_SNIPPET_MAX_CHARS = 2000
+export const codeSnippetSchema = z.object({
+  title: z.string().trim().min(1).max(80),
+  language: z
+    .string()
+    .trim()
+    .min(1)
+    .max(20)
+    .regex(/^[A-Za-z0-9+#._-]+$/)
+    .optional(),
+  code: z
+    .string()
+    .min(1)
+    .max(CODE_SNIPPET_MAX_CHARS)
+    .refine((code) => code.trim().length > 0),
+})
+
 export const choicesSchema = z.object({
   prompt: z.string().min(1).max(160),
   options: z.array(z.object({ label: z.string().min(1).max(60) })).min(2).max(5),
@@ -164,6 +188,7 @@ export type ChecklistData = z.infer<typeof checklistSchema>
 export type KeyFactsData = z.infer<typeof keyFactsSchema>
 export type TimelineData = z.infer<typeof timelineSchema>
 export type ComparisonData = z.infer<typeof comparisonSchema>
+export type CodeSnippetData = z.infer<typeof codeSnippetSchema>
 export type ChoicesData = z.infer<typeof choicesSchema>
 export type FollowUpsData = z.infer<typeof followUpsSchema>
 export type CalloutData = z.infer<typeof calloutSchema>

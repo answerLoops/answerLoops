@@ -6,6 +6,7 @@ import {
   keyFactsSchema,
   timelineSchema,
   comparisonSchema,
+  codeSnippetSchema,
   choicesSchema,
   contactSchema,
   followUpsSchema,
@@ -36,10 +37,13 @@ const normalise = (s: string) => s.toLowerCase().replace(/\/+$/, '')
 const digitsOnly = (s: string) => s.replace(/\D/g, '')
 
 /** Whether a URL, email, phone number or figures are present in the grounded KB text. */
+const collapseSpace = (s: string) => s.replace(/\s+/g, ' ').trim()
+
 function makeGroundingCheck(groundedText: string) {
   const haystack = normalise(groundedText)
   const haystackDigits = digitsOnly(groundedText)
   let kbFigures: Set<string> | null = null
+  let kbCode: string | null = null
   return {
     /** Whether every figure in these card texts is in the knowledge base. Text without figures passes. */
     figures(values: readonly (string | undefined)[]): boolean {
@@ -55,6 +59,17 @@ function makeGroundingCheck(groundedText: string) {
     phone(phone: string): boolean {
       const d = digitsOnly(phone)
       return d.length >= 6 && haystackDigits.includes(d)
+    },
+    /**
+     * Whether every non-empty line of `code` is in the knowledge base, word for
+     * word. Runs of spaces, tabs and line breaks count as one space on both
+     * sides, so indentation and wrapping do not matter; letters, symbols and
+     * case do.
+     */
+    code(code: string): boolean {
+      kbCode ??= collapseSpace(groundedText)
+      const lines = code.split('\n').map(collapseSpace).filter((line) => line !== '')
+      return lines.length > 0 && lines.every((line) => kbCode!.includes(line))
     },
   }
 }
@@ -157,6 +172,20 @@ export function buildGenuiTools(groundedText: string | (() => string), options: 
         // Plain text only: an option with a link in it is not drawn at all.
         if (text.some((t) => LINK_LIKE.test(t))) return refused
         return grounding().figures(text) ? ok(parsed) : refused
+      },
+    }),
+
+    [GENUI_TOOL_NAMES.codeSnippet]: createTool({
+      id: GENUI_TOOL_NAMES.codeSnippet,
+      description: `Show a code card with a Copy button for a command, an embed snippet or a configuration line taken word for word from the knowledge base context. Copy the code exactly; never write, change or combine code of your own, and every line must appear in the knowledge base or the card is discarded. Give it a short plain-text title and, if useful, a one-word language label such as bash, html or json. ${FIGURES} ${USAGE}`,
+      inputSchema: codeSnippetSchema,
+      execute: async (input) => {
+        const parsed = codeSnippetSchema.parse(input)
+        const labels = [parsed.title, parsed.language ?? '']
+        // The title and label are plain text: one with a link in it is not drawn.
+        if (labels.some((t) => LINK_LIKE.test(t))) return refused
+        const grounded = grounding()
+        return grounded.code(parsed.code) && grounded.figures(labels) ? ok(parsed) : refused
       },
     }),
 

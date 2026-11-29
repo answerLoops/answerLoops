@@ -18,6 +18,7 @@ import {
   keyFactsSchema,
   timelineSchema,
   comparisonSchema,
+  codeSnippetSchema,
 } from '@/lib/widget/genui'
 import {
   CalloutCard,
@@ -31,6 +32,7 @@ import {
   KeyFactsCard,
   TimelineCard,
   ComparisonCard,
+  CodeSnippetCard,
   WidgetActionsProvider,
 } from './genui-cards'
 import { ChatMarkdown } from './chat-markdown'
@@ -167,6 +169,18 @@ function useGenuiRenderers() {
         if (status !== 'complete') return <CardSkeleton />
         const data = parseGenuiResult(result, comparisonSchema)
         return data ? <ComparisonCard data={data} /> : null
+      },
+    },
+    []
+  )
+  useRenderTool(
+    {
+      name: GENUI_TOOL_NAMES.codeSnippet,
+      parameters: codeSnippetSchema,
+      render: ({ status, result }) => {
+        if (status !== 'complete') return <CardSkeleton />
+        const data = parseGenuiResult(result, codeSnippetSchema)
+        return data ? <CodeSnippetCard data={data} /> : null
       },
     },
     []
