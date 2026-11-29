@@ -128,6 +128,21 @@ export const readFollowUpsEnabled = readStarterEnabled
 /** The value stored in the column: false when switched off, null (the default, on) otherwise. */
 export const serializeFollowUpsEnabled = serializeStarterEnabled
 
+/**
+ * Whether source links under replies are switched on. Off by default, the
+ * opposite of the switches above: only an explicit "on" (true, "true", "on" or
+ * "1") turns them on; anything else, including nothing at all, leaves them off.
+ */
+export function readSourceLinksEnabled(raw: unknown): boolean {
+  if (raw === true) return true
+  return typeof raw === 'string' && ['true', 'on', '1'].includes(raw.trim().toLowerCase())
+}
+
+/** The value stored in the column: true when switched on, null (the default, off) otherwise. */
+export function serializeSourceLinksEnabled(enabled: boolean): boolean | null {
+  return enabled ? true : null
+}
+
 /** The text stored in the column: one question per line, or null for none. */
 export function serializeStarterQuestions(questions: string[]): string | null {
   return questions.length > 0 ? questions.join('\n') : null
@@ -346,6 +361,8 @@ export interface WidgetAppearance {
   starterEnabled: boolean
   /** Whether the assistant may suggest follow-up questions after an answer. On by default. */
   followUpsEnabled: boolean
+  /** Whether each reply shows links to the knowledge-base pages it drew on. Off by default. */
+  sourceLinksEnabled: boolean
 }
 
 export const EMPTY_WIDGET_APPEARANCE: WidgetAppearance = {
@@ -355,6 +372,7 @@ export const EMPTY_WIDGET_APPEARANCE: WidgetAppearance = {
   starterQuestions: [],
   starterEnabled: true,
   followUpsEnabled: true,
+  sourceLinksEnabled: false,
 }
 
 /**
@@ -369,6 +387,7 @@ export function readWidgetAppearance(stored: {
   starterQuestions?: unknown
   starterEnabled?: unknown
   followUpsEnabled?: unknown
+  sourceLinksEnabled?: unknown
 }): WidgetAppearance {
   const title = normalizeWidgetTitle(stored.title)
   const welcome = normalizeWidgetWelcome(stored.welcome)
@@ -380,5 +399,6 @@ export function readWidgetAppearance(stored: {
     starterQuestions: readStarterQuestions(stored.starterQuestions),
     starterEnabled: readStarterEnabled(stored.starterEnabled),
     followUpsEnabled: readFollowUpsEnabled(stored.followUpsEnabled),
+    sourceLinksEnabled: readSourceLinksEnabled(stored.sourceLinksEnabled),
   }
 }

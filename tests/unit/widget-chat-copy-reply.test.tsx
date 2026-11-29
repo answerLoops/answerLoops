@@ -129,6 +129,49 @@ describe('WidgetChat: Copy on assistant replies', () => {
     expect(within(firstRow).getByRole('button', { name: 'Copy reply' })).toBeInTheDocument()
   })
 
+  it('keeps Copy on the earlier reply while the next question waits for its first words', async () => {
+    const earlier: Message[] = [
+      { id: 'u0', role: 'user', content: 'first question' },
+      { id: 'a0', role: 'assistant', content: 'First answer.' },
+    ]
+    const fake = makeFakeAgent()
+    await renderWidget(fake)
+    await ask('first question')
+    await fake.emit.runInitialized()
+    await fake.emit.event(earlier)
+    await fake.emit.runFinalized()
+    expect(copyButtons()).toHaveLength(1)
+
+    // The next question is sent and its run has started, but nothing of the
+    // new reply has arrived yet: the earlier reply is finished and keeps Copy.
+    await ask('second question')
+    await fake.emit.runInitialized()
+    await fake.emit.event([...earlier, { id: 'u1', role: 'user', content: 'second question' }])
+    const firstRow = screen.getByText('First answer.').closest('.group') as HTMLElement
+    expect(within(firstRow).getByRole('button', { name: 'Copy reply' })).toBeInTheDocument()
+  })
+
+  it('holds Copy back while a reply is still arriving, even when a card result arrived after its text', async () => {
+    h.renderToolCall.mockImplementation(() => <div>A steps card</div>)
+    const question: Message = { id: 'u1', role: 'user', content: 'how do I export my data?' }
+    const withCard: Message = {
+      id: 'a1',
+      role: 'assistant',
+      content: 'Here are the steps.',
+      toolCalls: [{ id: 'call-1', type: 'function', function: { name: 'show_steps', arguments: '{}' } }],
+    } as Message
+    const cardResult: Message = { id: 't1', role: 'tool', toolCallId: 'call-1', content: '{"ok":true}' }
+    const fake = makeFakeAgent()
+    await renderWidget(fake)
+    await ask()
+    await fake.emit.runInitialized()
+    // The card's result is now the newest message, but the run has not finished.
+    await fake.emit.event([question, withCard, cardResult])
+    expect(copyButtons()).toHaveLength(0)
+    await fake.emit.runFinalized()
+    expect(copyButtons()).toHaveLength(1)
+  })
+
   it('never puts Copy under the visitor’s own question', async () => {
     const fake = makeFakeAgent()
     await renderWidget(fake)

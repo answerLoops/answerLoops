@@ -1,4 +1,5 @@
 import type { Message } from '@ag-ui/client'
+import { SOURCE_LINKS_TOOL_NAME } from '@/lib/widget/genui'
 
 /**
  * How the widget conversation spaces its messages and where reply avatars go.
@@ -33,7 +34,11 @@ function hasText(m: Message): boolean {
 export function speakerOf(m: Message): Speaker | null {
   if (m.role === 'user') return 'visitor'
   if (m.role !== 'assistant') return null
-  const cards = 'toolCalls' in m && Array.isArray(m.toolCalls) ? m.toolCalls.length : 0
+  // The Sources row is not a card: a reply with only that has nothing to show.
+  const cards =
+    'toolCalls' in m && Array.isArray(m.toolCalls)
+      ? m.toolCalls.filter((call) => call.function?.name !== SOURCE_LINKS_TOOL_NAME).length
+      : 0
   return hasText(m) || cards > 0 ? 'assistant' : null
 }
 

@@ -134,6 +134,7 @@ export default async function WidgetPage({ params }: Props) {
       brandStyle={brandStyle}
       logoUrl={logoUrl}
       answerFlagsEnabled={answerFlagsEnabled}
+      sourceLinksEnabled={appearance?.sourceLinksEnabled ?? false}
     />
   )
 }
