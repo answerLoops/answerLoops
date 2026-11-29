@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/auth/org', () => ({ requireOrgAccess: h.requireOrgAccess }))
+vi.mock('@/lib/db/queries/orgs', () => ({ getOrg: async () => ({ id: 5, name: 'Acme' }) }))
 vi.mock('@/lib/billing/entitlements-server', () => ({ orgHasFeature: h.orgHasFeature }))
 vi.mock('@/lib/db/queries/widget-logos', () => ({
   getWidgetLogoVersion: h.getWidgetLogoVersion,
@@ -110,6 +111,7 @@ describe('saveWidgetAppearanceAction', () => {
       starterQuestions: ['How does it work?', 'What does it cost?'],
       starterEnabled: true,
       followUpsEnabled: true,
+      sourceLinksEnabled: false,
     })
     expect(result).toEqual({
       appearance: {
@@ -119,6 +121,7 @@ describe('saveWidgetAppearanceAction', () => {
         starterQuestions: ['How does it work?', 'What does it cost?'],
         starterEnabled: true,
         followUpsEnabled: true,
+        sourceLinksEnabled: false,
       },
     })
   })
@@ -133,6 +136,7 @@ describe('saveWidgetAppearanceAction', () => {
       starterQuestions: [],
       starterEnabled: true,
       followUpsEnabled: true,
+      sourceLinksEnabled: false,
     })
   })
 
@@ -144,6 +148,17 @@ describe('saveWidgetAppearanceAction', () => {
     expect(h.setWidgetAppearance).toHaveBeenLastCalledWith(5, expect.objectContaining({ followUpsEnabled: true }))
     await saveWidgetAppearanceAction(null, form({}))
     expect(h.setWidgetAppearance).toHaveBeenLastCalledWith(5, expect.objectContaining({ followUpsEnabled: true }))
+  })
+
+  it('saves the source links switch: on only when the form says so, off otherwise', async () => {
+    const { saveWidgetAppearanceAction } = await import('@/lib/actions/widget')
+    const on = await saveWidgetAppearanceAction(null, form({ title: '', welcome: '', brandColor: '', sourceLinksEnabled: 'true' }))
+    expect(h.setWidgetAppearance).toHaveBeenLastCalledWith(5, expect.objectContaining({ sourceLinksEnabled: true }))
+    expect(on).toEqual({ appearance: expect.objectContaining({ sourceLinksEnabled: true }) })
+    await saveWidgetAppearanceAction(null, form({ title: '', welcome: '', brandColor: '', sourceLinksEnabled: 'false' }))
+    expect(h.setWidgetAppearance).toHaveBeenLastCalledWith(5, expect.objectContaining({ sourceLinksEnabled: false }))
+    await saveWidgetAppearanceAction(null, form({ title: '', welcome: '', brandColor: '' }))
+    expect(h.setWidgetAppearance).toHaveBeenLastCalledWith(5, expect.objectContaining({ sourceLinksEnabled: false }))
   })
 
   it('saves the starter-question switch: off only when the form says so, on otherwise', async () => {
@@ -221,9 +236,10 @@ describe('resetWidgetAppearanceAction', () => {
       starterQuestions: [],
       starterEnabled: true,
       followUpsEnabled: true,
+      sourceLinksEnabled: false,
     })
     expect(result).toEqual({
-      appearance: { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true },
+      appearance: { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false },
     })
   })
 })

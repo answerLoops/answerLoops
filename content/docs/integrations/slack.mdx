@@ -62,12 +62,26 @@ On managed cloud the Slack app already exists. On your own deployment **you** cr
 
 ## Option 1: 1-click OAuth (recommended)
 
-1. In **Integrations → Slack** (or the onboarding wizard), click **Add to Slack**
-2. answerLoops requests the `channels:history`, `channels:read`, `channels:join`, `chat:write`, `reactions:write`, and `users:read` scopes and redirects to Slack's authorization screen
-3. An admin picks the workspace and approves
-4. Slack redirects back to `/api/slack/callback`, which exchanges the code for a bot token and stores it securely, along with your workspace ID
-5. The channel picker opens automatically, listing every public channel in the workspace via `conversations.list`
-6. Select the channels to monitor and click **Save channels**
+<SetupTour id="slack-setup" label="Connect Slack">
+  <TourStep title="Add to Slack">
+    In **Integrations → Slack** (or the onboarding wizard), click **Add to Slack**
+  </TourStep>
+  <TourStep title="Slack asks for permissions">
+    answerLoops requests the `channels:history`, `channels:read`, `channels:join`, `chat:write`, `reactions:write`, and `users:read` scopes and redirects to Slack's authorization screen
+  </TourStep>
+  <TourStep title="Approve the workspace">
+    An admin picks the workspace and approves
+  </TourStep>
+  <TourStep title="Back in answerLoops">
+    Slack redirects back to `/api/slack/callback`, which exchanges the code for a bot token and stores it securely, along with your workspace ID
+  </TourStep>
+  <TourStep title="The channel picker opens">
+    The channel picker opens automatically, listing every public channel in the workspace via `conversations.list`
+  </TourStep>
+  <TourStep title="Save your channels">
+    Select the channels to monitor and click **Save channels**
+  </TourStep>
+</SetupTour>
 
 <Tip>
   No token to copy, no manifest to upload. The `state` parameter round-tripped through the OAuth redirect expires after 10 minutes — if you leave the authorization screen open too long before approving, you'll be sent back with an `invalid_state` error and need to click **Add to Slack** again.

@@ -10,6 +10,7 @@ import { chatModel, DEFAULT_FAST_MODEL, NoAIProviderConfiguredError } from '@/li
 import { embedQueryCached } from '@/lib/widget/embed-cache'
 import { buildGenuiTools } from '@/lib/widget/genui-tools'
 import { followUpsAvailable, groundFollowUps } from '@/lib/widget/follow-ups'
+import { findSourceLinks, sourceLinksAvailable, withSourceLinks } from '@/lib/widget/source-links'
 import { orgHasFeature } from '@/lib/billing/entitlements-server'
 import { flattenMastraStream } from '@/lib/widget/mastra-stream'
 import { getWidgetKBContext } from '@/lib/db/queries/kb'
@@ -98,9 +99,10 @@ export interface PendingRun {
     // from the request.
     widget_answer_scope: WidgetAnswerScope
     widget_guidance: string | null
-    // The owner's switch for follow-up suggestions (the workspace row the token
-    // resolved to). Whether the plan includes them is checked per run.
-    widget_appearance?: { followUpsEnabled: boolean }
+    // The owner's switches for follow-up suggestions and source links (the
+    // workspace row the token resolved to). Whether the plan includes them is
+    // checked per run.
+    widget_appearance?: { followUpsEnabled: boolean; sourceLinksEnabled?: boolean }
   }
   widgetToken: string
   // Which widget message this run answers; scopes the lead-capture signal so
@@ -454,13 +456,16 @@ async function runWidgetAgent(ctx: AgentFactoryContext) {
   // reach the business, in parallel so it adds no wait, for the fallback reply
   // to a question its articles don't cover (lib/widget/contact-context.ts).
   // Best-effort like the main search: a failure means no contact details.
-  const [retrieved, followUps, flagsAvailable, contactFound] = await Promise.all([
+  const [retrieved, followUps, flagsAvailable, contactFound, sourceLinks] = await Promise.all([
     run.context ?? retrieveContext(run.lookupText ?? query, org.id),
     followUpsAvailable({ id: org.id, followUpsEnabled: org.widget_appearance?.followUpsEnabled !== false }),
     orgHasFeature(org.id, 'kb_review_queue').catch(() => false),
     needsContactLookup(org.widget_answer_scope, query)
       ? retrieveContext(CONTACT_LOOKUP_QUERY, org.id)
       : Promise.resolve(NO_CONTEXT),
+    // Source links under the reply: the owner's switch and the plan, like
+    // follow-ups. A lookup that fails counts as off.
+    sourceLinksAvailable({ id: org.id, sourceLinksEnabled: org.widget_appearance?.sourceLinksEnabled === true }).catch(() => false),
   ])
   // Everything the model is given this turn: what was found up front plus
   // whatever its own searches add. Strong matches and near misses alike; usage
@@ -625,7 +630,19 @@ async function runWidgetAgent(ctx: AgentFactoryContext) {
   }
   // Search calls stay on the server: their results are whole articles, which
   // the browser would otherwise keep and resend with every later message.
-  return { fullStream: flattenMastraStream(result.fullStream as unknown as AsyncIterable<unknown>, onFirstText, [SEARCH_TOOL_NAME]) }
+  const flat = flattenMastraStream(result.fullStream as unknown as AsyncIterable<unknown>, onFirstText, [SEARCH_TOOL_NAME])
+  // With source links on, the pages this turn's articles came from are added
+  // just before the reply finishes, once every search the model ran is in.
+  return {
+    fullStream: sourceLinks
+      ? withSourceLinks(flat, () =>
+          findSourceLinks(
+            org.id,
+            turn.articles().flatMap((a) => (a.articleId === undefined ? [] : [a.articleId]))
+          )
+        )
+      : flat,
+  }
 }
 
 const runtime = new CopilotRuntime({

@@ -245,6 +245,7 @@ describe('reading stored values', () => {
       starterQuestions: [],
       starterEnabled: true,
       followUpsEnabled: true,
+      sourceLinksEnabled: false,
     })
     expect(
       readWidgetAppearance({
@@ -252,8 +253,8 @@ describe('reading stored values', () => {
         welcome: 'w'.repeat(WIDGET_WELCOME_MAX_CHARS + 5),
         brandColor: 'red;}',
       })
-    ).toEqual({ title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true })
-    expect(readWidgetAppearance({})).toEqual({ title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true })
+    ).toEqual({ title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false })
+    expect(readWidgetAppearance({})).toEqual({ title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false })
   })
 })
 
