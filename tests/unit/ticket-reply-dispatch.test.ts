@@ -291,3 +291,43 @@ describe('postReplyAction: manual staff reply dispatches through the same shared
     )
   })
 })
+
+describe('Slack and Discord replies stay with the customer’s message', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('Slack: replies in a thread under the customer’s message when the ticket has no thread yet', async () => {
+    getTicketById.mockResolvedValue(
+      ticket({ source_platform: 'slack', source_channel_id: 'C123', source_thread_id: null, source_message_id: '1732900000.000100' })
+    )
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(sendToSlackChannel).toHaveBeenCalledWith('C123', expect.stringContaining('hi'), 3, '1732900000.000100')
+  })
+
+  it('Slack: keeps replying in the thread a ticket already has', async () => {
+    getTicketById.mockResolvedValue(
+      ticket({ source_platform: 'slack', source_channel_id: 'C123', source_thread_id: '1732800000.000200', source_message_id: '1732800500.000300' })
+    )
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(sendToSlackChannel).toHaveBeenCalledWith('C123', expect.stringContaining('hi'), 3, '1732800000.000200')
+  })
+
+  it('Discord: replies to the customer’s message in the channel when the ticket has no thread', async () => {
+    getTicketById.mockResolvedValue(
+      ticket({ source_platform: 'discord', source_channel_id: '111', source_thread_id: null, source_message_id: '999' })
+    )
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(sendToChannel).toHaveBeenCalledWith('111', expect.stringContaining('hi'), 3, '999')
+  })
+
+  it('Discord: posts into the thread or forum post a ticket already has, without a reply reference', async () => {
+    getTicketById.mockResolvedValue(
+      ticket({ source_platform: 'discord', source_channel_id: '111', source_thread_id: '222', source_message_id: '999' })
+    )
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(sendToChannel).toHaveBeenCalledWith('222', expect.stringContaining('hi'), 3, undefined)
+  })
+})
