@@ -10,6 +10,7 @@ import {
   type FollowUpsData,
   type LinkCardData,
   type ChecklistData,
+  type KeyFactsData,
   type StepsData,
 } from '@/lib/widget/genui'
 
@@ -98,6 +99,39 @@ export function ChecklistCard({ data }: { data: ChecklistData }) {
           )
         })}
       </ul>
+    </section>
+  )
+}
+
+/**
+ * Two to four important numbers, each shown large in the brand color with a
+ * short label under it. It is a description list, so a screen reader hears
+ * each label with its value ("Response time, 24 hours"), while the value is
+ * drawn first to stand out.
+ *
+ * On a touch screen the facts stack, one under another. With a mouse or
+ * trackpad they sit side by side: two or three share one row, and four sit two
+ * by two. A fact is never narrower than its longest word, so a value like
+ * "100 requests per minute" moves to a line of its own rather than being split
+ * mid-word when the row is too narrow for all of them. Words are short enough
+ * (see keyFactsSchema) that a fact always fits inside the card.
+ */
+export function KeyFactsCard({ data }: { data: KeyFactsData }) {
+  const width = data.facts.length === 4 ? 'pointer-fine:basis-[calc(50%-0.25rem)]' : 'pointer-fine:basis-0'
+  return (
+    <section className={`${cardBase} p-3`} aria-label={data.title ?? 'Key facts'}>
+      {data.title && <h3 className="mb-2 break-words text-xs font-semibold text-gray-900">{data.title}</h3>}
+      <dl className="flex flex-col gap-2 pointer-fine:flex-row pointer-fine:flex-wrap">
+        {data.facts.map((fact, i) => (
+          <div
+            key={i}
+            className={`flex min-w-0 flex-col-reverse justify-end rounded-xl bg-brand-50 px-3 py-2 pointer-fine:min-w-min pointer-fine:grow ${width}`}
+          >
+            <dt className="mt-0.5 break-words text-[0.6875rem] leading-4 text-gray-600">{fact.label}</dt>
+            <dd className="break-words text-lg font-semibold leading-6 text-brand-link">{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   )
 }

@@ -3,6 +3,7 @@ import {
   GENUI_TOOL_NAMES,
   calloutSchema,
   checklistSchema,
+  keyFactsSchema,
   choicesSchema,
   contactSchema,
   followUpsSchema,
@@ -12,7 +13,7 @@ import {
   stepsSchema,
   type GenuiResult,
 } from '@/lib/widget/genui'
-import { figuresGrounded, knowledgeBaseFigures } from '@/lib/widget/figures'
+import { figuresGrounded, figuresIn, knowledgeBaseFigures } from '@/lib/widget/figures'
 
 /**
  * Mastra tools behind the widget's rich components.
@@ -108,6 +109,21 @@ export function buildGenuiTools(groundedText: string | (() => string), options: 
         const text = [parsed.title, ...parsed.items]
         // Plain text only: an item with a link in it is not drawn at all.
         if (text.some((t) => LINK_LIKE.test(t))) return refused
+        return grounding().figures(text) ? ok(parsed) : refused
+      },
+    }),
+
+    [GENUI_TOOL_NAMES.keyFacts]: createTool({
+      id: GENUI_TOOL_NAMES.keyFacts,
+      description: `Show a key facts card when the knowledge base context states two to four concrete numbers that answer the question, such as limits, response times, sizes or counts. Each fact is a short value with a number in it (for example "24 hours", "10 GB", "5 seats") and a short label (for example "Response time"). Do not use it for a single number (say that in text) or to compare options side by side. Plain text only, with no links. ${FIGURES} ${USAGE}`,
+      inputSchema: keyFactsSchema,
+      execute: async (input) => {
+        const parsed = keyFactsSchema.parse(input)
+        const text = [parsed.title ?? '', ...parsed.facts.flatMap((f) => [f.value, f.label])]
+        // Plain text only: a fact with a link in it is not drawn at all.
+        if (text.some((t) => LINK_LIKE.test(t))) return refused
+        // Every value is a number from the knowledge base, never just words.
+        if (parsed.facts.some((f) => figuresIn(f.value).length === 0)) return refused
         return grounding().figures(text) ? ok(parsed) : refused
       },
     }),
