@@ -59,6 +59,28 @@ function isMonitored(message: IncomingMessage, channelIds: string[]): boolean {
   return channelIds.includes(message.channelId) || (parentId != null && channelIds.includes(parentId))
 }
 
+/**
+ * The credential the bot forwards a connected server's traffic with.
+ *
+ * A server's org is decided by its discord_guilds row; the credential must
+ * belong to that same org. The org's own secret (from its integrations row)
+ * is the only credential that does. The platform-wide BOT_SECRET identifies
+ * the default org, so it is only a valid fallback when the server belongs to
+ * the default org itself (single-org, env-configured deployments). For any
+ * other org with no secret on file, return null: the server is not usable
+ * until the org reconnects, and its traffic must not be forwarded.
+ */
+export function resolveGuildBotSecret(input: {
+  guildOrgId: number
+  orgBotSecret: string | null | undefined
+  envBotSecret: string | null | undefined
+  defaultOrgId: number
+}): string | null {
+  if (input.orgBotSecret) return input.orgBotSecret
+  if (input.guildOrgId === input.defaultOrgId && input.envBotSecret) return input.envBotSecret
+  return null
+}
+
 /** Whether a message should be forwarded to ingest at all. */
 function shouldForward(message: IncomingMessage, channelIds: string[]): boolean {
   if (message.author.bot) return false
@@ -99,6 +121,7 @@ export async function forwardMessage(
   cfg: BotConfig,
   fetchImpl: FetchLike = fetch as unknown as FetchLike
 ): Promise<ForwardResult> {
+  if (!cfg.botSecret) return { forwarded: false }
   if (!shouldForward(message, cfg.channelIds)) return { forwarded: false }
 
   try {
@@ -126,6 +149,7 @@ export async function forwardReaction(
   cfg: BotConfig,
   fetchImpl: FetchLike = fetch as unknown as FetchLike
 ): Promise<ForwardResult> {
+  if (!cfg.botSecret) return { forwarded: false }
   if (user.bot) return { forwarded: false }
 
   const vote = voteFromEmoji(reaction.emoji.name)

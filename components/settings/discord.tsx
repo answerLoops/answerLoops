@@ -128,7 +128,7 @@ export function DiscordIntegrationCard() {
   const [deleteState, deleteAction, deletePending] = useActionState(
     async (prev: unknown, fd: FormData) => {
       const result = await deleteDiscordIntegrationAction(prev, fd)
-      if (!result?.error) { setIntegration(null); setLegacyEditing(false) }
+      if (!result?.error) { setIntegration(null); setLegacyEditing(false); reloadGuilds() }
       return result
     },
     null

@@ -16,6 +16,7 @@ import {
 import {
   forwardMessage,
   forwardReaction,
+  resolveGuildBotSecret,
   type BotConfig,
   type IncomingMessage,
   type IncomingReaction,
@@ -601,12 +602,27 @@ async function loadOrgConfigForGuild(guildId: string): Promise<{ config: BotConf
       })
       return null
     }
+    const botSecret = resolveGuildBotSecret({
+      guildOrgId: guildRow.org_id,
+      orgBotSecret: orgIntegration?.bot_secret,
+      envBotSecret: process.env.BOT_SECRET,
+      defaultOrgId: DEFAULT_ORG_ID,
+    })
+    if (botSecret === null) {
+      // The server is connected to an org that has no Discord credential on
+      // file. Resolve it to that org with nothing monitored, rather than
+      // returning null: null would make callers fall back to live.config,
+      // which forwards as the default org.
+      logger.warn('Discord server is connected to an org with no Discord credential — not forwarding', {
+        module: MOD, guildId, orgId: guildRow.org_id,
+      })
+    }
     result = {
       orgId: guildRow.org_id,
       config: {
         targetUrl,
-        botSecret: orgIntegration?.bot_secret ?? process.env.BOT_SECRET ?? '',
-        channelIds: parseDiscordGuildChannelIds(guildRow),
+        botSecret: botSecret ?? '',
+        channelIds: botSecret === null ? [] : parseDiscordGuildChannelIds(guildRow),
       },
     }
   }

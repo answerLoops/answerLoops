@@ -1,6 +1,6 @@
 import { eq, and } from 'drizzle-orm'
 import { getDb } from '../drizzle'
-import { discordGuilds } from '../schema'
+import { discordGuilds, integrations } from '../schema'
 
 export interface DiscordGuild {
   id: number
@@ -88,6 +88,22 @@ export async function removeDiscordGuild(orgId: number, guildId: string): Promis
   await getDb()
     .delete(discordGuilds)
     .where(and(eq(discordGuilds.orgId, orgId), eq(discordGuilds.guildId, guildId)))
+}
+
+/**
+ * Disconnects Discord for an org: removes every connected server and the
+ * org's Discord integration row together. The bot resolves a server's org
+ * from discord_guilds and its credential from the integration row, so the
+ * two must never be left out of step — a server row without its integration
+ * row is a connection with no credential behind it.
+ */
+export async function deleteDiscordConnection(orgId: number): Promise<void> {
+  await getDb().transaction(async (tx) => {
+    await tx.delete(discordGuilds).where(eq(discordGuilds.orgId, orgId))
+    await tx
+      .delete(integrations)
+      .where(and(eq(integrations.orgId, orgId), eq(integrations.platform, 'discord')))
+  })
 }
 
 export function parseDiscordGuildChannelIds(guild: DiscordGuild): string[] {

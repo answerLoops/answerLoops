@@ -10,7 +10,7 @@ import {
   getIntegration,
   issueGoogleChatPairingCode,
 } from '@/lib/db/queries/integrations'
-import { updateDiscordGuildChannels, removeDiscordGuild } from '@/lib/db/queries/discord-guilds'
+import { updateDiscordGuildChannels, removeDiscordGuild, deleteDiscordConnection } from '@/lib/db/queries/discord-guilds'
 import {
   getEmailDomain,
   upsertEmailDomain,
@@ -138,7 +138,7 @@ export async function deleteDiscordIntegrationAction(
   if (!access.ok) return { error: access.error }
   const orgId = access.orgId
 
-  await deleteIntegration(orgId, 'discord')
+  await deleteDiscordConnection(orgId)
   refresh()
   return null
 }
