@@ -167,7 +167,7 @@ export function buildAgentOpenApiSpec(origin = 'https://answerloops.com') {
       '/api/v1/agent/faq': {
         get: {
           operationId: 'getFaq',
-          summary: "Get the organization's most recently generated FAQ digest",
+          summary: "Get the organization's most recently published FAQ digest",
           security: scoped('faq:read'),
           responses: {
             '200': {

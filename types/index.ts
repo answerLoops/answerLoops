@@ -102,6 +102,8 @@ export interface SLAConfig {
   updated_at: string
 }
 
+export type FAQSnapshotStatus = 'draft' | 'published'
+
 export interface FAQSnapshot {
   id: number
   week_start: string
@@ -109,6 +111,8 @@ export interface FAQSnapshot {
   content: string
   ticket_count: number
   generated_at: string
+  status: FAQSnapshotStatus
+  published_at: string | null
 }
 
 export interface GitHubRepo {
