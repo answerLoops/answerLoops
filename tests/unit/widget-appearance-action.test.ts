@@ -112,6 +112,7 @@ describe('saveWidgetAppearanceAction', () => {
       starterEnabled: true,
       followUpsEnabled: true,
       sourceLinksEnabled: false,
+      windowSize: 'small',
     })
     expect(result).toEqual({
       appearance: {
@@ -122,6 +123,7 @@ describe('saveWidgetAppearanceAction', () => {
         starterEnabled: true,
         followUpsEnabled: true,
         sourceLinksEnabled: false,
+        windowSize: 'small',
       },
     })
   })
@@ -137,6 +139,7 @@ describe('saveWidgetAppearanceAction', () => {
       starterEnabled: true,
       followUpsEnabled: true,
       sourceLinksEnabled: false,
+      windowSize: 'small',
     })
   })
 
@@ -156,9 +159,9 @@ describe('saveWidgetAppearanceAction', () => {
     expect(h.setWidgetAppearance).toHaveBeenLastCalledWith(5, expect.objectContaining({ sourceLinksEnabled: true }))
     expect(on).toEqual({ appearance: expect.objectContaining({ sourceLinksEnabled: true }) })
     await saveWidgetAppearanceAction(null, form({ title: '', welcome: '', brandColor: '', sourceLinksEnabled: 'false' }))
-    expect(h.setWidgetAppearance).toHaveBeenLastCalledWith(5, expect.objectContaining({ sourceLinksEnabled: false }))
+    expect(h.setWidgetAppearance).toHaveBeenLastCalledWith(5, expect.objectContaining({ sourceLinksEnabled: false, windowSize: 'small' }))
     await saveWidgetAppearanceAction(null, form({ title: '', welcome: '', brandColor: '' }))
-    expect(h.setWidgetAppearance).toHaveBeenLastCalledWith(5, expect.objectContaining({ sourceLinksEnabled: false }))
+    expect(h.setWidgetAppearance).toHaveBeenLastCalledWith(5, expect.objectContaining({ sourceLinksEnabled: false, windowSize: 'small' }))
   })
 
   it('saves the starter-question switch: off only when the form says so, on otherwise', async () => {
@@ -237,9 +240,10 @@ describe('resetWidgetAppearanceAction', () => {
       starterEnabled: true,
       followUpsEnabled: true,
       sourceLinksEnabled: false,
+      windowSize: 'small',
     })
     expect(result).toEqual({
-      appearance: { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false },
+      appearance: { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' },
     })
   })
 })

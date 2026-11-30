@@ -137,7 +137,7 @@ describe('the default colors', () => {
 })
 
 describe('the preview on the Widget appearance page', () => {
-  const NONE = { title: null, welcome: null, brandColor: null, starterQuestions: [] as string[], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false }
+  const NONE = { title: null, welcome: null, brandColor: null, starterQuestions: [] as string[], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' as const }
 
   async function renderForm(overrides: Record<string, unknown> = {}) {
     const { WidgetAppearanceSettings } = await import('@/components/settings/widget-appearance')

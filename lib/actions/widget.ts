@@ -29,6 +29,7 @@ import {
   normalizeWidgetTitle,
   readFollowUpsEnabled,
   readSourceLinksEnabled,
+  readWindowSize,
   readStarterEnabled,
   normalizeWidgetWelcome,
   type WidgetAppearance,
@@ -332,6 +333,7 @@ export async function saveWidgetAppearanceAction(
     starterEnabled: readStarterEnabled(formData.get('starterEnabled')),
     followUpsEnabled: readFollowUpsEnabled(formData.get('followUpsEnabled')),
     sourceLinksEnabled: readSourceLinksEnabled(formData.get('sourceLinksEnabled')),
+    windowSize: readWindowSize(formData.get('windowSize')),
   })
   return { appearance }
 }
@@ -343,7 +345,7 @@ export async function resetWidgetAppearanceAction(): Promise<WidgetAppearanceRes
   if (!(await orgHasFeature(access.orgId, 'white_label_widget'))) {
     return { error: CUSTOMIZATION_REQUIRES_PRO }
   }
-  const appearance = await setWidgetAppearance(access.orgId, { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false })
+  const appearance = await setWidgetAppearance(access.orgId, { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' })
   // Back to the answerLoops look includes the answerLoops mark.
   await deleteWidgetLogo(access.orgId)
   return { appearance }

@@ -96,6 +96,9 @@ export const orgs = pgTable('orgs', {
   // on (migration 0092). Off by default: NULL and false mean off; only an
   // explicit true turns it on.
   widgetSourceLinksEnabled: boolean('widget_source_links_enabled'),
+  // The chat window's size (migration 0094): NULL means small (the default);
+  // only 'medium' and 'large' are stored.
+  widgetWindowSize: text('widget_window_size'),
   // When this workspace was last emailed about new website chat leads; limits
   // it to one email per window. See lib/widget/lead-notifications.ts.
   widgetLeadsEmailedAt: timestamp('widget_leads_emailed_at', { withTimezone: true }),

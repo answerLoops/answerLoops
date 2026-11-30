@@ -31,9 +31,13 @@ describe(MIGRATION, () => {
     expect(stripComments(read(MIGRATION)).trim().length).toBeGreaterThan(0)
   })
 
-  it('sorts after every other migration, so the runner applies it last', () => {
+  // Later migrations come after this one, so only its own place is pinned:
+  // straight after the 0092 migration, with its number unused by any other file.
+  it('runs right after the 0092 migration and its number is not reused', () => {
     const files = fs.readdirSync(path.join(ROOT, 'drizzle')).filter((f) => f.endsWith('.sql')).sort()
-    expect(files[files.length - 1]).toBe(path.basename(MIGRATION))
+    const index = files.indexOf(path.basename(MIGRATION))
+    expect(index).toBeGreaterThan(0)
+    expect(files[index - 1].startsWith('0092_')).toBe(true)
     // No other migration shares the 0093 prefix.
     expect(files.filter((f) => f.startsWith('0093_'))).toEqual([path.basename(MIGRATION)])
   })
