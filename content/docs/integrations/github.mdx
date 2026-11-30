@@ -61,7 +61,7 @@ Under **Permissions**, set:
 - **Repository → Issues**: Read & write
 - **Repository → Contents**: Read-only (for KB sync)
 - **Repository → Metadata**: Read-only
-- **Repository → Discussions**: Read-only (or Read & write)
+- **Repository → Discussions**: Read & write (Read-only is enough to sync answered Discussions into the Knowledge Base, but replies to Discussion tickets need write access)
 
 <Warning>
   Grant **Repository → Discussions** before trying to subscribe to Discussion events. GitHub only shows event checkboxes for permissions you've already granted — if Discussions isn't set, the **Discussion** and **Discussion comment** checkboxes in the next step won't be visible at all, not greyed out, just missing. If you already saved the app without this permission, add it now, click **Save changes** (its own button, separate from the rest of the page), accept the org re-authorization prompt, then come back to Subscribe to events.
