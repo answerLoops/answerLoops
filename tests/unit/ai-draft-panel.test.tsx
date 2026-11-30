@@ -65,3 +65,33 @@ describe('AIDraftPanel — Copy draft button', () => {
     expect(writeText).toHaveBeenCalledWith('my edited answer')
   })
 })
+
+// answerLoops replies in Circle, so a Circle draft reads like every other
+// platform's: approving or editing posts it as a comment on the Circle post.
+describe('AIDraftPanel — Circle wording', () => {
+  it('offers to save and post the edited answer to Circle', async () => {
+    const user = userEvent.setup()
+    render(<AIDraftPanel ticketId={1} draft="The AI answer" status="posted" sourcePlatform="circle" />)
+
+    await user.click(screen.getByRole('button', { name: /^edit$/i }))
+
+    expect(screen.getByRole('button', { name: 'Save & post to Circle' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Save answer' })).toBeNull()
+  })
+
+  it('says a posted Circle draft was posted, with no copy-by-hand wording', () => {
+    render(<AIDraftPanel ticketId={1} draft="The AI answer" status="posted" sourcePlatform="circle" />)
+
+    expect(screen.getByText(/posted to circle/i)).toBeTruthy()
+    expect(screen.queryByText(/by hand/i)).toBeNull()
+  })
+
+  it('keeps the post wording for other platforms', async () => {
+    const user = userEvent.setup()
+    render(<AIDraftPanel ticketId={1} draft="The AI answer" status="posted" sourcePlatform="slack" />)
+
+    expect(screen.getByText(/posted to slack/i)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /^edit$/i }))
+    expect(screen.getByRole('button', { name: 'Save & post to Slack' })).toBeTruthy()
+  })
+})

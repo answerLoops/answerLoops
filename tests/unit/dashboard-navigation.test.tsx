@@ -36,6 +36,30 @@ describe('dashboard navigation', () => {
     expect(screen.getByRole('link', { name: /Dashboard/ })).not.toHaveAttribute('aria-current')
   })
 
+  it('lists seven destinations, with Leads, FAQ and Simulation moved under their sections', () => {
+    render(<SidebarNav />)
+
+    const labels = screen.getAllByRole('link').map((l) => l.textContent?.trim())
+    expect(labels.slice(0, 7)).toEqual(['Dashboard', 'Analytics', 'Tickets', 'Knowledge Base', 'Billing', 'Integrations', 'Settings'])
+    for (const gone of ['Leads', 'FAQ', 'Simulation', 'Knowledge Gaps']) {
+      expect(screen.queryByRole('link', { name: new RegExp(`^${gone}`) })).toBeNull()
+    }
+  })
+
+  it.each([
+    ['/leads', 'Tickets'],
+    ['/tickets', 'Tickets'],
+    ['/faq', 'Knowledge Base'],
+    ['/simulation', 'Knowledge Base'],
+    ['/kb', 'Knowledge Base'],
+  ])('keeps %s under the %s entry', (pathname, entry) => {
+    navigation.pathname = pathname
+    render(<SidebarNav />)
+
+    expect(screen.getByRole('link', { name: new RegExp(entry) })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryAllByRole('link').filter((l) => l.getAttribute('aria-current') === 'page')).toHaveLength(1)
+  })
+
   it('shows the changelog link, in a new tab, when one is passed down', () => {
     render(<SidebarNav changelogUrl="https://answerloops.com/changelog" />)
 
@@ -61,15 +85,12 @@ describe('dashboard navigation', () => {
 })
 
 describe('dashboard stats', () => {
-  it('renders the measured deflection rate and the the complete operating snapshot', () => {
+  it('renders the measured deflection rate and the ticket counts', () => {
     render(
       <StatsCards
         open={4}
         inProgress={3}
         resolved={13}
-        slaBreaches={1}
-        pendingDrafts={2}
-        needsReview={5}
         autoDeflected={15}
         deflectionRate={75}
       />,
@@ -77,8 +98,8 @@ describe('dashboard stats', () => {
 
     expect(screen.getByText('75%')).toBeInTheDocument()
     expect(screen.getByText('Auto-Answered')).toBeInTheDocument()
-    expect(screen.getByText('SLA Breaches')).toBeInTheDocument()
-    expect(screen.getAllByText(/./).length).toBeGreaterThan(8)
+    expect(screen.getByText('Resolved')).toBeInTheDocument()
+    expect(screen.getByText('3 in progress')).toBeInTheDocument()
   })
 
   it('renders a zero rate when nothing has been answered', () => {
@@ -87,9 +108,6 @@ describe('dashboard stats', () => {
         open={0}
         inProgress={0}
         resolved={0}
-        slaBreaches={0}
-        pendingDrafts={0}
-        needsReview={0}
         autoDeflected={0}
         deflectionRate={0}
       />,

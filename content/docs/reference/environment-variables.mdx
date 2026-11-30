@@ -32,7 +32,7 @@ Set variables in your `.env` file (local) or in your hosting provider's environm
 |---|---|
 | `DATABASE_URL` | **Required.** PostgreSQL connection string, e.g. `postgresql://<user>:<password>@<host>:5432/<database>` |
 | `DIRECT_DATABASE_URL` | Optional. Non-pooled connection string used only for `LISTEN`/`NOTIFY` (configuration hot-reload, live team and dashboard updates). Needed whenever `DATABASE_URL` points at a pooled connection (a provider's pooled endpoint, PgBouncer, etc.); otherwise it falls back to `DATABASE_URL` |
-| `AUTH_SECRET` | **Required.** Random 32-byte secret for the Auth.js v5 session and for channel connect flows. Generate with `openssl rand -hex 32`. In production (`NODE_ENV=production`) the server refuses to start if it is missing, shorter than 32 characters, or still a placeholder value |
+| `AUTH_SECRET` | **Required.** Random 32-byte secret for the Auth.js v5 session, for channel connect flows, and for the cookie that lets the sign-in page recognize a returning browser. After it changes, a returning browser sees the free-trial sign-in page until its next sign-in. Generate with `openssl rand -hex 32`. In production (`NODE_ENV=production`) the server refuses to start if it is missing, shorter than 32 characters, or still a placeholder value |
 | `AUTH_URL` | **Required.** Full public URL of your deployment, e.g. `https://answerloops.com`. Used for sign-in callbacks and links in emails |
 | `ENCRYPTION_KEY` | **Required in production** (`NODE_ENV=production`). 32-byte hex key used to encrypt stored credentials at rest. Generate with `openssl rand -hex 32` |
 
@@ -57,6 +57,21 @@ Callback URL to register: `https://<your-domain>/api/auth/callback/google`
 |---|---|
 | `TRUST_PROXY_HOPS` | Optional. Number of proxies between the public internet and the app. Defaults to `1`. Set to `2` for Cloudflare in front of a platform load balancer |
 | `ORIGIN_VERIFY_SECRET` | Optional. A shared secret between your CDN or edge proxy and the app. Requires a matching rule at the edge; see the [self-hosting guide](/docs/self-hosting/environment-variables) |
+| `TRUST_CLOUDFLARE_IP_HEADER` | Optional, self-hosted only. Set to `true` when the app can be reached only through Cloudflare, so visitor addresses are read from Cloudflare's `CF-Connecting-IP` header. Without it, addresses come from `X-Forwarded-For` as set by `TRUST_PROXY_HOPS`, which also works behind Cloudflare. Not needed when `ORIGIN_VERIFY_SECRET` is set |
+
+### Website widget limits
+
+Optional, and mainly for self-hosted instances. Each sets one of the website widget's [rate limits](/docs/product/chat-widget#rate-limits-and-input-caps); leave it unset for the default. A value that is not a whole number from 1 to 1,000,000 is ignored.
+
+| Variable | Default | What it limits |
+|---|---|---|
+| `WIDGET_LIMIT_PER_VISITOR_PER_MINUTE` | `20` | Chat requests per visitor address, per widget |
+| `WIDGET_LIMIT_PER_WIDGET_PER_MINUTE` | `100` | Chat requests per widget, across all visitors |
+| `WIDGET_LIMIT_PER_ADDRESS_PER_MINUTE` | `60` | Any widget chat request from one address |
+| `WIDGET_LIMIT_PER_WORKSPACE_PER_HOUR` | `500` | Answers per workspace per hour |
+| `WIDGET_LIMIT_PER_WORKSPACE_PER_DAY` | `3000` | Answers per workspace per day. Workspace owners can set a lower daily limit in **Settings → Widget**, never a higher one |
+| `WIDGET_LIMIT_LOADS_PER_ADDRESS_PER_MINUTE` | `30` | Widget panel loads per visitor address |
+| `WIDGET_LIMIT_LOADS_PER_WIDGET_PER_MINUTE` | `600` | Widget panel loads per widget |
 
 ### Public URLs and multi-domain
 
@@ -65,6 +80,7 @@ Callback URL to register: `https://<your-domain>/api/auth/callback/google`
 | `APP_URL` | Optional. Public origin of the app, read at request time (changing it needs a restart, not a rebuild). Used, for example, as the server address advertised in the OpenAPI spec. Falls back to `NEXT_PUBLIC_APP_URL` |
 | `NEXT_PUBLIC_APP_URL` | Optional. Base URL of a dedicated dashboard subdomain (e.g. `https://app.example.com`) on the same deployment as your root domain. When set, marketing-page links go there instead of a relative `/dashboard` path. Most deployments serve everything from one domain and leave it unset |
 | `AUTH_COOKIE_DOMAIN` | Optional. Shares the session cookie across subdomains of your apex (e.g. `.example.com`). Required alongside `NEXT_PUBLIC_APP_URL`, because a session cookie is host-only by default |
+| `AUTH_SESSION_IDLE_HOURS` | Optional. Hours without activity before a dashboard sign-in ends, a whole number from 1 to 720. Defaults to `8`. Activity is clicking, typing or scrolling in any open dashboard tab, so a tab left open on screen still signs out. A missing or out-of-range value uses the default |
 
 ## AI providers
 
@@ -202,7 +218,7 @@ npx web-push generate-vapid-keys
 | Variable | Description |
 |---|---|
 | `CLOUDFLARE_WEB_ANALYTICS` | Optional. Set to `true` to allow Cloudflare Web Analytics on pages. Read when the config loads, so set it where the build runs |
-| `NEXT_PUBLIC_DOCS_WIDGET_TOKEN` | Optional. Embeds a chat widget token on the built-in `/docs` pages. Local or dev use; the widget does not render without it |
+| `SITE_CHAT_WIDGET_ID` | Optional. The public name or token of a workspace's chat widget, shown as a chat assistant on the built-in `/docs` pages and on the marketing site's home and pricing pages. Read when each page is requested, so it needs no rebuild. Nothing renders without it; leave it unset on a self-hosted install |
 | `ALLOW_PRIVATE_OUTBOUND_URLS` | Development only. Set to `true` to let outbound fetches reach private addresses; ignored when `NODE_ENV=production` |
 | `MOCK_EXTERNALS` | Test suites only. Replaces external services with in-process fakes; a production process refuses to run with it set |
 

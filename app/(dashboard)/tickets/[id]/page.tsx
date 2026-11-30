@@ -5,7 +5,8 @@ import Link from 'next/link'
 import { getTicketByOrgTicketNumber, getTicketReplies, getTicketEvents } from '@/lib/db/queries/tickets'
 import { StatusBadge, PriorityBadge, CategoryBadge, AIDraftBadge } from '@/components/ui/badge'
 import { TicketStatusForm } from '@/components/tickets/ticket-status-form'
-import { DeleteTicketButton } from '@/components/tickets/delete-ticket-button'
+import { TicketActionsMenu } from '@/components/tickets/ticket-actions-menu'
+import { Page } from '@/components/dashboard/page-shell'
 import { auth } from '@/auth'
 import { getOrgMembers } from '@/lib/db/queries/members'
 import { DEFAULT_ORG_ID } from '@/lib/db/schema'
@@ -29,6 +30,7 @@ import { getEmailMessagesForTicket } from '@/lib/db/queries/email-messages'
 import { TicketContent } from '@/components/tickets/ticket-content'
 import { TicketThread } from '@/components/tickets/ticket-thread'
 import { parseAttachmentLines } from '@/lib/slack/attachment-lines'
+import { reviewNoticeFor } from '@/lib/tickets/review-notice'
 
 // Always reflect the latest ticket state (drafts, assessments, feedback).
 export const dynamic = 'force-dynamic'
@@ -56,13 +58,16 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
         : Promise.resolve(null),
     ])
 
-  // The confidence assessment card shows "needs human review" whether that's
-  // because the answer was genuinely low-confidence or because it would have
-  // cleared the bar but the org has Automatic Deflections switched off for
-  // this channel — those read identically to staff without this flag, but
-  // only the second case means "nothing was sent, respond manually."
-  const deflectionsOffForSource =
-    !!sourceIntegration && sourceIntegration.auto_deflect_enabled !== 1
+  // The confidence assessment card shows "needs human review" whether the
+  // answer was genuinely low-confidence or nothing could be sent for it
+  // (Automatic Deflections is off). This line tells the second case apart. See lib/tickets/review-notice.ts.
+  const reviewNotice = assessment
+    ? reviewNoticeFor({
+        sourcePlatform: ticket.source_platform,
+        autoDeflected: assessment.auto_deflected === 1,
+        sourceIntegration,
+      })
+    : null
 
   const failedDelivery = emailMessages.find(
     (m) => m.direction === 'out' && (m.status === 'bounced' || m.status === 'delivery_failed')
@@ -96,7 +101,7 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
   const titleFallback = contentText.slice(0, 120) || `Shared ${contentAttachments.length} attachment${contentAttachments.length === 1 ? '' : 's'}`
 
   return (
-    <div className="dashboard-page max-w-6xl space-y-6">
+    <Page>
       <MarkTicketSeen ticketNumber={ticket.org_ticket_number} />
       {/* Back navigation */}
       <Link href="/tickets" className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 transition-colors hover:text-blue-800">
@@ -236,7 +241,7 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
             </a>
           ) : null}
         </div>
-        {isOwner && <DeleteTicketButton ticketId={ticket.id} />}
+        {isOwner && <TicketActionsMenu ticketId={ticket.id} />}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -245,7 +250,7 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
           {/* Original message */}
           <div className="bg-white rounded-lg border border-gray-200 p-4">
             <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Original Message</h2>
-            <TicketContent content={ticket.content} />
+            <TicketContent content={ticket.content} sourcePlatform={ticket.source_platform} />
           </div>
 
           {/* AI Draft */}
@@ -278,12 +283,8 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
                   {Math.round(assessment.confidence * 100)}% · {assessment.auto_deflected === 1 ? 'auto-answered' : 'needs human review'}
                 </span>
               </div>
-              {assessment.auto_deflected !== 1 && deflectionsOffForSource && (
-                <p className="mb-1.5 text-xs font-medium text-amber-800">
-                  {ticket.source_platform === 'circle'
-                    ? 'Circle is ingest-only — copy the draft below and paste it into Circle by hand.'
-                    : `Automatic Deflections is off for ${ticket.source_platform} — nothing was sent to the customer. Approve and send the draft below, or reply manually.`}
-                </p>
+              {reviewNotice && (
+                <p className="mb-1.5 text-xs font-medium text-amber-800">{reviewNotice}</p>
               )}
               {assessment.reasoning && (
                 <p className="text-xs text-gray-600">{assessment.reasoning}</p>
@@ -296,12 +297,12 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
           )}
 
           {/* Conversation: every message after the opening one, any channel */}
-          <TicketThread replies={replies} />
+          <TicketThread replies={replies} sourcePlatform={ticket.source_platform} />
 
           {/* Reply form */}
           <div className="bg-white rounded-lg border border-gray-200 p-4">
             <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Reply</h2>
-            <ReplyForm ticketId={ticket.id} sourcePlatform={ticket.source_platform ?? 'discord'} />
+            <ReplyForm ticketId={ticket.id} sourcePlatform={ticket.source_platform ?? 'discord'} replyingAs={session?.user?.name} />
           </div>
         </div>
 
@@ -414,6 +415,6 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
           )}
         </div>
       </div>
-    </div>
+    </Page>
   )
 }

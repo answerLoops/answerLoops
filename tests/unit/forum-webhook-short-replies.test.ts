@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/ingest/pipeline', () => ({ processCommunityMessage: h.processCommunityMessage }))
-vi.mock('@/lib/db/queries/tickets', () => ({ getTicketByThreadId: h.getTicketByThreadId }))
+vi.mock('@/lib/db/queries/tickets', () => ({ getTicketByThreadId: h.getTicketByThreadId, isPostedByAnswerLoops: vi.fn(async () => false) }))
 vi.mock('@/lib/ingest/limits', async (orig) => ({
   ...(await orig<typeof import('@/lib/ingest/limits')>()),
   isIngestRateLimited: vi.fn(async () => false),
@@ -27,6 +27,7 @@ vi.mock('@/lib/db/queries/integrations', () => ({
     platform: 'circle', enabled: 1, org_id: 6, bot_token: null, team_id: null, channel_ids: null,
   })),
   parseChannelIds: vi.fn(() => []),
+  parseTeamMemberIds: vi.fn(() => []),
 }))
 
 beforeEach(() => {
@@ -58,7 +59,7 @@ describe('Discourse', () => {
   it('keeps a short post in a topic that already has a ticket, keyed by that topic', async () => {
     h.getTicketByThreadId.mockResolvedValue({ id: 1 })
     await discourse('thanks!', 10)
-    expect(h.getTicketByThreadId).toHaveBeenCalledWith('10', 6)
+    expect(h.getTicketByThreadId).toHaveBeenCalledWith('10', 6, 'discourse')
     expect(h.processCommunityMessage).toHaveBeenCalledTimes(1)
     expect(h.processCommunityMessage.mock.calls[0][0]).toMatchObject({ threadId: '10', platform: 'discourse' })
   })
@@ -78,7 +79,7 @@ describe('Circle', () => {
   it('keeps a short comment on a post that already has a ticket, keyed by that post', async () => {
     h.getTicketByThreadId.mockResolvedValue({ id: 1 })
     await circle('thanks!', 55)
-    expect(h.getTicketByThreadId).toHaveBeenCalledWith('55', 6)
+    expect(h.getTicketByThreadId).toHaveBeenCalledWith('55', 6, 'circle')
     expect(h.processCommunityMessage.mock.calls[0][0]).toMatchObject({ threadId: '55', platform: 'circle' })
   })
 

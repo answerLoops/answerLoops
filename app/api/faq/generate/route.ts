@@ -1,5 +1,6 @@
 import { requireOrgAccess } from '@/lib/auth/org'
-import { getResolvedTicketsThisWeek, insertFAQSnapshot } from '@/lib/db/queries/faq'
+import { getResolvedTicketsThisWeek, saveFAQDraft } from '@/lib/db/queries/faq'
+import { FAQ_MANAGER_ROLES, faqAccessStatus } from '@/lib/faq/access'
 import { generateFAQ } from '@/lib/ai/faq-generator'
 import { NoAIProviderConfiguredError } from '@/lib/ai/models'
 import { aiUnavailableMessage } from '@/lib/ai/errors'
@@ -8,9 +9,15 @@ import { getRequestId } from '@/lib/request-id'
 
 const MOD = 'api/faq/generate'
 
+/**
+ * Generates a FAQ from the week's resolved tickets and saves it as the
+ * workspace's draft, replacing any draft already waiting. Nothing is served
+ * until an owner or admin publishes it (app/api/faq/drafts/[id]/publish).
+ * Owners and admins only.
+ */
 export async function POST(req: Request) {
-  const access = await requireOrgAccess()
-  if (!access.ok) return Response.json({ error: access.error }, { status: 401 })
+  const access = await requireOrgAccess(FAQ_MANAGER_ROLES)
+  if (!access.ok) return Response.json({ error: access.error }, { status: faqAccessStatus(access.error) })
   const orgId = access.orgId
 
   try {
@@ -33,7 +40,7 @@ export async function POST(req: Request) {
       }
       throw err
     }
-    const snapshot = await insertFAQSnapshot(
+    const draft = await saveFAQDraft(
       weekStart.toISOString().split('T')[0],
       weekEnd.toISOString().split('T')[0],
       content,
@@ -41,7 +48,7 @@ export async function POST(req: Request) {
       orgId
     )
 
-    return Response.json({ ok: true, snapshot_id: snapshot.id, ticket_count: tickets.length })
+    return Response.json({ ok: true, draft_id: draft.id, ticket_count: tickets.length })
   } catch (err) {
     logger.error('faq generation failed', { module: MOD, requestId: getRequestId(req), orgId, error: err })
     return Response.json({ error: 'Internal server error' }, { status: 500 })

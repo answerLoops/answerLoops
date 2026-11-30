@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto'
 import { test, expect } from '@playwright/test'
-import { BOT_AUTH, ingest, waitForPipeline } from './helpers'
+import { BOT_AUTH, ingest, waitForPipeline, ticketDetailPath } from './helpers'
 
 // A conversation that arrives as several messages shows up as one ticket with
 // every message on its page, in order. Driven through the same ingest endpoint
@@ -35,13 +35,13 @@ test.describe('ticket conversation thread', () => {
     expect(first).toMatchObject({ ticket_id: ticketId, appended: true })
     expect(second).toMatchObject({ ticket_id: ticketId, appended: true })
 
-    await page.goto(`/tickets/${ticketId}`)
+    await page.goto(await ticketDetailPath(request, ticketId))
     const thread = page.getByRole('region', { name: 'Conversation' })
 
-    // Two team members answer from the dashboard, one after the other.
-    for (const [name, text] of [['Sarah', 'Sarah here: restarting the agent usually fixes it'], ['Dev', 'Dev here: the fix ships in the next release']]) {
+    // The team answers from the dashboard twice, one after the other. Replies
+    // are credited to whoever is signed in, so there is no name to type.
+    for (const text of ['Sarah here: restarting the agent usually fixes it', 'Dev here: the fix ships in the next release']) {
       const form = page.locator('form', { has: page.getByPlaceholder(/Type your response/) })
-      await form.getByPlaceholder('e.g. Sarah').fill(name)
       await form.getByPlaceholder(/Type your response/).fill(text)
       await form.getByRole('button', { name: /^Send reply/ }).click()
       await expect(thread.getByText(text)).toBeVisible()
@@ -58,11 +58,13 @@ test.describe('ticket conversation thread', () => {
     await expect(items.nth(1)).toHaveAttribute('data-role', 'customer')
     await expect(items.nth(2)).toContainText('carol')
     await expect(items.nth(2)).toContainText('Restarting did not help me either')
-    // Each team member appears under their own name, in the order they replied.
-    await expect(items.nth(3)).toContainText('Sarah')
+    // Staff replies appear in the order they were sent, under the signed-in person's name.
+    await expect(items.nth(3)).toContainText('restarting the agent usually fixes it')
     await expect(items.nth(3)).toHaveAttribute('data-role', 'staff')
-    await expect(items.nth(4)).toContainText('Dev')
+    await expect(items.nth(3)).toContainText('Test')
+    await expect(items.nth(4)).toContainText('the fix ships in the next release')
     await expect(items.nth(4)).toHaveAttribute('data-role', 'staff')
+    await expect(items.nth(4)).toContainText('Test')
 
     // The opening message stays above the conversation.
     const original = page.locator('div:has(> h2:text-is("Original Message"))')
@@ -77,7 +79,7 @@ test.describe('ticket conversation thread', () => {
     const other = await ingest(request, { content: 'Second question about billing invoices', messageId: `b-${run}`, channelId })
     expect(other).not.toBe(ticketId)
 
-    await page.goto(`/tickets/${ticketId}`)
+    await page.goto(await ticketDetailPath(request, ticketId))
     // Only this ticket's own conversation (answerLoops's answer to it) is shown.
     const thread = page.getByRole('region', { name: 'Conversation' })
     await expect(thread).not.toContainText('billing invoices')
@@ -94,7 +96,7 @@ test.describe('ticket conversation thread', () => {
     await reply(request, { messageId: `r1-${run}`, threadId: rootId, author: 'bob', content: `${'x'.repeat(300)}\n[Attachment: ${'a'.repeat(120)}.png] — https://files.example/${'a'.repeat(120)}.png`, channelId })
 
     await page.setViewportSize({ width: 375, height: 800 })
-    await page.goto(`/tickets/${ticketId}`)
+    await page.goto(await ticketDetailPath(request, ticketId))
     await expect(page.getByRole('region', { name: 'Conversation' })).toBeVisible()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow).toBeLessThanOrEqual(0)

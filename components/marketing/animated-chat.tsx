@@ -12,7 +12,21 @@ const STAGES = [
   'Reply delivered',
 ]
 
-const CHANNELS = [
+interface DemoChannel {
+  name: string
+  color: string
+  destination: string
+  author: string
+  avatar: string
+  room: string
+  question: string
+  sources: string[]
+  answer: string
+  steps: string[]
+  review: string
+}
+
+const CHANNELS: DemoChannel[] = [
   {
     name: 'Discord', color: '#5865f2', destination: '#dev-support',
     author: 'Developer', avatar: 'JD', room: '#dev-support',
@@ -40,7 +54,7 @@ const CHANNELS = [
     review: 'Checked raid signup and preparation steps against both guild guides.',
   },
   {
-    name: 'Circle', color: '#7c3aed', destination: 'the community',
+    name: 'Circle', color: '#7c3aed', destination: 'the print-swap post',
     author: 'Artist', avatar: 'AL', room: 'Print swap',
     question: 'I’m joining the community print swap. How should I export my digital illustration so the colors and edges print correctly?',
     sources: ['Print swap submission guide', 'Artwork preparation checklist'],

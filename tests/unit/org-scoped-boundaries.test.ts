@@ -51,30 +51,31 @@ describe('GET /api/analytics authenticates and scopes every query by session org
 })
 
 describe('GET /api/faq authenticates and scopes by session org', () => {
-  it('authenticates via requireOrgAccess() and returns 401 without a real membership', () => {
+  it('authenticates via requireOrgAccess() and refuses without a real membership', () => {
     const src = read('app/api/faq/route.ts')
     expect(src).toContain('await requireOrgAccess()')
-    expect(src).toMatch(/if \(!access\.ok\) return Response\.json\(\{ error: access\.error \}, \{ status: 401 \}\)/)
+    expect(src).toMatch(/if \(!access\.ok\) return Response\.json\(\{ error: access\.error \}, \{ status: faqAccessStatus\(access\.error\) \}\)/)
   })
 
-  it('passes the verified org to getLatestFAQ', () => {
+  it('passes the verified org to getLatestFAQ and getFAQDraft', () => {
     const src = read('app/api/faq/route.ts')
     expect(src).toContain('getLatestFAQ(access.orgId)')
-    expect(src).not.toMatch(/getLatestFAQ\(\)/)
+    expect(src).toContain('getFAQDraft(access.orgId)')
+    expect(src).not.toMatch(/getLatestFAQ\(\)|getFAQDraft\(\)/)
   })
 })
 
 describe('POST /api/faq/generate threads the session org through generation', () => {
-  it('authenticates, 401s without a real membership, and scopes the ticket read', () => {
+  it('requires an owner or admin, refuses otherwise, and scopes the ticket read', () => {
     const src = read('app/api/faq/generate/route.ts')
-    expect(src).toContain('await requireOrgAccess()')
-    expect(src).toMatch(/if \(!access\.ok\) return Response\.json\(\{ error: access\.error \}, \{ status: 401 \}\)/)
+    expect(src).toContain('await requireOrgAccess(FAQ_MANAGER_ROLES)')
+    expect(src).toMatch(/if \(!access\.ok\) return Response\.json\(\{ error: access\.error \}, \{ status: faqAccessStatus\(access\.error\) \}\)/)
     expect(src).toContain('getResolvedTicketsThisWeek(orgId)')
   })
 
-  it('insertFAQSnapshot receives the orgId (snapshot must land in the caller org)', () => {
+  it('saveFAQDraft receives the orgId (the draft must land in the caller org)', () => {
     const src = read('app/api/faq/generate/route.ts')
-    expect(src).toMatch(/insertFAQSnapshot\([\s\S]*?tickets\.length,\s*orgId\s*\)/)
+    expect(src).toMatch(/saveFAQDraft\([\s\S]*?tickets\.length,\s*orgId\s*\)/)
   })
 })
 
@@ -112,11 +113,10 @@ describe('Dashboard surfaces thread the session org into their queries', () => {
     const src = read('app/(dashboard)/dashboard/page.tsx')
     expect(src).toContain('const orgId = session?.orgId ?? DEFAULT_ORG_ID')
     expect(src).toContain('getTicketStats(orgId)')
-    expect(src).toContain('getSLABreachedTickets(orgId)')
     // Known Issue 128: bounded with a DB-level limit, not fetched unbounded
     // and sliced client-side afterward.
-    expect(src).toMatch(/getTickets\(\{ status: 'open' \}, orgId, 6\)/)
-    expect(src).not.toContain('.then((t) => t.slice(0, 6))')
+    expect(src).toMatch(/getTickets\(\{ status: 'open' \}, orgId, 5\)/)
+    expect(src).not.toContain('.then((t) => t.slice(0, 5))')
   })
 
   it('dashboard layout scopes the unread badge count to the session org', () => {
@@ -130,6 +130,6 @@ describe('Dashboard surfaces thread the session org into their queries', () => {
     const src = read('app/(dashboard)/tickets/page.tsx')
     expect(src).toContain('const orgId = session?.orgId ?? DEFAULT_ORG_ID')
     expect(src).toContain('const PAGE_SIZE = 50')
-    expect(src).toMatch(/getTickets\(filters, orgId, PAGE_SIZE \+ 1, cursor \?\? undefined\)/)
+    expect(src).toMatch(/getTickets\(filters, orgId, PAGE_SIZE \+ 1, cursor \?\? undefined, true\)/)
   })
 })

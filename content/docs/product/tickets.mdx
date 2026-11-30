@@ -8,10 +8,11 @@ Every question posted in a channel you have connected becomes a **ticket**: one 
 
 <Hotspots
   shot="tickets-list"
-  only={['filters', 'source', 'priority', 'ai-status', 'ticket-row']}
+  only={['status-tabs', 'filters', 'summary', 'priority', 'ai-status', 'ticket-row']}
   notes={{
-    filters: 'Narrow the inbox by status, priority, or category, then press Filter. Export CSV sits in the same bar.',
-    source: 'A colored badge shows which platform the question came from.',
+    'status-tabs': 'Switch between All, Open, In progress, Resolved and Closed. Each tab shows how many tickets it holds.',
+    filters: 'Narrow the list by priority, category or channel. Each choice applies straight away.',
+    summary: 'The question, with a colored badge for the platform it came from and who asked underneath.',
     priority: 'Priority is set from the AI\'s severity assessment when the ticket arrives.',
     'ai-status': 'Shows what the AI did: drafted an answer for review, answered automatically, or left it to a person.',
     'ticket-row': 'Select a row to open the full ticket, with the conversation, the AI draft, and the controls to reply.',
@@ -25,34 +26,33 @@ The **Tickets** page is a single inbox across every connected channel. Each row 
 | Column | What it shows |
 |---|---|
 | **#** | Your workspace's ticket number |
-| **Summary** | AI-written one-line summary of the question. A **New activity** badge appears under it when the customer has written since your team last opened the ticket |
-| **Source** | The platform the question came from |
+| **Summary** | AI-written one-line summary of the question. Underneath are the platform it came from, who asked, **SLA breach** in red when a response or resolution target has been missed, and a **New activity** badge when the customer has written since your team last opened the ticket |
 | **Category** | The AI's classification (see [categories](#how-the-ai-handles-each-category)) |
 | **Priority** | `critical`, `high`, `medium`, or `low` |
 | **Status** | Where the ticket is in its lifecycle |
 | **AI** | What the AI did with it (for example, AI needs review or AI approved) |
-| **SLA** | Shows **SLA breach** in red when a response or resolution target has been missed; blank otherwise |
-| **Author** | Who asked |
 | **Created** | When the original message arrived |
 
 The list shows the 50 newest tickets at a time. Select **Load more** at the bottom for older ones.
 
 ### Filter the list
 
-Use the dropdowns at the top of the page, then press **Filter**:
+The tabs at the top switch between **All**, **Open**, **In progress**, **Resolved** and **Closed**, each with its ticket count. A **Duplicate** tab appears when there are duplicates. The counts cover every ticket in that status, whatever other filters are set. **Export CSV** is in the page header.
 
-- **Status:** Open, In Progress, Resolved, Closed, or Duplicate
+Below the tabs, the dropdowns apply as soon as you change them, with no Filter button:
+
 - **Priority:** Critical, High, Medium, or Low
 - **Category:** Bug, Feature Request, Documentation, How-to, or General Question
+- **Channel:** All channels, Discord, Slack, Google Chat, Telegram, Email, GitHub, Discourse, Circle, or Agent
 
 Two more controls sit beside them:
 
 - **Sort:** **Newest first** orders by when the ticket was created. **Latest activity** orders by the most recent message on the conversation, so an old ticket with a fresh reply comes to the top.
 - **New activity:** tick it to show only tickets where the customer has written since your team last opened them.
 
-Filters stack, so you can combine them. **Clear** resets the list.
+Filters stack, so you can combine them, and switching tab keeps the dropdowns you have set. **Clear filters** appears when any dropdown is set and resets them, keeping the current tab.
 
-Selecting a [dashboard stat card](/docs/product/dashboard#stat-cards) opens this page with a matching card filter (Auto-Answered, Needs Review, AI Drafts Pending, or SLA Breaches). A "Filtered by" label appears above the list and stays in place when you change the dropdowns and press **Filter**. Select **Clear card filter** to remove only the card filter.
+Selecting a [dashboard stat card or Needs attention row](/docs/product/dashboard#needs-attention) opens this page with a matching card filter (Auto-Answered, Needs Review, AI Drafts Pending, or SLA Breaches). A "Filtered by" label appears above the list and stays in place when you change the tabs or dropdowns. Select **Clear card filter** to remove only the card filter.
 
 ### Know when a customer replies
 
@@ -64,6 +64,8 @@ A customer can reply on a ticket that is days or weeks old, so a reply on any ti
 - **A push notification**, if your team has turned on browser notifications. It names the ticket number, who replied, and the channel, with a snippet, and opens the ticket when clicked. Replies on the same ticket replace each other instead of stacking.
 
 Opening a ticket marks it seen: its notifications are read and its badge and Activity entry go away. The same is true for everyone on your team, since a ticket your colleague already read doesn't need a second look. A later reply starts the cycle again.
+
+A customer's reply and its bell notification always appear together.
 
 Tickets that existed before this was added start out as seen, so your history doesn't appear as new activity.
 
@@ -112,6 +114,8 @@ Select any row to open the ticket. The header gathers the key facts as badges: s
 
 The page has two columns. On the left is the conversation: the **Original Message**, the **AI Draft Answer**, the **AI Confidence** card, the **Conversation** (every later message in the thread), and the **Reply** form. On the right are the **Details**, **Related Questions**, **Update Status**, and **Activity** panels.
 
+A GitHub comment sent by replying to a notification email arrives with the quoted notification and GitHub's footer attached. The message shows the reply itself, and a **Show quoted email** toggle underneath opens the rest. The ticket text is stored as received.
+
 ### Read the whole conversation
 
 A question is often a conversation, not one message. When someone keeps talking in the same place, their follow-ups join the ticket they belong to instead of opening new ones, and the **Conversation** section shows every message in order, oldest first. Each message carries its author, the time, and a label:
@@ -155,6 +159,8 @@ A link under the title takes you to the question on its own platform:
 
 If the original Discord message was deleted, the ticket says so and keeps its content.
 
+Workspace owners also see a **⋯** button at the top right of the ticket. **Delete ticket…** is inside it, and it asks you to confirm before anything is removed.
+
 ### See related questions
 
 **Related Questions** lists earlier tickets that are similar, with a match percentage. When an earlier ticket matches at 85% or more, the new ticket is flagged as a likely duplicate with the **Asked N×** badge. Open the match to reuse its answer, or mark the newer ticket `duplicate` from **Update Status**.
@@ -171,7 +177,7 @@ For most tickets the AI has already written a draft by the time you open it. Wha
     'ai-draft': 'A draft is ready. Approve it, edit it, or dismiss it.',
     confidence: 'The reviewer explains why it was unsure, which tells you what to check or fix.',
     related: 'Earlier tickets on a similar topic, in case one already has the answer.',
-    'update-status': 'Set the status, add your name, and leave optional resolution notes.',
+    'update-status': 'Set the status and leave optional resolution notes. The change is credited to you.',
   }}
 />
 
@@ -186,7 +192,7 @@ For most tickets the AI has already written a draft by the time you open it. Wha
     - **Copy draft** copies the text, useful when you want to paste it somewhere yourself.
   </Step>
   <Step title="Update the ticket">
-    Under **Update Status**, pick the new status, enter your name, add optional resolution notes, and select **Update status**.
+    Under **Update Status**, pick the new status, add optional resolution notes, and select **Update status**. The change is recorded under your name in the ticket's activity.
   </Step>
 </Steps>
 
@@ -200,7 +206,7 @@ Owners and admins also see a **Sources** panel under the draft. It lists the kno
 
 ### Reply in your own words
 
-The **Reply** form sends a message back to the person who asked. Enter your name and your message (up to 2,000 characters). The button names the destination:
+The **Reply** form sends a message back to the person who asked. Type your message (up to 2,000 characters). It is sent under your account name, shown under the form as **Sent as …**. The button names the destination:
 
 | Source | Button |
 |---|---|
@@ -209,11 +215,14 @@ The **Reply** form sends a message back to the person who asked. Enter your name
 | Slack | **Send reply to Slack** |
 | Telegram | **Send reply to Telegram** |
 | Discourse | **Send reply to Discourse** |
+| Circle | **Send reply to Circle** |
 | Google Chat | **Send reply to Google Chat** |
 | Email | **Send reply by email** |
-| Circle, Agent | **Save reply** (records the reply on the ticket) |
+| Agent | **Save reply** (records the reply on the ticket) |
 
-Replies go to the original thread on the source platform, not only into answerLoops. Circle tickets are ingest-only, so copy the answer into Circle yourself. For tickets opened by an AI agent there is no chat channel, so the reply is saved on the ticket for the agent to read through the API.
+Replies go to the original thread on the source platform, not only into answerLoops. On Slack, a reply to a question asked in the channel goes in a thread under it; on Discord, it is a reply to the question. Later replies stay in the same place. On GitHub, a reply is a comment on the issue, pull request or discussion the ticket belongs to, including when a comment opened the ticket; replying to a discussion needs the GitHub App's **Discussions** permission set to **Read & write** (see [GitHub](/docs/integrations/github)). On Circle, a reply is a comment on the member's post. On Telegram, a reply to a ticket that started as a reply in a group is sent as a reply to that message. For tickets opened by an AI agent there is no chat channel, so the reply is saved on the ticket for the agent to read through the API.
+
+If a reply can't be delivered, for example because the platform refused it or the integration was disconnected, it is still saved on the ticket, and the form says it wasn't posted so you know the person hasn't seen it. Try again, or reply on the platform directly. The same applies when you approve or edit an AI draft.
 
 ### Turn a good answer into knowledge
 

@@ -30,7 +30,7 @@ describe('where usage is counted', () => {
     expect(s).toMatch(/import \{[^}]*\bcountArticleUsage\b[^}]*\} from '@\/lib\/kb\/usage'/)
     const onFinish = s.slice(s.indexOf('onFinish: async (event)'))
     const commitIdx = onFinish.indexOf('commitDeflection(')
-    const countIdx = onFinish.indexOf('countArticleUsage(org.id, allContext)')
+    const countIdx = onFinish.indexOf('countArticleUsage(org.id, supplied)')
     expect(commitIdx).toBeGreaterThan(-1)
     expect(countIdx).toBeGreaterThan(commitIdx)
   })
@@ -61,7 +61,7 @@ describe('where usage is counted', () => {
 
   it('generate_answer counts after the answer is generated, not on an AI-provider error', () => {
     const s = readSrc('lib/agent/core.ts')
-    const generated = s.indexOf('answerAgent.generate(question)')
+    const generated = s.indexOf('answerAgent.generate(messages)')
     const counted = s.indexOf('await countArticleUsage(orgId, groundingContext)')
     expect(generated).toBeGreaterThan(-1)
     expect(counted).toBeGreaterThan(generated)
@@ -87,12 +87,12 @@ describe('where answer sources are recorded', () => {
     const s = readSrc('app/api/widget/chat/route.ts')
     expect(s).toMatch(/import \{[^}]*\brecordAnswerSources\b[^}]*\} from '@\/lib\/kb\/usage'/)
     const onFinish = s.slice(s.indexOf('onFinish: async (event)'))
-    const counted = onFinish.indexOf('countArticleUsage(org.id, allContext)')
-    const recorded = onFinish.indexOf("recordAnswerSources({ orgId: org.id, answerId, surface: 'widget', outcome: 'generated', context: allContext })")
+    const counted = onFinish.indexOf('countArticleUsage(org.id, supplied)')
+    const recorded = onFinish.indexOf("recordAnswerSources({ orgId: org.id, answerId, surface: 'widget', outcome: 'generated', context: supplied })")
     expect(recorded).toBeGreaterThan(counted)
     // a failed stream records the same context with the failed outcome
     const onError = s.slice(s.indexOf('onError: async'), s.indexOf('onFinish: async (event)'))
-    expect(onError).toContain("surface: 'widget', outcome: 'failed', context: allContext")
+    expect(onError).toContain("surface: 'widget', outcome: 'failed', context: turn.articles()")
     // both record the whole context that was supplied, nothing else
     expect(calls(s)).toHaveLength(2)
   })
@@ -126,7 +126,7 @@ describe('where answer sources are recorded', () => {
     const noProvider = s.indexOf('e instanceof NoAIProviderConfiguredError')
     const failed = s.indexOf("surface: 'agent_api', outcome: 'failed', context: groundingContext")
     expect(failed).toBeGreaterThan(noProvider)
-    expect(s.indexOf('const answerId = newAnswerId()')).toBeLessThan(s.indexOf('answerAgent.generate(question)'))
+    expect(s.indexOf('const answerId = newAnswerId()')).toBeLessThan(s.indexOf('answerAgent.generate(messages)'))
     expect(calls(s)).toHaveLength(2)
   })
 

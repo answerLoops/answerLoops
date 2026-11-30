@@ -15,20 +15,24 @@ const {
   sendEmailReply,
   sendToChannel,
   postToDiscourseTopic,
+  postToCirclePost,
   createComment,
   getRepoByOwnerAndName,
   getTicketById,
   updateTicketAIDraftStatus,
   recordAnswerLoopsReply,
   auth,
+  githubGraphql,
 } = vi.hoisted(() => ({
   sendToSlackChannel: vi.fn(async (_channel: string, _content: string, _orgId: number, _threadTs?: string) => 'slack-msg-id'),
   sendToTelegramChat: vi.fn(async (_channelId: string, _content: string, _orgId: number) => 'telegram-msg-id'),
   sendEmailReply: vi.fn(async (_channelId: string, _content: string, _orgId: number, _ticketId?: number) => 'email-msg-id'),
   sendToChannel: vi.fn(async (_channelId: string, _content: string, _orgId: number) => 'discord-msg-id'),
   postToDiscourseTopic: vi.fn(async (_topicId: string, _content: string, _orgId: number) => 'discourse-post-id'),
+  postToCirclePost: vi.fn(async (_postId: string, _content: string, _orgId: number): Promise<string | null> => '777'),
   createComment: vi.fn(async (_params: { owner: string; repo: string; issue_number: number; body: string }) => ({ data: { id: 999 } })),
   getRepoByOwnerAndName: vi.fn(async () => ({ id: 1, org_id: 3, installation_id: 42 })),
+  githubGraphql: vi.fn(),
   getTicketById: vi.fn(),
   updateTicketAIDraftStatus: vi.fn(),
   recordAnswerLoopsReply: vi.fn(async (_ticketId: number, _content: string, _input?: { messageId?: string }) => true),
@@ -45,7 +49,9 @@ vi.mock('@/lib/email/reply', () => ({ sendEmailReply }))
 vi.mock('@/lib/discord/send', () => ({ sendToChannel }))
 vi.mock('@/lib/google-chat/send', () => ({ sendToGoogleChatSpace: vi.fn() }))
 vi.mock('@/lib/discourse/send', () => ({ postToDiscourseTopic }))
+vi.mock('@/lib/circle/send', () => ({ postToCirclePost }))
 vi.mock('@/lib/db/queries/github', () => ({ getRepoByOwnerAndName }))
+vi.mock('@/lib/github/graphql', () => ({ githubGraphql }))
 vi.mock('@/lib/github/app', () => ({
   getInstallationOctokitById: vi.fn(async () => ({ rest: { issues: { createComment } } })),
 }))
@@ -97,7 +103,7 @@ describe('updateAIDraftAction: approve now sends on every platform, not just Git
 
     await updateAIDraftAction(null, formData({ ticketId: '1', action: 'approve' }))
 
-    expect(sendToTelegramChat).toHaveBeenCalledWith('-100123', 'the approved answer', 3)
+    expect(sendToTelegramChat).toHaveBeenCalledWith('-100123', 'the approved answer', 3, undefined)
   })
 
   it('approve posts the real draft by email (previously sent nothing)', async () => {
@@ -110,7 +116,7 @@ describe('updateAIDraftAction: approve now sends on every platform, not just Git
   })
 
   it('approve posts a GitHub issue comment via Octokit (already worked, now via the shared module)', async () => {
-    getTicketById.mockResolvedValue(ticket({ source_platform: 'github', source_channel_id: 'owner/repo', source_message_id: 'github-issue-42' }))
+    getTicketById.mockResolvedValue(ticket({ source_platform: 'github', source_channel_id: 'owner/repo', source_message_id: 'github-issue-owner-repo-42' }))
     const { updateAIDraftAction } = await import('@/lib/actions/tickets')
 
     await updateAIDraftAction(null, formData({ ticketId: '1', action: 'approve' }))
@@ -142,7 +148,7 @@ describe('updateAIDraftAction: approve now sends on every platform, not just Git
     expect(updateTicketAIDraftStatus).toHaveBeenCalledWith(1, 'approved')
   })
 
-  it('approve never sends for a circle ticket — ingest-only, reviewer copies the answer in by hand', async () => {
+  it('approve posts the real draft as a comment on the Circle post (routes channelId = source_thread_id)', async () => {
     getTicketById.mockResolvedValue(
       ticket({ source_platform: 'circle', source_channel_id: '9', source_thread_id: '55' })
     )
@@ -150,11 +156,25 @@ describe('updateAIDraftAction: approve now sends on every platform, not just Git
 
     await updateAIDraftAction(null, formData({ ticketId: '1', action: 'approve' }))
 
-    expect(sendToSlackChannel).not.toHaveBeenCalled()
+    expect(postToCirclePost).toHaveBeenCalledWith('55', 'the approved answer', 3)
     expect(sendToChannel).not.toHaveBeenCalled()
-    expect(postToDiscourseTopic).not.toHaveBeenCalled()
-    // the draft status is still recorded
     expect(updateTicketAIDraftStatus).toHaveBeenCalledWith(1, 'approved')
+    // Kept under the same id the Circle webhook gives the comment when it
+    // comes back, so the echo is recognised as answerLoops's own.
+    expect(recordAnswerLoopsReply).toHaveBeenCalledWith(1, 'the approved answer', { messageId: 'circle-comment-777' })
+  })
+
+  it('approve records nothing when Circle refuses the comment', async () => {
+    postToCirclePost.mockRejectedValueOnce(new Error('unavailable'))
+    getTicketById.mockResolvedValue(
+      ticket({ source_platform: 'circle', source_channel_id: '9', source_thread_id: '55' })
+    )
+    const { updateAIDraftAction } = await import('@/lib/actions/tickets')
+
+    await updateAIDraftAction(null, formData({ ticketId: '1', action: 'approve' }))
+
+    expect(postToCirclePost).toHaveBeenCalled()
+    expect(recordAnswerLoopsReply).not.toHaveBeenCalled()
   })
 })
 
@@ -252,8 +272,19 @@ describe('postReplyAction: manual staff reply dispatches through the same shared
     expect(sendToSlackChannel.mock.calls[0][1]).toContain('here is the answer')
   })
 
+  it('posts a staff reply as a comment on the Circle post and keeps the comment id on the reply', async () => {
+    getTicketById.mockResolvedValue(ticket({ source_platform: 'circle', source_channel_id: '9', source_thread_id: '55' }))
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    const { addTicketReply } = await import('@/lib/db/queries/tickets')
+
+    await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'here is the answer' }))
+
+    expect(postToCirclePost).toHaveBeenCalledWith('55', expect.stringContaining('here is the answer'), 3)
+    expect(addTicketReply).toHaveBeenCalledWith(1, 'Sarah', 'here is the answer', 'circle-comment-777')
+  })
+
   it('posts a staff reply as a GitHub issue comment', async () => {
-    getTicketById.mockResolvedValue(ticket({ source_platform: 'github', source_channel_id: 'owner/repo', source_message_id: 'github-issue-42' }))
+    getTicketById.mockResolvedValue(ticket({ source_platform: 'github', source_channel_id: 'owner/repo', source_message_id: 'github-issue-owner-repo-42' }))
     const { postReplyAction } = await import('@/lib/actions/tickets')
 
     await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'here is the answer' }))
@@ -261,5 +292,216 @@ describe('postReplyAction: manual staff reply dispatches through the same shared
     expect(createComment).toHaveBeenCalledWith(
       expect.objectContaining({ owner: 'owner', repo: 'repo', issue_number: 42, body: expect.stringContaining('here is the answer') })
     )
+  })
+})
+
+describe('Slack and Discord replies stay with the customer’s message', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('Slack: replies in a thread under the customer’s message when the ticket has no thread yet', async () => {
+    getTicketById.mockResolvedValue(
+      ticket({ source_platform: 'slack', source_channel_id: 'C123', source_thread_id: null, source_message_id: '1732900000.000100' })
+    )
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(sendToSlackChannel).toHaveBeenCalledWith('C123', expect.stringContaining('hi'), 3, '1732900000.000100')
+  })
+
+  it('Slack: keeps replying in the thread a ticket already has', async () => {
+    getTicketById.mockResolvedValue(
+      ticket({ source_platform: 'slack', source_channel_id: 'C123', source_thread_id: '1732800000.000200', source_message_id: '1732800500.000300' })
+    )
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(sendToSlackChannel).toHaveBeenCalledWith('C123', expect.stringContaining('hi'), 3, '1732800000.000200')
+  })
+
+  it('Discord: replies to the customer’s message in the channel when the ticket has no thread', async () => {
+    getTicketById.mockResolvedValue(
+      ticket({ source_platform: 'discord', source_channel_id: '111', source_thread_id: null, source_message_id: '999' })
+    )
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(sendToChannel).toHaveBeenCalledWith('111', expect.stringContaining('hi'), 3, '999')
+  })
+
+  it('Discord: posts into the thread or forum post a ticket already has, without a reply reference', async () => {
+    getTicketById.mockResolvedValue(
+      ticket({ source_platform: 'discord', source_channel_id: '111', source_thread_id: '222', source_message_id: '999' })
+    )
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(sendToChannel).toHaveBeenCalledWith('222', expect.stringContaining('hi'), 3, undefined)
+  })
+})
+
+describe('GitHub replies reach the issue or pull request the ticket belongs to', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('posts on the parent pull request when a comment opened the ticket, never on an "issue" numbered by the comment id', async () => {
+    // A comment on pull request #745 opens the ticket: its message id names the
+    // comment, and its thread id names the pull request.
+    getTicketById.mockResolvedValue(
+      ticket({
+        source_platform: 'github',
+        source_channel_id: 'answerLoops/answerLoops',
+        source_message_id: 'github-issue-comment-answerLoops-answerLoops-3594112233',
+        source_thread_id: 'github-issue-answerLoops-answerLoops-745',
+      })
+    )
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    const { addTicketReply } = await import('@/lib/db/queries/tickets')
+    const result = await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'thanks for this' }))
+    expect(createComment).toHaveBeenCalledTimes(1)
+    expect(createComment).toHaveBeenCalledWith(
+      expect.objectContaining({ owner: 'answerLoops', repo: 'answerLoops', issue_number: 745, body: expect.stringContaining('thanks for this') })
+    )
+    expect(addTicketReply).toHaveBeenCalledWith(1, 'Sarah', 'thanks for this', '999')
+    expect(result).toBeNull()
+  })
+
+  it('handles an owner or repo with hyphens in its name', async () => {
+    getTicketById.mockResolvedValue(
+      ticket({
+        source_platform: 'github',
+        source_channel_id: 'acme-labs/support-docs',
+        source_message_id: 'github-issue-comment-acme-labs-support-docs-88',
+        source_thread_id: 'github-issue-acme-labs-support-docs-12',
+      })
+    )
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(createComment).toHaveBeenCalledWith(expect.objectContaining({ owner: 'acme-labs', repo: 'support-docs', issue_number: 12 }))
+  })
+
+  it('posts a discussion reply on the discussion itself, never as an issue comment on whatever shares its number', async () => {
+    githubGraphql
+      .mockResolvedValueOnce({ repository: { discussion: { id: 'D_kwDO7' } } })
+      .mockResolvedValueOnce({ addDiscussionComment: { comment: { databaseId: 555 } } })
+    // A comment on discussion #7 opened the ticket.
+    getTicketById.mockResolvedValue(
+      ticket({
+        source_platform: 'github',
+        source_channel_id: 'owner/repo',
+        source_message_id: 'github-discussion-comment-owner-repo-98765',
+        source_thread_id: 'github-discussion-owner-repo-7',
+      })
+    )
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    const result = await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(createComment).not.toHaveBeenCalled()
+    expect(githubGraphql).toHaveBeenNthCalledWith(1, expect.anything(), expect.stringContaining('discussion(number: $number)'), { owner: 'owner', repo: 'repo', number: 7 })
+    expect(githubGraphql).toHaveBeenNthCalledWith(2, expect.anything(), expect.stringContaining('addDiscussionComment'), {
+      discussionId: 'D_kwDO7',
+      body: expect.stringContaining('hi'),
+    })
+    expect(result).toBeNull()
+  })
+
+  it('tells staff when GitHub refuses a discussion reply, for example without the Discussions write permission', async () => {
+    githubGraphql
+      .mockResolvedValueOnce({ repository: { discussion: { id: 'D_kwDO7' } } })
+      .mockRejectedValueOnce(new Error('Resource not accessible by integration'))
+    getTicketById.mockResolvedValue(
+      ticket({ source_platform: 'github', source_channel_id: 'owner/repo', source_message_id: 'github-discussion-owner-repo-7' })
+    )
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    const result = await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(createComment).not.toHaveBeenCalled()
+    expect(result?.error).toMatch(/could not be posted to GitHub/)
+  })
+
+  it('never posts into a repository that belongs to another workspace', async () => {
+    getRepoByOwnerAndName.mockResolvedValueOnce({ id: 1, org_id: 99, installation_id: 42 })
+    getTicketById.mockResolvedValue(ticket({ source_platform: 'github', source_channel_id: 'owner/repo', source_message_id: 'github-issue-owner-repo-42' }))
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    const result = await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(createComment).not.toHaveBeenCalled()
+    expect(result?.error).toMatch(/could not be posted to GitHub/)
+  })
+})
+
+describe('a reply that did not reach the person is never shown as sent', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('keeps the reply on the ticket and tells staff it was not posted when GitHub refuses it', async () => {
+    createComment.mockRejectedValueOnce(new Error('Not Found'))
+    getTicketById.mockResolvedValue(ticket({ source_platform: 'github', source_channel_id: 'owner/repo', source_message_id: 'github-issue-owner-repo-42' }))
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    const { addTicketReply } = await import('@/lib/db/queries/tickets')
+    const result = await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(addTicketReply).toHaveBeenCalledWith(1, 'Sarah', 'hi', undefined)
+    expect(result).toEqual({
+      error: 'Saved on the ticket, but it could not be posted to GitHub, so they have not seen it yet. Try again, or reply on GitHub directly.',
+    })
+  })
+
+  it('says so on every chat platform when the send fails', async () => {
+    const cases: [string, Record<string, unknown>, () => void, string][] = [
+      ['slack', { source_channel_id: 'C1', source_thread_id: '17.1' }, () => sendToSlackChannel.mockRejectedValueOnce(new Error('unavailable')), 'Slack'],
+      ['discord', { source_channel_id: 'D1', source_thread_id: 'T1' }, () => sendToChannel.mockRejectedValueOnce(new Error('unavailable')), 'Discord'],
+      ['telegram', { source_channel_id: '-100' }, () => sendToTelegramChat.mockRejectedValueOnce(new Error('unavailable')), 'Telegram'],
+      ['discourse', { source_channel_id: '12', source_thread_id: '345' }, () => postToDiscourseTopic.mockRejectedValueOnce(new Error('unavailable')), 'Discourse'],
+      ['circle', { source_channel_id: '9', source_thread_id: '55' }, () => postToCirclePost.mockRejectedValueOnce(new Error('unavailable')), 'Circle'],
+    ]
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    for (const [platform, ids, fail, name] of cases) {
+      fail()
+      getTicketById.mockResolvedValue(ticket({ source_platform: platform, ...ids }))
+      const result = await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+      expect(result?.error, platform).toBe(
+        `Saved on the ticket, but it could not be posted to ${name}, so they have not seen it yet. Try again, or reply on ${name} directly.`
+      )
+    }
+  })
+
+  it('names email plainly when the email could not be sent', async () => {
+    sendEmailReply.mockRejectedValueOnce(new Error('unavailable'))
+    getTicketById.mockResolvedValue(ticket({ source_platform: 'email', source_channel_id: 'help@acme.test', source_thread_id: '<m1@acme.test>' }))
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    const result = await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(result?.error).toBe('Saved on the ticket, but the email could not be sent, so they have not seen it yet. Try again, or email them directly.')
+  })
+
+  it('shows nothing extra for an agent-opened ticket, whose replies are only ever saved', async () => {
+    getTicketById.mockResolvedValue(ticket({ source_platform: 'mcp', source_channel_id: 'mcp-msg-1' }))
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    expect(await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))).toBeNull()
+  })
+
+  it('tells staff when an approved or edited draft could not be posted', async () => {
+    createComment.mockRejectedValueOnce(new Error('Not Found'))
+    getTicketById.mockResolvedValue(ticket({ source_platform: 'github', source_channel_id: 'owner/repo', source_message_id: 'github-issue-owner-repo-42' }))
+    const { updateAIDraftAction } = await import('@/lib/actions/tickets')
+    const approved = await updateAIDraftAction(null, formData({ ticketId: '1', action: 'approve' }))
+    expect(approved?.error).toMatch(/could not be posted to GitHub/)
+    createComment.mockRejectedValueOnce(new Error('Not Found'))
+    const edited = await updateAIDraftAction(null, formData({ ticketId: '1', action: 'edit', newDraft: 'better answer' }))
+    expect(edited?.error).toMatch(/could not be posted to GitHub/)
+    // Overriding a draft sends nothing, so there is nothing to warn about.
+    expect(await updateAIDraftAction(null, formData({ ticketId: '1', action: 'override' }))).toBeNull()
+  })
+})
+
+describe('Telegram replies reach the chat the ticket came from', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('sends to the chat, as a reply to the message, when the ticket hangs off a reply thread', async () => {
+    // A reply to an untracked message in a group opens a ticket whose thread is
+    // the namespaced message it replied to.
+    getTicketById.mockResolvedValue(
+      ticket({ source_platform: 'telegram', source_channel_id: '-1001234567890', source_thread_id: 'telegram:-1001234567890:45' })
+    )
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    const result = await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi there' }))
+    expect(sendToTelegramChat).toHaveBeenCalledWith('-1001234567890', expect.stringContaining('hi there'), 3, '45')
+    expect(result).toBeNull()
+  })
+
+  it('sends to the chat itself when the ticket has no thread', async () => {
+    getTicketById.mockResolvedValue(ticket({ source_platform: 'telegram', source_channel_id: '-1001234567890', source_thread_id: null }))
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi there' }))
+    expect(sendToTelegramChat).toHaveBeenCalledWith('-1001234567890', expect.stringContaining('hi there'), 3, undefined)
   })
 })

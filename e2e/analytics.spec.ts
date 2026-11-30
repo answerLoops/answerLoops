@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { ingest, waitForPipeline, waitForTicketField } from './helpers'
+import { ingest, waitForPipeline, waitForTicketField, ticketDetailPath } from './helpers'
 
 interface Analytics {
   stats: { totalTickets: number; answered: number; deflected: number }
@@ -34,14 +34,23 @@ test.describe('analytics / ROI', () => {
     await expect(page.getByText('Deflection rate')).toBeVisible()
   })
 
+  test('the trend chart defaults to 30 days and switches range from the link', async ({ page }) => {
+    await page.goto('/analytics')
+    const nav = page.getByRole('navigation', { name: 'Trend range' })
+    await expect(nav.getByRole('link', { name: '30 days' })).toHaveAttribute('aria-current', 'page')
+    await nav.getByRole('link', { name: '7 days' }).click()
+    await expect(page).toHaveURL(/\/analytics\?range=7/)
+    await expect(nav.getByRole('link', { name: '7 days' })).toHaveAttribute('aria-current', 'page')
+  })
+
   test('a resolved how-to is a doc gap until promoted to KB', async ({ request, page }) => {
     const ticketId = await ingest(request, { content: 'How do I configure the client connection?' })
     await waitForPipeline(request, ticketId)
+    const ticketPath = await ticketDetailPath(request, ticketId)
 
     // Resolve it.
-    await page.goto(`/tickets/${ticketId}`)
+    await page.goto(ticketPath)
     const statusForm = page.locator('form:has(select[name="status"])')
-    await statusForm.locator('input[name="staffName"]').fill('Sarah')
     await statusForm.locator('select[name="status"]').selectOption('resolved')
     await statusForm.getByRole('button', { name: 'Update status' }).click()
     await expect(page.getByText(/open → resolved/)).toBeVisible()
@@ -52,7 +61,7 @@ test.describe('analytics / ROI', () => {
     expect(a.docGaps.some((g) => g.id === ticketId)).toBe(true)
 
     // Promote to KB → the gap closes.
-    await page.goto(`/tickets/${ticketId}`)
+    await page.goto(ticketPath)
     await page.getByRole('button', { name: 'Promote to KB' }).click()
     await expect(page.getByText('✓ In knowledge base')).toBeVisible()
 

@@ -16,10 +16,20 @@ import {
   vector,
   uuid,
   unique,
+  customType,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
+import type { RepoSyncResult } from '../../types'
 
 const now = sql`now()`
+
+// Raw bytes, read and written as a Node Buffer.
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return 'bytea'
+  },
+})
 
 export const orgs = pgTable('orgs', {
   id: serial('id').primaryKey(),
@@ -52,6 +62,46 @@ export const orgs = pgTable('orgs', {
   // default, so it must match what they already had (the old hardcoded gate)
   // rather than silently switching their widget's behaviour.
   widgetLeadCaptureMode: text('widget_lead_capture_mode').notNull().default('up-front'),
+  // What the widget may answer from: 'general' (knowledge base, then general
+  // knowledge) or 'knowledge-base-only'. Validated against WIDGET_ANSWER_SCOPES
+  // in lib/widget/answer-scope.ts at every write; like the other text-enum
+  // columns here there is no DB-level CHECK, so the app layer keeps it honest.
+  // Defaults to 'general' so an existing workspace's widget does not change.
+  widgetAnswerScope: text('widget_answer_scope').notNull().default('general'),
+  // The owner's optional note on tone and next steps, added to the widget's
+  // instructions. NULL means none. Cleaned and length-limited by
+  // normalizeWidgetGuidance before it is stored.
+  widgetGuidance: text('widget_guidance'),
+  // The owner's own daily limit on widget answers (migration 0090). NULL means
+  // the instance's ceiling applies. Validated by normalizeDailyLimit on write
+  // and clamped to the ceiling on read (lib/widget/usage-limits.ts).
+  widgetDailyAnswerLimit: integer('widget_daily_answer_limit'),
+  // How a Pro or above workspace customises its widget (migration 0078): the
+  // chat header title, the welcome message and a brand color. NULL means the
+  // answerLoops default. Cleaned and validated by lib/widget/appearance.ts at
+  // every write and again at every read.
+  widgetTitle: text('widget_title'),
+  widgetWelcome: text('widget_welcome'),
+  widgetBrandColor: text('widget_brand_color'),
+  // Up to four short questions shown as tappable buttons when the chat opens
+  // (migration 0079), one per line. NULL means none.
+  widgetStarterQuestions: text('widget_starter_questions'),
+  // Whether those buttons are shown. NULL and true mean shown; only an explicit
+  // false hides them, so an owner can switch them off and keep the questions.
+  widgetStarterEnabled: boolean('widget_starter_enabled'),
+  // Whether the assistant may suggest follow-up questions after an answer
+  // (migration 0081). NULL and true mean on; only an explicit false turns it off.
+  widgetFollowUpsEnabled: boolean('widget_follow_ups_enabled'),
+  // Whether each widget reply shows links to the knowledge-base pages it drew
+  // on (migration 0092). Off by default: NULL and false mean off; only an
+  // explicit true turns it on.
+  widgetSourceLinksEnabled: boolean('widget_source_links_enabled'),
+  // The chat window's size (migration 0094): NULL means small (the default);
+  // only 'medium' and 'large' are stored.
+  widgetWindowSize: text('widget_window_size'),
+  // When this workspace was last emailed about new website chat leads; limits
+  // it to one email per window. See lib/widget/lead-notifications.ts.
+  widgetLeadsEmailedAt: timestamp('widget_leads_emailed_at', { withTimezone: true }),
   roiMinutesPerTicket: integer('roi_minutes_per_ticket'),
   roiStaffHourlyRate: integer('roi_staff_hourly_rate'),
   // Set the moment an owner confirms account deletion. NULL means active.
@@ -88,6 +138,11 @@ export const orgs = pgTable('orgs', {
   embeddingMigrationLeaseUntil: timestamp('embedding_migration_lease_until', { withTimezone: true }),
   embeddingMigrationAttemptedAt: timestamp('embedding_migration_attempted_at', { withTimezone: true }),
   embeddingMigrationFailures: integer('embedding_migration_failures').notNull().default(0),
+  // Re-title pass bookkeeping (lib/kb/retitle-imports.ts), the same shape as
+  // the re-embed job's above.
+  kbRetitleLeaseUntil: timestamp('kb_retitle_lease_until', { withTimezone: true }),
+  kbRetitleAttemptedAt: timestamp('kb_retitle_attempted_at', { withTimezone: true }),
+  kbRetitleFailures: integer('kb_retitle_failures').notNull().default(0),
   createdAt: text('created_at').notNull().default(now),
 })
 
@@ -214,6 +269,7 @@ export const tickets = pgTable(
     // millisecond precision so a keyset cursor on last_activity_at is exact.
     lastActivityAt: timestamp('last_activity_at', { withTimezone: true }).notNull().default(sql`date_trunc('milliseconds', now())`),
     lastCustomerReplyAt: timestamp('last_customer_reply_at', { withTimezone: true }),
+    lastCustomerReplyXid: text('last_customer_reply_xid'),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
   },
   (t) => [
@@ -280,6 +336,11 @@ export const githubRepos = pgTable('github_repos', {
   // this column existed (migration 0074).
   kbSyncedCommit: text('kb_synced_commit'),
   kbChunkCount: integer('kb_chunk_count').notNull().default(0),
+  // Docs folders an owner picked for the knowledge base sync; NULL means none
+  // were picked and every Markdown file is read (migration 0087).
+  kbPaths: text('kb_paths').array(),
+  // Counts from the last files sync, shown on the repo row (migration 0087).
+  kbSyncResult: jsonb('kb_sync_result').$type<RepoSyncResult>(),
   // Automatic Deflections for this repo — same meaning/default as
   // integrations.autoDeflectEnabled, but GitHub has no integrations row
   // (repos are connected per-repo, not one row per platform), so it lives
@@ -317,7 +378,14 @@ export const faqSnapshots = pgTable('faq_snapshots', {
   content: text('content').notNull(),
   ticketCount: integer('ticket_count').notNull(),
   generatedAt: text('generated_at').notNull().default(now),
-})
+  // 'draft' until an owner or admin publishes it; only published snapshots
+  // are served (drizzle/0093_faq_snapshot_review.sql).
+  status: text('status').notNull().default('draft'),
+  publishedAt: text('published_at'),
+  publishedBy: integer('published_by').references(() => users.id, { onDelete: 'set null' }),
+}, (t) => [
+  uniqueIndex('uniq_faq_snapshots_org_draft').on(t.orgId).where(sql`status = 'draft'`),
+])
 
 export const notifications = pgTable('notifications', {
   id: serial('id').primaryKey(),
@@ -411,12 +479,40 @@ export const kbSources = pgTable(
     // out of retrieval until the customer publishes it. Kept in lockstep with
     // kb_articles.published by setKBSourcePublished().
     published: integer('published').notNull().default(1),
+    // 0 for a URL source imported before section titles carried the page; the
+    // re-title pass (lib/kb/retitle-imports.ts) moves it to 1. Every other
+    // source is 1 (migration 0086).
+    titlesVersion: integer('titles_version').notNull().default(1),
     createdAt: text('created_at').notNull().default(now),
     updatedAt: text('updated_at').notNull().default(now),
   },
   (t) => [
     index('idx_kb_sources_org').on(t.orgId),
+    // URL sources still waiting for the re-title pass (migration 0086).
+    index('idx_kb_sources_retitle_pending').on(t.orgId).where(sql`${t.fileType} = 'url' AND ${t.titlesVersion} = 0`),
     index('idx_kb_sources_published').on(t.published),
+  ]
+)
+
+// One row per repository file a docs sync has written (migration 0088). The
+// blob sha and processing version let a sync skip files that haven't changed
+// and redo files processed under older cleanup rules (lib/ingest/docs-file.ts).
+export const kbSourceFiles = pgTable(
+  'kb_source_files',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    sourceId: integer('source_id').notNull().references(() => kbSources.id, { onDelete: 'cascade' }),
+    path: text('path').notNull(),
+    blobSha: text('blob_sha').notNull(),
+    title: text('title').notNull(),
+    chunkCount: integer('chunk_count').notNull().default(0),
+    processingVersion: integer('processing_version').notNull(),
+    syncedAt: text('synced_at').notNull().default(now),
+  },
+  (t) => [
+    uniqueIndex('kb_source_files_source_id_path_key').on(t.sourceId, t.path),
+    index('idx_kb_source_files_org').on(t.orgId),
   ]
 )
 
@@ -450,6 +546,10 @@ export const kbSyncJobs = pgTable(
     // Another trigger arrived while this job was running; finishing it queues
     // exactly one follow-up run.
     rerunRequested: boolean('rerun_requested').notNull().default(false),
+    // Queued in the background to re-process docs under the current cleanup
+    // rules (migration 0088); claimed after other syncs, and turned into a
+    // full sync if a push or click arrives while it waits.
+    reprocessOnly: boolean('reprocess_only').notNull().default(false),
   },
   (t) => [
     index('idx_kb_sync_jobs_status').on(t.status, t.createdAt),
@@ -502,6 +602,9 @@ export const kbArticles = pgTable(
     sourceTicketId: integer('source_ticket_id').references(() => tickets.id),
     sourceId: integer('source_id'),
     sourcePage: integer('source_page'),
+    // The repository file this section came from, for docs synced from GitHub
+    // (migration 0088). Removing the file's row removes its sections.
+    sourceFileId: integer('source_file_id').references(() => kbSourceFiles.id, { onDelete: 'cascade' }),
     published: integer('published').notNull().default(1),
     // The team member who added the article by hand, promoted a ticket or
     // approved a review item. Null means unknown or automated: articles made
@@ -521,6 +624,20 @@ export const kbArticles = pgTable(
     // updated_at and verified_at (lib/kb/docs-change.ts), so it needs no clearing.
     docsChangedAt: text('docs_changed_at'),
     docsChangedSource: text('docs_changed_source'),
+    // Review state, separate from `published` (migration 0091,
+    // lib/kb/review-state.ts): 'current', 'needs_review' (stays live, flagged
+    // for the team) or 'superseded' (excluded from every answer). The
+    // replacement is another article in the workspace or an http(s) link, never
+    // both; deleting the replacement article clears the reference but the
+    // article stays superseded.
+    reviewState: text('review_state').notNull().default('current'),
+    reviewStateAt: text('review_state_at'),
+    reviewStateBy: integer('review_state_by').references(() => users.id, { onDelete: 'set null' }),
+    reviewNote: text('review_note'),
+    supersededByArticleId: integer('superseded_by_article_id').references((): AnyPgColumn => kbArticles.id, {
+      onDelete: 'set null',
+    }),
+    supersededByUrl: text('superseded_by_url'),
     createdAt: text('created_at').notNull().default(now),
     updatedAt: text('updated_at').notNull().default(now),
   },
@@ -529,6 +646,8 @@ export const kbArticles = pgTable(
     index('idx_kb_articles_org_published').on(t.orgId, t.published),
     index('idx_kb_articles_source').on(t.sourceTicketId),
     index('idx_kb_articles_source_id').on(t.sourceId),
+    index('idx_kb_articles_source_file').on(t.sourceFileId),
+    index('idx_kb_articles_org_review_state').on(t.orgId, t.reviewState),
     index('idx_kb_articles_embedding_vec').using('hnsw', t.embeddingVec.op('vector_cosine_ops')),
   ]
 )
@@ -727,6 +846,9 @@ export const kbReviewItems = pgTable(
     ticketId: integer('ticket_id').references(() => tickets.id, { onDelete: 'set null' }),
     question: text('question').notNull(),
     answer: text('answer').notNull(),
+    // The visitor's own words when `question` is the assistant's standalone
+    // rewrite of a widget follow-up; null otherwise. Cleared with the text.
+    visitorMessage: text('visitor_message'),
     // Same fixed platform-wide dimension as kb_articles.embedding_vec; used
     // only to fold near-duplicate questions together.
     embeddingVec: vector('embedding_vec', { dimensions: 1536 }),
@@ -768,6 +890,7 @@ export const kbArticleEvents = pgTable(
     orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
     articleId: integer('article_id').references(() => kbArticles.id, { onDelete: 'cascade' }),
     // 'created' | 'promoted' | 'edited' | 'review_approved' | 'review_rejected' | 'review_reopened' | 'verified'
+    // | 'flagged_for_review' | 'auto_flagged_for_review' | 'review_flag_cleared' | 'superseded' | 'restored'
     type: text('type').notNull(),
     // Null for automated events (imports and syncs) and for users since deleted.
     actorUserId: integer('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
@@ -811,10 +934,19 @@ export const integrations = pgTable(
     pairingCodeHash: text('pairing_code_hash'),
     pairingCodeEnc: text('pairing_code_enc'),
     pairingCodeExpiresAt: text('pairing_code_expires_at'),
-    // Discourse only: the forum account the bot posts replies as, sent as the
-    // `Api-Username` header on every write. Distinct from escalationRoleId,
-    // which is the human tagged on low-confidence answers.
+    // The account replies are posted as. Discourse: the forum username, sent
+    // as the `Api-Username` header on every write. Circle: the member email
+    // comments are created as (null posts as the token's admin). Distinct from
+    // escalationRoleId, which is the human tagged on low-confidence answers.
     botUsername: text('bot_username'),
+    // Circle only: the member id Circle reported as the author of a comment
+    // answerLoops posted, so that member's later comments are recognised as
+    // answerLoops's own. Learned from the create-comment response, and cleared
+    // when the "post replies as" member changes.
+    botUserId: text('bot_user_id'),
+    // Circle only: JSON array of member ids whose comments are the team's own.
+    // They are kept on the ticket as thread context and never open a ticket.
+    teamMemberIds: text('team_member_ids'),
     channelIds: text('channel_ids'),
     guildChannelMap: text('guild_channel_map'),
     teamId: text('team_id'),
@@ -1050,6 +1182,8 @@ export const widgetLeads = pgTable(
     // no question yet when it's collected. Without this the team sees a bare
     // address with nothing to follow up on.
     question: text('question'),
+    // When this lead was included in an email to the team; NULL until then.
+    notifiedAt: timestamp('notified_at', { withTimezone: true }),
     createdAt: text('created_at').notNull().default(now),
   },
   (t) => [
@@ -1064,6 +1198,53 @@ export const widgetLeads = pgTable(
     uniqueIndex('widget_leads_org_email').on(t.orgId, t.email),
   ]
 )
+
+// A visitor's verdict on one widget answer: a thumbs-down with an optional
+// reason and note (drizzle/0084). One row per answer. The question, answer and
+// note are scrubbed before they are stored and cleared after the retention
+// window; the row, the reason and the cited article ids stay. The cited ids are
+// copied from the answer's recorded references when the flag is made, and
+// answer_id is nulled rather than cascaded when the answer record is pruned, so
+// an unreviewed flag is never deleted with it. Shape checks live in the migration.
+export const widgetAnswerFlags = pgTable(
+  'widget_answer_flags',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    answerId: uuid('answer_id').references(() => kbAnswers.id, { onDelete: 'set null' }),
+    // 'up' | 'down'
+    verdict: text('verdict').notNull(),
+    // 'wrong_information' | 'outdated' | 'did_not_answer' | 'other'
+    reason: text('reason'),
+    note: text('note'),
+    question: text('question').notNull().default(''),
+    answer: text('answer').notNull().default(''),
+    citedArticleIds: integer('cited_article_ids').array().notNull().default(sql`'{}'::integer[]`),
+    leadId: integer('lead_id').references(() => widgetLeads.id, { onDelete: 'set null' }),
+    // 'open' | 'resolved' | 'dismissed'
+    status: text('status').notNull().default('open'),
+    resolvedBy: integer('resolved_by').references(() => users.id, { onDelete: 'set null' }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true, mode: 'string' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('uq_widget_answer_flags_answer').on(t.answerId).where(sql`${t.answerId} IS NOT NULL`),
+    index('idx_widget_answer_flags_org_status').on(t.orgId, t.status, t.createdAt),
+  ]
+)
+
+// A workspace's chat widget logo: the small square the upload step produced,
+// never the original upload. At most one per workspace. Served by
+// app/api/widget/logo/[id]; see lib/images/logo-pipeline.ts.
+export const widgetLogos = pgTable('widget_logos', {
+  orgId: integer('org_id').primaryKey().references(() => orgs.id),
+  contentType: text('content_type').notNull(),
+  bytes: bytea('bytes').notNull(),
+  // A short fingerprint of the bytes; it versions the logo's address.
+  etag: text('etag').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(now),
+})
 
 export const csatMessages = pgTable('csat_messages', {
   messageId: text('message_id').primaryKey(),

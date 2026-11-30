@@ -33,21 +33,12 @@ import { rateLimitShared } from '@/lib/ratelimit'
 import { readBodyCapped, readBodyBytesCapped } from '@/lib/http/read-body-capped'
 import { logger } from '@/lib/logger'
 import { notifyTicketActivity } from '@/lib/tickets/notify-activity'
+import { stripQuotedReplies } from '@/lib/email/quoted-replies'
 
 const MOD = 'api/email/ingest'
 const MAX_BODY_BYTES = 2_000_000
 const REPLY_THROTTLE_WINDOW_MS = 60 * 60 * 1000
 const REPLY_THROTTLE_MAX = 5
-
-// Strips quoted reply chains ("On ... wrote:") from email body text.
-function stripQuotedReplies(text: string): string {
-  return text
-    .split('\n')
-    .filter((line) => !line.startsWith('>'))
-    .join('\n')
-    .replace(/\nOn [\s\S]+?wrote:\s*$/, '')
-    .trim()
-}
 
 // Normalise sender: "Jane Smith <jane@example.com>" → { name, email }
 function parseSender(from: string): { name: string; email: string } {
@@ -322,20 +313,22 @@ export async function POST(req: NextRequest) {
     // reply is exactly the shape of a mail loop, and the loop-guard headers
     // above don't catch every case. A staff notification keeps the loop-risk
     // surface minimal; a human decides whether an automated reply is safe.
-    await recordCustomerReply(existingTicketId, clampIngestContent(cleanText || content), {
+    const stored = await recordCustomerReply(existingTicketId, clampIngestContent(cleanText || content), {
       authorName: senderName,
       messageId: rfcMessageId,
     })
-    await setEmailMessageTicket(recorded.id, existingTicketId)
-    await updateEmailMessageStatus(recorded.id, 'processed')
-    await notifyTicketActivity({
-      ticket: existingTicket,
-      authorName: senderName,
-      content: cleanText || content,
-      orgId,
-    })
-    logger.info('inbound email appended to existing ticket', { module: MOD, orgId, ticketId: existingTicketId })
-    return Response.json({ ok: true })
+    if (stored !== null) {
+      await setEmailMessageTicket(recorded.id, existingTicketId)
+      await updateEmailMessageStatus(recorded.id, 'processed')
+      if (stored) await notifyTicketActivity({
+        ticket: existingTicket,
+        authorName: senderName,
+        content: cleanText || content,
+        orgId,
+      })
+      logger.info('inbound email appended to existing ticket', { module: MOD, orgId, ticketId: existingTicketId })
+      return Response.json({ ok: true })
+    }
   }
 
   logger.info('email ingest received', { module: MOD, orgId, senderEmail, subject })

@@ -21,13 +21,29 @@ export async function circleFetch(token: string, path: string, init: RequestInit
   return fetch(`${CIRCLE_API_BASE}${path}`, { ...init, headers, signal: init.signal ?? AbortSignal.timeout(10_000) })
 }
 
+/**
+ * The ingest message id for a Circle post or comment. The webhook stores
+ * incoming records under it, and the send dispatch returns a posted comment's
+ * id in the same form, so the comment is recognised when Circle sends it back.
+ */
+export function circleMessageId(kind: 'post' | 'comment', id: string): string {
+  return `circle-${kind}-${id}`
+}
+
 export interface CircleContent {
   id: string
   body: string
   authorId: string
   authorName: string
+  /** The author's email when the payload carries one, else null. */
+  authorEmail: string | null
   spaceId: string
-  /** Post id — for a comment this is the parent post; used as the ticket thread key. */
+  /**
+   * Post id — for a comment this is the parent post; used as the ticket thread
+   * key and where replies go. Empty for a comment whose parent post the record
+   * does not name: never the comment's own id, which would send replies to an
+   * unrelated post.
+   */
   postId: string
   url: string | null
 }
@@ -49,7 +65,16 @@ interface CirclePostShape {
   space_id?: number | string
   user_id?: number | string
   user_name?: string
+  user_email?: string
   post_id?: number | string
+  postId?: number | string
+  parent_post_id?: number | string
+}
+
+/** The parent post a comment record names, under any of the keys Circle payloads use for it. */
+function parentPostId(raw: CirclePostShape): string {
+  const parent = raw.post_id ?? raw.postId ?? raw.parent_post_id
+  return parent != null && String(parent).trim() !== '' ? String(parent) : ''
 }
 
 /** Normalise a post or comment object (from the webhook payload OR the API) into CircleContent. */
@@ -61,22 +86,38 @@ export function normalizeCircleContent(raw: CirclePostShape, kind: 'post' | 'com
     body: [raw.name, readBody(raw.body)].filter(Boolean).join('\n\n').trim(),
     authorId: raw.user_id != null ? String(raw.user_id) : '',
     authorName: raw.user_name ?? 'Circle member',
+    authorEmail: typeof raw.user_email === 'string' && raw.user_email.trim() ? raw.user_email.trim() : null,
     spaceId: raw.space_id != null ? String(raw.space_id) : '',
-    postId: kind === 'comment' && raw.post_id != null ? String(raw.post_id) : id,
+    postId: kind === 'comment' ? parentPostId(raw) : id,
     url: raw.url ?? null,
   }
 }
 
-export async function fetchCirclePost(token: string, postId: string): Promise<CirclePostShape | null> {
-  if (MOCK_EXTERNALS) return null
-  const res = await circleFetch(token, `/posts/${encodeURIComponent(postId)}`)
-  if (!res.ok) return null
-  return (await res.json()) as CirclePostShape
-}
+/**
+ * The outcome of looking up a post or comment in Circle's Admin API. Never
+ * throws: a timeout or network failure is `unreachable`, a refused request
+ * carries its status, and a body that isn't a record is `invalid`. `off`
+ * means lookups are disabled (MOCK_EXTERNALS).
+ */
+export type CircleLookup =
+  | { ok: true; record: CirclePostShape }
+  | { ok: false; reason: 'off' | 'unreachable' | 'invalid' }
+  | { ok: false; reason: 'status'; status: number }
 
-export async function fetchCircleComment(token: string, commentId: string): Promise<CirclePostShape | null> {
-  if (MOCK_EXTERNALS) return null
-  const res = await circleFetch(token, `/comments/${encodeURIComponent(commentId)}`)
-  if (!res.ok) return null
-  return (await res.json()) as CirclePostShape
+export async function fetchCircleRecord(token: string, kind: 'post' | 'comment', id: string): Promise<CircleLookup> {
+  if (MOCK_EXTERNALS) return { ok: false, reason: 'off' }
+  let res: Response
+  try {
+    res = await circleFetch(token, `/${kind === 'comment' ? 'comments' : 'posts'}/${encodeURIComponent(id)}`)
+  } catch {
+    return { ok: false, reason: 'unreachable' }
+  }
+  if (!res.ok) return { ok: false, reason: 'status', status: res.status }
+  try {
+    const record: unknown = await res.json()
+    if (!record || typeof record !== 'object' || Array.isArray(record)) return { ok: false, reason: 'invalid' }
+    return { ok: true, record: record as CirclePostShape }
+  } catch {
+    return { ok: false, reason: 'invalid' }
+  }
 }

@@ -9,6 +9,7 @@ import {
   updateTicketAIDraftStatus,
 } from '@/lib/db/queries/tickets'
 import { postReply, postReplyToGithub } from '@/lib/channels/post-reply'
+import { notPostedMessage } from '@/lib/channels/not-posted'
 import { getTicketById } from '@/lib/db/queries/tickets'
 import { requireOrgAccess } from '@/lib/auth/org'
 import { sendTicketResolvedEmail } from '@/lib/email/send'
@@ -24,17 +25,11 @@ async function sendReply(
   content: string,
   orgId: number
 ): Promise<string | null> {
-  if (ticket.source_platform === 'github') {
-    if (!ticket.source_channel_id || !ticket.source_message_id) return null
-    return postReplyToGithub(ticket.source_channel_id, ticket.source_message_id, content, orgId)
-  }
+  if (ticket.source_platform === 'github') return postReplyToGithub(ticket, content, orgId)
   // MCP tickets have no live channel to post into — source_channel_id holds
   // the synthetic messageId from create_ticket, which would otherwise look
   // "present" and trigger a doomed live API call.
   if (ticket.source_platform === 'mcp') return null
-  // Circle is ingest-only (stage 1) — the reviewer copies the answer into
-  // Circle by hand. Approve/edit still records the draft; nothing is sent.
-  if (ticket.source_platform === 'circle') return null
   const channelId = ticket.source_thread_id ?? ticket.source_channel_id
   if (!channelId) return null
   return postReply(
@@ -44,14 +39,16 @@ async function sendReply(
     ticket.source_platform,
     ticket.id,
     ticket.source_channel_id ?? undefined, // slackChannelId — the real channel, separate from channelId above when in a thread
-    ticket.source_thread_id ?? undefined   // slackThreadTs
+    ticket.source_thread_id ?? undefined,  // slackThreadTs
+    // No thread yet: reply under the customer's own message (Slack, Discord).
+    ticket.source_thread_id ? undefined : (ticket.source_message_id ?? undefined)
   )
 }
 
 const UpdateStatusSchema = z.object({
   ticketId: z.coerce.number(),
   status: z.enum(['open', 'in_progress', 'resolved', 'closed', 'duplicate']),
-  staffName: z.string().min(1).max(100),
+  staffName: z.string().max(100).optional(),
   resolutionNotes: z.string().optional(),
 })
 
@@ -64,11 +61,12 @@ export async function updateTicketStatusAction(
     return { error: parsed.error.flatten().fieldErrors.status?.[0] ?? 'Invalid input' }
   }
 
-  const { ticketId, status, staffName, resolutionNotes } = parsed.data
+  const { ticketId, status, resolutionNotes } = parsed.data
 
   const access = await requireOrgAccess()
   if (!access.ok) return { error: access.error }
   const orgId = access.orgId
+  const staffName = staffNameFor(parsed.data.staffName, access.userName)
   const owned = await getTicketById(ticketId, orgId)
   if (!owned) return { error: 'Ticket not found' }
 
@@ -92,9 +90,17 @@ export async function updateTicketStatusAction(
   return null
 }
 
+/**
+ * Who a status change or reply is credited to. The forms no longer ask, so it
+ * is the signed-in person's name; an explicit name (an API caller, say) wins.
+ */
+function staffNameFor(provided: string | undefined, userName: string | null): string {
+  return provided?.trim() || userName || 'Support team'
+}
+
 const PostReplySchema = z.object({
   ticketId: z.coerce.number(),
-  staffName: z.string().min(1).max(100),
+  staffName: z.string().max(100).optional(),
   content: z.string().min(1).max(2000),
 })
 
@@ -107,10 +113,11 @@ export async function postReplyAction(
     return { error: 'Invalid input' }
   }
 
-  const { ticketId, staffName, content } = parsed.data
+  const { ticketId, content } = parsed.data
   const access = await requireOrgAccess()
   if (!access.ok) return { error: access.error }
   const orgId = access.orgId
+  const staffName = staffNameFor(parsed.data.staffName, access.userName)
   const ticket = await getTicketById(ticketId, orgId)
   if (!ticket) return { error: 'Ticket not found' }
 
@@ -127,11 +134,13 @@ export async function postReplyAction(
     return null
   })
 
-  // Save reply
+  // Saved either way, so staff keep what they wrote; if it never reached the
+  // person, say so rather than showing it as sent.
   await addTicketReply(ticketId, staffName, content, postedMessageId ?? undefined)
 
   refresh()
-  return null
+  const notPosted = notPostedMessage(ticket.source_platform, postedMessageId)
+  return notPosted ? { error: notPosted } : null
 }
 
 const UpdateDraftSchema = z.object({
@@ -164,6 +173,7 @@ export async function updateAIDraftAction(
   const ticket = await getTicketById(ticketId, orgId)
   if (!ticket) return { error: 'Ticket not found' }
 
+  let notPosted: string | null = null
   if (action === 'approve') {
     await updateTicketAIDraftStatus(ticketId, 'approved')
     // Post the approved draft to every platform, not just GitHub — this was
@@ -177,6 +187,7 @@ export async function updateAIDraftAction(
         return null
       })
       await keepPostedAnswer(ticketId, ticket.ai_draft, postedMessageId)
+      notPosted = notPostedMessage(ticket.source_platform, postedMessageId)
     }
   } else if (action === 'override') {
     await updateTicketAIDraftStatus(ticketId, 'overridden')
@@ -194,8 +205,9 @@ export async function updateAIDraftAction(
       return null
     })
     await keepPostedAnswer(ticketId, newDraft, postedMessageId)
+    notPosted = notPostedMessage(ticket.source_platform, postedMessageId)
   }
 
   refresh()
-  return null
+  return notPosted ? { error: notPosted } : null
 }

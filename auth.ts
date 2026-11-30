@@ -6,6 +6,7 @@ import { getDb } from '@/lib/db/drizzle'
 import { users, memberships, orgs } from '@/lib/db/schema'
 import { DEFAULT_ORG_ID } from '@/lib/db/schema'
 import { resolveOrgIdForSessionUpdate, resolveOrgAccess } from '@/lib/auth/membership'
+import { sessionIdleSeconds } from '@/lib/auth/session-lifetime'
 import { orgHasProductAccess, isAccessExempt } from '@/lib/billing/access'
 import { appOrigin } from '@/lib/site'
 import { isWebsitePath } from '@/lib/marketing/website-paths'
@@ -13,8 +14,14 @@ import { isKnownRoute } from '@/lib/marketing/known-routes'
 import { notFoundResponse } from '@/lib/marketing/not-found-response'
 import { beginTrial } from '@/lib/auth/signup'
 import { DEFAULT_WIDGET_LEAD_CAPTURE_MODE } from '@/lib/widget/lead-capture'
+import {
+  RETURNING_VISITOR_COOKIE,
+  returningVisitorCookieOptions,
+  signReturningVisitor,
+  verifyReturningVisitor,
+} from '@/lib/auth/returning-visitor'
 
-const PUBLIC_PATHS = ['/', '/login', '/api/auth', '/api/ingest', '/api/feedback', '/api/slack', '/api/widget', '/widget', '/widget.js', '/api/billing/webhook', '/api/newsletter', '/unsubscribe', '/api/health', '/api/github/webhook', '/api/telegram/webhook', '/api/circle/webhook', '/api/discourse/webhook', '/api/email/ingest', '/api/mcp', '/api/v1/agent', '/openapi.json', '/.well-known', '/api/google-chat', '/api/nav-state', '/api/kb/sync-jobs/run', '/api/kb/embedding-migration/run', '/api/billing/trial-reminders/run','/vs', '/alternatives', '/about', '/blog', '/changelog', '/pricing', '/agentic-support', '/docs', '/privacy', '/terms', '/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/architecture', '/circle-ai-answers', '/discourse-ai-answers', '/dual-agent-ai-support', '/discord-github-support', '/mcp-support-agents', '/open-source-support', '/self-hosted-ai-support', '/self-hosting-proof', '/support-example', '/support-workflow']
+const PUBLIC_PATHS = ['/', '/login', '/api/auth', '/api/ingest', '/api/feedback', '/api/slack', '/api/widget', '/widget', '/widget.js', '/api/billing/webhook', '/api/newsletter', '/unsubscribe', '/api/health', '/api/github/webhook', '/api/telegram/webhook', '/api/circle/webhook', '/api/discourse/webhook', '/api/email/ingest', '/api/mcp', '/api/v1/agent', '/openapi.json', '/.well-known', '/api/google-chat', '/api/nav-state', '/api/kb/sync-jobs/run', '/api/kb/embedding-migration/run', '/api/kb/retitle-imports/run', '/api/kb/docs-reprocess/run', '/api/billing/trial-reminders/run','/vs', '/alternatives', '/about', '/blog', '/changelog', '/pricing', '/agentic-support', '/docs', '/privacy', '/terms', '/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/architecture', '/circle-ai-answers', '/discourse-ai-answers', '/dual-agent-ai-support', '/discord-github-support', '/mcp-support-agents', '/open-source-support', '/self-hosted-ai-support', '/self-hosting-proof', '/support-example', '/support-workflow']
 const ONBOARDING_PATH = '/onboarding'
 const ACCOUNT_DELETED_PATH = '/account-deleted'
 const START_TRIAL_PATH = '/start-trial'
@@ -136,6 +143,15 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
   pages: {
     signIn: '/login',
     error: '/login',
+  },
+
+  // A sign-in lasts AUTH_SESSION_IDLE_HOURS (default 8) without activity,
+  // instead of the auth library's 30 days. Each request re-issues the cookie
+  // with a fresh expiry, so this is an idle limit, not a fixed one; the
+  // dashboard's idle timer covers a tab left open (lib/auth/session-lifetime.ts).
+  session: {
+    strategy: 'jwt',
+    maxAge: sessionIdleSeconds(),
   },
 
   // Without this, Auth.js always completes the OAuth flow on the fixed
@@ -330,7 +346,28 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
         return NextResponse.redirect(new URL(`${pathname}${search}`, appHostOrigin!))
       }
 
-      if (isPublic(pathname)) return true
+      // A signed-in page view lets the request through as before, and stamps
+      // the returning-visitor marker if this browser lacks a valid one, so
+      // /login shows a plain sign-in screen rather than the trial pitch once
+      // the session ends. API calls are skipped: they're fetches, not a person
+      // browsing. See lib/auth/returning-visitor.ts.
+      const allow = async (): Promise<true | NextResponse> => {
+        if (!session?.user || pathname.startsWith('/api/')) return true
+        const secret = process.env.AUTH_SECRET
+        const current = request.cookies.get(RETURNING_VISITOR_COOKIE)?.value
+        if (await verifyReturningVisitor(current, secret)) return true
+        const value = await signReturningVisitor(secret)
+        if (!value) return true
+        const response = NextResponse.next()
+        response.cookies.set(
+          RETURNING_VISITOR_COOKIE,
+          value,
+          returningVisitorCookieOptions(cookieDomain, useSecureCookies)
+        )
+        return response
+      }
+
+      if (isPublic(pathname)) return allow()
 
       if (!session?.user) {
         if (pathname.startsWith('/api/')) {
@@ -439,7 +476,7 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
         }
       }
 
-      return true
+      return allow()
     },
 
     async jwt({ token, user, account, trigger, session: updateData }) {

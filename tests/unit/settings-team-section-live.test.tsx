@@ -95,6 +95,7 @@ vi.mock('@/lib/actions/account', () => ({
   getCurrentOrgName: vi.fn(async () => null),
 }))
 vi.mock('@/components/settings/source-support', () => ({ SourceSupportSection: () => null }))
+vi.mock('@/components/settings/kb-page-titles', () => ({ KbPageTitlesSection: () => null }))
 
 // --- the shared stream, mocked -------------------------------------------
 // happy-dom has no EventSource. Same mock shape as tests/unit/live-events.test.ts
@@ -184,7 +185,7 @@ function callsTo(url: string) {
 
 // --- module graph, re-imported per test -----------------------------------
 
-let TeamSection: typeof import('@/app/(dashboard)/settings/page').TeamSection
+let TeamSection: typeof import('@/components/settings/team').TeamSection
 let DashboardLive: typeof import('@/components/dashboard/dashboard-live').DashboardLive
 
 beforeEach(async () => {
@@ -198,7 +199,7 @@ beforeEach(async () => {
   invitesPayload = [PENDING_INVITE]
 
   vi.resetModules()
-  ;({ TeamSection } = await import('@/app/(dashboard)/settings/page'))
+  ;({ TeamSection } = await import('@/components/settings/team'))
   ;({ DashboardLive } = await import('@/components/dashboard/dashboard-live'))
 })
 

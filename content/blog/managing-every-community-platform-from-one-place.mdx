@@ -32,7 +32,7 @@ each platform actually supports:
 | Discord | Message in a monitored channel | `@role` mention | Held as a draft; acknowledgment reaction/reply sent instead |
 | Slack | Message in a monitored channel (OAuth or polling) | User group or user ID mention | Held as a draft; brief acknowledgment reply sent |
 | Discourse | New topic or post in a chosen category | Mentioned user | Held as a draft, or posted with the escalation mention if Automatic Deflections is on |
-| Circle | New post or comment | Mentioned user | Flagged low-confidence on the ticket for review |
+| Circle | New post or comment | Your team, on the ticket | Held as a draft, or a brief acknowledgment comment if Automatic Deflections is on |
 | GitHub | New Issue or Discussion (skips anything filed by a repo collaborator) | N/A — stays in the queue | Held as a draft; brief acknowledgment comment posted |
 | Telegram | Message in a monitored chat (10+ characters, from a real user) | Escalation username | Held as a draft; no automatic reply sent |
 | Email | Inbound email matching sender filters | Escalation address, named in plain text | Routed to a human instead of sending automatically |

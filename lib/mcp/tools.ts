@@ -47,7 +47,7 @@ async function searchKb(orgId: number, args: Record<string, unknown>): Promise<M
 
 const getFaqDef: McpToolDefinition = {
   name: 'get_faq',
-  description: "Get the organization's most recently generated FAQ digest — a markdown summary of the top questions resolved this week, grouped by category.",
+  description: "Get the organization's most recently published FAQ digest — a markdown summary of the top questions resolved in a week, grouped by category. A FAQ is published by an owner or admin after review.",
   inputSchema: { type: 'object', properties: {} },
   _meta: { requiredScope: TOOL_SCOPES.get_faq },
 }
@@ -112,7 +112,7 @@ async function createTicketTool(orgId: number, args: Record<string, unknown>): P
 
 const generateAnswerDef: McpToolDefinition = {
   name: 'generate_answer',
-  description: "Generate a grounded answer to a question using the organization's knowledge base, without opening a ticket. Returns the answer plus a confidence score. Counts against the org's monthly deflection limit — if the limit is reached, returns an error instead of generating for free.",
+  description: "Generate a grounded answer to a question using the organization's knowledge base, without opening a ticket. Returns the answer plus a confidence score. Counts against the org's monthly AI reply limit — if the limit is reached, returns an error instead of generating for free.",
   inputSchema: {
     type: 'object',
     properties: {

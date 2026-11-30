@@ -68,6 +68,7 @@ export interface Ticket {
   last_customer_reply_at: string | null
   /** When the team last opened the ticket. */
   last_seen_at: string | null
+  has_new_activity?: boolean
 }
 
 export interface TicketReply {
@@ -101,6 +102,8 @@ export interface SLAConfig {
   updated_at: string
 }
 
+export type FAQSnapshotStatus = 'draft' | 'published'
+
 export interface FAQSnapshot {
   id: number
   week_start: string
@@ -108,6 +111,8 @@ export interface FAQSnapshot {
   content: string
   ticket_count: number
   generated_at: string
+  status: FAQSnapshotStatus
+  published_at: string | null
 }
 
 export interface GitHubRepo {
@@ -123,8 +128,35 @@ export interface GitHubRepo {
   /** Full sha of the commit the last repo files sync read; null before the first sync. */
   kb_synced_commit: string | null
   kb_chunk_count: number
+  /** Docs folders the owner picked for the knowledge base; null when none were picked. */
+  kb_paths: string[] | null
+  /** Counts from the last files sync; null before the first sync that recorded them. */
+  kb_sync_result: RepoSyncResult | null
   auto_deflect_enabled: 0 | 1
   added_at: string
+}
+
+/** What the last repository files sync did, counted in files. */
+export interface RepoSyncResult {
+  /** Files with at least one section in the knowledge base after the sync. */
+  synced: number
+  /** Files left out because the knowledge base reached its article limit. */
+  skippedForRoom: number
+  /** Files that could not be read or processed; the next sync tries them again. */
+  failed: number
+  /** Files over the size limit, skipped without being downloaded. */
+  tooLarge: number
+  /** Chosen folders that no longer exist in the repository. */
+  missingFolders: string[]
+  /**
+   * What an incremental sync did, in files. Absent on a full rebuild (the
+   * first sync after files were recorded) and on results stored before
+   * syncs became incremental.
+   */
+  updated?: number
+  added?: number
+  removed?: number
+  unchanged?: number
 }
 
 export interface Notification {
@@ -171,6 +203,18 @@ export interface PriorAnswer {
   articleId?: number
 }
 
+/** What the website widget's knowledge-base search hands the model (lib/db/queries/kb.ts getWidgetKBContext). */
+export interface WidgetKBContext {
+  /** The articles put in front of the model. Empty when nothing came close. */
+  articles: PriorAnswer[]
+  /**
+   * Whether `articles` cleared the match bar. False with articles present means
+   * they are near misses: the closest the knowledge base has, which may or may
+   * not cover the question.
+   */
+  matched: boolean
+}
+
 /**
  * Whether a person has checked an article, judged against its current text:
  * 'verified' while the content still matches what was checked, 'changed' once
@@ -205,6 +249,34 @@ export interface KBArticle {
   can_view_answers?: boolean
   /** A saved resolution only: documentation related to it changed after it was last saved and verified. */
   related_docs_changed?: { at: string; source: string } | null
+  /** Present on the article list: needs-review and superseded state (lib/kb/review-state.ts). */
+  review?: ArticleReview
+  /** Present on the article list: whether this viewer (owner or admin) may supersede or restore it. */
+  can_supersede?: boolean
+}
+
+/**
+ * Where an article stands for review, separate from `published`.
+ * 'needs_review' keeps answering customers; 'superseded' is excluded from every answer.
+ */
+export type ArticleReviewState = 'current' | 'needs_review' | 'superseded'
+
+/** What replaced a superseded article: another article, a documentation link, or nothing left (its replacement article was deleted). */
+export type ArticleReplacement =
+  | { kind: 'article'; article_id: number; question: string }
+  | { kind: 'url'; url: string }
+  | null
+
+export interface ArticleReview {
+  state: ArticleReviewState
+  /** When the current state was set; null for 'current' articles never flagged. */
+  at: string | null
+  /** Who set it, by name or email; null when automatic, unknown or the user was deleted. */
+  by_name: string | null
+  /** The reason given when it was flagged. */
+  note: string | null
+  /** Set only while superseded. */
+  replacement: ArticleReplacement
 }
 
 export type KBArticleEventType =
@@ -215,6 +287,11 @@ export type KBArticleEventType =
   | 'review_rejected'
   | 'review_reopened'
   | 'verified'
+  | 'flagged_for_review'
+  | 'auto_flagged_for_review'
+  | 'review_flag_cleared'
+  | 'superseded'
+  | 'restored'
 
 export type KBArticleEventOrigin = 'manual' | 'ticket_promotion' | 'review_queue' | 'import' | 'sync'
 
@@ -339,10 +416,16 @@ export interface FeedbackSummary {
   staffVote: FeedbackVote | null
 }
 
+export interface ChannelActivityCount {
+  platform: SourcePlatform
+  count: number
+}
+
 export interface TicketFilters {
   status?: TicketStatus
   priority?: Priority
   category?: TicketCategory
+  platform?: SourcePlatform
   /** Tickets with an AI assessment marked as auto-deflected. */
   autoDeflected?: boolean
   /** Open tickets whose AI assessment requires human review. */

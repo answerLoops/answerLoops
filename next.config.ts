@@ -17,6 +17,12 @@ const cloudflareAnalytics = process.env.CLOUDFLARE_WEB_ANALYTICS === 'true'
 // No form-action: OAuth sign-in posts a form to this origin and redirects to
 // the provider, and form-action also constrains that redirect. Dev adds eval
 // and websockets for hot reload only.
+//
+// frame-src names 'self' as well as Stripe so the chat assistant can open its
+// panel: public/widget.js loads /widget/<token> in an iframe on our own pages.
+// That is the only same-origin page that can be framed, because every other
+// route sends frame-ancestors 'none' (below), so allowing same-origin frames
+// here widens nothing else.
 const resourcePolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://js.stripe.com https://*.js.stripe.com${cloudflareAnalytics ? ' https://static.cloudflareinsights.com' : ''}`,
@@ -24,7 +30,7 @@ const resourcePolicy = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   `connect-src 'self' https://api.stripe.com${cloudflareAnalytics ? ' https://cloudflareinsights.com' : ''}${isDev ? ' ws: wss:' : ''}`,
-  "frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://checkout.stripe.com",
+  "frame-src 'self' https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://checkout.stripe.com",
   "object-src 'none'",
   "base-uri 'self'",
 ].join('; ')
@@ -118,7 +124,26 @@ const legacyDocPageIds = collectDocPageIds(docsNav);
 
 const withMDX = createMDX();
 
+// The Docker build sets NEXT_OUTPUT_STANDALONE=1 so the production image ships
+// .next/standalone (server.js plus only the traced node_modules files) instead
+// of the full dependency tree. Left off elsewhere so `next start` keeps working
+// for local runs and the e2e server.
+const standalone = process.env.NEXT_OUTPUT_STANDALONE === '1'
+
 const nextConfig: NextConfig = {
+  ...(standalone ? { output: 'standalone' as const } : {}),
+  // Files loaded by a path built at runtime, which file tracing cannot follow.
+  // Without them the standalone image is missing them:
+  //  - pdf-parse's worker: lib/ingest/file-parsers.ts points pdf-parse at it,
+  //    and uploaded PDFs cannot be parsed without it.
+  //  - Sentry's vendored ESM hook: registered as a loader hook at startup;
+  //    without it Sentry logs a warning and records no channel-based spans.
+  outputFileTracingIncludes: {
+    '/*': [
+      './node_modules/pdf-parse/dist/worker/**/*',
+      './node_modules/.pnpm/@sentry+server-runtime-injection@*/node_modules/@sentry/server-runtime-injection/build/esm/**/*.js',
+    ],
+  },
   async headers() {
     return [
       // Everything except /widget/* and the homepage keeps the frame-blocking

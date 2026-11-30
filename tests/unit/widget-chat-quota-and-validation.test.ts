@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { POST, PENDING_RUN_TTL_MS, stashPendingRun, takePendingRun } from '@/app/api/widget/chat/route'
 import { widgetChatRequest, drain, userMsg, assistantMsg } from './support/widget-chat-envelope'
 
 /**
@@ -42,7 +43,7 @@ const h = vi.hoisted(() => ({
   streamCalls: [] as { query: string }[],
 }))
 
-class FakeNoProviderError extends Error {}
+const FakeNoProviderError = vi.hoisted(() => class extends Error {})
 
 vi.mock('@/lib/billing/usage', () => ({
   reserveGeneration: h.reserveGeneration,
@@ -62,7 +63,7 @@ vi.mock('@/lib/http/origin-guard', () => ({ verifyOriginProxy: () => null }))
 vi.mock('@/lib/widget/render-token', () => ({ verifyRenderToken: () => true }))
 vi.mock('@/lib/http/client-ip', () => ({ clientIp: () => '203.0.113.7' }))
 vi.mock('@/lib/ai/embed', () => ({ embedText: vi.fn(async () => [0.1]) }))
-vi.mock('@/lib/db/queries/kb', () => ({ getKBContext: vi.fn(async () => []) }))
+vi.mock('@/lib/db/queries/kb', () => ({ getWidgetKBContext: vi.fn(async () => ({ articles: [], matched: false })) }))
 vi.mock('@/lib/db/queries/embeddings', () => ({
   getPriorAnswers: vi.fn(async () => []),
   getCandidateVectors: vi.fn(async () => []),
@@ -84,7 +85,6 @@ vi.mock('@mastra/core/agent', () => ({
 }))
 
 async function callRoute(body: { widgetToken?: unknown; visitorId?: unknown; messages?: unknown }) {
-  const { POST } = await import('@/app/api/widget/chat/route')
   return POST(widgetChatRequest(body))
 }
 
@@ -126,7 +126,6 @@ describe('widget chat: the request body is capped before it is parsed', () => {
         },
       }),
     })
-    const { POST } = await import('@/app/api/widget/chat/route')
     const res = await POST(req)
     expect(res.status).toBe(413)
     expect(h.reserveGeneration).not.toHaveBeenCalled()
@@ -172,6 +171,62 @@ describe('widget chat: no rejected request may consume quota', () => {
   })
 })
 
+describe('widget chat: the conversation the widget sends back', () => {
+  // The exact shape the widget client sent after a reply that showed the
+  // contact card: the assistant turn is a tool call with no text.
+  const cardReply = {
+    id: 'a1',
+    role: 'assistant',
+    toolCalls: [
+      {
+        id: 'call-1',
+        type: 'function',
+        function: { name: 'show_contact_options', arguments: '{"message":"Reach us:","options":[]}' },
+      },
+    ],
+  }
+  const cardResult = { id: 't1', role: 'tool', toolCallId: 'call-1', content: '{"ok":true}' }
+
+  const accepted: [string, unknown[]][] = [
+    ['a follow-up after a reply that only showed a card', [userMsg('Do you ship to Canada?'), cardReply, cardResult, userMsg('thanks!')]],
+    ['a follow-up after a reply with text and a card', [userMsg('hi'), { ...cardReply, content: 'Here you go:' }, cardResult, userMsg('ok')]],
+    [
+      'a follow-up after a knowledge-base search whose result is longer than a visitor message',
+      [
+        userMsg('how do I install?'),
+        { id: 'a2', role: 'assistant', toolCalls: [{ id: 'call-2', type: 'function', function: { name: 'search_knowledge_base', arguments: '{"query":"install"}' } }] },
+        { id: 't2', role: 'tool', toolCallId: 'call-2', content: 'article text '.repeat(1000) },
+        { id: 'a3', role: 'assistant', content: 'Run npm i.' },
+        userMsg('and on windows?'),
+      ],
+    ],
+  ]
+
+  it.each(accepted)('answers %s', async (_label, messages) => {
+    const res = await callRoute({ widgetToken: VALID_TOKEN, visitorId: 'v', messages })
+    expect(res.status).toBe(200)
+    await drain(res)
+    expect(h.streamCalls).toEqual([{ query: (messages.at(-1) as { content: string }).content }])
+  })
+
+  const rejected: [string, unknown[], string][] = [
+    ['an assistant reply whose text is not a string', [{ role: 'assistant', content: 42 }, userMsg('hi')], 'Malformed messages'],
+    ['an assistant reply whose tool calls are not a list', [{ role: 'assistant', toolCalls: 'x' }, userMsg('hi')], 'Malformed messages'],
+    ['a tool result with no tool call id', [{ role: 'tool', content: 'x' }, userMsg('hi')], 'Malformed messages'],
+    ['a tool result with no text', [{ role: 'tool', toolCallId: 'c' }, userMsg('hi')], 'Malformed messages'],
+    ['a message with no role', [{ content: 'x' }, userMsg('hi')], 'Malformed messages'],
+    ['an earlier visitor message past the length cap', [userMsg('x'.repeat(4001)), cardReply, cardResult, userMsg('hi')], 'Message too long'],
+  ]
+
+  it.each(rejected)('still refuses %s, without reserving quota', async (_label, messages, error) => {
+    const res = await callRoute({ widgetToken: VALID_TOKEN, visitorId: 'v', messages })
+    expect(res.status).toBe(400)
+    expect(await res.text()).toBe(error)
+    expect(h.reserveGeneration).not.toHaveBeenCalled()
+    expect(h.streamCalls).toHaveLength(0)
+  })
+})
+
 describe('widget chat: a request shaped as anything other than agent/run is still throttled', () => {
   it('rate-limits a non-run envelope before it ever reaches widgetToken validation', async () => {
     // A single-route runtime accepts other methods (info, threads/list, ...);
@@ -187,7 +242,6 @@ describe('widget chat: a request shaped as anything other than agent/run is stil
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ method: 'info', params: {} }),
     })
-    const { POST } = await import('@/app/api/widget/chat/route')
     const res = await POST(req)
     expect(res.status).toBe(429)
     expect(h.getOrgByWidgetToken).not.toHaveBeenCalled()
@@ -199,7 +253,6 @@ describe('widget chat: a request shaped as anything other than agent/run is stil
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ method: 'info', params: {} }),
     })
-    const { POST } = await import('@/app/api/widget/chat/route')
     const res = await POST(req)
     // Not a 429 and not one of this route's own validation rejections —
     // whatever status comes back is CopilotKit's own handling of `info`,
@@ -292,8 +345,7 @@ describe('widget chat: a reservation whose run never gets dispatched still gets 
   it('releases the reservation once PENDING_RUN_TTL_MS elapses with no dispatch', async () => {
     vi.useFakeTimers()
     try {
-      const { stashPendingRun, PENDING_RUN_TTL_MS } = await import('@/app/api/widget/chat/route')
-      stashPendingRun({ org: { id: 42, name: 'Acme', widget_lead_capture_mode: 'on-failure' }, widgetToken: VALID_TOKEN, turnId: 't', model: {} as unknown as import('@/app/api/widget/chat/route').PendingRun['model'], query: 'hi', visitorId: 'v', reservationId: 7 })
+      stashPendingRun({ org: { id: 42, name: 'Acme', widget_lead_capture_mode: 'on-failure', widget_answer_scope: 'general', widget_guidance: null }, widgetToken: VALID_TOKEN, turnId: 't', model: {} as unknown as import('@/app/api/widget/chat/route').PendingRun['model'], query: 'hi', visitorId: 'v', reservationId: 7 })
 
       expect(h.releaseGeneration).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(PENDING_RUN_TTL_MS)
@@ -306,8 +358,7 @@ describe('widget chat: a reservation whose run never gets dispatched still gets 
   it('does not double-release when takePendingRun already consumed the entry', async () => {
     vi.useFakeTimers()
     try {
-      const { stashPendingRun, takePendingRun, PENDING_RUN_TTL_MS } = await import('@/app/api/widget/chat/route')
-      const requestId = stashPendingRun({ org: { id: 42, name: 'Acme', widget_lead_capture_mode: 'on-failure' }, widgetToken: VALID_TOKEN, turnId: 't', model: {} as unknown as import('@/app/api/widget/chat/route').PendingRun['model'], query: 'hi', visitorId: 'v', reservationId: 7 })
+      const requestId = stashPendingRun({ org: { id: 42, name: 'Acme', widget_lead_capture_mode: 'on-failure', widget_answer_scope: 'general', widget_guidance: null }, widgetToken: VALID_TOKEN, turnId: 't', model: {} as unknown as import('@/app/api/widget/chat/route').PendingRun['model'], query: 'hi', visitorId: 'v', reservationId: 7 })
 
       const run = takePendingRun(requestId)
       expect(run?.reservationId).toBe(7)
