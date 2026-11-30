@@ -92,12 +92,13 @@ describe('lib/ai/agent.ts — Slack posts use the real channel id, never the con
     const src = read('lib/channels/post-reply.ts')
     const fnIdx = src.indexOf('export async function postReply')
     const fnBody = src.slice(fnIdx, src.indexOf('\n}', fnIdx))
-    expect(fnBody).toContain('sendToSlackChannel(slackChannelId ?? channelId, content, orgId, slackThreadTs)')
+    // With no thread, the reply goes under the customer's own message (its ts).
+    expect(fnBody).toContain('sendToSlackChannel(slackChannelId ?? channelId, content, orgId, slackThreadTs ?? replyToMessageId)')
   })
 
   it('runAIAgent accepts slackChannelId/slackThreadTs and forwards them to every dispatch/postNeedsHumanReview call', () => {
     const src = read('lib/ai/agent.ts')
-    expect(src).toContain('slackChannelId?: string,\n  slackThreadTs?: string\n): Promise<void> {')
+    expect(src).toMatch(/slackChannelId\?: string,\n  slackThreadTs\?: string,\n(?:  \/\/[^\n]*\n)*  replyToMessageId\?: string\n\): Promise<void> \{/)
 
     // Every runAIAgent-internal `await dispatch(...)` call (there are 5 —
     // dispatch is agent.ts's local wrapper around the shared postReply,
@@ -105,7 +106,9 @@ describe('lib/ai/agent.ts — Slack posts use the real channel id, never the con
     // forward both new params. Calls are single-line statements, so match
     // to the line's own closing paren.
     const dispatchCalls = src.match(/await dispatch\([^)]*\)/g) ?? []
-    const callsWithBothParams = dispatchCalls.filter((c) => c.includes('slackChannelId') && c.includes('slackThreadTs'))
+    const callsWithBothParams = dispatchCalls.filter(
+      (c) => c.includes('slackChannelId') && c.includes('slackThreadTs') && c.includes('replyToMessageId')
+    )
     expect(dispatchCalls.length).toBeGreaterThanOrEqual(4)
     expect(callsWithBothParams.length).toBe(dispatchCalls.length)
 
@@ -114,6 +117,7 @@ describe('lib/ai/agent.ts — Slack posts use the real channel id, never the con
     for (const call of postNeedsHumanReviewCalls) {
       expect(call).toContain('slackChannelId')
       expect(call).toContain('slackThreadTs')
+      expect(call).toContain('replyToMessageId')
     }
   })
 })
@@ -122,7 +126,7 @@ describe('lib/ingest/pipeline.ts — passes the real channelId and threadId sepa
   it('appends channelId and threadId as new trailing args, leaving the existing threadId ?? channelId arg untouched', () => {
     const src = read('lib/ingest/pipeline.ts')
     expect(src).toContain(
-      "runAIAgent(ticketId, content, threadId ?? channelId, priorAnswers, orgId, platform, category ?? 'general_question', duplicates, orgTicketNumber, channelId, threadId)"
+      "runAIAgent(ticketId, content, threadId ?? channelId, priorAnswers, orgId, platform, category ?? 'general_question', duplicates, orgTicketNumber, channelId, threadId, threadId ? undefined : (ticket.source_message_id ?? undefined))"
     )
   })
 })

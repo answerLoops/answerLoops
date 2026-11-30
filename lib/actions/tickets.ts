@@ -39,7 +39,9 @@ async function sendReply(
     ticket.source_platform,
     ticket.id,
     ticket.source_channel_id ?? undefined, // slackChannelId — the real channel, separate from channelId above when in a thread
-    ticket.source_thread_id ?? undefined   // slackThreadTs
+    ticket.source_thread_id ?? undefined,  // slackThreadTs
+    // No thread yet: reply under the customer's own message (Slack, Discord).
+    ticket.source_thread_id ? undefined : (ticket.source_message_id ?? undefined)
   )
 }
 
