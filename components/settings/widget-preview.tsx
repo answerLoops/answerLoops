@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState, type CSSProperties } from 'react'
-import { brandPalette } from '@/lib/widget/appearance'
+import { WIDGET_WINDOW_PIXELS, brandPalette, type WidgetWindowSize } from '@/lib/widget/appearance'
 import { FollowUpsCard, SourceLinksRow, StepsCard, WidgetActionsProvider } from '@/app/widget/[widgetToken]/genui-cards'
 import { ChatMarkdown } from '@/app/widget/[widgetToken]/chat-markdown'
 import { QuestionBox } from '@/app/widget/[widgetToken]/question-box'
@@ -39,6 +39,8 @@ export interface WidgetPreviewProps {
   logoUrl: string | null
   followUps: boolean
   sourceLinks: boolean
+  /** The chosen window size; the preview is drawn at it, shrinking to fit the page. */
+  windowSize?: WidgetWindowSize
   /** True on a plan without customization: the answerLoops look, with branding. */
   locked: boolean
 }
@@ -96,6 +98,8 @@ export function WidgetPreview(props: WidgetPreviewProps) {
   const logoUrl = locked ? null : props.logoUrl
   const followUps = !locked && props.followUps
   const sourceLinks = !locked && props.sourceLinks
+  // Standard always gets small, like the live widget.
+  const size = WIDGET_WINDOW_PIXELS[locked ? 'small' : (props.windowSize ?? 'small')]
 
   const tab = (value: View, label: string) => (
     <button
@@ -127,8 +131,11 @@ export function WidgetPreview(props: WidgetPreviewProps) {
       {/* Inert: a picture of the chat, so nothing in it can be clicked, focused or read out twice. */}
       <div
         inert
-        className="mx-auto flex min-h-[34rem] w-full max-w-[380px] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white font-sans text-sm shadow-sm"
-        style={brandStyle}
+        className="mx-auto flex w-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white font-sans text-sm shadow-sm"
+        // The chosen size, never wider than the column it sits in, and never
+        // taller than most of a phone's screen; it grows if its content needs room.
+        style={{ ...brandStyle, maxWidth: size.width, minHeight: `min(${size.height}px, 75svh)` }}
+        data-window-size={locked ? 'small' : (props.windowSize ?? 'small')}
         data-brand-colored={custom ? 'true' : undefined}
         data-testid="widget-preview-panel"
       >

@@ -373,7 +373,7 @@ export function WidgetSection() {
 
           {/* Keyed the same way, for the same reason. */}
           <WidgetAppearanceSettings
-            key={`${customizationAvailable}:${appearance.title ?? ''}:${appearance.welcome ?? ''}:${appearance.brandColor ?? ''}:${appearance.starterQuestions.join('|')}:${appearance.starterEnabled}:${appearance.followUpsEnabled}:${appearance.sourceLinksEnabled}`}
+            key={`${customizationAvailable}:${appearance.title ?? ''}:${appearance.welcome ?? ''}:${appearance.brandColor ?? ''}:${appearance.starterQuestions.join('|')}:${appearance.starterEnabled}:${appearance.followUpsEnabled}:${appearance.sourceLinksEnabled}:${appearance.windowSize}`}
             canManage={canManage}
             customizationAvailable={customizationAvailable}
             initialAppearance={appearance}

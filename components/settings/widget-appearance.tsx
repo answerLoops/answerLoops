@@ -16,7 +16,10 @@ import {
   isValidBrandColor,
   normalizeStarterQuestions,
   readableTextColor,
+  WIDGET_WINDOW_PIXELS,
+  WIDGET_WINDOW_SIZES,
   type WidgetAppearance,
+  type WidgetWindowSize,
 } from '@/lib/widget/appearance'
 
 /**
@@ -25,6 +28,8 @@ import {
  * controls are shown locked with a short explanation, and the server refuses a
  * save from Standard regardless of what this screen shows.
  */
+
+const WINDOW_SIZE_LABELS: Record<WidgetWindowSize, string> = { small: 'Small', medium: 'Medium', large: 'Large' }
 
 type FieldName = 'title' | 'welcome' | 'brandColor' | 'starterQuestions'
 
@@ -53,6 +58,7 @@ export function WidgetAppearanceSettings({
   // Whether the assistant may suggest follow-up questions after an answer.
   const [followUpsOn, setFollowUpsOn] = useState(initialAppearance.followUpsEnabled)
   const [sourceLinksOn, setSourceLinksOn] = useState(initialAppearance.sourceLinksEnabled)
+  const [windowSize, setWindowSize] = useState<WidgetWindowSize>(initialAppearance.windowSize)
   // The hex field holds what is typed, including a half-typed value. An empty
   // field means the answerLoops blue.
   const [color, setColor] = useState(initialAppearance.brandColor ?? '')
@@ -96,7 +102,8 @@ export function WidgetAppearanceSettings({
     startersResult.value.join('\n') === saved.starterQuestions.join('\n') &&
     startersOn === saved.starterEnabled &&
     followUpsOn === saved.followUpsEnabled &&
-    sourceLinksOn === saved.sourceLinksEnabled
+    sourceLinksOn === saved.sourceLinksEnabled &&
+    windowSize === saved.windowSize
 
   function applyStored(appearance: WidgetAppearance) {
     // Show what was actually stored, which may differ from what was typed
@@ -108,6 +115,7 @@ export function WidgetAppearanceSettings({
     setStartersOn(appearance.starterEnabled)
     setFollowUpsOn(appearance.followUpsEnabled)
     setSourceLinksOn(appearance.sourceLinksEnabled)
+    setWindowSize(appearance.windowSize)
     setColor(appearance.brandColor ?? '')
   }
 
@@ -122,6 +130,7 @@ export function WidgetAppearanceSettings({
     fd.set('starterEnabled', startersOn ? 'true' : 'false')
     fd.set('followUpsEnabled', followUpsOn ? 'true' : 'false')
     fd.set('sourceLinksEnabled', sourceLinksOn ? 'true' : 'false')
+    fd.set('windowSize', windowSize)
     fd.set('brandColor', colorTrimmed)
     const result = await saveWidgetAppearanceAction(null, fd)
     if (result.error) {
@@ -207,13 +216,14 @@ export function WidgetAppearanceSettings({
     saved.starterEnabled &&
     saved.followUpsEnabled &&
     !saved.sourceLinksEnabled &&
+    saved.windowSize === 'small' &&
     !logoUrl
   const inputClass =
     'w-full rounded border border-gray-200 bg-white px-3 py-2 text-base text-gray-700 disabled:bg-gray-50 disabled:text-gray-400 sm:text-xs'
 
   return (
     // The preview sits beside the controls on a wide screen and below them otherwise.
-    <div className="grid gap-6 border-t border-gray-100 pt-3 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start" data-testid="widget-appearance">
+    <div className="grid gap-6 border-t border-gray-100 pt-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)] xl:items-start" data-testid="widget-appearance">
       <div className="min-w-0 space-y-3">
         <div>
           <p className="text-xs font-medium text-gray-900">Widget appearance</p>
@@ -459,6 +469,51 @@ export function WidgetAppearanceSettings({
           </label>
         </div>
 
+        <fieldset className="space-y-1">
+          <legend className="block text-[0.6875rem] font-medium text-gray-700">Window size</legend>
+          <div className="grid grid-cols-3 gap-2">
+            {WIDGET_WINDOW_SIZES.map((size) => {
+              const px = WIDGET_WINDOW_PIXELS[size]
+              const selected = windowSize === size
+              return (
+                <label
+                  key={size}
+                  className={`relative flex min-h-11 flex-col items-center justify-center rounded-lg px-2 py-1.5 text-center ${
+                    selected ? 'border-2 border-brand-600 bg-brand-50' : 'border border-gray-200 bg-white'
+                  } ${editable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'} has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-600`}
+                >
+                  <input
+                    type="radio"
+                    name="widget-window-size"
+                    value={size}
+                    checked={selected}
+                    onChange={() => setWindowSize(size)}
+                    disabled={!editable}
+                    aria-describedby="widget-window-size-help"
+                    className="sr-only"
+                  />
+                  {/* Marked by a check as well as color, so the choice is clear without color. */}
+                  {selected && (
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="absolute right-1.5 top-1.5 text-brand-600" aria-hidden="true">
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                  )}
+                  <span className={`text-xs text-gray-800 ${selected ? 'font-semibold' : 'font-medium'}`}>{WINDOW_SIZE_LABELS[size]}</span>
+                  <span className="text-[0.625rem] text-gray-500" aria-hidden="true">
+                    {px.width} × {px.height}
+                  </span>
+                  <span className="sr-only">
+                    {px.width} by {px.height} pixels
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+          <p id="widget-window-size-help" className="text-[0.6875rem] text-gray-500">
+            The chat window on your site. It always shrinks to fit the visitor&apos;s screen, and fills the screen on a phone.
+          </p>
+        </fieldset>
+
         <div className="space-y-1">
           <label htmlFor="widget-brand-color" className="block text-[0.6875rem] font-medium text-gray-700">
             Brand color
@@ -544,6 +599,7 @@ export function WidgetAppearanceSettings({
           logoUrl={logoUrl}
           followUps={followUpsOn}
           sourceLinks={sourceLinksOn}
+          windowSize={windowSize}
           locked={locked}
         />
       </div>

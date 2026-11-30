@@ -143,6 +143,35 @@ export function serializeSourceLinksEnabled(enabled: boolean): boolean | null {
   return enabled ? true : null
 }
 
+/**
+ * The chat window sizes, smallest first. Small is today's size and the default.
+ * The embed script (public/widget.js) holds the pixel size of each.
+ */
+export const WIDGET_WINDOW_SIZES = ['small', 'medium', 'large'] as const
+export type WidgetWindowSize = (typeof WIDGET_WINDOW_SIZES)[number]
+
+/** Width and height in pixels of each size, as the embed script draws it (public/widget.js SIZES). */
+export const WIDGET_WINDOW_PIXELS: Record<WidgetWindowSize, { width: number; height: number }> = {
+  small: { width: 380, height: 580 },
+  medium: { width: 440, height: 680 },
+  large: { width: 520, height: 760 },
+}
+
+export function isWidgetWindowSize(value: unknown): value is WidgetWindowSize {
+  return typeof value === 'string' && (WIDGET_WINDOW_SIZES as readonly string[]).includes(value)
+}
+
+/** The window size from a stored or submitted value: a known size, else small. */
+export function readWindowSize(raw: unknown): WidgetWindowSize {
+  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : raw
+  return isWidgetWindowSize(value) ? value : 'small'
+}
+
+/** The value stored in the column: null for small (the default), else the size. */
+export function serializeWindowSize(size: WidgetWindowSize): string | null {
+  return size === 'small' ? null : size
+}
+
 /** The text stored in the column: one question per line, or null for none. */
 export function serializeStarterQuestions(questions: string[]): string | null {
   return questions.length > 0 ? questions.join('\n') : null
@@ -363,6 +392,8 @@ export interface WidgetAppearance {
   followUpsEnabled: boolean
   /** Whether each reply shows links to the knowledge-base pages it drew on. Off by default. */
   sourceLinksEnabled: boolean
+  /** The chat window's size. Small by default. */
+  windowSize: WidgetWindowSize
 }
 
 export const EMPTY_WIDGET_APPEARANCE: WidgetAppearance = {
@@ -373,6 +404,7 @@ export const EMPTY_WIDGET_APPEARANCE: WidgetAppearance = {
   starterEnabled: true,
   followUpsEnabled: true,
   sourceLinksEnabled: false,
+  windowSize: 'small',
 }
 
 /**
@@ -388,6 +420,7 @@ export function readWidgetAppearance(stored: {
   starterEnabled?: unknown
   followUpsEnabled?: unknown
   sourceLinksEnabled?: unknown
+  windowSize?: unknown
 }): WidgetAppearance {
   const title = normalizeWidgetTitle(stored.title)
   const welcome = normalizeWidgetWelcome(stored.welcome)
@@ -400,5 +433,6 @@ export function readWidgetAppearance(stored: {
     starterEnabled: readStarterEnabled(stored.starterEnabled),
     followUpsEnabled: readFollowUpsEnabled(stored.followUpsEnabled),
     sourceLinksEnabled: readSourceLinksEnabled(stored.sourceLinksEnabled),
+    windowSize: readWindowSize(stored.windowSize),
   }
 }
