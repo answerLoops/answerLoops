@@ -1,4 +1,5 @@
 import { getInstallationOctokit } from './app'
+import { githubGraphql } from './graphql'
 import type { KbSyncProgressOpts } from '@/lib/kb-sync/progress'
 import { chunkMarkdown } from '@/lib/ingest/url'
 import { embedTextWithModel } from '@/lib/ai/embed'
@@ -559,34 +560,6 @@ type DiscussionsPageResult = {
 
 type DiscussionByNumberResult = {
   repository: { discussion: DiscussionGQL | null }
-}
-
-// @octokit/rest has no bundled GraphQL plugin, so we grab the installation
-// token off the same authenticated client and hit the GraphQL endpoint
-// directly rather than pulling in another dependency for one query.
-async function githubGraphql<T>(
-  octokit: Awaited<ReturnType<typeof getInstallationOctokit>>,
-  query: string,
-  variables: Record<string, unknown>
-): Promise<T> {
-  const { token } = await (octokit.auth as (opts: { type: string }) => Promise<{ token: string }>)({ type: 'installation' })
-
-  const res = await fetch('https://api.github.com/graphql', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      Accept: 'application/vnd.github+json',
-    },
-    body: JSON.stringify({ query, variables }),
-    signal: AbortSignal.timeout(20_000),
-  })
-
-  const body = (await res.json()) as { data: T; errors?: Array<{ message: string }> }
-  if (!res.ok || body.errors?.length) {
-    throw new Error(body.errors?.map((e) => e.message).join('; ') ?? `GitHub GraphQL request failed: ${res.status}`)
-  }
-  return body.data
 }
 
 function buildDiscussionArticle(d: DiscussionGQL): { question: string; answer: string } | null {

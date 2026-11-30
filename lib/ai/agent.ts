@@ -41,14 +41,15 @@ async function dispatch(
   platform: Platform,
   ticketId?: number,
   slackChannelId?: string,
-  slackThreadTs?: string
+  slackThreadTs?: string,
+  replyToMessageId?: string
 ): Promise<string | null> {
   if (platform === 'github' && ticketId) {
     const ticket = await getTicketById(ticketId, orgId)
-    if (!ticket?.source_channel_id || !ticket?.source_message_id) return null
-    return postReplyToGithub(ticket.source_channel_id, ticket.source_message_id, content, orgId)
+    if (!ticket) return null
+    return postReplyToGithub(ticket, content, orgId)
   }
-  return postReply(channelId, content, orgId, platform, ticketId, slackChannelId, slackThreadTs)
+  return postReply(channelId, content, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
 }
 
 // After answerLoops posts a reply to a ticket's channel: remember the message
@@ -151,7 +152,8 @@ async function postNeedsHumanReview(
   slackThreadTs?: string,
   postDraftPublicly: boolean = true,
   postToChannel: boolean = true,
-  skipReason?: AIDraftSkipReason
+  skipReason?: AIDraftSkipReason,
+  replyToMessageId?: string
 ): Promise<void> {
   await updateTicketAIDraftStatus(ticketId, 'needs_human', undefined, skipReason)
   if (!postToChannel) {
@@ -162,7 +164,7 @@ async function postNeedsHumanReview(
   const acknowledgment = postDraftPublicly
     ? `${bodyText}\n\n*A team member will follow up shortly.*`
     : 'Thanks for reaching out — a team member will follow up shortly.'
-  const postedMessageId = await dispatch(channelId, `${acknowledgment}${escalationMention}`, orgId, platform, ticketId, slackChannelId, slackThreadTs)
+  const postedMessageId = await dispatch(channelId, `${acknowledgment}${escalationMention}`, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
   await recordPostedReply(ticketId, postedMessageId, acknowledgment)
 }
 
@@ -184,7 +186,10 @@ export async function runAIAgent(
   // that param means something different for Discord (thread-id-or-channel)
   // than for Slack (which needs both a real channel and thread_ts).
   slackChannelId?: string,
-  slackThreadTs?: string
+  slackThreadTs?: string,
+  // The customer's own message when the ticket has no thread: Slack and
+  // Discord answers go under it rather than as a new channel message.
+  replyToMessageId?: string
 ): Promise<void> {
   // A ticket already held for a person gets no draft and no automated message.
   let held: Awaited<ReturnType<typeof getTicketById>> | null = null
@@ -256,7 +261,7 @@ export async function runAIAgent(
         if (autoDeflectEnabled) {
           await updateTicketAIDraft(ticketId, text)
           const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-          const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs)
+          const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
           await recordPostedReply(ticketId, postedMessageId, text)
         } else {
           // Automatic Deflections off — draft stays saved for approval, no real content posts to the channel.
@@ -284,7 +289,7 @@ export async function runAIAgent(
         if (autoDeflectEnabled) {
           await updateTicketAIDraft(ticketId, text)
           const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-          const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs)
+          const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
           await recordPostedReply(ticketId, postedMessageId, text)
         } else {
           // Automatic Deflections off — draft stays saved for approval, no real content posts to the channel.
@@ -316,7 +321,8 @@ export async function runAIAgent(
         slackThreadTs,
         true, // this ack is always a static template, never AI-drafted content — safe to post as-is when Automatic Deflections is on
         autoDeflectEnabled, // off means no channel post at all, not even the generic ack
-        'bug_or_feature'
+        'bug_or_feature',
+        replyToMessageId
       )
       logger.info('bug/feature_request routed to human review', { module: MOD, ticketId, category, platform, autoDeflectEnabled })
     } catch (err) {
@@ -490,12 +496,12 @@ Guidelines:
     if (autoDeflect) {
       await createNotification('ai_draft_ready', `Auto-answered (${pct}%) — ticket #${orgTicketNumber}`, ticketId, orgId)
       const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-      const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs)
+      const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
       await recordPostedReply(ticketId, postedMessageId, text)
 
       // Post CSAT prompt as follow-up and store its message ID
       const csatPrompt = `*How would you rate this answer?*\n1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣\n_(React with a number to rate)_`
-      const csatMessageId = await dispatch(channelId, csatPrompt, orgId, platform, ticketId, slackChannelId, slackThreadTs)
+      const csatMessageId = await dispatch(channelId, csatPrompt, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
       if (csatMessageId) await mapCsatMessage(csatMessageId, ticketId)
 
       logger.info('auto-deflected', { module: MOD, ticketId, confidence: pct, platform })
@@ -526,7 +532,9 @@ Guidelines:
         slackChannelId,
         slackThreadTs,
         false, // never post the unreviewed AI draft publicly — a generic ack goes out instead, see postNeedsHumanReview's doc comment
-        autoDeflectEnabled // Automatic Deflections off means no channel post at all, not even the generic ack
+        autoDeflectEnabled, // Automatic Deflections off means no channel post at all, not even the generic ack
+        undefined,
+        replyToMessageId
       )
       logger.info('routed to human review — draft held for approval, generic ack sent instead', { module: MOD, ticketId, confidence: pct, platform, escalated: !!escalationRoleId, heldByToggleOnly })
     }

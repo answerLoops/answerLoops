@@ -11,7 +11,13 @@ async function resolveToken(orgId: number): Promise<string | null> {
   return integration?.bot_token ?? process.env.DISCORD_TOKEN ?? null
 }
 
-export async function sendToChannel(channelId: string, content: string, orgId: number): Promise<string | null> {
+/**
+ * Posts `content` to a Discord channel or thread, split into Discord-sized
+ * messages. With `replyToMessageId`, the first message is a reply to that
+ * message, so it shows under the customer's question; if that message is gone
+ * it is still posted, just not as a reply.
+ */
+export async function sendToChannel(channelId: string, content: string, orgId: number, replyToMessageId?: string): Promise<string | null> {
   if (MOCK_EXTERNALS) {
     return `mock-msg-${channelId}`
   }
@@ -25,14 +31,16 @@ export async function sendToChannel(channelId: string, content: string, orgId: n
   const chunks = splitMessage(content)
   let lastMessageId: string | null = null
 
-  for (const chunk of chunks) {
+  for (const [i, chunk] of chunks.entries()) {
+    const message: Record<string, unknown> = { content: chunk }
+    if (i === 0 && replyToMessageId) message.message_reference = { message_id: replyToMessageId, fail_if_not_exists: false }
     const res = await fetch(`${DISCORD_API}/channels/${channelId}/messages`, {
       method: 'POST',
       headers: {
         Authorization: `Bot ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ content: chunk }),
+      body: JSON.stringify(message),
       signal: AbortSignal.timeout(10_000),
     })
 

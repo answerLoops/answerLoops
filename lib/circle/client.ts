@@ -38,7 +38,12 @@ export interface CircleContent {
   /** The author's email when the payload carries one, else null. */
   authorEmail: string | null
   spaceId: string
-  /** Post id — for a comment this is the parent post; used as the ticket thread key. */
+  /**
+   * Post id — for a comment this is the parent post; used as the ticket thread
+   * key and where replies go. Empty for a comment whose parent post the record
+   * does not name: never the comment's own id, which would send replies to an
+   * unrelated post.
+   */
   postId: string
   url: string | null
 }
@@ -62,6 +67,14 @@ interface CirclePostShape {
   user_name?: string
   user_email?: string
   post_id?: number | string
+  postId?: number | string
+  parent_post_id?: number | string
+}
+
+/** The parent post a comment record names, under any of the keys Circle payloads use for it. */
+function parentPostId(raw: CirclePostShape): string {
+  const parent = raw.post_id ?? raw.postId ?? raw.parent_post_id
+  return parent != null && String(parent).trim() !== '' ? String(parent) : ''
 }
 
 /** Normalise a post or comment object (from the webhook payload OR the API) into CircleContent. */
@@ -75,7 +88,7 @@ export function normalizeCircleContent(raw: CirclePostShape, kind: 'post' | 'com
     authorName: raw.user_name ?? 'Circle member',
     authorEmail: typeof raw.user_email === 'string' && raw.user_email.trim() ? raw.user_email.trim() : null,
     spaceId: raw.space_id != null ? String(raw.space_id) : '',
-    postId: kind === 'comment' && raw.post_id != null ? String(raw.post_id) : id,
+    postId: kind === 'comment' ? parentPostId(raw) : id,
     url: raw.url ?? null,
   }
 }
