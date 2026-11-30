@@ -31,6 +31,7 @@ import { TicketContent } from '@/components/tickets/ticket-content'
 import { TicketThread } from '@/components/tickets/ticket-thread'
 import { parseAttachmentLines } from '@/lib/slack/attachment-lines'
 import { reviewNoticeFor } from '@/lib/tickets/review-notice'
+import { isSafeExternalUrl } from '@/lib/url/safe-external'
 
 // Always reflect the latest ticket state (drafts, assessments, feedback).
 export const dynamic = 'force-dynamic'
@@ -168,7 +169,7 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
               </svg>
               View in Telegram ↗
             </a>
-          ) : ticket.source_platform === 'discourse' && ticket.source_url ? (
+          ) : ticket.source_platform === 'discourse' && isSafeExternalUrl(ticket.source_url) ? (
             <a
               href={ticket.source_url}
               target="_blank"
@@ -180,7 +181,7 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
               </svg>
               View in Discourse ↗
             </a>
-          ) : ticket.source_platform === 'circle' && ticket.source_url ? (
+          ) : ticket.source_platform === 'circle' && isSafeExternalUrl(ticket.source_url) ? (
             <a
               href={ticket.source_url}
               target="_blank"
@@ -192,7 +193,7 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
               </svg>
               View in Circle ↗
             </a>
-          ) : ticket.source_platform === 'slack' && ticket.source_channel_id && ticket.source_url ? (
+          ) : ticket.source_platform === 'slack' && ticket.source_channel_id && isSafeExternalUrl(ticket.source_url) ? (
             <a
               href={ticket.source_url}
               target="_blank"
