@@ -26,6 +26,7 @@ export const PDF_PARSE_TIMEOUT_MS = 30_000
 export const MAX_DOCX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 export const MAX_DOCX_ENTRIES = 2000
 export const MAX_DOCX_COMPRESSION_RATIO = 100
+/** How long DOCX text extraction may run before it is abandoned. */
 export const DOCX_PARSE_TIMEOUT_MS = 30_000
 
 /** A parse failure whose message is safe to show to the person who uploaded the file. */
@@ -80,9 +81,6 @@ async function parseDocx(buffer: Buffer): Promise<string> {
     DOCX_PARSE_TIMEOUT_MS,
     'Reading this document took too long. Try splitting it into smaller files.'
   )
-  if (Buffer.byteLength(result.value, 'utf-8') > MAX_EXTRACTED_TEXT_BYTES) {
-    throw new FileTooComplexError('This document contains too much text to import.')
-  }
   return result.value
 }
 
