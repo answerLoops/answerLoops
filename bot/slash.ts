@@ -6,6 +6,7 @@ import {
   TextChannel,
   Collection,
   Message,
+  InteractionContextType,
 } from 'discord.js'
 import { logger } from '../lib/logger'
 
@@ -15,6 +16,7 @@ const SLASH_COMMANDS = [
   new SlashCommandBuilder()
     .setName('ask')
     .setDescription('Ask the AI a question — answered instantly from the knowledge base')
+    .setContexts(InteractionContextType.Guild)
     .addStringOption((opt) =>
       opt.setName('question').setDescription('Your question').setRequired(true).setMinLength(5).setMaxLength(1000)
     )
@@ -23,6 +25,7 @@ const SLASH_COMMANDS = [
   new SlashCommandBuilder()
     .setName('summarize')
     .setDescription('Summarize the last 20 messages in this channel into bullet points')
+    .setContexts(InteractionContextType.Guild)
     .addIntegerOption((opt) =>
       opt.setName('count').setDescription('Number of messages to summarize (default 20, max 50)').setRequired(false).setMinValue(5).setMaxValue(50)
     )
@@ -42,6 +45,17 @@ export async function registerSlashCommands(token: string, applicationId: string
   }
 }
 
+export const SLASH_NOT_CONNECTED_MESSAGE =
+  'answerLoops is not set up for this server yet. An admin can connect it from Integrations → Discord.'
+
+/** What to tell the member when the app refused the command. */
+export function slashFailureMessage(status: number, fallback: string): string {
+  if (status === 403) return SLASH_NOT_CONNECTED_MESSAGE
+  if (status === 402) return 'This server has reached its monthly AI answer limit.'
+  if (status === 429) return 'Too many requests right now. Please try again in a minute.'
+  return fallback
+}
+
 export interface SlashConfig {
   targetUrl: string
   botSecret: string
@@ -55,13 +69,13 @@ export async function handleAsk(interaction: ChatInputCommandInteraction, cfg: S
     const res = await fetch(`${cfg.targetUrl}/api/slash/ask`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.botSecret}` },
-      body: JSON.stringify({ question, channel_id: interaction.channelId }),
+      body: JSON.stringify({ question, channel_id: interaction.channelId, guild_id: interaction.guildId }),
     })
 
     if (!res.ok) {
       const body = await res.text()
       logger.error('/api/slash/ask failed', { module: MOD, status: res.status, body })
-      await interaction.editReply('Sorry, the AI failed to answer. Please try again.')
+      await interaction.editReply(slashFailureMessage(res.status, 'Sorry, the AI failed to answer. Please try again.'))
       return
     }
 
@@ -93,12 +107,12 @@ export async function handleSummarize(interaction: ChatInputCommandInteraction, 
     const res = await fetch(`${cfg.targetUrl}/api/slash/summarize`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.botSecret}` },
-      body: JSON.stringify({ messages, channel_id: interaction.channelId }),
+      body: JSON.stringify({ messages, channel_id: interaction.channelId, guild_id: interaction.guildId }),
     })
 
     if (!res.ok) {
       logger.error('/api/slash/summarize failed', { module: MOD, status: res.status })
-      await interaction.editReply('Failed to summarize. Please try again.')
+      await interaction.editReply(slashFailureMessage(res.status, 'Failed to summarize. Please try again.'))
       return
     }
 

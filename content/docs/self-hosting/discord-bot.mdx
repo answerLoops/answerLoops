@@ -66,7 +66,7 @@ When you are done, anyone who is an owner or admin of your answerLoops workspace
 
 <Accordions>
   <Accordion title="Run one server from environment variables only">
-    If you have not saved a Discord connection in Settings, the bot falls back to environment variables: `DISCORD_TOKEN` for the token, `DISCORD_CHANNEL_IDS` for a comma-separated list of channel IDs, and `BOT_SECRET` as the shared secret between the bot and the app. In this mode you invite the bot yourself: under **OAuth2 → URL Generator** choose the scopes `bot` and `applications.commands`, give it the permissions View Channels, Send Messages and Read Message History, and open the generated URL. To copy a channel ID, turn on Developer Mode (Discord **User Settings → Advanced**), then right-click the channel and choose **Copy Channel ID**.
+    If you have not saved a Discord connection in Settings, the bot falls back to environment variables: `DISCORD_TOKEN` for the token, `DISCORD_CHANNEL_IDS` for a comma-separated list of channel IDs, and `BOT_SECRET` as the shared secret between the bot and the app. `BOT_SECRET` stands in only for the first account on the install (the one created at setup); a server connected to any other account is forwarded with that account's own connection, and the bot ignores it if that account has no Discord connection saved. In this mode you invite the bot yourself: under **OAuth2 → URL Generator** choose the scopes `bot` and `applications.commands`, give it the permissions View Channels, Send Messages and Read Message History, and open the generated URL. To copy a channel ID, turn on Developer Mode (Discord **User Settings → Advanced**), then right-click the channel and choose **Copy Channel ID**.
   </Accordion>
 </Accordions>
 
@@ -103,6 +103,8 @@ When `DISCORD_APPLICATION_ID` is set, the bot registers its slash commands every
 
 - `/ask <question>` searches your knowledge base and answers inline.
 - `/summarize` summarizes the last 20 messages in the channel as bullet points. An optional `count` (5 to 50) changes how many.
+
+Both commands work only inside a server, not in direct messages, and run for the account that server is connected to. On an install run from environment variables only, a server with no saved connection is served by the first account, but only in the channels listed in `DISCORD_CHANNEL_IDS` (and threads inside them).
 
 Discord can take up to an hour to show commands registered for all servers. Set `DISCORD_GUILD_ID` while testing to register them for one server at once.
 
