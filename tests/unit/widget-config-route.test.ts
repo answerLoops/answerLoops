@@ -270,3 +270,20 @@ describe('GET /api/widget/config: the logo', () => {
     expect(body.display).toEqual(DEFAULTS)
   })
 })
+
+describe('GET /api/widget/config: the window size', () => {
+  const withSize = (windowSize: string) => ({ ...org(TOKEN), widget_appearance: { ...org(TOKEN).widget_appearance, windowSize } })
+
+  it('serves the size the owner chose, so the live widget changes without touching the site', async () => {
+    h.getOrgByWidgetToken.mockResolvedValue(withSize('large'))
+    const body = await (await call(TOKEN)).json()
+    expect(body.display.windowSize).toBe('large')
+  })
+
+  it('serves small to a workspace whose plan does not include customization, whatever is stored', async () => {
+    h.orgHasFeature.mockResolvedValue(false)
+    h.getOrgByWidgetToken.mockResolvedValue(withSize('large'))
+    const body = await (await call(TOKEN)).json()
+    expect(body.display.windowSize).toBe('small')
+  })
+})

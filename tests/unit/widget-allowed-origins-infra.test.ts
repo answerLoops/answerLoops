@@ -335,10 +335,10 @@ describe('lib/db/queries/widgets: compiled SQL', () => {
     // widget_lead_capture_mode, widget_answer_scope, widget_guidance,
     // widget_daily_answer_limit, widget_title, widget_welcome,
     // widget_brand_color, widget_starter_questions, widget_starter_enabled,
-    // widget_follow_ups_enabled, widget_source_links_enabled, plan_id.
+    // widget_follow_ups_enabled, widget_source_links_enabled, widget_window_size, plan_id.
     rowsFor.push({
       match: 'select',
-      rows: [[7, 'Acme', 'tok-abc', null, null, 'example.com', 'on-failure', 'general', null, null, null, null, null, null, null, null, null, 'pro']],
+      rows: [[7, 'Acme', 'tok-abc', null, null, 'example.com', 'on-failure', 'general', null, null, null, null, null, null, null, null, null, null, 'pro']],
     })
 
     const org = await getOrgByWidgetToken('tok-abc')
@@ -365,7 +365,7 @@ describe('lib/db/queries/widgets: compiled SQL', () => {
       widget_answer_scope: 'general',
       widget_guidance: null,
       widget_daily_answer_limit: null,
-      widget_appearance: { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false },
+      widget_appearance: { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' },
     })
   })
 
@@ -375,7 +375,7 @@ describe('lib/db/queries/widgets: compiled SQL', () => {
     // widget_source_links_enabled is true, so a swapped mapping shows up.
     rowsFor.push({
       match: 'select',
-      rows: [[7, 'Acme', 'tok-abc', null, null, 'example.com', 'on-failure', 'general', null, null, null, null, null, null, null, false, true, 'pro']],
+      rows: [[7, 'Acme', 'tok-abc', null, null, 'example.com', 'on-failure', 'general', null, null, null, null, null, null, null, false, true, null, 'pro']],
     })
     const org = await getOrgByWidgetToken('tok-abc')
     expect(calls[0].sql).toContain('"orgs"."widget_source_links_enabled"')

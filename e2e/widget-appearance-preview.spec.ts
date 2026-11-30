@@ -55,6 +55,13 @@ test.describe('appearance preview on a wide screen', () => {
     const panelBox = (await panel(page).boundingBox())!
     expect(panelBox.x).toBeGreaterThan(titleBox.x + titleBox.width - 1)
 
+    // Choosing a size redraws the preview at it, without saving.
+    await page.locator('label', { has: page.getByRole('radio', { name: /^Large/ }) }).click()
+    await expect(panel(page)).toHaveAttribute('data-window-size', 'large')
+    expect(Math.round((await panel(page).boundingBox())!.width)).toBe(520)
+    await page.locator('label', { has: page.getByRole('radio', { name: /^Small/ }) }).click()
+    expect(Math.round((await panel(page).boundingBox())!.width)).toBe(380)
+
     await page.getByRole('button', { name: 'Conversation' }).click()
     await expect(panel(page).getByText('How do I add the chat to my website?')).toBeVisible()
     // With no brand color the preview uses the answerLoops blue a visitor sees, not the dashboard theme.
