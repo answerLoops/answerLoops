@@ -40,7 +40,7 @@ On a hosted plan you do not have to set anything up: AI usage is included. Add y
 | Have an OpenAI key | Use OpenAI for chat. The same key covers embeddings, so one key removes both limits. |
 | Prefer Anthropic, Groq, xAI, Google Gemini, or Mistral for answers | Use that provider for chat. Add an OpenAI key under **Embeddings** to remove the knowledge-base limit; on a hosted plan it is optional. |
 | Want to run your own model, such as Ollama, LM Studio, or vLLM | Use an OpenAI-compatible endpoint. This is **Custom AI model configuration**, included on Enterprise and in the self-hosted edition. |
-| Are self-hosting | Set `OPENAI_API_KEY` in your environment, or save provider settings in this page. See [Self-hosted installs](#self-hosted-installs). |
+| Are self-hosting | Configure `DEFAULT_CHAT_PROVIDER` and its matching environment API key, or save provider settings in this page. See [Self-hosted installs](#self-hosted-installs). |
 
 ## What runs by default
 
@@ -49,7 +49,7 @@ On a hosted plan you do not have to set anything up: AI usage is included. Add y
 | A hosted workspace, no key configured | **Included AI usage**, up to a limit: for the whole trial, then monthly on a paid plan |
 | AI limit reached, still no key | That part of AI pauses until you connect a provider, or, on a paid plan, until next month |
 | Own chat key from a provider other than OpenAI, no embedding key | Answers on your key; knowledge-base processing on included usage until you add an OpenAI embedding key |
-| Self-hosted | The `OPENAI_API_KEY` in your environment |
+| Self-hosted, no workspace key configured | The selected server-default chat provider and its environment key (OpenAI by default). |
 | A workspace with saved model settings | Its configured chat and embedding services |
 
 The card at the top of the page shows where you stand: **Included**, **Limit reached**, **Custom**, or **Platform default**. On included usage, answerLoops chooses the models and the card lists them read-only. See [Billing](/docs/product/billing) for how the limits work.
@@ -131,18 +131,21 @@ Sections from web pages you imported before section titles included the page are
 
 A self-hosted deployment has no included usage, so it needs a key from the start. There are two places to put one.
 
-<Tabs items={['Server default (OpenAI)', 'Per workspace (any provider)']}>
-  <Tab value="Server default (OpenAI)">
-    Set `OPENAI_API_KEY` in `.env` and restart the app. Every workspace that has not saved its own key uses it, for both chat and embeddings. It is the quickest way to get answers working.
+<Tabs items={['Server default (environment)', 'Per workspace (any provider)']}>
+  <Tab value="Server default (environment)">
+    Set DEFAULT_CHAT_PROVIDER and the matching provider key in .env, then restart the app. The provider defaults to openai when DEFAULT_CHAT_PROVIDER is unset. Set DEFAULT_CHAT_MODEL to override the model ID requested by the application; otherwise, the requested model ID is used. The selected provider's key is sufficient for chat; configure OPENAI_API_KEY separately for the server-wide embedding fallback.
 
     ```dotenv
+    DEFAULT_CHAT_PROVIDER=anthropic
+    DEFAULT_CHAT_MODEL=claude-sonnet-4-6
+    ANTHROPIC_API_KEY=<your-anthropic-api-key>
     OPENAI_API_KEY=<your-openai-api-key>
     ```
 
-    OpenAI is the only provider read from the server environment. Reading the Anthropic, Gemini, Groq, Mistral and xAI keys from environment variables is coming soon.
+    Supported server-default chat providers are `openai`, `anthropic`, `google`, `groq` and `mistral`. Configure the corresponding key: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY` or `MISTRAL_API_KEY`. `OPENAI_API_KEY` remains the server fallback for embeddings.
   </Tab>
   <Tab value="Per workspace (any provider)">
-    Use **Settings → AI Model**, as described above. The key you save is stored encrypted and takes priority over the server default for that workspace. This is the only way to use Anthropic, Gemini, Groq, Mistral or xAI today.
+    Use **Settings → AI Model**, as described above. The key you save is stored encrypted and takes priority over the server default for that workspace. This also supports xAI and OpenAI-compatible providers.
   </Tab>
 </Tabs>
 
@@ -155,7 +158,7 @@ To run a model on your own hardware, follow the [Ollama guide](/docs/integration
 
 ## Reset to the default
 
-**Reset to platform default** deletes your workspace's AI settings. A hosted workspace falls back to included usage (or, once the limit is reached, to no AI until next month). A self-hosted deployment falls back to its environment key.
+**Reset to platform default** deletes your workspace's AI settings. A hosted workspace falls back to included usage (or, once the limit is reached, to no AI until next month). A self-hosted deployment falls back to its configured server-default chat provider and matching environment key.
 
 <Callout type="info">
   If your embedding model changes, either because you switch it here or because answerLoops changes the included one, your knowledge base is re-embedded in the background from what you already added. Search keeps working throughout, and you do not need to re-upload anything.
@@ -166,5 +169,5 @@ To run a model on your own hardware, follow the [Ollama guide](/docs/integration
 <Cards>
   <Card icon="CreditCard" title="Billing" href="/docs/product/billing">See how included AI usage and its limits work.</Card>
   <Card icon="BookOpen" title="Knowledge base" href="/docs/product/knowledge-base">Add the content your embedding model will index.</Card>
-  <Card icon="Server" title="Environment variables" href="/docs/reference/environment-variables">Every setting a self-hosted install reads, including `OPENAI_API_KEY`.</Card>
+  <Card icon="Server" title="Environment variables" href="/docs/reference/environment-variables">Every setting a self-hosted install reads, including provider keys and server-wide chat defaults.</Card>
 </Cards>

@@ -26,7 +26,7 @@ describe('SimulationClient model picker', () => {
     expect(screen.queryByText(/Included model/)).not.toBeInTheDocument()
   })
 
-  it('self-hosted without an own key: the platform key with a choice of models', () => {
+  it('self-hosted without an own key: model choice remains enabled', () => {
     render(<SimulationClient configuredProvider={null} configuredModel={null} includedModel={null} />)
     expect(screen.getByRole('combobox', { name: /model/i })).toBeEnabled()
     expect(screen.getByText(/No AI provider connected/)).toBeInTheDocument()

@@ -94,9 +94,9 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
   <Accordion title="An AI draft never appears">
     Open the ticket. Where the draft would be, a notice explains why there is none (see [When a ticket has no draft](/docs/product/tickets#when-a-ticket-has-no-draft)). Bug reports and feature requests are never answered automatically, and email from an unverified sender is held for a person, so no draft is expected for those.
 
-    For an ordinary question on a self-hosted instance, a missing draft usually means there is no usable AI key. Go to **Settings → AI Model** and add one, or set `OPENAI_API_KEY` in `.env` and restart. The Settings page shows a **Key saved** badge after a successful save.
+    For an ordinary question on a self-hosted instance, a missing draft usually means there is no usable AI key. Go to **Settings → AI Model** and add one, or configure `DEFAULT_CHAT_PROVIDER` and its matching environment API key in `.env`, then restart. OpenAI is the default provider when `DEFAULT_CHAT_PROVIDER` is unset. The Settings page shows a **Key saved** badge after a successful save.
 
-    Anthropic, Gemini, Groq, and Mistral keys can only be saved in **Settings → AI Model**; they are not read from `.env`.
+    Server-wide chat defaults support OpenAI, Anthropic, Google Gemini, Groq and Mistral. Workspace settings take precedence over these environment defaults.
   </Accordion>
   <Accordion title="Knowledge-base search or import fails after switching chat provider">
     A chat provider other than OpenAI cannot produce embeddings. Add an OpenAI key in the **Embeddings** section of **Settings → AI Model**. See [AI model settings](/docs/product/ai-config#self-hosted-installs).
