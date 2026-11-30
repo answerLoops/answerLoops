@@ -190,4 +190,44 @@ describe('TicketContent', () => {
 
     expect(container.querySelector('img')).toBeNull()
   })
+
+  describe('attachment lines', () => {
+    it('links an attachment with an https address in a new tab', () => {
+      render(<TicketContent content={'[Attachment: report.pdf] — https://files.example/report.pdf'} />)
+      const link = screen.getByRole('link', { name: /report\.pdf/ })
+      expect(link).toHaveAttribute('href', 'https://files.example/report.pdf')
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    })
+
+    it.each([
+      ['javascript', 'javascript:alert(1)'],
+      ['data', 'data:text/html,<b>x</b>'],
+      ['vbscript', 'vbscript:msgbox(1)'],
+      ['relative', '/tickets/1'],
+      ['file', 'file:///etc/hosts'],
+    ])('shows a %s address as a plain file name, not a link', (_label, url) => {
+      const { container } = render(<TicketContent content={`[Attachment: notes.txt] — ${url}`} />)
+      expect(screen.queryByRole('link')).not.toBeInTheDocument()
+      expect(container.querySelector('a')).toBeNull()
+      expect(screen.getByTestId('attachment-without-link')).toHaveTextContent('notes.txt')
+    })
+
+    it('shows an attachment with no address as a plain file name', () => {
+      const { container } = render(<TicketContent content="[Attachment: photo.png]" />)
+      expect(container.querySelector('a')).toBeNull()
+      expect(screen.getByTestId('attachment-without-link')).toHaveTextContent('photo.png')
+    })
+
+    it('links the safe attachments and not the unsafe ones in the same message', () => {
+      render(
+        <TicketContent
+          content={'two files\n[Attachment: a.png] — https://x.example/a.png\n[Attachment: b.png] — javascript:alert(1)'}
+        />
+      )
+      expect(screen.getAllByRole('link')).toHaveLength(1)
+      expect(screen.getByRole('link', { name: /a\.png/ })).toHaveAttribute('href', 'https://x.example/a.png')
+      expect(screen.getByTestId('attachment-without-link')).toHaveTextContent('b.png')
+    })
+  })
 })
