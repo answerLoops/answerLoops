@@ -53,6 +53,20 @@ export async function getDiscordGuildByGuildId(guildId: string): Promise<Discord
   return row ? toDiscordGuild(row) : null
 }
 
+/**
+ * The org a Discord server is connected to, whether or not that connection is
+ * currently enabled. Used to check that a request made on a server's behalf
+ * comes from the org that owns it.
+ */
+export async function getDiscordGuildOrgId(guildId: string): Promise<number | null> {
+  const [row] = await getDb()
+    .select({ orgId: discordGuilds.orgId })
+    .from(discordGuilds)
+    .where(eq(discordGuilds.guildId, guildId))
+    .limit(1)
+  return row ? row.orgId : null
+}
+
 /** Connects a new Discord server to an org. Idempotent if this org already owns it; throws if another org does. */
 export async function addDiscordGuild(orgId: number, guildId: string, guildName?: string | null): Promise<DiscordGuild> {
   const existing = await getDiscordGuildByGuildId(guildId)

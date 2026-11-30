@@ -104,6 +104,8 @@ When `DISCORD_APPLICATION_ID` is set, the bot registers its slash commands every
 - `/ask <question>` searches your knowledge base and answers inline.
 - `/summarize` summarizes the last 20 messages in the channel as bullet points. An optional `count` (5 to 50) changes how many.
 
+Both commands work only inside a server, not in direct messages, and run for the account that server is connected to. On an install run from environment variables only, a server with no saved connection is served by the first account, but only in the channels listed in `DISCORD_CHANNEL_IDS` (and threads inside them).
+
 Discord can take up to an hour to show commands registered for all servers. Set `DISCORD_GUILD_ID` while testing to register them for one server at once.
 
 ## Troubleshooting

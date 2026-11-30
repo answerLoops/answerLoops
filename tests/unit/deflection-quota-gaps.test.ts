@@ -90,7 +90,8 @@ describe('app/api/slash/ask/route.ts — deflection quota and rate limit', () =>
 
   it('rate-limits and reserves a slot before any model/embedding work, after auth resolves orgId', () => {
     const s = src()
-    const orgIdResolvedIdx = s.indexOf("orgId = DEFAULT_ORG_ID")
+    // orgId is final once the server-ownership check has passed.
+    const orgIdResolvedIdx = s.indexOf('guildBelongsToOrg(parsed.data.guild_id, orgId)')
     const rateLimitIdx = s.indexOf('const rateLimit = await rateLimitShared(`slash-ask:')
     const reserveIdx = s.indexOf('const reservation = await reserveGeneration(orgId)')
     const embedIdx = s.indexOf('await embedText(question, orgId)')

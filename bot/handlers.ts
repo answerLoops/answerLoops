@@ -81,6 +81,35 @@ export function resolveGuildBotSecret(input: {
   return null
 }
 
+/**
+ * The app address and credential a slash command is sent with, or null when
+ * the command must not run.
+ *
+ * Commands only run inside a server. A server connected to an org runs with
+ * that org's own config. A server with no connection row runs with the
+ * default config only when the command was used in one of the channels that
+ * config monitors (single-org installs configured from environment
+ * variables) — the same rule that decides whether its messages are forwarded.
+ */
+export function resolveSlashConfig(input: {
+  guildId: string | null
+  channelId: string
+  parentChannelId: string | null
+  orgCfg: { config: BotConfig; orgId: number } | null
+  fallback: BotConfig
+}): { targetUrl: string; botSecret: string } | null {
+  if (!input.guildId) return null
+  if (input.orgCfg) {
+    const { targetUrl, botSecret } = input.orgCfg.config
+    return botSecret ? { targetUrl, botSecret } : null
+  }
+  const { targetUrl, botSecret, channelIds } = input.fallback
+  if (!botSecret) return null
+  const monitored = channelIds.includes(input.channelId)
+    || (input.parentChannelId !== null && channelIds.includes(input.parentChannelId))
+  return monitored ? { targetUrl, botSecret } : null
+}
+
 /** Whether a message should be forwarded to ingest at all. */
 function shouldForward(message: IncomingMessage, channelIds: string[]): boolean {
   if (message.author.bot) return false

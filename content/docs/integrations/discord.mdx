@@ -152,8 +152,10 @@ answerLoops supports two slash commands in connected servers:
 
 | Command | What it does |
 |---|---|
-| `/ask <question>` | Queries the KB and returns an AI answer inline (visible only to the user who ran it) |
-| `/summarize` | Summarizes the current thread or recent channel activity |
+| `/ask <question>` | Searches your knowledge base and posts an AI answer in the channel |
+| `/summarize` | Summarizes the last 20 messages in the channel as bullet points (an optional `count` from 5 to 50 changes how many) |
+
+The commands work only inside a server, not in direct messages with the bot. Each one runs for the answerLoops account that server is connected to: it searches that account's knowledge base and counts toward that account's monthly AI replies. In a server that isn't connected to an account, the bot replies privately that answerLoops isn't set up there yet.
 
 Slash commands require `DISCORD_APPLICATION_ID` to be set on the bot service. The bot registers them itself when it starts, so after setting it, restart the bot.
 

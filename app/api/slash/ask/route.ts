@@ -1,16 +1,14 @@
 import { z } from 'zod'
 import { Agent } from '@mastra/core/agent'
 import type { MastraModelConfig } from '@mastra/core/llm'
-import { getIntegrationByBotSecret } from '@/lib/db/queries/integrations'
 import { searchArticles } from '@/lib/db/queries/kb'
 import { embedText } from '@/lib/ai/embed'
 import { chatModel, DEFAULT_CHAT_MODEL, NoAIProviderConfiguredError } from '@/lib/ai/models'
 import { aiUnavailableMessage } from '@/lib/ai/errors'
-import { DEFAULT_ORG_ID } from '@/lib/db/schema'
 import { reserveGeneration, commitDeflection } from '@/lib/billing/usage'
 import { orgRateLimitPerMinute } from '@/lib/billing/entitlements-server'
 import { rateLimitShared } from '@/lib/ratelimit'
-import { getBearerToken, matchesPlatformBotSecret } from '@/lib/http/bearer-auth'
+import { orgForBotCredential, guildBelongsToOrg } from '@/app/api/slash/slash-auth'
 import { logger } from '@/lib/logger'
 import { countArticleUsage, newAnswerId, recordAnswerSources } from '@/lib/kb/usage'
 import { scheduleSourceSupport, type SupportContextEntry } from '@/lib/kb/support/runner'
@@ -21,20 +19,23 @@ const RATE_LIMIT_WINDOW_MS = 60_000
 const Schema = z.object({
   question: z.string().min(5).max(1000),
   channel_id: z.string(),
+  guild_id: z.string().regex(/^\d{1,25}$/),
 })
 
 export async function POST(request: Request) {
-  const bearerSecret = getBearerToken(request)
-  if (!bearerSecret) return new Response('Unauthorized', { status: 401 })
+  const orgId = await orgForBotCredential(request)
+  if (orgId === null) return new Response('Unauthorized', { status: 401 })
 
-  let orgId: number
-  const integration = await getIntegrationByBotSecret(bearerSecret, 'discord')
-  if (integration) {
-    orgId = integration.org_id
-  } else if (matchesPlatformBotSecret(bearerSecret)) {
-    orgId = DEFAULT_ORG_ID
-  } else {
-    return new Response('Unauthorized', { status: 401 })
+  let body: unknown
+  try { body = await request.json() } catch { return Response.json({ error: 'Invalid JSON' }, { status: 400 }) }
+
+  const parsed = Schema.safeParse(body)
+  if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 400 })
+
+  // The command runs for the org that owns the server it was used in, never
+  // for whichever org the credential happens to name.
+  if (!(await guildBelongsToOrg(parsed.data.guild_id, orgId))) {
+    return Response.json({ error: 'This Discord server is not connected to this account' }, { status: 403 })
   }
 
   const orgRateLimitMax = await orgRateLimitPerMinute(orgId)
@@ -42,12 +43,6 @@ export async function POST(request: Request) {
   if (!rateLimit.ok) {
     return Response.json({ error: 'Rate limit exceeded' }, { status: 429 })
   }
-
-  let body: unknown
-  try { body = await request.json() } catch { return Response.json({ error: 'Invalid JSON' }, { status: 400 }) }
-
-  const parsed = Schema.safeParse(body)
-  if (!parsed.success) return Response.json({ error: parsed.error.flatten() }, { status: 400 })
 
   const { question } = parsed.data
 

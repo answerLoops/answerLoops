@@ -12,16 +12,18 @@ import {
   PartialUser,
   ChatInputCommandInteraction,
   AnyThreadChannel,
+  MessageFlags,
 } from 'discord.js'
 import {
   forwardMessage,
   forwardReaction,
   resolveGuildBotSecret,
+  resolveSlashConfig,
   type BotConfig,
   type IncomingMessage,
   type IncomingReaction,
 } from './handlers'
-import { registerSlashCommands, handleAsk, handleSummarize, type SlashConfig } from './slash'
+import { registerSlashCommands, handleAsk, handleSummarize, SLASH_NOT_CONNECTED_MESSAGE } from './slash'
 import { logger } from '../lib/logger'
 import { getIntegration, listActiveSlackIntegrations, parseChannelIds, saveGuildChannelMap } from '../lib/db/queries/integrations'
 import { getDiscordGuildByGuildId, parseDiscordGuildChannelIds } from '../lib/db/queries/discord-guilds'
@@ -634,7 +636,6 @@ async function loadOrgConfigForGuild(guildId: string): Promise<{ config: BotConf
 async function loadConfig(): Promise<{
   discordToken: string
   config: BotConfig
-  slashConfig: SlashConfig
 }> {
   const targetUrl = process.env.BOT_TARGET_URL ?? 'http://localhost:3000'
   let dbIntegration: Awaited<ReturnType<typeof getIntegration>> = null
@@ -671,7 +672,6 @@ async function loadConfig(): Promise<{
   return {
     discordToken,
     config: { targetUrl, botSecret, channelIds },
-    slashConfig: { targetUrl, botSecret },
   }
 }
 
@@ -697,7 +697,6 @@ async function main() {
   // change requires a bot restart.
   const live = {
     config: initial.config,
-    slashConfig: initial.slashConfig,
   }
 
   // client is declared below — capture via closure after it's assigned
@@ -709,7 +708,6 @@ async function main() {
     const prev = live.config.channelIds.join(',')
     const next = fresh.config.channelIds.join(',')
     live.config = fresh.config
-    live.slashConfig = fresh.slashConfig
     // Invalidate per-guild cache so new channel/secret values are used immediately.
     clearGuildConfigCache()
     if (prev !== next) {
@@ -974,10 +972,29 @@ async function main() {
 
     logger.info('slash command received', { module: MOD, command: cmd.commandName, userId: cmd.user.id })
 
+    if (cmd.commandName !== 'ask' && cmd.commandName !== 'summarize') return
+
+    // Each command runs for the org that owns the server it was used in.
+    const channel = cmd.channel
+    const parentChannelId = channel && channel.isThread() ? channel.parentId : null
+    const orgCfg = cmd.guildId ? await loadOrgConfigForGuild(cmd.guildId) : null
+    const slashCfg = resolveSlashConfig({
+      guildId: cmd.guildId,
+      channelId: cmd.channelId,
+      parentChannelId,
+      orgCfg,
+      fallback: live.config,
+    })
+    if (!slashCfg) {
+      logger.info('slash command not run — server not connected', { module: MOD, command: cmd.commandName, guildId: cmd.guildId })
+      await cmd.reply({ content: SLASH_NOT_CONNECTED_MESSAGE, flags: MessageFlags.Ephemeral }).catch(() => null)
+      return
+    }
+
     if (cmd.commandName === 'ask') {
-      await handleAsk(cmd, live.slashConfig)
-    } else if (cmd.commandName === 'summarize') {
-      await handleSummarize(cmd, live.slashConfig)
+      await handleAsk(cmd, slashCfg)
+    } else {
+      await handleSummarize(cmd, slashCfg)
     }
   })
 
