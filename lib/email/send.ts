@@ -34,7 +34,7 @@ const BADGE: Record<string, string> = {
 
 function priorityBadge(priority: string) {
   const style = BADGE[priority] ?? 'background:#f3f4f6;color:#374151'
-  return `<span style="${style};font-size:11px;font-weight:600;padding:2px 8px;border-radius:4px;text-transform:uppercase">${priority}</span>`
+  return `<span style="${style};font-size:11px;font-weight:600;padding:2px 8px;border-radius:4px;text-transform:uppercase">${escapeHtml(priority)}</span>`
 }
 
 function ticketLink(orgTicketNumber: number) {
@@ -68,8 +68,8 @@ export async function sendNewTicketEmail(ticket: Ticket, orgId: number): Promise
         <h2 style="font-size:18px;font-weight:600;color:#111827;margin:8px 0">
           New community ticket #${ticket.org_ticket_number}
         </h2>
-        <p style="${MUTED};margin-bottom:4px"><strong>From:</strong> ${author}</p>
-        <p style="${MUTED};margin-bottom:16px"><strong>Summary:</strong> ${summary}</p>
+        <p style="${MUTED};margin-bottom:4px"><strong>From:</strong> ${escapeHtml(author)}</p>
+        <p style="${MUTED};margin-bottom:16px"><strong>Summary:</strong> ${escapeHtml(summary)}</p>
         <a href="${url}"
            style="display:inline-block;background:#4f46e5;color:#fff;font-size:14px;font-weight:500;padding:10px 20px;border-radius:8px;text-decoration:none">
           View ticket
@@ -102,9 +102,9 @@ export async function sendTicketResolvedEmail(
         <h2 style="font-size:18px;font-weight:600;color:#111827;margin-bottom:8px">
           Ticket #${ticket.org_ticket_number} resolved
         </h2>
-        <p style="${MUTED};margin-bottom:4px"><strong>Resolved by:</strong> ${resolvedBy}</p>
-        <p style="${MUTED};margin-bottom:4px"><strong>Summary:</strong> ${summary}</p>
-        ${ticket.resolution_notes ? `<p style="${MUTED};margin-bottom:16px"><strong>Notes:</strong> ${ticket.resolution_notes}</p>` : '<p style="margin-bottom:16px"></p>'}
+        <p style="${MUTED};margin-bottom:4px"><strong>Resolved by:</strong> ${escapeHtml(resolvedBy)}</p>
+        <p style="${MUTED};margin-bottom:4px"><strong>Summary:</strong> ${escapeHtml(summary)}</p>
+        ${ticket.resolution_notes ? `<p style="${MUTED};margin-bottom:16px"><strong>Notes:</strong> ${escapeHtml(ticket.resolution_notes)}</p>` : '<p style="margin-bottom:16px"></p>'}
         <a href="${url}"
            style="display:inline-block;background:#4f46e5;color:#fff;font-size:14px;font-weight:500;padding:10px 20px;border-radius:8px;text-decoration:none">
           View ticket
@@ -178,7 +178,7 @@ export async function sendWelcomeEmail(email: string, name: string | null): Prom
   }
 
   const fromAddress = process.env.RESEND_FROM ?? 'hello@answerloops.com'
-  const greeting = name?.trim() ? `Welcome, ${name.trim().split(/\s+/)[0]}.` : 'Welcome.'
+  const greeting = name?.trim() ? `Welcome, ${escapeHtml(name.trim().split(/\s+/)[0])}.` : 'Welcome.'
   const dashboard = appOrigin() ?? 'https://app.answerloops.com'
 
   try {

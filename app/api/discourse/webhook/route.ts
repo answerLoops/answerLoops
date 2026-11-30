@@ -6,6 +6,7 @@ import { processCommunityMessage } from '@/lib/ingest/pipeline'
 import { readBodyCapped } from '@/lib/http/read-body-capped'
 import { clampIngestContent, isIngestRateLimited, WEBHOOK_MAX_BODY_BYTES } from '@/lib/ingest/limits'
 import { logger } from '@/lib/logger'
+import { replaceTags } from '@/lib/html/strip-tags'
 
 const MOD = 'api/discourse/webhook'
 
@@ -28,8 +29,7 @@ interface DiscourseWebhookBody {
 }
 
 function stripHtml(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, ' ')
+  return replaceTags(html, ' ')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
