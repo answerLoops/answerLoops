@@ -23,6 +23,7 @@ import {
   FileParseError,
   MAX_PDF_PAGES,
   PDF_PARSE_TIMEOUT_MS,
+  DOCX_PARSE_TIMEOUT_MS,
 } from '@/lib/ingest/file-parsers'
 import { inspectZipArchive } from '@/lib/ingest/zip-inspect'
 
@@ -95,6 +96,36 @@ describe('parseFile docx limits', () => {
   beforeEach(() => {
     h.extractRawText.mockReset()
     h.extractRawText.mockResolvedValue({ value: 'document text' })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('gives up on extraction that runs past the timeout', async () => {
+    vi.useFakeTimers()
+    h.extractRawText.mockReturnValue(new Promise(() => {})) // never settles
+    const pending = parseFile(buildZip(manyEntries(3)), 'docx').catch((e) => e)
+    await vi.advanceTimersByTimeAsync(DOCX_PARSE_TIMEOUT_MS - 1)
+    expect(await Promise.race([pending, Promise.resolve('still waiting')])).toBe('still waiting')
+    await vi.advanceTimersByTimeAsync(1)
+    const err = await pending
+    expect(err).toBeInstanceOf(FileParseError)
+    expect(err.message).toMatch(/took too long/)
+  })
+
+  it('does not time out a document that finishes in time and leaves no timer behind', async () => {
+    vi.useFakeTimers()
+    await expect(parseFile(buildZip(manyEntries(3)), 'docx')).resolves.toBe('document text')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('passes an extraction failure through instead of reporting a timeout', async () => {
+    vi.useFakeTimers()
+    h.extractRawText.mockRejectedValue(new Error('corrupt xml'))
+    const err = await parseFile(buildZip(manyEntries(3)), 'docx').catch((e) => e)
+    expect(err).not.toBeInstanceOf(FileParseError)
+    expect(err.message).toBe('corrupt xml')
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('extracts a normal archive', async () => {
