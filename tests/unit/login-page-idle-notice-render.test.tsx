@@ -114,6 +114,16 @@ describe('Login page for a returning browser', () => {
     expect(link.getAttribute('href')).toBe('/login?new=1&callbackUrl=%2Fdashboard%2Fsettings')
   })
 
+  it('gives every link on the plain sign-in screen a tap target at least 44px tall', async () => {
+    await markReturning()
+    await renderLogin({})
+    for (const name of [/start a free trial/i, /terms of service/i, /privacy policy/i, /^docs$/i]) {
+      const link = screen.getByRole('link', { name })
+      expect(link.className, String(name)).toContain('min-h-11')
+      expect(link.className, String(name)).toContain('inline-flex')
+    }
+  })
+
   it('shows the trial pitch when asked for it', async () => {
     await markReturning()
     await renderLogin({ new: '1' })
