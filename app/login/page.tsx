@@ -221,7 +221,8 @@ function ReturningSignIn({ errorMessage, idleSignOut, providers, trialHref }: Re
     <div className="flex min-h-screen bg-white">
       <div className="flex flex-1 flex-col px-5 py-8 sm:px-8 lg:w-1/2 lg:flex-none">
         <header className="flex justify-center">
-          <HomeLogo>
+          {/* At least 44px tall, so the logo is easy to tap. */}
+          <HomeLogo className="inline-flex min-h-11 items-center">
             <Image
               src="/checkout-logo.png"
               alt="answerLoops"
@@ -267,17 +268,18 @@ function ReturningSignIn({ errorMessage, idleSignOut, providers, trialHref }: Re
             New to answerLoops?{' '}
             <Link
               href={trialHref}
-              className="font-medium text-slate-900 underline underline-offset-2 hover:text-slate-700"
+              className="inline-flex min-h-11 items-center font-medium text-slate-900 underline underline-offset-2 hover:text-slate-700"
             >
               Start a free trial
             </Link>
           </p>
         </main>
 
-        <footer className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-slate-500">
-          <Link href="/terms" className="hover:text-slate-800">Terms of Service</Link>
-          <Link href="/privacy" className="hover:text-slate-800">Privacy Policy</Link>
-          <Link href="/docs" className="hover:text-slate-800">Docs</Link>
+        {/* Each link at least 44px tall, so they are easy to tap apart on a phone. */}
+        <footer className="flex flex-wrap justify-center gap-x-6 text-sm text-slate-500">
+          <Link href="/terms" className="inline-flex min-h-11 items-center hover:text-slate-800">Terms of Service</Link>
+          <Link href="/privacy" className="inline-flex min-h-11 items-center hover:text-slate-800">Privacy Policy</Link>
+          <Link href="/docs" className="inline-flex min-h-11 items-center hover:text-slate-800">Docs</Link>
         </footer>
       </div>
 
