@@ -359,6 +359,14 @@ A **public name** is a stable label for your widget, such as `acme-support`, tha
 
 A public name is as visible as the token and grants nothing more. The allowed-domains list still decides where the widget loads. Names are unique across the instance, so one that another workspace holds is refused. Snippets that carry the token keep working until it expires or is regenerated. Clearing the name stops the widget loading on any page that still uses it. Only owners and admins can set or clear it.
 
+## On phones
+
+When the browser is 480 pixels wide or narrower, which covers phones held upright, the open chat fills the whole screen instead of floating above the chat button. It is sized to the part of the screen the visitor can actually see, so the question box stays above the browser's address bar and toolbar as they slide in and out. Your chosen window size applies on wider screens only.
+
+While the chat is full screen, the chat button stays on top of it, moved to the top-right corner and showing a close icon. The button belongs to your page, not to the chat, so the visitor can always close the chat with it, even while the chat is still loading, has lost its connection, or has refused to load because your site is not on the allowed domains list. **Esc** closes it too, on a phone with a keyboard.
+
+The embed script tells the chat whether it is full screen, so the chat keeps that corner of its header clear for the button. The message carries only that yes or no, is sent only to your answerLoops address, and is sent again if the browser crosses the 480-pixel width, for example when a tablet is turned.
+
 ## Typing a question
 
 The question box grows as the visitor types, up to about five lines, and then scrolls inside itself. **Enter** sends the question and **Shift+Enter** starts a new line. While a visitor is composing characters with an input method, for example in Japanese or Chinese, Enter confirms the characters and does not send. Questions have the same length limit as before, and the box simply stops accepting characters at the limit.

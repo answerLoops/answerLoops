@@ -484,6 +484,7 @@ function readStoredChat(widgetToken: string): StoredChat {
 
 /** What the embed script (public/widget.js) posts into the chat each time the panel opens. */
 const PANEL_OPENED_MESSAGE = 'answerloops:panel-opened'
+const PANEL_LAYOUT_MESSAGE = 'answerloops:panel-layout'
 
 const subscribeNever = () => () => {}
 const readStoredOnServer = () => NOT_LOADED
@@ -628,6 +629,25 @@ function WidgetChatBody({
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  // On a phone the embed script shows the chat full screen and puts its own
+  // close button over the top-right corner of this page, so the visitor can
+  // always close the chat from the host page. It says when that is the case
+  // (this page cannot tell from its own width), and the header keeps that
+  // corner clear. Starts false, so the server and first client render match.
+  const [fullScreen, setFullScreen] = useState(false)
+  useEffect(() => {
+    if (window.parent === window) return
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent) return
+      const data: unknown = event.data
+      if (typeof data !== 'object' || data === null) return
+      const { type, fullScreen: value } = data as { type?: unknown; fullScreen?: unknown }
+      if (type === PANEL_LAYOUT_MESSAGE && typeof value === 'boolean') setFullScreen(value)
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
   }, [])
 
   function changeInput(value: string) {
@@ -1077,7 +1097,7 @@ function WidgetChatBody({
       style={brandStyle ? (brandStyle as CSSProperties) : undefined}
       data-brand-colored={brandStyle ? 'true' : undefined}
     >
-      <WidgetHeader title={title} orgName={orgName} logoUrl={logoUrl}>
+      <WidgetHeader title={title} orgName={orgName} logoUrl={logoUrl} reserveCloseCorner={fullScreen}>
         {ready && messages.length > 0 && (
           <button
             type="button"

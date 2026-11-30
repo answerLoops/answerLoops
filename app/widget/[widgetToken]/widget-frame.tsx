@@ -30,15 +30,24 @@ export function WidgetHeader({
   orgName,
   logoUrl,
   children,
+  reserveCloseCorner = false,
 }: {
   title: string | null
   orgName: string
   logoUrl: string | null
   /** An action at the end of the bar, such as New chat. */
   children?: ReactNode
+  /**
+   * Leaves the top-right corner empty for the close button the embed script
+   * places over it when the chat fills a phone screen (public/widget.js).
+   */
+  reserveCloseCorner?: boolean
 }) {
   return (
-    <div className="flex items-center gap-2.5 px-4 py-3 border-b border-gray-100 bg-white shrink-0">
+    <div
+      className={`flex items-center gap-2.5 py-3 border-b border-gray-100 bg-white shrink-0 ${reserveCloseCorner ? 'pl-4 pr-[68px]' : 'px-4'}`}
+      data-close-corner={reserveCloseCorner ? 'reserved' : undefined}
+    >
       {/* A light tint of the brand color, like the reply avatars: the logo mark is dark,
             so it stays visible on any brand color, including a very dark one. */}
       <LogoAvatar logoUrl={logoUrl} size={28} testId="header-avatar" />

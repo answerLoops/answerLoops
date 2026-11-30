@@ -63,6 +63,9 @@
   // How long the page waits for the settings lookup before showing the widget
   // as it looked before the lookup existed.
   var CONFIG_TIMEOUT_MS = 2000;
+  // At this browser width and below (phones), the open chat fills the whole
+  // screen instead of floating above the bubble.
+  var FULL_SCREEN_QUERY = '(max-width: 480px)';
   var TOKEN_PATTERN = /^[0-9a-f]{48}$/;
   var PANEL_W = SIZES.small[0];
   var PANEL_H = SIZES.small[1];
@@ -143,6 +146,14 @@
       // Reduced motion: no scaling, no fade, no growing bubble.
       '@media (prefers-reduced-motion:reduce){#cp-widget-panel,#cp-widget-panel.cp-open{transition:none;transform:none;}#cp-widget-bubble,#cp-widget-bubble:hover{transition:none;transform:none;}}',
       '#cp-widget-panel iframe{width:100%;height:100%;border:none;display:block;}',
+      // Phones: the open chat fills the screen. 100dvh follows the browser's
+      // address bar as it shows and hides, so the question box is never pushed
+      // below the bottom edge (100% is the fallback for older browsers). While
+      // it is open, the bubble (now the close button) moves to the top corner
+      // over the chat's header, so the visitor can always close the chat from
+      // this page, whatever the frame is showing: still loading, offline, or
+      // refused on this site. The chat page keeps that corner free.
+      '@media ' + FULL_SCREEN_QUERY + '{#cp-widget-panel{top:0;right:0;bottom:0;left:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;border-radius:0;border:none;box-shadow:none;transform-origin:bottom center;}#cp-widget-bubble[aria-expanded="true"]{top:8px;right:8px;bottom:auto;width:44px;height:44px;box-shadow:0 2px 8px rgba(0,0,0,.2);}}',
     ].join('');
     document.head.appendChild(style);
   }
@@ -235,6 +246,7 @@
       iframe.setAttribute('allow', 'clipboard-write');
       iframe.addEventListener('load', function () {
         frameReady = true;
+        announceLayout();
         announceOpen();
       });
     }
@@ -244,6 +256,41 @@
     // Added only once its address is set, so the browser never loads (and
     // reports loaded) an empty page in it first.
     if (created) panel.appendChild(iframe);
+  }
+
+  // Whether the open chat is filling the screen (a phone-width browser).
+  function isFullScreen() {
+    if (typeof window.matchMedia !== 'function') return null;
+    try {
+      return Boolean(window.matchMedia(FULL_SCREEN_QUERY).matches);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Tells the chat page whether it is filling the screen, so it leaves room in
+  // its header for the close button this page puts there. The chat cannot tell
+  // from its own width: a full-screen phone and the floating window on a
+  // computer are about the same width. The message holds only its type and
+  // that one yes or no, and is addressed to the chat's own origin.
+  function announceLayout() {
+    if (!iframe || !frameReady) return;
+    var fullScreen = isFullScreen();
+    if (fullScreen === null) return;
+    try {
+      if (iframe.contentWindow) iframe.contentWindow.postMessage({ type: 'answerloops:panel-layout', fullScreen: fullScreen }, baseUrl);
+    } catch (e) {}
+  }
+
+  // Keeps the chat page told when the browser crosses the phone width, for
+  // example when a tablet is turned or a window is resized.
+  function watchLayout() {
+    if (typeof window.matchMedia !== 'function') return;
+    try {
+      var query = window.matchMedia(FULL_SCREEN_QUERY);
+      if (typeof query.addEventListener === 'function') query.addEventListener('change', announceLayout);
+      else if (typeof query.addListener === 'function') query.addListener(announceLayout);
+    } catch (e) {}
   }
 
   // Moves keyboard focus into the open chat and tells the chat page it was
@@ -343,6 +390,7 @@
       createPanel();
       if (typeof document.addEventListener === 'function') document.addEventListener('keydown', onKeydown);
       if (typeof window.addEventListener === 'function') window.addEventListener('message', onMessage);
+      watchLayout();
     });
   }
 
