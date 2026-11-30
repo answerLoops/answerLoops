@@ -146,7 +146,7 @@ describe('chatModel — self-hosted provider environment configuration', () => {
 
     const model = await chatModel(modelId, 42)
 
-    expect(model.modelId).toBe(modelId)
+    expect(model).toHaveProperty('modelId', modelId)
     expect(getBillingScope).not.toHaveBeenCalled()
   })
 })
@@ -166,7 +166,7 @@ describe('chatModel — workspace configuration precedence', () => {
 
     const model = await chatModel('caller-model-id', 42)
 
-    expect(model.modelId).toBe('llama-3.3-70b-versatile')
+    expect(model).toHaveProperty('modelId', 'llama-3.3-70b-versatile')
     expect(getBillingScope).not.toHaveBeenCalled()
   })
 })
@@ -181,7 +181,7 @@ describe('chatModel — self-hosted default model configuration', () => {
 
     const model = await chatModel('caller-model-id', 42)
 
-    expect(model.modelId).toBe('claude-sonnet-4-6')
+    expect(model).toHaveProperty('modelId', 'claude-sonnet-4-6')
     expect(getBillingScope).not.toHaveBeenCalled()
   })
 })
