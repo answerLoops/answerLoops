@@ -22,7 +22,7 @@ import { logger } from '@/lib/logger'
 import { countArticleUsage, newAnswerId, recordAnswerSources } from '@/lib/kb/usage'
 import { scheduleSourceSupport } from '@/lib/kb/support/runner'
 import type { AIDraftSkipReason, PriorAnswer, TicketCategory } from '@/types'
-import { REFERENCE_MATERIAL_NOTICE, renderReferenceBlock } from '@/lib/ai/reference-block'
+import { referenceMessage } from '@/lib/ai/reference-block'
 import { createEvidenceCollector } from '@/lib/ai/assess-evidence'
 import { pickWorkaround } from '@/lib/ai/workaround'
 import type { Match } from '@/lib/ai/related'
@@ -46,8 +46,8 @@ async function dispatch(
 ): Promise<string | null> {
   if (platform === 'github' && ticketId) {
     const ticket = await getTicketById(ticketId, orgId)
-    if (!ticket?.source_channel_id || !ticket?.source_message_id) return null
-    return postReplyToGithub(ticket.source_channel_id, ticket.source_message_id, content, orgId)
+    if (!ticket) return null
+    return postReplyToGithub(ticket, content, orgId)
   }
   return postReply(channelId, content, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
 }
@@ -339,10 +339,18 @@ export async function runAIAgent(
     logger.info('no GitHub repos configured — running agent in KB-only mode', { module: MOD, ticketId, orgId })
   }
 
-  // Prior resolved answers for similar questions — prefer reusing these.
-  const priorContext = priorAnswers.length
-    ? `\n\nThe team has already answered similar questions before. Prefer reusing and adapting these resolved answers when they fit${hasCodeSearch ? '; only search the source code if they don’t fully cover the question' : ''}:\n\n${REFERENCE_MATERIAL_NOTICE}\n${renderReferenceBlock(priorAnswers.map((p) => ({ question: p.summary, answer: p.answer })))}`
-    : ''
+  // Prior resolved answers for similar questions — prefer reusing these. They
+  // go in a user message ahead of the question, never in the system
+  // instructions, so stored text is read as material to answer from.
+  const messages = [
+    ...(priorAnswers.length
+      ? [referenceMessage(
+          `The team has already answered similar questions before. Prefer reusing and adapting these resolved answers when they fit${hasCodeSearch ? '; only search the source code if they don’t fully cover the question' : ''}.`,
+          priorAnswers.map((p) => ({ question: p.summary, answer: p.answer }))
+        )]
+      : []),
+    { role: 'user' as const, content: question },
+  ]
 
   const system = hasCodeSearch
     ? `You are a technical support agent for an open source software project.
@@ -350,21 +358,21 @@ You have tools to search and read the project source code on GitHub.
 Configured repositories: ${repoList}
 
 Guidelines:
-- If a prior resolved answer below already covers the question, reuse and adapt it instead of searching
+- Answer the user's last message. If a prior resolved answer in the reference material already covers it, reuse and adapt that instead of searching
 - Otherwise search the source code before answering
 - Cite specific files and relevant code when applicable
 - Be concise, accurate, and helpful
 - If you cannot find relevant code, say so honestly
 - Format your answer in markdown for Discord
-- Respond in the same language as the question — if the user wrote in Spanish, reply in Spanish; French, reply in French; etc.${priorContext}`
+- Respond in the same language as the question — if the user wrote in Spanish, reply in Spanish; French, reply in French; etc.`
     : `You are a technical support agent for a software project.
 
 Guidelines:
-- Answer using the team's prior resolved answers below when they cover the question
+- Answer the user's last message using the team's prior resolved answers in the reference material when they cover it
 - Do not invent project-specific details (APIs, file names, config options) that are not in the prior answers — if the prior answers don't cover the question, say honestly that a team member will follow up
 - Be concise, accurate, and helpful
 - Format your answer in markdown for Discord
-- Respond in the same language as the question — if the user wrote in Spanish, reply in Spanish; French, reply in French; etc.${priorContext}`
+- Respond in the same language as the question — if the user wrote in Spanish, reply in Spanish; French, reply in French; etc.`
 
   // One id for this generation, so a repeat records the answer once.
   const answerId = newAnswerId()
@@ -435,7 +443,7 @@ Guidelines:
       tools,
     })
 
-    const { text } = await supportAgent.generate(question, { maxSteps: 5 })
+    const { text } = await supportAgent.generate(messages, { maxSteps: 5 })
 
     logger.info('agent answer generated', { module: MOD, ticketId, durationMs: Date.now() - t0 })
     await updateTicketAIDraft(ticketId, text)

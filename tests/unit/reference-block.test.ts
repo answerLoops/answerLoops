@@ -51,12 +51,19 @@ describe('escapeReferenceText', () => {
 describe('call sites', () => {
   const read = (rel: string) => require('fs').readFileSync(require('path').join(process.cwd(), rel), 'utf8') as string
 
-  it('the ticket agent and the widget both render stored answers through the reference block', () => {
-    for (const file of ['lib/ai/agent.ts', 'lib/widget/instructions.ts']) {
+  it('the ticket agent and the agent API send stored answers as a reference message, not in the instructions', () => {
+    for (const file of ['lib/ai/agent.ts', 'lib/agent/core.ts']) {
       const src = read(file)
-      expect(src).toContain('renderReferenceBlock(')
-      expect(src).toContain('REFERENCE_MATERIAL_NOTICE')
+      expect(src).toContain('referenceMessage(')
+      expect(src).not.toContain('renderReferenceBlock(')
+      expect(src).not.toMatch(/instructions: [^\n]*\$\{(priorContext|context)\}/)
     }
+  })
+
+  it('the widget renders stored answers through the reference block', () => {
+    const src = read('lib/widget/instructions.ts')
+    expect(src).toContain('renderReferenceBlock(')
+    expect(src).toContain('REFERENCE_MATERIAL_NOTICE')
   })
 
   it('the ticket agent stops before drafting when a ticket is already held for a person', () => {

@@ -35,6 +35,13 @@
   --radius-lg: var(--radius-lg);
   --radius-xl: var(--radius-xl);
 
+  /* The two colors in the answerLoops logo itself, for surfaces that wear
+     the logo's look (the sign-in screen). Not the UI brand blue below. */
+  --color-logo-navy: #022e53;
+  --color-logo-teal: #0787a1;
+  /* Solid tile on a logo-navy page, one step lighter so it reads as raised. */
+  --color-logo-navy-raised: #0a3c66;
+
   /* answerLoops brand blue — Brand Style Guide §2 */
   --color-brand-50:  var(--brand-50, #eff6ff);
   --color-brand-100: var(--brand-100, #dbeafe);

@@ -178,9 +178,9 @@ describe('Circle webhook: reading the payload', () => {
     expect(handedOff()).toMatchObject({ messageId: 'circle-post-42', threadId: '42', content: `Billing\n\n${LONG}` })
   })
 
-  it('lets ?kind=comment decide a generic record with no comment-only keys', async () => {
-    await send({ event: 'post_created', record: { id: 9, body: LONG, user_id: 4, space_id: 2 } }, { query: '?kind=comment' })
-    expect(handedOff()).toMatchObject({ messageId: 'circle-comment-9' })
+  it('lets ?kind=comment decide a record whose event name says post', async () => {
+    await send({ event: 'post_created', record: { id: 9, body: LONG, user_id: 4, space_id: 2, post_id: 42 } }, { query: '?kind=comment' })
+    expect(handedOff()).toMatchObject({ messageId: 'circle-comment-9', threadId: '42' })
   })
 
   it('lets ?kind=post decide a generic record that looks like a comment', async () => {
@@ -201,6 +201,31 @@ describe('Circle webhook: reading the payload', () => {
   it('reads a generic record without any hint as a post', async () => {
     await send({ record: { id: 60, body: LONG, user_id: 4, space_id: 2 } })
     expect(handedOff()).toMatchObject({ messageId: 'circle-post-60' })
+  })
+})
+
+describe('Circle webhook: the post a comment belongs to', () => {
+  it('reads the parent post under any key the payload uses, so replies go to that post', async () => {
+    await send({ event: 'comment_created', data: { id: 9, body: LONG, user_id: 4, space_id: 2, postId: 42 } })
+    expect(handedOff()).toMatchObject({ messageId: 'circle-comment-9', threadId: '42' })
+    h.processCommunityMessage.mockClear()
+    await send({ event: 'comment_created', data: { id: 10, body: LONG, user_id: 4, space_id: 2, parent_post_id: 43 } })
+    expect(handedOff()).toMatchObject({ messageId: 'circle-comment-10', threadId: '43' })
+  })
+
+  it('looks the comment up when the payload does not name its post', async () => {
+    h.fetchCircleRecord.mockResolvedValue({ ok: true, record: { id: 9, body: LONG, user_id: 4, space_id: 2, post_id: 77 } })
+    await send({ event: 'comment_created', data: { id: 9, body: LONG, user_id: 4, space_id: 2 } })
+    expect(h.fetchCircleRecord).toHaveBeenCalledWith('circle-api-token', 'comment', '9')
+    expect(handedOff()).toMatchObject({ messageId: 'circle-comment-9', threadId: '77' })
+  })
+
+  it('never files a comment under its own id: when its post cannot be found, it is not ingested', async () => {
+    h.fetchCircleRecord.mockResolvedValue({ ok: false, reason: 'unreachable' })
+    const res = await send({ event: 'comment_created', data: { id: 9, body: LONG, user_id: 4, space_id: 2 } })
+    expect(res.status).toBe(200)
+    expect(h.processCommunityMessage).not.toHaveBeenCalled()
+    expect(droppedLog()?.[1]).toMatchObject({ orgId: 6, reason: 'no parent post' })
   })
 })
 

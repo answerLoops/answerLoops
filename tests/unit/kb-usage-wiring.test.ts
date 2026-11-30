@@ -61,7 +61,7 @@ describe('where usage is counted', () => {
 
   it('generate_answer counts after the answer is generated, not on an AI-provider error', () => {
     const s = readSrc('lib/agent/core.ts')
-    const generated = s.indexOf('answerAgent.generate(question)')
+    const generated = s.indexOf('answerAgent.generate(messages)')
     const counted = s.indexOf('await countArticleUsage(orgId, groundingContext)')
     expect(generated).toBeGreaterThan(-1)
     expect(counted).toBeGreaterThan(generated)
@@ -126,7 +126,7 @@ describe('where answer sources are recorded', () => {
     const noProvider = s.indexOf('e instanceof NoAIProviderConfiguredError')
     const failed = s.indexOf("surface: 'agent_api', outcome: 'failed', context: groundingContext")
     expect(failed).toBeGreaterThan(noProvider)
-    expect(s.indexOf('const answerId = newAnswerId()')).toBeLessThan(s.indexOf('answerAgent.generate(question)'))
+    expect(s.indexOf('const answerId = newAnswerId()')).toBeLessThan(s.indexOf('answerAgent.generate(messages)'))
     expect(calls(s)).toHaveLength(2)
   })
 

@@ -58,7 +58,7 @@ vi.mock('@/lib/github/app', () => ({
 vi.mock('@/lib/db/queries/tickets', () => ({
   updateTicketAIDraft: vi.fn(),
   updateTicketAIDraftStatus,
-  getTicketById: vi.fn(async () => ({ id: 1, source_channel_id: 'owner/repo', source_message_id: 'github-issue-42' })),
+  getTicketById: vi.fn(async () => ({ id: 1, source_channel_id: 'owner/repo', source_message_id: 'github-issue-owner-repo-42' })),
 }))
 vi.mock('@/lib/db/queries/notifications', () => ({ createNotification }))
 vi.mock('@/lib/db/queries/assessments', () => ({ saveAssessment: vi.fn(async () => {}) }))
