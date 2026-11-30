@@ -29,7 +29,7 @@ describe('SimulationClient model picker', () => {
   it('self-hosted without an own key: model choice remains enabled', () => {
     render(<SimulationClient configuredProvider={null} configuredModel={null} includedModel={null} selfHostedDefaultProvider={null} selfHostedDefaultModel={null} />)
     expect(screen.getByRole('combobox', { name: /model/i })).toBeEnabled()
-    expect(screen.getByText(/No AI provider connected/)).toBeInTheDocument()
+    expect(screen.getByText(/Using the server's default OpenAI key/i)).toBeInTheDocument()
   })
 
   describe('running a simulation', () => {
