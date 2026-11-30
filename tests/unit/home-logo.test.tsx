@@ -41,6 +41,8 @@ describe('logos on pages before the dashboard do not link to "/"', () => {
       const src = readFileSync(path.join(process.cwd(), file), 'utf-8')
       expect(src).toContain('<HomeLogo')
       expect(src).not.toMatch(/href="\/"/)
+      // A tap target at least 44px tall.
+      expect(src).toMatch(/<HomeLogo className="[^"]*min-h-11[^"]*"/)
     })
   }
 
