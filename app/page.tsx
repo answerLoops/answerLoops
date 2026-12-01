@@ -21,8 +21,12 @@ import { ORGANIZATION_ID, PRODUCT_HEADLINE, PRODUCT_TAGLINE } from '@/lib/site-i
 import { ArrowRight, MessageCircle, Terminal, Users, GraduationCap, Headphones, Palette, MessagesSquare } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
-const PAGE_TITLE = 'Community support for growing teams | answerLoops'
-const PAGE_DESCRIPTION = PRODUCT_TAGLINE
+const SOFTWARE_ID = 'https://answerloops.com/#software'
+const PAGE_TITLE = 'answerLoops: AI answers for your community, from your own docs'
+// Names the product and what it does, so the title, description and schema
+// describe one subject. The H1 and the visible tagline carry the positioning.
+const PAGE_DESCRIPTION =
+  'answerLoops answers questions in your community channels and on your website from your own knowledge base. Every draft is checked against its sources, and you choose which channels reply automatically.'
 export const metadata: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
@@ -83,7 +87,10 @@ export default function LandingPage() {
   const schema = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
+    '@id': SOFTWARE_ID,
     name: 'answerLoops',
+    url: 'https://answerloops.com',
+    image: 'https://answerloops.com/logo.png',
     description: PAGE_DESCRIPTION,
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web',
@@ -104,24 +111,12 @@ export default function LandingPage() {
         name={PAGE_TITLE}
         description={metadata.description!}
         path="/"
+        mainEntityId={SOFTWARE_ID}
+        faq={FAQ_ITEMS.map((item) => ({ question: item.q, answer: item.a }))}
       />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdHtml(schema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: jsonLdHtml({
-            '@context': 'https://schema.org',
-            '@type': 'FAQPage',
-            mainEntity: FAQ_ITEMS.map((item) => ({
-              '@type': 'Question',
-              name: item.q,
-              acceptedAnswer: { '@type': 'Answer', text: item.a },
-            })),
-          }),
-        }}
       />
       <section className="marketing-home-hero">
         <div className="marketing-container marketing-home-grid home-hero-stacked">
