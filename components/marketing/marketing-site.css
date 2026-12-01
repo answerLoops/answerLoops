@@ -1976,7 +1976,7 @@
 .loop-example-where {
   display: block;
   margin-top: 0.2rem;
-  color: #6a7f8c;
+  color: #5f7280;
   font-size: 0.75rem;
 }
 .loop-example-sources {
@@ -2492,7 +2492,9 @@
 }
 
 .chat-mock {
-  --chat-brand: #168fa3;
+  /* Darker than the widget's default teal so white bubble text and teal
+     links in this mock reach 4.5:1. */
+  --chat-brand: #0d7889;
   margin: 0;
 }
 .chat-mock-browser {
@@ -2524,7 +2526,7 @@
   border-radius: 6px;
   background: #f1f4f8;
   padding: 0.2rem 0.6rem;
-  color: #64748b;
+  color: #475569;
   font-size: 0.6875rem;
 }
 .chat-mock-page {
@@ -2578,7 +2580,7 @@
 .chat-mock-head .chat-mock-online {
   font-size: 0.625rem;
   font-weight: 500;
-  color: #22c55e;
+  color: #15803d;
 }
 .chat-mock-avatar,
 .chat-mock-bubble,
@@ -2639,7 +2641,7 @@
 }
 .chat-mock-host {
   font-size: 0.625rem;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .chat-mock-link span {
   display: inline-flex;
@@ -2658,7 +2660,7 @@
   border-radius: 999px;
   background: #f9fafb;
   padding: 0.3rem 0.3rem 0.3rem 0.85rem;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .chat-mock-send {
   width: 1.6rem;
@@ -2668,7 +2670,7 @@
   padding: 0.4rem 0 0.55rem;
   text-align: center;
   font-size: 0.5625rem;
-  color: #cbd5e1;
+  color: #64748b;
 }
 .chat-mock-bubble {
   position: absolute;

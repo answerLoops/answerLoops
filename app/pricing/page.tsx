@@ -109,7 +109,7 @@ export default async function PricingPage({
       <PricingStructuredData />
       <PageHero
         eyebrow="answerLoops pricing"
-        title="Find a plan for your community and website"
+        title="Plans and pricing for your community and website"
         compact
       >
         <p>
