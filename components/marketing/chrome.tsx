@@ -50,7 +50,7 @@ function NavWordmark() {
 const NAV = [
   ['Product', '/#features'],
   ['Website chat', '/#website-chat'],
-  ['Integrations', '/#integrations'],
+  ['Integrations', '/docs/integrations'],
   ['Pricing', PRICING_HREF],
   ['Docs', DOCS_HREF],
   ['Blog', '/blog'],

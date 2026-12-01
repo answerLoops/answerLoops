@@ -18,9 +18,9 @@ import { isCustomPriced } from '@/lib/marketing/pricing'
 import { INCLUDED_AI_POINTS, TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
 import { marketingSiteEnabled } from '@/lib/site'
 import {
+  HOME_HEADING,
   ORGANIZATION_ID,
   PRODUCT_DESCRIPTION,
-  PRODUCT_HEADLINE,
   PRODUCT_TAGLINE,
   SOFTWARE_ID,
 } from '@/lib/site-identity'
@@ -132,7 +132,7 @@ export default function LandingPage() {
   return (
     <MarketingPage chat>
       <PageSchema
-        name={PRODUCT_HEADLINE}
+        name={HOME_HEADING}
         description={metadata.description!}
         path="/"
         mainEntityId={SOFTWARE_ID}
@@ -146,7 +146,7 @@ export default function LandingPage() {
         <div className="marketing-container marketing-home-grid home-hero-stacked">
           <div className="home-hero-copy">
             <h1>
-              {PRODUCT_HEADLINE}
+              {HOME_HEADING}
             </h1>
             <p className="marketing-intro">
               {PRODUCT_TAGLINE}
@@ -392,7 +392,7 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
-      <TrialCta />
+      <TrialCta showTrialNote={false} />
     </MarketingPage>
   )
 }

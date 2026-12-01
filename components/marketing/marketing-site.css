@@ -104,7 +104,7 @@
 }
 .marketing-note {
   color: var(--marketing-muted);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   margin-top: 1rem;
   max-width: 29rem;
 }
@@ -431,7 +431,7 @@
   gap: 0.65rem;
 }
 .marketing-note {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 .marketing-section-heading {
   gap: 5rem;
@@ -555,7 +555,7 @@
 }
 .marketing-home-hero .marketing-note {
   color: var(--marketing-muted);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   max-width: 27rem;
 }
 .hero-foundations {
@@ -1456,7 +1456,7 @@
     min-height: 42px;
   }
   .marketing-home-hero .marketing-note {
-    font-size: 0.6875rem;
+    font-size: 0.875rem;
     margin-top: 0.7rem;
   }
   .marketing-home-grid .marketing-channel-list {
@@ -1885,7 +1885,7 @@
   border-radius: 999px;
   background: transparent;
   color: var(--marketing-link);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -1961,7 +1961,7 @@
   border-radius: 10px;
   background: #f1f6f8;
   color: var(--marketing-navy);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   line-height: 1.4;
   transition: opacity 0.4s, transform 0.4s;
 }
@@ -1977,7 +1977,7 @@
   display: block;
   margin-top: 0.2rem;
   color: #5f7280;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
 }
 .loop-example-sources {
   display: flex;
@@ -1992,7 +1992,7 @@
   border-radius: 999px;
   background: #e1f0f2;
   color: var(--marketing-link);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 500;
 }
 .loop-example-note {
@@ -2144,7 +2144,8 @@
   padding: 0;
   list-style: none;
 }
-.loop-channels a {
+.loop-channels a,
+.loop-channels .loop-channel {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2258,9 +2259,25 @@
   .marketing-site .loop-overview-title {
     font-size: 1.375rem;
   }
+  /* The picker and the pause button share a row while it fits, and the pause
+     button drops under the picker on the narrowest phones. */
+  .loop-overview-controls {
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 100%;
+  }
+  .loop-run-picker {
+    max-width: 100%;
+  }
   .loop-run-picker button {
-    padding-inline: 0.7rem;
-    font-size: 0.75rem;
+    padding-inline: 0.6rem;
+    font-size: 0.875rem;
+  }
+  @media (max-width: 359px) {
+    .loop-run-picker button {
+      white-space: normal;
+      line-height: 1.2;
+    }
   }
   .loop-step {
     padding: 1rem 1.1rem 1.1rem;
@@ -2328,7 +2345,8 @@
   .loop-example,
   .loop-return::before,
   .loop-return > span,
-  .loop-channels a {
+  .loop-channels a,
+  .loop-channels .loop-channel {
     transition: none;
   }
   .loop-step[data-state='active'] {
@@ -2465,7 +2483,7 @@
   border-radius: 999px;
   background: var(--marketing-navy);
   color: #fff;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 .chat-steps h3 {

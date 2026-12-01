@@ -242,7 +242,7 @@ export function AnswerLoopOverview() {
         className="loop-channels scroll-mt-20"
         aria-label="Supported channels"
       >
-        <SupportedChannels variant="linked" />
+        <SupportedChannels variant="labels" />
       </div>
 
     </figure>
