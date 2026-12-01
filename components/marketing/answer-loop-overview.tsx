@@ -240,6 +240,7 @@ export function AnswerLoopOverview() {
       <div
         id="integrations"
         className="loop-channels scroll-mt-20"
+        role="group"
         aria-label="Supported channels"
       >
         <SupportedChannels variant="labels" />
