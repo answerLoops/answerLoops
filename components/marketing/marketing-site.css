@@ -361,7 +361,7 @@
 
 .marketing-meta {
   color: var(--marketing-muted);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   margin-block: 1rem;
 }
 .marketing-site :focus-visible {
