@@ -17,6 +17,7 @@ vi.mock('@/lib/ai/models', () => ({
   NoAIProviderConfiguredError: class NoAIProviderConfiguredError extends Error {},
 }))
 vi.mock('@/lib/db/queries/tickets', () => ({
+  claimNewTicketAnnouncement: vi.fn(async () => true),
   createTicket: vi.fn(),
   getTicketBySourceMessageId: vi.fn(),
   getTicketByThreadId: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock('@/lib/push/notify', () => ({ sendPushToAll: vi.fn(async () => undefined
 vi.mock('@/lib/tickets/notify-activity', () => ({ notifyTicketActivity: vi.fn() }))
 vi.mock('@/lib/email/send', () => ({ sendNewTicketEmail: vi.fn(async () => undefined), sendSlaBreachEmails: vi.fn(async () => undefined) }))
 vi.mock('@/lib/ai/agent', () => ({ runAIAgent: m.runAIAgent }))
+vi.mock('@/lib/ai/draft-failure', () => ({ recordAIDraftFailure: vi.fn(async () => undefined) }))
 vi.mock('@/lib/channels/post-reply', () => ({ sendKeepAlive: vi.fn() }))
 vi.mock('@/lib/ai/embed', () => ({ embedTextWithModel: vi.fn(async () => ({ embedding: [0.1, 0.2], model: 'm' })) }))
 vi.mock('@/lib/ai/related', () => ({ findRelated: vi.fn(() => []), isDuplicate: vi.fn(() => false) }))

@@ -19,6 +19,7 @@ import { captureUnansweredQuestion } from '@/lib/kb/review-capture'
 import { getIntegration } from '@/lib/db/queries/integrations'
 import { updateTicketAIDraftStatus, getTicketById, recordAnswerLoopsReply } from '@/lib/db/queries/tickets'
 import { logger } from '@/lib/logger'
+import { recordAIDraftFailure } from '@/lib/ai/draft-failure'
 import { countArticleUsage, newAnswerId, recordAnswerSources } from '@/lib/kb/usage'
 import { scheduleSourceSupport } from '@/lib/kb/support/runner'
 import type { AIDraftSkipReason, PriorAnswer, TicketCategory } from '@/types'
@@ -327,6 +328,10 @@ export async function runAIAgent(
       logger.info('bug/feature_request routed to human review', { module: MOD, ticketId, category, platform, autoDeflectEnabled })
     } catch (err) {
       logger.error('agent failed', { module: MOD, ticketId, error: err })
+      // Left alone, the ticket would stay "AI pending" and the sweep would
+      // retry it; this bounds that (see recordAIDraftFailure). A no-op when
+      // the ticket already moved off pending before the error.
+      await recordAIDraftFailure({ ticketId, orgId, orgTicketNumber, error: err })
     }
     return
   }
@@ -578,5 +583,9 @@ Guidelines:
     // generation itself failed, record what was supplied with the outcome failed.
     await recordAnswerSources({ orgId, answerId, ticketId, surface: 'ticket', outcome: 'failed', context: priorAnswers })
     logger.error('agent failed', { module: MOD, ticketId, error: err })
+    // An error a retry cannot fix, or the last of the sweep's retries, hands
+    // the ticket to a person; otherwise it stays pending for the next retry.
+    // A no-op when the draft was already written before the error.
+    await recordAIDraftFailure({ ticketId, orgId, orgTicketNumber, error: err })
   }
 }

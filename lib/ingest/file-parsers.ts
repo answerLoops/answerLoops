@@ -2,7 +2,7 @@ import path from 'path'
 import { PDFParse } from 'pdf-parse'
 import mammoth from 'mammoth'
 import { parse as csvParse } from 'csv-parse/sync'
-import { inspectZipArchive } from '@/lib/ingest/zip-inspect'
+import { repackZipWithinLimits } from '@/lib/ingest/zip-repack'
 
 // pdf-parse (via pdfjs-dist) parses on a worker thread it loads with a plain
 // dynamic `import()` of GlobalWorkerOptions.workerSrc. Left unset, that
@@ -22,7 +22,7 @@ export const MAX_EXTRACTED_TEXT_BYTES = 2 * 1024 * 1024
 export const MAX_PDF_PAGES = 300
 /** How long PDF text extraction may run before it is abandoned. */
 export const PDF_PARSE_TIMEOUT_MS = 30_000
-/** Size limits for DOCX files. */
+/** Limits for DOCX files, measured from the unpacked data. */
 export const MAX_DOCX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 export const MAX_DOCX_ENTRIES = 2000
 export const MAX_DOCX_COMPRESSION_RATIO = 100
@@ -65,19 +65,27 @@ async function parsePdf(buffer: Buffer): Promise<string> {
 }
 
 async function parseDocx(buffer: Buffer): Promise<string> {
-  const archive = inspectZipArchive(buffer)
-  if (!archive.ok) throw new FileParseError('This document could not be read. Check the file is not corrupted.')
-  if (archive.entries > MAX_DOCX_ENTRIES) {
-    throw new FileTooComplexError('This document contains too many internal parts to import.')
-  }
-  if (archive.uncompressedBytes > MAX_DOCX_UNCOMPRESSED_BYTES) {
-    throw new FileTooComplexError('This document is too large once unpacked to import.')
-  }
-  if (archive.compressedBytes > 0 && archive.uncompressedBytes / archive.compressedBytes > MAX_DOCX_COMPRESSION_RATIO) {
-    throw new FileTooComplexError('This document is compressed in a way that cannot be imported.')
+  // mammoth reads the rebuilt archive, which holds only what was unpacked and
+  // counted against the limits here.
+  const unpacked = repackZipWithinLimits(buffer, {
+    maxEntries: MAX_DOCX_ENTRIES,
+    maxUncompressedBytes: MAX_DOCX_UNCOMPRESSED_BYTES,
+    maxCompressionRatio: MAX_DOCX_COMPRESSION_RATIO,
+  })
+  if (!unpacked.ok) {
+    switch (unpacked.reason) {
+      case 'too-many-entries':
+        throw new FileTooComplexError('This document contains too many internal parts to import.')
+      case 'too-large':
+        throw new FileTooComplexError('This document is too large once unpacked to import.')
+      case 'too-compressed':
+        throw new FileTooComplexError('This document is compressed in a way that cannot be imported.')
+      case 'unreadable':
+        throw new FileParseError('This document could not be read. Check the file is not corrupted.')
+    }
   }
   const result = await withTimeout(
-    mammoth.extractRawText({ buffer }),
+    mammoth.extractRawText({ buffer: unpacked.archive }),
     DOCX_PARSE_TIMEOUT_MS,
     'Reading this document took too long. Try splitting it into smaller files.'
   )

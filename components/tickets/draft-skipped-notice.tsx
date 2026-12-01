@@ -53,7 +53,9 @@ export function DraftSkippedNotice({ reason }: DraftSkippedNoticeProps) {
         ? "This email is on hold because we couldn't verify the sender. Review it before replying."
         : reason === 'ai_unavailable'
           ? "We couldn't draft a reply for this ticket. A team member will need to review it."
-          : 'No AI draft was generated for this ticket. A team member will review it.'
+          : reason === 'draft_failed'
+            ? "We tried to draft a reply for this ticket but couldn't, so it's waiting for a team member. Reply to the customer below."
+            : 'No AI draft was generated for this ticket. A team member will review it.'
 
   return (
     <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-xs text-gray-600">

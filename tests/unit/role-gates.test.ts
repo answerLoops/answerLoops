@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   createInvitation: vi.fn(),
   revokeInvitation: vi.fn(),
   isMember: vi.fn(),
+  removeMember: vi.fn(),
   updateSLAConfig: vi.fn(),
   saveFeedback: vi.fn(),
   getTicketById: vi.fn(),
@@ -56,7 +57,7 @@ vi.mock('@/lib/db/queries/invitations', () => ({
   acceptInvitation: vi.fn(),
   getPendingInvitations: h.getPendingInvitations,
 }))
-vi.mock('@/lib/db/queries/members', () => ({ addMember: vi.fn(), isMember: h.isMember }))
+vi.mock('@/lib/db/queries/members', () => ({ isMember: h.isMember, removeMember: h.removeMember, joinOrgFromInvitation: vi.fn() }))
 vi.mock('@/lib/db/queries/sla', () => ({ updateSLAConfig: h.updateSLAConfig }))
 vi.mock('@/lib/db/queries/feedback', () => ({ saveFeedback: h.saveFeedback }))
 vi.mock('@/lib/db/queries/tickets', () => ({ getTicketById: h.getTicketById }))
@@ -124,6 +125,7 @@ describe('invitations', () => {
     expect(h.createInvitation).not.toHaveBeenCalled()
     expect(h.revokeInvitation).not.toHaveBeenCalled()
     expect(h.deleteSpy).not.toHaveBeenCalled()
+    expect(h.removeMember).not.toHaveBeenCalled()
   })
 
   it('lets only an owner invite an admin', async () => {
@@ -158,11 +160,13 @@ describe('invitations', () => {
     h.requireOrgAccess.mockResolvedValue(ok('admin'))
     h.dbRows.push([{ role: 'admin', userId: 99 }])
     expect(await removeMemberAction(null, form({ membershipId: '5' }))).toEqual({ error: 'Only an owner can remove an admin.' })
-    expect(h.deleteSpy).not.toHaveBeenCalled()
+    expect(h.removeMember).not.toHaveBeenCalled()
 
     h.dbRows.push([{ role: 'member', userId: 99 }])
     expect(await removeMemberAction(null, form({ membershipId: '5' }))).toBeNull()
-    expect(h.deleteSpy).toHaveBeenCalledTimes(1)
+    // Removed by the membership row's user and the caller's verified org.
+    expect(h.removeMember).toHaveBeenCalledTimes(1)
+    expect(h.removeMember).toHaveBeenCalledWith(99, 7)
   })
 
   it('refuses self-removal based on the membership row, not the submitted userId', async () => {
