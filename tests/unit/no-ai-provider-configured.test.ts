@@ -268,6 +268,30 @@ describe('chatModel — self-hosted default model configuration', () => {
     },
   )
 })
+describe('chatModel — missing self-hosted default model warning', () => {
+  it('logs a warning when a non-OpenAI provider has no default model', async () => {
+    process.env.DEFAULT_CHAT_PROVIDER = 'anthropic'
+    process.env.ANTHROPIC_API_KEY = 'self-hosted-anthropic-test-key'
+    delete process.env.DEFAULT_CHAT_MODEL
+    getOrgAIConfig.mockResolvedValue(null)
+    const { chatModel } = await models()
+
+    await expect(chatModel('gpt-4o', 42)).rejects.toMatchObject({
+      name: 'NoAIProviderConfiguredError',
+      message: expect.stringContaining('DEFAULT_CHAT_MODEL'),
+    })
+
+    expect(loggerWarn).toHaveBeenCalledWith(
+      'self-hosted chat provider model is missing',
+      {
+        module: 'ai/models',
+        orgId: 42,
+        provider: 'anthropic',
+        envVar: 'DEFAULT_CHAT_MODEL',
+      },
+    )
+  })
+})
 describe('chatModel — no orgId given (no org context at all)', () => {
   it('uses the default OpenAI model when no orgId is provided', async () => {
     process.env.DEPLOYMENT_MODE = 'cloud'

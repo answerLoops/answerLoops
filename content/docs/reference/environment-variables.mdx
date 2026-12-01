@@ -89,7 +89,7 @@ Optional, and mainly for self-hosted instances. Each sets one of the website wid
 | Variable | Description |
 |---|---|
 | `DEFAULT_CHAT_PROVIDER` | Optional. Server-wide default chat provider: `openai` (default), `anthropic`, `google`, `groq` or `mistral` |
-| `DEFAULT_CHAT_MODEL` | Optional. Server-wide default chat model ID. When unset, the model requested by the application is used |
+| `DEFAULT_CHAT_MODEL` | Required for server-wide providers other than `openai`. Optional for `openai`; when unset, the model requested by the application is used |
 | `OPENAI_API_KEY` | API key for the OpenAI server-wide chat default. Also remains the server fallback for embeddings |
 | `ANTHROPIC_API_KEY` | Optional Anthropic API key for server-wide chat |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Optional Google Gemini API key for server-wide chat |

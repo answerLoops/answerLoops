@@ -280,6 +280,12 @@ function selfHostedChatModel(orgId: number, defaultId: string): LanguageModel {
   const configuredModelId = process.env.DEFAULT_CHAT_MODEL?.trim()
 
   if (provider !== 'openai' && !configuredModelId) {
+    logger.warn('self-hosted chat provider model is missing', {
+      module: MOD,
+      orgId,
+      provider,
+      envVar: 'DEFAULT_CHAT_MODEL',
+    })
     throw new NoAIProviderConfiguredError(
       orgId,
       `DEFAULT_CHAT_MODEL must be configured when DEFAULT_CHAT_PROVIDER is "${provider}".`

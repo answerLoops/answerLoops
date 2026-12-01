@@ -133,7 +133,7 @@ A self-hosted deployment has no included usage, so it needs a key from the start
 
 <Tabs items={['Server default (environment)', 'Per workspace (any provider)']}>
   <Tab value="Server default (environment)">
-    Set DEFAULT_CHAT_PROVIDER and the matching provider key in .env, then restart the app. The provider defaults to openai when DEFAULT_CHAT_PROVIDER is unset. Set DEFAULT_CHAT_MODEL to override the model ID requested by the application; otherwise, the requested model ID is used. The selected provider's key is sufficient for chat; configure OPENAI_API_KEY separately for the server-wide embedding fallback.
+    Set `DEFAULT_CHAT_PROVIDER` and the matching provider key in `.env`, then restart the app. The provider defaults to `openai` when `DEFAULT_CHAT_PROVIDER` is unset. For providers other than OpenAI, `DEFAULT_CHAT_MODEL` is required. For OpenAI, set `DEFAULT_CHAT_MODEL` to override the model ID requested by the application; if it is unset, the requested model ID is used. The selected provider's key is sufficient for chat; configure `OPENAI_API_KEY` separately for the server-wide embedding fallback.
 
     ```dotenv
     DEFAULT_CHAT_PROVIDER=anthropic
