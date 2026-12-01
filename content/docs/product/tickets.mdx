@@ -240,11 +240,18 @@ A ticket sent to a person without a draft shows a notice in place of the draft, 
 | We couldn't draft a reply for this ticket | AI was unavailable when the ticket arrived. | Nothing. A team member reviews the ticket. |
 | Bug reports and feature requests aren't answered automatically | The ticket was classified as a bug report or feature request. These are never answered from the knowledge base, because the fix or feature may not exist yet. | Nothing. A team member reviews it. |
 | This email is on hold because we couldn't verify the sender | An inbound email could not be matched to a verified sender, so it waits for a person. | Review it before replying. |
+| We tried to draft a reply for this ticket but couldn't | Every attempt to write the draft failed, for example because your AI provider was down or rejected the request. | Reply to the customer from the **Reply** form. If this shows up on many tickets, check your AI provider and its key in **Settings → AI Model**. |
 | No AI draft was generated for this ticket | An older ticket, created before the reason was recorded. | Nothing. |
 
 <Callout type="info">
-  Only the first three notices need anything from you. The others are expected behavior.
+  Only the first three notices point at something to fix in your workspace, plus a failed draft that keeps recurring. The others are expected behavior.
 </Callout>
+
+### When drafting fails
+
+If writing a draft fails for a reason that may clear up on its own, such as your AI provider being briefly unavailable, the ticket shows **AI pending** and answerLoops tries again in the background: up to three more times, waiting 5, then 10, then 20 minutes between tries, and only within 24 hours of the ticket arriving. If every try fails, or the failure is one a retry can't fix (such as a rejected API key), the ticket is handed to your team with the notice above and a notification, so it never stays on **AI pending**.
+
+A retry only redrafts the answer. You get the new-ticket notification, push notification and email once, when the ticket arrives, not again on each try.
 
 ## How the AI handles each category
 

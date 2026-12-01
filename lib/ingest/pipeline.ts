@@ -1,13 +1,14 @@
 import { after } from 'next/server'
 import { triageMessage } from '@/lib/ai/triage'
 import { NoAIProviderConfiguredError } from '@/lib/ai/models'
-import { createTicket, getTicketBySourceMessageId, getTicketByThreadId, recordCustomerReply, recordThreadContext, updateTicketTriage } from '@/lib/db/queries/tickets'
+import { claimNewTicketAnnouncement, createTicket, getTicketBySourceMessageId, getTicketByThreadId, recordCustomerReply, recordThreadContext, updateTicketTriage } from '@/lib/db/queries/tickets'
 import { createNotification } from '@/lib/db/queries/notifications'
 import { calculateDeadlines, checkSlaBreaches } from '@/lib/sla/engine'
 import { sendPushToAll } from '@/lib/push/notify'
 import { notifyTicketActivity } from '@/lib/tickets/notify-activity'
 import { sendNewTicketEmail, sendSlaBreachEmails } from '@/lib/email/send'
 import { runAIAgent } from '@/lib/ai/agent'
+import { recordAIDraftFailure } from '@/lib/ai/draft-failure'
 import { sendKeepAlive } from '@/lib/channels/post-reply'
 import { embedTextWithModel } from '@/lib/ai/embed'
 import { findRelated, isDuplicate } from '@/lib/ai/related'
@@ -207,7 +208,6 @@ export async function runBackgroundEnrichment(
   orgId: number
 ): Promise<void> {
   const { id: ticketId, content, org_ticket_number: orgTicketNumber } = ticket
-  const authorName = ticket.source_author_name ?? 'Unknown'
   const platform = ticket.source_platform
   const channelId = ticket.source_channel_id ?? ''
   const threadId = ticket.source_thread_id ?? undefined
@@ -253,41 +253,15 @@ export async function runBackgroundEnrichment(
       }
     }
 
-    await createNotification(
-      'new_question',
-      `New ${category.replace('_', ' ')} from ${authorName}: ${summary}`,
-      ticketId,
-      orgId
-    )
-
-    // Notifications — non-blocking failures
-    try {
-      await sendPushToAll({
-        title: 'New Community Question',
-        body: `${authorName}: ${summary}`,
-        url: `/tickets/${orgTicketNumber}`,
-      }, orgId)
-    } catch (err) {
-      logger.warn('push notification failed', { module: MOD, ticketId, error: err })
-    }
-
-    try {
-      // sendNewTicketEmail gates on `.priority` and quotes `.ai_summary` —
-      // both would still read the placeholder values off the original
-      // `ticket` object here, since only the DB row and the local variables
-      // above were corrected by the triage update. Pass a ticket reflecting
-      // the real triage result so the critical/high-priority alert email
-      // actually fires when it should.
-      await sendNewTicketEmail({ ...ticket, category, ai_summary: summary, priority, severity_score: severityScore }, orgId)
-    } catch (err) {
-      logger.warn('new ticket email failed', { module: MOD, ticketId, error: err })
-    }
-
-    try {
-      const breached = await checkSlaBreaches(orgId)
-      await sendSlaBreachEmails(breached, orgId)
-    } catch (err) {
-      logger.warn('SLA breach check/email failed', { module: MOD, ticketId, error: err })
+    // The new-ticket announcement belongs to the ticket's arrival, not to the
+    // draft: when the stuck-ticket sweep re-runs this job to retry a failed
+    // draft, the team must not get the notification, push and email again.
+    // The claim lets exactly one run announce: normally the first, or the
+    // first retry when the first run never started at all.
+    if (await claimNewTicketAnnouncement(ticketId)) {
+      await announceNewTicket({ ...ticket, category, ai_summary: summary, priority, severity_score: severityScore }, orgId)
+    } else {
+      logger.info('ticket already announced — skipping new-ticket notifications', { module: MOD, orgId, ticketId })
     }
 
     // Semantic enrichment
@@ -336,5 +310,52 @@ export async function runBackgroundEnrichment(
     )
   } catch (err) {
     logger.error('background enrichment job failed unexpectedly', { module: MOD, ticketId, error: err })
+    // The draft never got written. Bound the sweep's retries the same way the
+    // agent does for its own failures; a no-op when the draft did get written.
+    await recordAIDraftFailure({ ticketId, orgId, orgTicketNumber, error: err })
+  }
+}
+
+// The team's heads-up that a ticket arrived: the dashboard notification, a
+// push to every subscribed device, the new-ticket email, and the org's SLA
+// breach check and emails that ride along with each new ticket. Called once
+// per ticket, guarded by claimNewTicketAnnouncement. `ticket` carries the
+// real triage result, since sendNewTicketEmail gates on `.priority` and
+// quotes `.ai_summary`.
+async function announceNewTicket(ticket: Ticket, orgId: number): Promise<void> {
+  const { id: ticketId, org_ticket_number: orgTicketNumber } = ticket
+  const authorName = ticket.source_author_name ?? 'Unknown'
+  const category = ticket.category ?? 'general_question'
+  const summary = ticket.ai_summary ?? ''
+
+  await createNotification(
+    'new_question',
+    `New ${category.replace('_', ' ')} from ${authorName}: ${summary}`,
+    ticketId,
+    orgId
+  )
+
+  // Notifications — non-blocking failures
+  try {
+    await sendPushToAll({
+      title: 'New Community Question',
+      body: `${authorName}: ${summary}`,
+      url: `/tickets/${orgTicketNumber}`,
+    }, orgId)
+  } catch (err) {
+    logger.warn('push notification failed', { module: MOD, ticketId, error: err })
+  }
+
+  try {
+    await sendNewTicketEmail(ticket, orgId)
+  } catch (err) {
+    logger.warn('new ticket email failed', { module: MOD, ticketId, error: err })
+  }
+
+  try {
+    const breached = await checkSlaBreaches(orgId)
+    await sendSlaBreachEmails(breached, orgId)
+  } catch (err) {
+    logger.warn('SLA breach check/email failed', { module: MOD, ticketId, error: err })
   }
 }

@@ -49,14 +49,16 @@ Click **Send invite**. The invitation link is copied to your clipboard automatic
 
 ### Ask them to accept
 
-Ask the recipient to open the link and sign in with the invited email address. They join as soon as they select **Accept invitation**.
+Ask the recipient to open the link and sign in with the invited email address. They join as soon as they select **Accept invitation**, and land in your workspace.
+
+If the person signed up on their own before accepting, they already have a workspace of their own. When that workspace is still untouched (setup not finished, nothing added to it, and no paid plan), it is removed as they join, together with its free trial. A workspace they have started using, or one someone else also belongs to, is kept.
 
 </Step>
 </Steps>
 
 Where email delivery is configured, answerLoops also emails the invitation. Invitations are valid for 7 days, and sending a new invitation to the same address replaces the earlier pending one. If you lose the link, copy it again with **Copy link** under **Pending Invites**.
 
-The new person appears in **Members** after accepting, and the list updates on its own, without a refresh.
+The new person appears in **Members** after accepting, and the list updates on its own, without a refresh. Each person is a member of a workspace once: opening the same invitation again, or accepting it from two tabs, does not add them twice. Someone who is already a member keeps their current role, and the invitation simply leaves **Pending Invites**.
 
 ## Choose the right role
 
@@ -77,7 +79,7 @@ Give administrative access only to people who need to manage the workspace. Invi
 
 ## Remove a member
 
-Find the person in **Members** and choose **Remove**. Their membership is removed straight away. A few rules apply:
+Find the person in **Members** and choose **Remove**. Their membership is removed straight away, and they lose access to the workspace from their next action, even if they are signed in at the time. A few rules apply:
 
 - The owner cannot be removed. Transfer ownership first when the current owner is leaving.
 - You cannot remove yourself.

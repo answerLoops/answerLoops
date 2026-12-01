@@ -168,111 +168,125 @@ export async function getOrgsPendingPurge(): Promise<number[]> {
  */
 export async function hardPurgeOrg(orgId: number): Promise<void> {
   await getDb().transaction(async (tx) => {
-    // Purge also removes notifications before tickets.
-    await lockTicketActivity(tx, orgId, 'exclusive')
-    const ticketIdRows = await tx
-      .select({ id: tickets.id })
-      .from(tickets)
-      .where(eq(tickets.orgId, orgId))
-    const ticketIds = ticketIdRows.map((r) => r.id)
-
-    // Org+ticket-scoped rows that reference tickets with no cascade/set-null
-    // action — must go before the tickets themselves.
-    await tx.delete(kbArticleEvents).where(eq(kbArticleEvents.orgId, orgId))
-    await tx.delete(kbReviewItems).where(eq(kbReviewItems.orgId, orgId))
-    await tx.delete(kbArticleUsage).where(eq(kbArticleUsage.orgId, orgId))
-    // Source support: flags, then the assessments (their findings go with them), then the
-    // settings, all before the answers and references they hang from.
-    await tx.delete(kbSupportFlags).where(eq(kbSupportFlags.orgId, orgId))
-    await tx.delete(kbSupportAssessments).where(eq(kbSupportAssessments.orgId, orgId))
-    await tx.delete(kbSupportSettings).where(eq(kbSupportSettings.orgId, orgId))
-    // Visitor flags on widget answers (they point at an answer and at a lead),
-    // before the answers and leads they link to.
-    await tx.delete(widgetAnswerFlags).where(eq(widgetAnswerFlags.orgId, orgId))
-    // References go with their answers, before the articles they point at.
-    await tx.delete(kbAnswers).where(eq(kbAnswers.orgId, orgId))
-    await tx.delete(kbArticles).where(eq(kbArticles.orgId, orgId))
-    // Synced repository file records, after the sections that point at them.
-    await tx.delete(kbSourceFiles).where(eq(kbSourceFiles.orgId, orgId))
-    await tx.delete(notifications).where(eq(notifications.orgId, orgId))
-    await tx.delete(csatRatings).where(eq(csatRatings.orgId, orgId))
-    await tx.delete(apiGenerations).where(eq(apiGenerations.orgId, orgId))
-    await tx.delete(emailMessages).where(eq(emailMessages.orgId, orgId))
-
-    if (ticketIds.length > 0) {
-      await tx.delete(ticketReplies).where(inArray(ticketReplies.ticketId, ticketIds))
-      await tx.delete(ticketEvents).where(inArray(ticketEvents.ticketId, ticketIds))
-      await tx.delete(ticketEmbeddings).where(inArray(ticketEmbeddings.ticketId, ticketIds))
-      await tx.delete(ticketLinks).where(inArray(ticketLinks.ticketId, ticketIds))
-      await tx.delete(ticketLinks).where(inArray(ticketLinks.relatedId, ticketIds))
-      await tx.delete(ticketFeedback).where(inArray(ticketFeedback.ticketId, ticketIds))
-      await tx.delete(answerMessages).where(inArray(answerMessages.ticketId, ticketIds))
-      await tx.delete(aiAssessments).where(inArray(aiAssessments.ticketId, ticketIds))
-      await tx.delete(csatMessages).where(inArray(csatMessages.ticketId, ticketIds))
-    }
-
-    await tx.delete(tickets).where(eq(tickets.orgId, orgId))
-
-    // Org-scoped rows with no ticket dependency.
-    await tx.delete(kbSyncJobs).where(eq(kbSyncJobs.orgId, orgId))
-    await tx.delete(githubRepos).where(eq(githubRepos.orgId, orgId))
-    await tx.delete(discordGuilds).where(eq(discordGuilds.orgId, orgId))
-    await tx.delete(faqSnapshots).where(eq(faqSnapshots.orgId, orgId))
-    await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.orgId, orgId))
-    await tx.delete(kbSources).where(eq(kbSources.orgId, orgId))
-    await tx.delete(integrations).where(eq(integrations.orgId, orgId))
-    await tx.delete(invitations).where(eq(invitations.orgId, orgId))
-    await tx.delete(aiConfigs).where(eq(aiConfigs.orgId, orgId))
-    await tx.delete(subscriptions).where(eq(subscriptions.orgId, orgId))
-    await tx.delete(platformAiUsage).where(eq(platformAiUsage.orgId, orgId))
-    await tx.delete(widgetLeads).where(eq(widgetLeads.orgId, orgId))
-    await tx.delete(widgetLogos).where(eq(widgetLogos.orgId, orgId))
-    await tx.delete(slaConfigs).where(eq(slaConfigs.orgId, orgId))
-    // The up-votes this workspace's members cast go first. They can sit on
-    // other workspaces' entries, but each vote's org_id is the voter's
-    // workspace, which is deleted at the end of this same transaction, so the
-    // cascade would remove them anyway. The explicit delete is a safeguard that
-    // keeps the purge correct even if that foreign key ever changes. Then the
-    // workspace's own feedback-board entries, even approved ones, which are
-    // otherwise visible to every workspace.
-    await tx.delete(productFeedbackVotes).where(eq(productFeedbackVotes.orgId, orgId))
-    await tx.delete(productFeedback).where(eq(productFeedback.orgId, orgId))
-    await tx.delete(apiKeys).where(eq(apiKeys.orgId, orgId))
-    await tx.delete(emailDomains).where(eq(emailDomains.orgId, orgId))
-    await tx.delete(emailOauthConnections).where(eq(emailOauthConnections.orgId, orgId))
-    await tx.delete(notionConnections).where(eq(notionConnections.orgId, orgId))
-    await tx.delete(orgFeatureFlags).where(eq(orgFeatureFlags.orgId, orgId))
-    await tx.delete(memberships).where(eq(memberships.orgId, orgId))
-
-    // Widget chat transcripts live in Mastra-managed tables (see
-    // lib/ai/memory.ts), outside the Drizzle schema — so nothing above
-    // reaches them, and the schema-derived completeness check in
-    // tests/unit/org-purge-completeness.test.ts is structurally blind to
-    // them (they carry no org_id column). Thread ids are
-    // `widget:<orgId>:<visitorId>`, which is what makes an org's rows
-    // identifiable here at all.
-    //
-    // Existence is checked separately rather than inline in a DO block:
-    // a DO body is a string literal to the server, so it cannot carry bind
-    // parameters, and the org id has to be bound rather than interpolated.
-    // Mastra creates these tables lazily on first widget use, so an org
-    // that never embedded the widget has none of them — an unguarded DELETE
-    // would throw and roll back this entire transaction, turning a missing
-    // cleanup into a total purge failure, which is the exact class of bug
-    // this function is being fixed for.
-    const threadPrefix = `widget:${orgId}:%`
-    const present = (await tx.execute(sql`
-      SELECT to_regclass('public.mastra_messages') IS NOT NULL AS has_messages,
-             to_regclass('public.mastra_threads')  IS NOT NULL AS has_threads
-    `)) as unknown as { has_messages: boolean; has_threads: boolean }[]
-
-    if (present[0]?.has_messages) {
-      await tx.execute(sql`DELETE FROM mastra_messages WHERE thread_id LIKE ${threadPrefix}`)
-    }
-    if (present[0]?.has_threads) {
-      await tx.execute(sql`DELETE FROM mastra_threads WHERE id LIKE ${threadPrefix}`)
-    }
-
-    await tx.delete(orgs).where(eq(orgs.id, orgId))
+    await deleteOrgWithDependents(tx, orgId)
   }, { isolationLevel: 'read committed' })
+}
+
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0]
+
+/**
+ * Deletes an org and every row that depends on it, inside the caller's
+ * transaction. The single list of org-scoped tables: hardPurgeOrg runs it in a
+ * transaction of its own, and accepting an invitation runs it alongside the new
+ * membership when the invitee's empty starter workspace is removed (see
+ * joinOrgFromInvitation in lib/db/queries/members.ts). Running inside the
+ * caller's transaction is what keeps either path all-or-nothing.
+ */
+export async function deleteOrgWithDependents(tx: Tx, orgId: number): Promise<void> {
+  // Purge also removes notifications before tickets.
+  await lockTicketActivity(tx, orgId, 'exclusive')
+  const ticketIdRows = await tx
+    .select({ id: tickets.id })
+    .from(tickets)
+    .where(eq(tickets.orgId, orgId))
+  const ticketIds = ticketIdRows.map((r) => r.id)
+
+  // Org+ticket-scoped rows that reference tickets with no cascade/set-null
+  // action — must go before the tickets themselves.
+  await tx.delete(kbArticleEvents).where(eq(kbArticleEvents.orgId, orgId))
+  await tx.delete(kbReviewItems).where(eq(kbReviewItems.orgId, orgId))
+  await tx.delete(kbArticleUsage).where(eq(kbArticleUsage.orgId, orgId))
+  // Source support: flags, then the assessments (their findings go with them), then the
+  // settings, all before the answers and references they hang from.
+  await tx.delete(kbSupportFlags).where(eq(kbSupportFlags.orgId, orgId))
+  await tx.delete(kbSupportAssessments).where(eq(kbSupportAssessments.orgId, orgId))
+  await tx.delete(kbSupportSettings).where(eq(kbSupportSettings.orgId, orgId))
+  // Visitor flags on widget answers (they point at an answer and at a lead),
+  // before the answers and leads they link to.
+  await tx.delete(widgetAnswerFlags).where(eq(widgetAnswerFlags.orgId, orgId))
+  // References go with their answers, before the articles they point at.
+  await tx.delete(kbAnswers).where(eq(kbAnswers.orgId, orgId))
+  await tx.delete(kbArticles).where(eq(kbArticles.orgId, orgId))
+  // Synced repository file records, after the sections that point at them.
+  await tx.delete(kbSourceFiles).where(eq(kbSourceFiles.orgId, orgId))
+  await tx.delete(notifications).where(eq(notifications.orgId, orgId))
+  await tx.delete(csatRatings).where(eq(csatRatings.orgId, orgId))
+  await tx.delete(apiGenerations).where(eq(apiGenerations.orgId, orgId))
+  await tx.delete(emailMessages).where(eq(emailMessages.orgId, orgId))
+
+  if (ticketIds.length > 0) {
+    await tx.delete(ticketReplies).where(inArray(ticketReplies.ticketId, ticketIds))
+    await tx.delete(ticketEvents).where(inArray(ticketEvents.ticketId, ticketIds))
+    await tx.delete(ticketEmbeddings).where(inArray(ticketEmbeddings.ticketId, ticketIds))
+    await tx.delete(ticketLinks).where(inArray(ticketLinks.ticketId, ticketIds))
+    await tx.delete(ticketLinks).where(inArray(ticketLinks.relatedId, ticketIds))
+    await tx.delete(ticketFeedback).where(inArray(ticketFeedback.ticketId, ticketIds))
+    await tx.delete(answerMessages).where(inArray(answerMessages.ticketId, ticketIds))
+    await tx.delete(aiAssessments).where(inArray(aiAssessments.ticketId, ticketIds))
+    await tx.delete(csatMessages).where(inArray(csatMessages.ticketId, ticketIds))
+  }
+
+  await tx.delete(tickets).where(eq(tickets.orgId, orgId))
+
+  // Org-scoped rows with no ticket dependency.
+  await tx.delete(kbSyncJobs).where(eq(kbSyncJobs.orgId, orgId))
+  await tx.delete(githubRepos).where(eq(githubRepos.orgId, orgId))
+  await tx.delete(discordGuilds).where(eq(discordGuilds.orgId, orgId))
+  await tx.delete(faqSnapshots).where(eq(faqSnapshots.orgId, orgId))
+  await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.orgId, orgId))
+  await tx.delete(kbSources).where(eq(kbSources.orgId, orgId))
+  await tx.delete(integrations).where(eq(integrations.orgId, orgId))
+  await tx.delete(invitations).where(eq(invitations.orgId, orgId))
+  await tx.delete(aiConfigs).where(eq(aiConfigs.orgId, orgId))
+  await tx.delete(subscriptions).where(eq(subscriptions.orgId, orgId))
+  await tx.delete(platformAiUsage).where(eq(platformAiUsage.orgId, orgId))
+  await tx.delete(widgetLeads).where(eq(widgetLeads.orgId, orgId))
+  await tx.delete(widgetLogos).where(eq(widgetLogos.orgId, orgId))
+  await tx.delete(slaConfigs).where(eq(slaConfigs.orgId, orgId))
+  // The up-votes this workspace's members cast go first. They can sit on
+  // other workspaces' entries, but each vote's org_id is the voter's
+  // workspace, which is deleted at the end of this same transaction, so the
+  // cascade would remove them anyway. The explicit delete is a safeguard that
+  // keeps the purge correct even if that foreign key ever changes. Then the
+  // workspace's own feedback-board entries, even approved ones, which are
+  // otherwise visible to every workspace.
+  await tx.delete(productFeedbackVotes).where(eq(productFeedbackVotes.orgId, orgId))
+  await tx.delete(productFeedback).where(eq(productFeedback.orgId, orgId))
+  await tx.delete(apiKeys).where(eq(apiKeys.orgId, orgId))
+  await tx.delete(emailDomains).where(eq(emailDomains.orgId, orgId))
+  await tx.delete(emailOauthConnections).where(eq(emailOauthConnections.orgId, orgId))
+  await tx.delete(notionConnections).where(eq(notionConnections.orgId, orgId))
+  await tx.delete(orgFeatureFlags).where(eq(orgFeatureFlags.orgId, orgId))
+  await tx.delete(memberships).where(eq(memberships.orgId, orgId))
+
+  // Widget chat transcripts live in Mastra-managed tables (see
+  // lib/ai/memory.ts), outside the Drizzle schema — so nothing above
+  // reaches them, and the schema-derived completeness check in
+  // tests/unit/org-purge-completeness.test.ts is structurally blind to
+  // them (they carry no org_id column). Thread ids are
+  // `widget:<orgId>:<visitorId>`, which is what makes an org's rows
+  // identifiable here at all.
+  //
+  // Existence is checked separately rather than inline in a DO block:
+  // a DO body is a string literal to the server, so it cannot carry bind
+  // parameters, and the org id has to be bound rather than interpolated.
+  // Mastra creates these tables lazily on first widget use, so an org
+  // that never embedded the widget has none of them — an unguarded DELETE
+  // would throw and roll back this entire transaction, turning a missing
+  // cleanup into a total purge failure, which is the exact class of bug
+  // this function is being fixed for.
+  const threadPrefix = `widget:${orgId}:%`
+  const present = (await tx.execute(sql`
+    SELECT to_regclass('public.mastra_messages') IS NOT NULL AS has_messages,
+           to_regclass('public.mastra_threads')  IS NOT NULL AS has_threads
+  `)) as unknown as { has_messages: boolean; has_threads: boolean }[]
+
+  if (present[0]?.has_messages) {
+    await tx.execute(sql`DELETE FROM mastra_messages WHERE thread_id LIKE ${threadPrefix}`)
+  }
+  if (present[0]?.has_threads) {
+    await tx.execute(sql`DELETE FROM mastra_threads WHERE id LIKE ${threadPrefix}`)
+  }
+
+  await tx.delete(orgs).where(eq(orgs.id, orgId))
 }
