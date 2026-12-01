@@ -14,27 +14,30 @@ import { PageSchema } from '@/components/marketing/page-schema'
 import { resolveNavState } from '@/lib/marketing/nav-state'
 import { isCustomPriced, PRICING_FAQ } from '@/lib/marketing/pricing'
 import { INCLUDED_AI_POINTS } from '@/lib/marketing/plan-summary'
-import { ORGANIZATION_ID } from '@/lib/site-identity'
+import { ORGANIZATION_ID, PRODUCT_DESCRIPTION, SOFTWARE_ID } from '@/lib/site-identity'
 import { jsonLdHtml } from '@/lib/marketing/json-ld'
 import { marketingSiteEnabled } from '@/lib/site'
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Community support software pricing | answerLoops',
+  title: 'answerLoops pricing: Standard, Pro and Enterprise plans',
   description:
-    'Compare Standard, Pro, and Enterprise plans. See monthly and annual prices, included AI replies, model costs, and trial terms.',
+    'answerLoops pricing for the Standard, Pro and Enterprise plans. See monthly and annual prices, included AI replies, model costs and trial terms.',
   path: '/pricing',
 })
 function PricingStructuredData() {
   const softwareJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
+    // The same product node the home page describes, so both pages state the
+    // same facts about it; the offers carry this page's address.
+    '@id': SOFTWARE_ID,
     name: 'answerLoops',
+    url: 'https://answerloops.com',
+    image: 'https://answerloops.com/logo.png',
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web',
-    url: 'https://answerloops.com/pricing',
     provider: { '@id': ORGANIZATION_ID },
-    description:
-      'Hosted support plans with included AI replies and a 14-day trial.',
+    description: PRODUCT_DESCRIPTION,
     offers: [
       {
         '@type': 'Offer',
@@ -42,6 +45,7 @@ function PricingStructuredData() {
         price: '0',
         priceCurrency: 'USD',
         availability: 'https://schema.org/InStock',
+        url: 'https://answerloops.com/pricing',
         description: 'Open-source platform running on your own infrastructure.',
       },
       // Custom-priced plans have no public price, so they have no offer here:
@@ -52,6 +56,7 @@ function PricingStructuredData() {
         price: (plan.priceMonthly / 100).toString(),
         priceCurrency: 'USD',
         availability: 'https://schema.org/InStock',
+        url: 'https://answerloops.com/pricing',
         priceSpecification: {
           '@type': 'UnitPriceSpecification',
           price: (plan.priceMonthly / 100).toString(),
@@ -66,29 +71,13 @@ function PricingStructuredData() {
     ],
   }
 
-  const faqJsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: PRICING_FAQ.map((item) => ({
-      '@type': 'Question',
-      name: item.q,
-      acceptedAnswer: {
-        '@type': 'Answer',
-        text: item.a,
-      },
-    })),
-  }
 
   return (
     <>
-      {/* softwareJsonLd/faqJsonLd are built from server-controlled strings (plan names, FAQ copy), never user input; jsonLdHtml escapes `<` so the payload can't break out of the script tag. */}
+      {/* softwareJsonLd is built from server-controlled strings (plan names and prices), never user input; jsonLdHtml escapes `<` so the payload can't break out of the script tag. */}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdHtml(softwareJsonLd) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLdHtml(faqJsonLd) }}
       />
     </>
   )
@@ -114,9 +103,12 @@ export default async function PricingPage({
         name="answerLoops pricing"
         description={metadata.description!}
         path="/pricing"
+        mainEntityId={SOFTWARE_ID}
+        faq={PRICING_FAQ.map((item) => ({ question: item.q, answer: item.a }))}
       />
       <PricingStructuredData />
       <PageHero
+        eyebrow="answerLoops pricing"
         title="Find a plan for your community and website"
         compact
       >
@@ -197,7 +189,7 @@ export default async function PricingPage({
           </p>
         </div>
       </section>
-      <section className="marketing-section">
+      <section id="faq" className="marketing-section scroll-mt-24">
         <div className="marketing-container marketing-reading">
           <h2>Billing and trial questions</h2>
           <div className="marketing-faq">
