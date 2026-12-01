@@ -22,7 +22,7 @@ vi.mock('../../packages/agent-sdk/src/cli/repo.js', async (orig) => ({
   ...(await orig<typeof import('../../packages/agent-sdk/src/cli/repo')>()),
   ensureRepo: vi.fn(async () => '/tmp/does-not-exist-answerloops'),
 }))
-vi.mock('../../packages/agent-sdk/src/cli/env.js', () => ({ ensureEnv: vi.fn() }))
+vi.mock('../../packages/agent-sdk/src/cli/env.js', () => ({ ensureEnv: vi.fn(() => ({ dbMode: 'external' as const })) }))
 vi.mock('../../packages/agent-sdk/src/cli/health.js', () => ({ waitForHealth: m.waitForHealth }))
 vi.mock('../../packages/agent-sdk/src/cli/skills.js', () => ({ installSkills: vi.fn(async () => {}) }))
 
