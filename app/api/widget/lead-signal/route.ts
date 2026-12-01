@@ -6,6 +6,7 @@ import { readBodyCapped } from '@/lib/http/read-body-capped'
 import { clientIp } from '@/lib/http/client-ip'
 import { verifyOriginProxy } from '@/lib/http/origin-guard'
 import { verifyRenderToken } from '@/lib/widget/render-token'
+import { widgetApiCallRejection } from '@/lib/widget/fetch-metadata'
 import { isValidWidgetToken, isValidVisitorId, isValidTurnId } from '@/lib/widget/request-validation'
 
 /**
@@ -30,6 +31,11 @@ export async function POST(request: Request) {
   const originRejection = verifyOriginProxy(request)
   if (originRejection) return originRejection
 
+  // Only the widget panel calls this route, with fetch() from its own page,
+  // so a browser reports it as same-origin. See lib/widget/fetch-metadata.ts.
+  const callRejection = widgetApiCallRejection(request)
+  if (callRejection) return callRejection
+
   const ip = clientIp(request)
 
   const raw = await readBodyCapped(request, MAX_BODY_BYTES)
@@ -46,12 +52,10 @@ export async function POST(request: Request) {
   if (!isValidWidgetToken(widgetToken)) {
     return new Response('Missing widgetToken', { status: 400 })
   }
-  // Same binding as the chat and lead routes — see lib/widget/render-token.ts
-  // and Known Issue 114. This route reveals nothing about a *different*
-  // visitor's conversation (the lookup is scoped by visitorId below too), but
-  // an unauthenticated caller still shouldn't be able to probe whether an
-  // arbitrary org's widget is mid-failure without having passed the origin
-  // allowlist first.
+  // The same render token the chat and lead routes require (see
+  // lib/widget/render-token.ts): the turn's result is returned only to a panel
+  // page render that passed the allowed-domains check, and the lookup below is
+  // also scoped to this visitor's own id.
   if (!verifyRenderToken(renderToken, widgetToken, ip)) {
     return new Response('Forbidden', { status: 403 })
   }

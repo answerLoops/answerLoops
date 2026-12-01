@@ -7,6 +7,7 @@ import { readBodyCapped } from '@/lib/http/read-body-capped'
 import { clientIp } from '@/lib/http/client-ip'
 import { verifyOriginProxy } from '@/lib/http/origin-guard'
 import { verifyRenderToken } from '@/lib/widget/render-token'
+import { widgetApiCallRejection } from '@/lib/widget/fetch-metadata'
 import { logger } from '@/lib/logger'
 import { getRequestId } from '@/lib/request-id'
 import { isValidWidgetToken } from '@/lib/widget/request-validation'
@@ -15,7 +16,7 @@ import { notifyNewWidgetLead } from '@/lib/widget/lead-notifications'
 
 const MOD = 'api/widget/lead'
 
-// This endpoint writes a row per call, so it carries the same abuse controls
+// This endpoint writes a row per call, so it carries the same request limits
 // as widget chat next door: per-token and per-IP rate limits, a body cap, and
 // a length-bounded email format check.
 const IP_TOKEN_MAX = 5
@@ -35,12 +36,16 @@ const MAX_EMAIL_CHARS = 254
 // Leads page, so anything odd is refused here and never stored.
 
 export async function POST(request: Request) {
-  // Must precede clientIp(), which trusts the proxy-supplied client-IP header —
-  // see lib/http/origin-guard.ts. The chat route next door already did this;
-  // this one did not, so its per-IP bucket was keyed on a value a caller
-  // reaching the origin directly could choose. No-op until the secret is set.
+  // Runs before clientIp(), which reads the proxy-supplied client-IP header,
+  // so the per-address limit below is keyed on the address the edge proxy
+  // saw. See lib/http/origin-guard.ts. No-op until the secret is set.
   const originRejection = verifyOriginProxy(request)
   if (originRejection) return originRejection
+
+  // Only the widget panel calls this route, with fetch() from its own page,
+  // so a browser reports it as same-origin. See lib/widget/fetch-metadata.ts.
+  const callRejection = widgetApiCallRejection(request)
+  if (callRejection) return callRejection
 
   const ip = clientIp(request)
 
@@ -58,9 +63,9 @@ export async function POST(request: Request) {
   if (!isValidWidgetToken(widgetToken)) {
     return new Response('Missing widgetToken', { status: 400 })
   }
-  // See app/api/widget/chat/route.ts and lib/widget/render-token.ts — same
-  // binding to a render that passed the origin allowlist, same reason
-  // (Known Issue 114).
+  // The same render token the chat route requires: a lead is saved only from
+  // a panel page render that passed the allowed-domains check. See
+  // lib/widget/render-token.ts.
   if (!verifyRenderToken(renderToken, widgetToken, ip)) {
     return new Response('Forbidden', { status: 403 })
   }

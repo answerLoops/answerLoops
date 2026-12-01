@@ -102,8 +102,10 @@ describe('widget page: answer flagging', () => {
     expect((await renderPage()).answerFlagsEnabled).toBe(false)
   })
 
-  it('is not tied to the preview rule for a customer\'s site, whatever the destination', async () => {
-    h.headers.set('sec-fetch-dest', 'document')
+  it('is not tied to the preview rule for a customer\'s site, with or without a destination header', async () => {
+    h.headers.set('sec-fetch-dest', 'iframe')
+    expect((await renderPage()).answerFlagsEnabled).toBe(true)
+    h.headers.delete('sec-fetch-dest')
     expect((await renderPage()).answerFlagsEnabled).toBe(true)
   })
 })
