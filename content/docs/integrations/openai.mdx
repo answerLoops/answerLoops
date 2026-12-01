@@ -36,8 +36,10 @@ embeddings that power knowledge-base search — with a single key.
 
 A hosted workspace without its own key runs on included AI usage, up to a
 limit. Adding your own key here removes that limit and bills usage to your
-OpenAI account. A self-hosted deployment uses the `OPENAI_API_KEY` from its
-environment until an org overrides it here.
+OpenAI account. On self-hosted deployments, OpenAI is the default server-wide
+chat provider when `DEFAULT_CHAT_PROVIDER` is unset. You can select Anthropic,
+Google Gemini, Groq or Mistral instead, using the matching environment key.
+Workspace settings take precedence over these server defaults.
 
 ## 1. Get an API key
 

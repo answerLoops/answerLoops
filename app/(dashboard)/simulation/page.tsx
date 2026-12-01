@@ -22,20 +22,28 @@ export default async function SimulationPage() {
     )
   }
 
-  // The model picker only offers models that can actually run: the org's own
-  // configured provider/model if one exists. Without one, on hosted,
-  // chatModel() runs only the included platform chat model (metered to the
-  // workspace's included usage), so the picker is locked to it; self-hosted
-  // runs the operator's .env OpenAI key with a choice of OpenAI models.
+  // The model picker only offers models that can actually run. Workspace
+  // provider settings take precedence. Without workspace credentials, hosted
+  // deployments use the included platform model; self-hosted deployments
+  // use the operator's configured default provider and model.
   const cfg = await getOrgAIConfig(orgId).catch(() => null)
   const hasOrgKey = !!cfg?.chat_api_key || cfg?.chat_provider === 'openai-compatible'
-  const includedModel = !hasOrgKey && getDeploymentMode() === 'cloud' ? getPlatformModel('chat') : null
+  const deploymentMode = getDeploymentMode()
+  const includedModel = !hasOrgKey && deploymentMode === 'cloud' ? getPlatformModel('chat') : null
+  const selfHostedDefaultProvider = !hasOrgKey && deploymentMode === 'self-hosted'
+    ? process.env.DEFAULT_CHAT_PROVIDER?.trim().toLowerCase() || 'openai'
+    : null
+  const selfHostedDefaultModel = !hasOrgKey && deploymentMode === 'self-hosted'
+    ? process.env.DEFAULT_CHAT_MODEL?.trim() || null
+    : null
 
   return (
     <SimulationClient
       configuredProvider={hasOrgKey ? cfg!.chat_provider : null}
       configuredModel={hasOrgKey ? cfg!.chat_model : null}
       includedModel={includedModel}
+      selfHostedDefaultProvider={selfHostedDefaultProvider}
+      selfHostedDefaultModel={selfHostedDefaultModel}
     />
   )
 }

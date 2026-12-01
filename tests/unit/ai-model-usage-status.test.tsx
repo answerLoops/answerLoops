@@ -123,7 +123,7 @@ describe('AIModelSection — included AI usage', () => {
     render(<AIModelSection />)
 
     await waitFor(() => {
-      expect(screen.getByText(/Using platform default \(OPENAI_API_KEY from environment\)/)).toBeInTheDocument()
+      expect(screen.getByText(/Using the deployment's default AI provider/)).toBeInTheDocument()
     })
     expect(screen.getByText('Platform default')).toBeInTheDocument()
   })
