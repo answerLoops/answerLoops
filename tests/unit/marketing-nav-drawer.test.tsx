@@ -84,7 +84,7 @@ describe('the drawer is the only navigation a phone gets', () => {
     // reach Pricing, and one with an active plan still needs Docs.
     const expected: [RegExp, string][] = [
       [/^product$/i, '/#features'],
-      [/^integrations$/i, '/#integrations'],
+      [/^integrations$/i, '/docs/integrations'],
       [/^pricing$/i, PRICING_HREF],
       [/^docs$/i, DOCS_HREF],
       [/^about$/i, '/about'],
