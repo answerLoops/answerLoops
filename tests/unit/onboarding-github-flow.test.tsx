@@ -44,7 +44,8 @@ function mockLocation() {
   // sidesteps the DOM lib's special-cased `Location` assignment type.
   // @ts-expect-error - intentionally deleting a non-optional property for the mock
   delete window.location
-  ;(window as { location: unknown }).location = { ...original, href: '' }
+  const mocked = { ...original, href: '', assign: (url: string) => { mocked.href = url } }
+  ;(window as { location: unknown }).location = mocked
   return () => {
     ;(window as { location: unknown }).location = original
   }
@@ -96,6 +97,20 @@ describe('GitHubFlow — not connected', () => {
 
     expect(await screen.findByText('GitHub App is not configured for this platform')).toBeInTheDocument()
     expect(window.location.href).toBe('')
+  })
+
+  it('shows the error and does not navigate when the url is not a GitHub address', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ url: 'https://example.com/apps/answerloops/installations/new' }), { status: 200 })
+    )
+    const user = userEvent.setup()
+    render(<GitHubFlow onDone={vi.fn()} onBack={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: 'Connect GitHub' }))
+
+    expect(await screen.findByText('Failed to get GitHub install URL')).toBeInTheDocument()
+    expect(window.location.href).toBe('')
+    expect(screen.getByRole('button', { name: 'Connect GitHub' })).toBeEnabled()
   })
 
   it('shows a generic error and does not navigate when fetch throws', async () => {
