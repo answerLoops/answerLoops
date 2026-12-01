@@ -11,7 +11,9 @@ vi.mock('next/navigation', () => ({
 
 import LandingPage from '@/app/page'
 import { PageSchema } from '@/components/marketing/page-schema'
-import { ORGANIZATION_ID } from '@/lib/site-identity'
+import { ORGANIZATION_ID, PRODUCT_HEADLINE } from '@/lib/site-identity'
+import { ORDERED_PLANS } from '@/lib/billing/plans'
+import { isCustomPriced } from '@/lib/marketing/pricing'
 
 type Node = Record<string, unknown> & { '@type': string; '@id'?: string }
 
@@ -73,7 +75,68 @@ describe('home page structured data', () => {
   })
 })
 
+describe('home page structured data facts', () => {
+  it('names the page with its visible headline', () => {
+    const { container } = render(<LandingPage />)
+    const page = nodeOfType(graphNodes(container), 'WebPage')
+    expect(page.name).toBe(PRODUCT_HEADLINE)
+    expect(container.querySelector('h1')?.textContent).toBe(PRODUCT_HEADLINE)
+  })
+
+  it('gives the home page no breadcrumb trail, since it is the root of every trail', () => {
+    const { container } = render(<LandingPage />)
+    const nodes = graphNodes(container)
+    expect(nodes.filter((node) => node['@type'] === 'BreadcrumbList')).toHaveLength(0)
+    expect(nodeOfType(nodes, 'WebPage')).not.toHaveProperty('breadcrumb')
+  })
+
+  it('offers each publicly priced plan as an available monthly subscription', () => {
+    const { container } = render(<LandingPage />)
+    const software = nodeOfType(graphNodes(container), 'SoftwareApplication')
+    const offers = software.offers as Array<Record<string, unknown>>
+    const priced = ORDERED_PLANS.filter((plan) => !isCustomPriced(plan.id))
+
+    expect(offers.map((offer) => offer.name)).toEqual(priced.map((plan) => plan.name))
+    offers.forEach((offer, index) => {
+      const price = (priced[index].priceMonthly / 100).toString()
+      expect(offer).toMatchObject({
+        price,
+        priceCurrency: 'USD',
+        availability: 'https://schema.org/InStock',
+        url: 'https://answerloops.com/pricing',
+        priceSpecification: { price, priceCurrency: 'USD', billingDuration: 'P1M' },
+      })
+    })
+  })
+
+  it('makes no rating claim, since there are no published reviews to back one', () => {
+    const { container } = render(<LandingPage />)
+    const software = nodeOfType(graphNodes(container), 'SoftwareApplication')
+    expect(software).not.toHaveProperty('aggregateRating')
+    expect(software).not.toHaveProperty('review')
+  })
+
+  it('emits only JSON that parses, and no node without a type', () => {
+    const { container } = render(<LandingPage />)
+    const blocks = [...container.querySelectorAll('script[type="application/ld+json"]')]
+    expect(blocks.length).toBeGreaterThan(0)
+    for (const block of blocks) expect(() => JSON.parse(block.textContent ?? '')).not.toThrow()
+    for (const node of graphNodes(container)) expect(node['@type']).toBeTruthy()
+  })
+})
+
 describe('PageSchema', () => {
+  it('keeps a two-step breadcrumb trail on an inner page', () => {
+    const { container } = render(<PageSchema name="answerLoops pricing" description="Plans" path="/pricing" />)
+    const nodes = graphNodes(container)
+    const trail = nodeOfType(nodes, 'BreadcrumbList')
+    expect(trail.itemListElement).toEqual([
+      { '@type': 'ListItem', position: 1, name: 'answerLoops', item: 'https://answerloops.com/' },
+      { '@type': 'ListItem', position: 2, name: 'answerLoops pricing', item: 'https://answerloops.com/pricing' },
+    ])
+    expect(nodeOfType(nodes, 'WebPage').breadcrumb).toEqual({ '@id': trail['@id'] })
+  })
+
   it('leaves mainEntity and hasPart off a page that sets neither', () => {
     const { container } = render(<PageSchema name="Pricing" description="Plans" path="/pricing" />)
     const page = nodeOfType(graphNodes(container), 'WebPage')
