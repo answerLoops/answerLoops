@@ -18,7 +18,8 @@ vi.mock('../../packages/agent-sdk/src/cli/util.js', async (importOriginal) => {
   return { ...actual, run: (cmd: string, args: string[], opts?: unknown) => runMock(cmd, args, opts) }
 })
 vi.mock('../../packages/agent-sdk/src/cli/prereqs.js', () => ({ checkPrereqs: async () => {} }))
-vi.mock('../../packages/agent-sdk/src/cli/repo.js', () => ({
+vi.mock('../../packages/agent-sdk/src/cli/repo.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../packages/agent-sdk/src/cli/repo.js')>()),
   ensureRepo: async () => repoDirForSetup,
 }))
 vi.mock('../../packages/agent-sdk/src/cli/health.js', () => ({
