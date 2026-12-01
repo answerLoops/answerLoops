@@ -16,9 +16,11 @@ export interface PageSchemaProps {
   faq?: Array<{ question: string; answer: string }>
   /** Adds a TechArticle node (linked via mainEntityOfPage) for long-form technical/product docs content. */
   article?: boolean
+  /** The `@id` of the node this page is mainly about, such as the product on the home page. */
+  mainEntityId?: string
 }
 
-export function PageSchema({ name, description, path, breadcrumbs = [], type = 'WebPage', faq = [], article = false }: PageSchemaProps) {
+export function PageSchema({ name, description, path, breadcrumbs = [], type = 'WebPage', faq = [], article = false, mainEntityId }: PageSchemaProps) {
   const url = `https://answerloops.com${path}`
   const items = [{ name: 'answerLoops', path: '/' }, ...breadcrumbs, { name, path }]
     .filter((item, index, all) => all.findIndex((candidate) => candidate.path === item.path) === index)
@@ -35,6 +37,8 @@ export function PageSchema({ name, description, path, breadcrumbs = [], type = '
         isPartOf: { '@id': WEBSITE_ID },
         about: { '@id': ORGANIZATION_ID },
         breadcrumb: { '@id': `${url}#breadcrumb` },
+        ...(mainEntityId ? { mainEntity: { '@id': mainEntityId } } : {}),
+        ...(faq.length > 0 ? { hasPart: { '@id': `${url}#faq` } } : {}),
       },
       {
         '@type': 'BreadcrumbList',
@@ -51,6 +55,7 @@ export function PageSchema({ name, description, path, breadcrumbs = [], type = '
             {
               '@type': 'FAQPage',
               '@id': `${url}#faq`,
+              isPartOf: { '@id': `${url}#webpage` },
               mainEntity: faq.map((item) => ({
                 '@type': 'Question',
                 name: item.question,
