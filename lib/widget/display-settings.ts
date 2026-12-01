@@ -9,11 +9,13 @@ import {
   DEFAULT_WIDGET_BRAND_COLOR,
   ON_BRAND_LIGHT,
   isValidBrandColor,
+  isWidgetWindowSize,
   readableTextColor,
+  type WidgetWindowSize,
 } from '@/lib/widget/appearance'
 
-export const WIDGET_WINDOW_SIZES = ['small', 'medium', 'large'] as const
-export type WidgetWindowSize = (typeof WIDGET_WINDOW_SIZES)[number]
+// The sizes are defined with the rest of the appearance settings.
+export { WIDGET_WINDOW_SIZES, isWidgetWindowSize, type WidgetWindowSize } from '@/lib/widget/appearance'
 
 export interface WidgetDisplaySettings {
   windowSize: WidgetWindowSize
@@ -32,10 +34,6 @@ export const DEFAULT_WIDGET_DISPLAY: WidgetDisplaySettings = {
   bubbleColor: DEFAULT_WIDGET_BRAND_COLOR,
   bubbleIconColor: ON_BRAND_LIGHT,
   logoVersion: null,
-}
-
-export function isWidgetWindowSize(value: unknown): value is WidgetWindowSize {
-  return typeof value === 'string' && (WIDGET_WINDOW_SIZES as readonly string[]).includes(value)
 }
 
 export function isWidgetBubbleColor(value: unknown): value is string {

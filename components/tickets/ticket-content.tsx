@@ -3,18 +3,9 @@ import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { parseAttachmentLines } from '@/lib/slack/attachment-lines'
 import { splitEmailQuote } from '@/lib/tickets/email-quote'
+import { isTrustedImageUrl } from '@/lib/tickets/image-hosts'
+import { isSafeExternalUrl } from '@/lib/url/safe-external'
 import type { SourcePlatform } from '@/types'
-
-function isSafeExternalUrl(value: string | undefined): value is string {
-  if (!value) return false
-
-  try {
-    const url = new URL(value)
-    return url.protocol === 'http:' || url.protocol === 'https:'
-  } catch {
-    return false
-  }
-}
 
 // Keep Markdown renderers outside TicketContent to avoid recreating
 // component definitions on every render.
@@ -33,19 +24,37 @@ const markdownComponents: Components = {
       <>{children}</>
     ),
 
-  img: ({ src, alt }) =>
-    typeof src === 'string' && isSafeExternalUrl(src) ? (
-      <Image
-        src={src}
-        alt={alt ?? ''}
-        width={1200}
-        height={800}
-        unoptimized
-        className="block max-w-full h-auto rounded"
-      />
-    ) : (
-      <>{alt}</>
-    ),
+  // Only GitHub-hosted images load inline. Other images are shown as a label,
+  // so opening a ticket never makes the browser fetch an outside address.
+  img: ({ src, alt }) => {
+    if (typeof src !== 'string') return <>{alt}</>
+    if (isTrustedImageUrl(src)) {
+      return (
+        <Image
+          src={src}
+          alt={alt ?? ''}
+          width={1200}
+          height={800}
+          unoptimized
+          className="block max-w-full h-auto rounded"
+        />
+      )
+    }
+    if (isSafeExternalUrl(src)) {
+      // A span, not a link: Markdown often wraps images in links (badges), and
+      // a link inside a link is invalid HTML. The full address is in the title.
+      return (
+        <span
+          title={src}
+          data-testid="blocked-image"
+          className="inline-block rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-xs text-gray-600 break-all"
+        >
+          {`Image from ${new URL(src).hostname}${alt ? `: ${alt}` : ''}`}
+        </span>
+      )
+    }
+    return <>{alt}</>
+  },
 }
 
 function Markdown({ text }: { text: string }) {
@@ -104,18 +113,30 @@ export function TicketContent({
 
       {attachments.length > 0 && (
         <div className={text ? 'mt-2 flex flex-col gap-1' : 'flex flex-col gap-1'}>
-          {attachments.map((a, i) => (
-            <a
-              key={i}
-              href={isSafeExternalUrl(a.url ?? undefined) ? (a.url ?? undefined) : undefined}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex w-fit max-w-full items-center gap-1.5 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-xs font-medium text-blue-600 hover:bg-gray-100 hover:text-blue-800"
-            >
-              <span aria-hidden="true">📎</span>
-              <span className="min-w-0 break-all">{a.name}</span>
-            </a>
-          ))}
+          {attachments.map((a, i) =>
+            isSafeExternalUrl(a.url) ? (
+              <a
+                key={i}
+                href={a.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex w-fit max-w-full items-center gap-1.5 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-xs font-medium text-blue-600 hover:bg-gray-100 hover:text-blue-800"
+              >
+                <span aria-hidden="true">📎</span>
+                <span className="min-w-0 break-all">{a.name}</span>
+              </a>
+            ) : (
+              // No usable address: show the file name without making it look clickable.
+              <span
+                key={i}
+                data-testid="attachment-without-link"
+                className="inline-flex w-fit max-w-full items-center gap-1.5 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-xs font-medium text-gray-600"
+              >
+                <span aria-hidden="true">📎</span>
+                <span className="min-w-0 break-all">{a.name}</span>
+              </span>
+            )
+          )}
         </div>
       )}
     </div>

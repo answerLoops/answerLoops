@@ -9,6 +9,7 @@ import {
   updateTicketAIDraftStatus,
 } from '@/lib/db/queries/tickets'
 import { postReply, postReplyToGithub } from '@/lib/channels/post-reply'
+import { notPostedMessage } from '@/lib/channels/not-posted'
 import { getTicketById } from '@/lib/db/queries/tickets'
 import { requireOrgAccess } from '@/lib/auth/org'
 import { sendTicketResolvedEmail } from '@/lib/email/send'
@@ -24,10 +25,7 @@ async function sendReply(
   content: string,
   orgId: number
 ): Promise<string | null> {
-  if (ticket.source_platform === 'github') {
-    if (!ticket.source_channel_id || !ticket.source_message_id) return null
-    return postReplyToGithub(ticket.source_channel_id, ticket.source_message_id, content, orgId)
-  }
+  if (ticket.source_platform === 'github') return postReplyToGithub(ticket, content, orgId)
   // MCP tickets have no live channel to post into — source_channel_id holds
   // the synthetic messageId from create_ticket, which would otherwise look
   // "present" and trigger a doomed live API call.
@@ -41,7 +39,9 @@ async function sendReply(
     ticket.source_platform,
     ticket.id,
     ticket.source_channel_id ?? undefined, // slackChannelId — the real channel, separate from channelId above when in a thread
-    ticket.source_thread_id ?? undefined   // slackThreadTs
+    ticket.source_thread_id ?? undefined,  // slackThreadTs
+    // No thread yet: reply under the customer's own message (Slack, Discord).
+    ticket.source_thread_id ? undefined : (ticket.source_message_id ?? undefined)
   )
 }
 
@@ -134,11 +134,13 @@ export async function postReplyAction(
     return null
   })
 
-  // Save reply
+  // Saved either way, so staff keep what they wrote; if it never reached the
+  // person, say so rather than showing it as sent.
   await addTicketReply(ticketId, staffName, content, postedMessageId ?? undefined)
 
   refresh()
-  return null
+  const notPosted = notPostedMessage(ticket.source_platform, postedMessageId)
+  return notPosted ? { error: notPosted } : null
 }
 
 const UpdateDraftSchema = z.object({
@@ -171,6 +173,7 @@ export async function updateAIDraftAction(
   const ticket = await getTicketById(ticketId, orgId)
   if (!ticket) return { error: 'Ticket not found' }
 
+  let notPosted: string | null = null
   if (action === 'approve') {
     await updateTicketAIDraftStatus(ticketId, 'approved')
     // Post the approved draft to every platform, not just GitHub — this was
@@ -184,6 +187,7 @@ export async function updateAIDraftAction(
         return null
       })
       await keepPostedAnswer(ticketId, ticket.ai_draft, postedMessageId)
+      notPosted = notPostedMessage(ticket.source_platform, postedMessageId)
     }
   } else if (action === 'override') {
     await updateTicketAIDraftStatus(ticketId, 'overridden')
@@ -201,8 +205,9 @@ export async function updateAIDraftAction(
       return null
     })
     await keepPostedAnswer(ticketId, newDraft, postedMessageId)
+    notPosted = notPostedMessage(ticket.source_platform, postedMessageId)
   }
 
   refresh()
-  return null
+  return notPosted ? { error: notPosted } : null
 }

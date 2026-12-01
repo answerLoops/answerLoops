@@ -14,6 +14,14 @@ import {
   linkCardSchema,
   parseGenuiResult,
   stepsSchema,
+  checklistSchema,
+  keyFactsSchema,
+  timelineSchema,
+  comparisonSchema,
+  codeSnippetSchema,
+  sourceLinksSchema,
+  SOURCE_LINKS_TOOL_NAME,
+  type SourceLinksData,
 } from '@/lib/widget/genui'
 import {
   CalloutCard,
@@ -23,15 +31,23 @@ import {
   FollowUpsCard,
   LinkCard,
   StepsCard,
+  ChecklistCard,
+  KeyFactsCard,
+  TimelineCard,
+  ComparisonCard,
+  CodeSnippetCard,
+  SourceLinksRow,
   WidgetActionsProvider,
 } from './genui-cards'
 import { ChatMarkdown } from './chat-markdown'
 import { QuestionBox, hasFinePointer } from './question-box'
 import { useFollowLatest } from './use-follow-latest'
+import { GAP_CLASS, threadLayout, type RowLayout } from '@/lib/widget/thread-layout'
 import { REPLY_FAILURE_COPY, classifyReplyFailure, type ReplyFailure } from '@/lib/widget/reply-failure'
 import { AnswerFeedback, type AnswerFeedbackConfig } from './answer-feedback'
 import { CopyReply } from './copy-reply'
-import { LogoAvatar, WelcomeAvatar } from './welcome-avatar'
+import { WelcomeAvatar } from './welcome-avatar'
+import { AssistantAvatar, PoweredBy, REPLY_BUBBLE_CLASS, VISITOR_BUBBLE_CLASS, WelcomeCard, WidgetHeader } from './widget-frame'
 import { followUpCallIds, latestFollowUpCallId } from '@/lib/widget/follow-up-thread'
 import {
   isWidgetLeadSignal,
@@ -74,6 +90,11 @@ interface WidgetChatProps {
    * post-turn lookup or the answers changes unless the server turns it on.
    */
   answerFlagsEnabled?: boolean
+  /**
+   * Whether replies show links to the knowledge-base pages they drew on (the
+   * owner's switch, on a plan that includes it). Off by default.
+   */
+  sourceLinksEnabled?: boolean
 }
 
 /**
@@ -110,6 +131,66 @@ function useGenuiRenderers() {
         if (status !== 'complete') return <CardSkeleton />
         const data = parseGenuiResult(result, stepsSchema)
         return data ? <StepsCard data={data} /> : null
+      },
+    },
+    []
+  )
+  useRenderTool(
+    {
+      name: GENUI_TOOL_NAMES.checklist,
+      parameters: checklistSchema,
+      render: ({ status, result }) => {
+        if (status !== 'complete') return <CardSkeleton />
+        const data = parseGenuiResult(result, checklistSchema)
+        return data ? <ChecklistCard data={data} /> : null
+      },
+    },
+    []
+  )
+  useRenderTool(
+    {
+      name: GENUI_TOOL_NAMES.keyFacts,
+      parameters: keyFactsSchema,
+      render: ({ status, result }) => {
+        if (status !== 'complete') return <CardSkeleton />
+        const data = parseGenuiResult(result, keyFactsSchema)
+        return data ? <KeyFactsCard data={data} /> : null
+      },
+    },
+    []
+  )
+  useRenderTool(
+    {
+      name: GENUI_TOOL_NAMES.timeline,
+      parameters: timelineSchema,
+      render: ({ status, result }) => {
+        if (status !== 'complete') return <CardSkeleton />
+        const data = parseGenuiResult(result, timelineSchema)
+        return data ? <TimelineCard data={data} /> : null
+      },
+    },
+    []
+  )
+  useRenderTool(
+    {
+      name: GENUI_TOOL_NAMES.comparison,
+      parameters: comparisonSchema,
+      render: ({ status, result }) => {
+        if (status !== 'complete') return <CardSkeleton />
+        const data = parseGenuiResult(result, comparisonSchema)
+        return data ? <ComparisonCard data={data} /> : null
+      },
+    },
+    []
+  )
+  useRenderTool(
+    {
+      name: GENUI_TOOL_NAMES.codeSnippet,
+      parameters: codeSnippetSchema,
+      render: ({ status, result }) => {
+        if (status !== 'complete') return <CardSkeleton />
+        const data = parseGenuiResult(result, codeSnippetSchema)
+        return data ? <CodeSnippetCard data={data} /> : null
       },
     },
     []
@@ -206,10 +287,8 @@ function sleep(ms: number): Promise<void> {
 type ToolCallLike = NonNullable<Extract<Message, { role: 'assistant' }>['toolCalls']>[number]
 
 const EMPTY_QUESTIONS: string[] = []
-
-const AssistantAvatar = ({ logoUrl }: { logoUrl: string | null }) => (
-  <LogoAvatar logoUrl={logoUrl} size={24} className="mr-2 mt-0.5" testId="reply-avatar" />
-)
+// For a message the chat draws nothing for; MessageRow returns null for it anyway.
+const HIDDEN_ROW: RowLayout = { gap: 'none', avatar: false }
 
 /**
  * Shown in the conversation when a reply did not come through: plain words for
@@ -288,7 +367,15 @@ interface MessageRowProps {
   answerToken: string | null
   // False while this reply is still arriving: no Copy button until it is complete.
   complete: boolean
+  // Gap above this row and whether its reply text gets the avatar (lib/widget/thread-layout.ts).
+  layout: RowLayout
+  // Whether the owner has source links switched on. Checked here as well as on
+  // the server, so switching them off hides them on saved replies too.
+  sourceLinks: boolean
 }
+
+/** Holds the avatar's place for a reply that continues a run, so it lines up under the first. */
+const AvatarSpace = () => <span className="mr-2 w-6 shrink-0" aria-hidden="true" />
 
 /**
  * One chat row. Memoised: while a reply streams, only the message being
@@ -296,15 +383,15 @@ interface MessageRowProps {
  * instead of the whole thread re-rendering on each token.
  */
 const MessageRow = memo(
-  function MessageRow({ message, toolResults, logoUrl, feedback, answerToken, complete }: MessageRowProps) {
+  function MessageRow({ message, toolResults, logoUrl, feedback, answerToken, complete, layout, sourceLinks }: MessageRowProps) {
     const renderToolCall = useRenderToolCall()
     // The rendered reply, so Copy takes the text the visitor reads.
     const bubbleRef = useRef<HTMLDivElement>(null)
 
     if (message.role === 'user') {
       return (
-        <div className="flex justify-end">
-          <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-brand-600 px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap break-words text-on-brand">
+        <div className={`flex justify-end ${GAP_CLASS[layout.gap]}`}>
+          <div className={VISITOR_BUBBLE_CLASS}>
             {typeof message.content === 'string' ? message.content : ''}
           </div>
         </div>
@@ -314,42 +401,52 @@ const MessageRow = memo(
 
     const text = typeof message.content === 'string' ? message.content : ''
     const cards: ReactElement[] = []
+    let sources: SourceLinksData | null = null
     for (const toolCall of (message.toolCalls ?? []) as ToolCallLike[]) {
       const result = toolResults[toolCall.id]
+      // The Sources row is not a card: it is drawn under the reply, below.
+      if (toolCall.function.name === SOURCE_LINKS_TOOL_NAME) {
+        if (sourceLinks && result !== undefined) sources = parseGenuiResult(result, sourceLinksSchema)
+        continue
+      }
       const rendered = renderToolCall({
         toolCall,
         toolMessage: result === undefined ? undefined : { id: `${toolCall.id}-result`, role: 'tool', toolCallId: toolCall.id, content: result },
       })
       if (rendered) cards.push(<div key={toolCall.id} className="flex justify-start">{rendered}</div>)
     }
-    if (!text && cards.length === 0) return null
+    // Only once the reply has finished arriving, like Copy.
+    const sourcesRow = complete && sources ? <SourceLinksRow data={sources} /> : null
+    if (!text && cards.length === 0 && !sourcesRow) return null
 
     return (
-      <>
+      <div className={`space-y-1.5 ${GAP_CLASS[layout.gap]}`}>
         {text && (
           // `group` lets the Copy button appear while the reply is hovered or focused.
           <div className="group">
-            <div className="flex justify-start">
-              <AssistantAvatar logoUrl={logoUrl} />
-              <div
-                ref={bubbleRef}
-                className="max-w-[80%] rounded-2xl rounded-bl-sm bg-gray-100 px-3 py-2 text-xs leading-relaxed break-words text-gray-800"
-              >
+            {/* Copy sits beside the bubble's bottom edge with a mouse (hidden until hover, so it
+                takes no space between messages) and wraps below it on a touch screen. */}
+            <div className="flex flex-wrap items-end justify-start">
+              {layout.avatar ? <AssistantAvatar logoUrl={logoUrl} /> : <AvatarSpace />}
+              <div ref={bubbleRef} className={REPLY_BUBBLE_CLASS}>
                 <ChatMarkdown text={text} />
               </div>
+              {/* Only on the reply's text, never on a card-only message, and only once it has finished arriving. */}
+              {complete && <CopyReply bubbleRef={bubbleRef} />}
             </div>
-            {/* Only on the reply's text, never on a card-only message, and only once it has finished arriving. */}
-            {complete && <CopyReply bubbleRef={bubbleRef} />}
           </div>
         )}
         {text && feedback && answerToken && <AnswerFeedback config={feedback} answerToken={answerToken} />}
+        {sourcesRow}
         {cards.length > 0 && <div className="space-y-2 pl-8">{cards}</div>}
-      </>
+      </div>
     )
   },
   (prev, next) => {
     if (prev.canReply !== next.canReply || prev.logoUrl !== next.logoUrl || prev.complete !== next.complete) return false
+    if (prev.layout.gap !== next.layout.gap || prev.layout.avatar !== next.layout.avatar) return false
     if (prev.feedback !== next.feedback || prev.answerToken !== next.answerToken) return false
+    if (prev.sourceLinks !== next.sourceLinks) return false
     if (prev.message === next.message && prev.toolResults === next.toolResults) return true
     const a = prev.message
     const b = next.message
@@ -387,6 +484,7 @@ function readStoredChat(widgetToken: string): StoredChat {
 
 /** What the embed script (public/widget.js) posts into the chat each time the panel opens. */
 const PANEL_OPENED_MESSAGE = 'answerloops:panel-opened'
+const PANEL_LAYOUT_MESSAGE = 'answerloops:panel-layout'
 
 const subscribeNever = () => () => {}
 const readStoredOnServer = () => NOT_LOADED
@@ -404,6 +502,7 @@ export function WidgetChat({
   logoUrl = null,
   brandStyle = null,
   answerFlagsEnabled = false,
+  sourceLinksEnabled = false,
 }: WidgetChatProps) {
   const visitorId = useMemo(() => getOrCreateVisitorId(), [])
 
@@ -428,6 +527,7 @@ export function WidgetChat({
         logoUrl={logoUrl}
         brandStyle={brandStyle}
         answerFlagsEnabled={answerFlagsEnabled}
+        sourceLinksEnabled={sourceLinksEnabled}
       />
     </CopilotKitProvider>
   )
@@ -447,6 +547,7 @@ function WidgetChatBody({
   logoUrl,
   brandStyle,
   answerFlagsEnabled,
+  sourceLinksEnabled,
 }: {
   widgetToken: string
   renderToken: string
@@ -461,6 +562,7 @@ function WidgetChatBody({
   logoUrl: string | null
   brandStyle: Record<string, string> | null
   answerFlagsEnabled: boolean
+  sourceLinksEnabled: boolean
 }) {
   // The scrolling conversation area. Held in state (set by a callback ref)
   // because it only appears once the saved conversation has been read.
@@ -527,6 +629,25 @@ function WidgetChatBody({
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  // On a phone the embed script shows the chat full screen and puts its own
+  // close button over the top-right corner of this page, so the visitor can
+  // always close the chat from the host page. It says when that is the case
+  // (this page cannot tell from its own width), and the header keeps that
+  // corner clear. Starts false, so the server and first client render match.
+  const [fullScreen, setFullScreen] = useState(false)
+  useEffect(() => {
+    if (window.parent === window) return
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent) return
+      const data: unknown = event.data
+      if (typeof data !== 'object' || data === null) return
+      const { type, fullScreen: value } = data as { type?: unknown; fullScreen?: unknown }
+      if (type === PANEL_LAYOUT_MESSAGE && typeof value === 'boolean') setFullScreen(value)
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
   }, [])
 
   function changeInput(value: string) {
@@ -943,6 +1064,23 @@ function WidgetChatBody({
   const gatePassed = emailSubmitted || stored.restored.length > 0 || stored.pending !== null
 
   const lastMessage = messages[messages.length - 1]
+  // The reply being written while a run is going: the newest assistant message
+  // after the visitor's latest question, even when a card's result has arrived
+  // after it. Before the new reply's first words there is none, so the previous
+  // reply stays complete (it keeps Copy and its Sources) while the dots show.
+  const replyInProgressId = useMemo(() => {
+    if (!isLoading) return undefined
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === 'user') return undefined
+      if (messages[i].role === 'assistant') return messages[i].id
+    }
+    return undefined
+  }, [isLoading, messages])
+  // Spacing and avatar placement for each drawn message (lib/widget/thread-layout.ts).
+  const rowLayouts = useMemo(() => threadLayout(messages as Message[]), [messages])
+  // Anything drawn after the messages (typing dots, notices) starts a new turn;
+  // with no messages yet it needs no gap.
+  const afterThreadGap = rowLayouts.size > 0 ? GAP_CLASS.change : GAP_CLASS.none
   // The dots only fill the gap before the reply starts; once text or a card
   // is streaming, the message itself is the progress indicator.
   const showTyping = isLoading && (!lastMessage || lastMessage.role !== 'assistant')
@@ -959,15 +1097,7 @@ function WidgetChatBody({
       style={brandStyle ? (brandStyle as CSSProperties) : undefined}
       data-brand-colored={brandStyle ? 'true' : undefined}
     >
-      {/* Header */}
-      <div className="flex items-center gap-2.5 px-4 py-3 border-b border-gray-100 bg-white shrink-0">
-        {/* A light tint of the brand color, like the reply avatars: the logo mark is dark,
-              so it stays visible on any brand color, including a very dark one. */}
-        <LogoAvatar logoUrl={logoUrl} size={28} testId="header-avatar" />
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold text-gray-900 text-sm truncate">{title ?? `${orgName} Support`}</p>
-          <p className="text-xs text-green-500 font-medium">Online</p>
-        </div>
+      <WidgetHeader title={title} orgName={orgName} logoUrl={logoUrl} reserveCloseCorner={fullScreen}>
         {ready && messages.length > 0 && (
           <button
             type="button"
@@ -982,7 +1112,7 @@ function WidgetChatBody({
             <span className="max-[300px]:hidden">New chat</span>
           </button>
         )}
-      </div>
+      </WidgetHeader>
 
       {/* Nothing below until this browser's saved conversation has been read. */}
       {!ready ? (
@@ -1026,38 +1156,14 @@ function WidgetChatBody({
           {/* Messages. The wrapper positions "Jump to latest" over the bottom of
               the conversation, just above the question box. */}
           <div className="relative flex min-h-0 flex-1 flex-col">
-          <div ref={setThreadEl} className="flex-1 overflow-y-auto px-4 py-4 space-y-3" data-testid="chat-thread">
+          <div ref={setThreadEl} className="flex-1 overflow-y-auto px-4 py-4" data-testid="chat-thread">
             {messages.length === 0 && (
-              <div
-                className="-mx-4 -mt-4 bg-gradient-to-b from-brand-50 to-white px-5 pb-5 pt-9 text-center"
-                data-testid="welcome-card"
-              >
-                <div className="mb-3">
-                  <WelcomeAvatar logoUrl={logoUrl} />
-                </div>
-                <h2 className="mx-auto max-w-[20rem] break-words text-base font-semibold leading-snug text-gray-900">
-                  {welcome ?? '👋 Hi! How can I help you today?'}
-                </h2>
-                {starterQuestions.length > 0 && (
-                  <div className="mt-5 flex flex-wrap justify-center gap-2" data-testid="starter-questions">
-                    {starterQuestions.map((question) => (
-                      <button
-                        key={question}
-                        type="button"
-                        onClick={() => sendMessage(question)}
-                        disabled={isLoading}
-                        className="min-h-11 max-w-full break-words rounded-2xl border border-brand-300 bg-white px-3.5 py-2.5 text-center text-xs font-medium leading-snug text-gray-800 shadow-sm transition-colors hover:border-brand-400 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-focus focus-visible:ring-offset-2 disabled:opacity-50"
-                      >
-                        {question}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <WelcomeCard welcome={welcome} logoUrl={logoUrl} starterQuestions={starterQuestions} onPick={sendMessage} disabled={isLoading} />
             )}
 
             {messages.map((m) => (
               <MessageRow
+                layout={rowLayouts.get(m.id) ?? HIDDEN_ROW}
                 key={m.id}
                 message={m}
                 toolResults={toolResultsByMessage.get(m.id) ?? EMPTY_RESULTS}
@@ -1065,18 +1171,26 @@ function WidgetChatBody({
                 logoUrl={logoUrl}
                 feedback={feedbackConfig}
                 answerToken={answerTokens[m.id] ?? null}
-                complete={!(isLoading && m.id === lastMessage?.id)}
+                complete={m.id !== replyInProgressId}
+                sourceLinks={sourceLinksEnabled}
               />
             ))}
 
-            {showTyping && !retrying && <TypingIndicator logoUrl={logoUrl} />}
+            {/* What follows the conversation starts a new speaker's turn, so it gets the larger gap. */}
+            {showTyping && !retrying && (
+              <div className={afterThreadGap}>
+                <TypingIndicator logoUrl={logoUrl} />
+              </div>
+            )}
 
             {shownFailure && (
-              <ReplyFailedBubble failure={shownFailure} logoUrl={logoUrl} retrying={retrying} onRetry={retryLast} />
+              <div className={afterThreadGap}>
+                <ReplyFailedBubble failure={shownFailure} logoUrl={logoUrl} retrying={retrying} onRetry={retryLast} />
+              </div>
             )}
 
             {sessionExpired && (
-              <div className="space-y-3 px-2 text-center" data-testid="session-expired">
+              <div className={`space-y-3 px-2 text-center ${afterThreadGap}`} data-testid="session-expired">
                 <output className="block break-words text-xs leading-relaxed text-gray-600" aria-live="polite">
                   This chat session timed out. Start a new one to keep going.
                 </output>
@@ -1091,7 +1205,7 @@ function WidgetChatBody({
             )}
 
             {failurePrompt && (
-              <div className="rounded-xl border border-brand-100 bg-brand-50 px-3 py-2.5 space-y-2" data-testid="failure-lead-prompt">
+              <div className={`rounded-xl border border-brand-100 bg-brand-50 px-3 py-2.5 space-y-2 ${afterThreadGap}`} data-testid="failure-lead-prompt">
                 <p className="break-words text-xs text-gray-700">{ON_FAILURE_PROMPT_COPY[failurePrompt.signal]}</p>
                 {failureEmailError && (
                   <p className="break-words text-[0.6875rem] text-red-500">{failureEmailError}</p>
@@ -1150,9 +1264,7 @@ function WidgetChatBody({
               busy={isLoading}
               boxRef={questionBoxRef}
             />
-            {showBranding && (
-              <p className="text-center text-[0.625rem] text-gray-300 mt-2">Powered by answerLoops</p>
-            )}
+            {showBranding && <PoweredBy />}
           </div>
         </>
       )}

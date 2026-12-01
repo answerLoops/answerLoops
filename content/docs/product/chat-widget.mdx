@@ -60,15 +60,15 @@ On Standard there is no thumbs-down and no Review queue, so neither is collected
 
 ## Set it up
 
-<Steps>
-  <Step>
+<SetupTour id="widget-setup" label="Set up the chat widget">
+  <TourStep title="Allow your domain">
     ### Allow your domain
 
     Go to **Settings → Widget** and add your website or documentation domain under **Allowed domains**, then select **Save domains**. See [Restricting where the widget works](#restricting-where-the-widget-works).
 
     **What you should see:** the domain listed under Allowed domains. Until at least one domain is listed, the widget will not load on any site.
-  </Step>
-  <Step>
+  </TourStep>
+  <TourStep title="Copy the embed snippet">
     ### Copy the embed snippet
 
     In the same **Widget** tab, copy the embed snippet. It looks like this:
@@ -76,22 +76,22 @@ On Standard there is no thumbs-down and no Review queue, so neither is collected
     ```html
     <script src="https://your-instance.example.com/widget.js" data-widget-id="..."></script>
     ```
-  </Step>
-  <Step>
+  </TourStep>
+  <TourStep title="Paste it into your site">
     ### Paste it into your site
 
     Paste it into your site's HTML before the closing `</body>` tag, or follow the steps for your platform below.
 
     **What you should see:** a chat bubble at the bottom right of pages where you installed the snippet. Visitors select it to open the chat panel.
-  </Step>
-  <Step>
+  </TourStep>
+  <TourStep title="Preview and test">
     ### Preview and test
 
     Select **Preview widget** in Settings to try it without any extra configuration, then ask a question your articles cover. Open **Knowledge Base → Knowledge coverage** (also linked from **Settings → Widget**) to see exactly which articles the widget can answer from.
 
     **What you should see:** an answer drawn from your articles. If the panel instead says the widget is not enabled for a domain, add that domain under Allowed domains.
-  </Step>
-</Steps>
+  </TourStep>
+</SetupTour>
 
 ## Adding it by platform
 
@@ -223,13 +223,17 @@ On Pro and above, **Settings → Widget → Widget appearance** lets you make th
 | Starter questions | Up to four short questions shown as buttons under the greeting when the chat opens. Tapping one sends it as the visitor's first question, and the buttons disappear once the conversation has started. A **Show starter questions** switch hides them without deleting your questions, so you can turn them back on later. | One per line, up to 4, each up to 80 characters. |
 | Logo | Your own picture in place of the answerLoops mark: in the chat header, at the top of the welcome screen, beside every reply and on the chat bubble that opens the widget. | PNG, JPEG or WebP, up to 1 MB. See [Your logo](#your-logo). |
 | Follow-up questions | A **Suggest follow-up questions** switch, on by default. After some answers the chat offers two or three questions the visitor might ask next. See [Follow-up questions](#follow-up-questions). | On or off. |
+| Source links | A **Show source links under answers** switch, off by default. Each answer lists up to three of your published pages it drew on. See [Source links](#source-links). | On or off. |
+| Window size | **Small** (380 × 580), **Medium** (440 × 680) or **Large** (520 × 760). Small by default. The window always shrinks to fit the visitor's browser, and fills the screen on a phone. A new size shows on your site within about a minute, with no change to the snippet. | Small, Medium or Large. |
 | Brand color | Used for the chat header icon, the visitor's message bubbles, buttons, answer cards and the chat bubble that opens the widget. | A full hex color such as `#1a73e8`. |
 
 The title, welcome message and starter questions are shown as plain text, so any markup you type appears exactly as written. The text that sits on top of your color is chosen automatically, white or dark, whichever reads better, so a very light or very dark color never produces text that is hard to read. The settings page shows a sample of it as you choose.
 
-**Save appearance** applies your choices to the live widget within about a minute, with no change to the snippet on your site. **Reset to default** returns the title, welcome message, starter questions and color to the answerLoops defaults, and turns the starter-questions and follow-up switches back on. Only owners and admins can change these settings.
+A **Live preview** beside the controls (below them on a narrow screen) shows the chat as visitors will see it and updates as you type: the header with your title and logo, the welcome card with your starter questions, and, under **Conversation**, a sample question and answer with a card, follow-up questions and source links when those are switched on. It is only a picture: nothing in it can be clicked, and nothing changes on your site until you save. On Standard it shows the answerLoops look and branding that visitors get.
 
-On Standard the controls are shown locked with an upgrade button, the widget keeps the answerLoops look and shows no starter questions or follow-up questions, whatever the switches say. Pro and Enterprise include it, together with removing the answerLoops branding. Self-hosted installs have it unlocked.
+**Save appearance** applies your choices to the live widget within about a minute, with no change to the snippet on your site. **Reset to default** returns the title, welcome message, starter questions and color to the answerLoops defaults, turns the starter-questions and follow-up switches back on, turns source links off, and sets the window back to Small. Only owners and admins can change these settings.
+
+On Standard the controls are shown locked with an upgrade button, the widget keeps the answerLoops look and shows no starter questions, follow-up questions or source links and uses the Small window, whatever the settings say. Pro and Enterprise include it, together with removing the answerLoops branding. Self-hosted installs have it unlocked.
 
 ### Your logo
 
@@ -258,7 +262,17 @@ Subdomains of a listed domain are included, so `example.com` also covers `suppor
 
 If the panel says it could not confirm which site it is embedded on, the page is blocking referrer information; loading the page over HTTPS usually resolves it.
 
-Only workspace owners and admins can change the allowed domains or regenerate the token. Members can see the embed snippet but not alter where it works. Usage limits apply independently of the allowlist.
+Only workspace owners and admins can change the allowed domains or regenerate the token. Members can see the embed snippet but not alter where it works.
+
+### What the allowed domains control
+
+The allowed-domains list controls which websites can display the widget in a browser. The chat panel opens inside the frame the snippet adds to a page on one of your listed domains. Opening the panel's own address as a separate tab, or loading it any other way, shows a short message explaining that the chat opens inside the chat panel on a website. The **Preview widget** link in Settings, and on a self-hosted instance any page on the instance's own domain, can also open the panel as its own tab.
+
+How much the widget is used is bounded separately from the allowed domains, by these limits:
+
+- **Per-visitor and per-widget rate limits** on questions and on panel loads. See [Rate limits and input caps](#rate-limits-and-input-caps).
+- **Your plan's monthly AI reply allowance**, which every widget answer counts toward. See [Billing plans](/docs/reference/billing-plans).
+- **Your daily answer limit**, set under **Settings → Widget → Daily answer limit**, up to 3,000 answers a day. Owners and admins are emailed at 80% of the limit and when it is reached.
 
 ### Documentation sites
 
@@ -355,6 +369,14 @@ A **public name** is a stable label for your widget, such as `acme-support`, tha
 
 A public name is as visible as the token and grants nothing more. The allowed-domains list still decides where the widget loads. Names are unique across the instance, so one that another workspace holds is refused. Snippets that carry the token keep working until it expires or is regenerated. Clearing the name stops the widget loading on any page that still uses it. Only owners and admins can set or clear it.
 
+## On phones
+
+When the browser is 480 pixels wide or narrower, which covers phones held upright, the open chat fills the whole screen instead of floating above the chat button. It is sized to the part of the screen the visitor can actually see, so the question box stays above the browser's address bar and toolbar as they slide in and out. Your chosen window size applies on wider screens only.
+
+While the chat is full screen, the chat button stays on top of it, moved to the top-right corner and showing a close icon. The button belongs to your page, not to the chat, so the visitor can always close the chat with it, even while the chat is still loading, has lost its connection, or has refused to load because your site is not on the allowed domains list. **Esc** closes it too, on a phone with a keyboard.
+
+The embed script tells the chat whether it is full screen, so the chat keeps that corner of its header clear for the button. The message carries only that yes or no, is sent only to your answerLoops address, and is sent again if the browser crosses the 480-pixel width, for example when a tablet is turned.
+
 ## Typing a question
 
 The question box grows as the visitor types, up to about five lines, and then scrolls inside itself. **Enter** sends the question and **Shift+Enter** starts a new line. While a visitor is composing characters with an input method, for example in Japanese or Chinese, Enter confirms the characters and does not send. Questions have the same length limit as before, and the box simply stops accepting characters at the limit.
@@ -368,6 +390,10 @@ The visitor can start typing their next question while an answer is still arrivi
 ## Reply formatting
 
 Reply text shows bold, italic, inline code, short lists and links as formatted text. Nothing else in a reply is interpreted: images, headings, tables and HTML never appear, and a link must be `http` or `https`, opening in a new tab.
+
+Paragraphs and lists inside a reply are evenly spaced, and a long list item wraps under its own text rather than under its bullet or number. Messages from the same side sit close together, with a larger gap when the conversation passes between your visitor and the assistant. When the assistant sends several messages in a row, such as a reply followed by a card, they share one avatar beside the first. Replies are kept to a comfortable line length when the chat is wide, and use the full width on a phone.
+
+Your visitors' messages use your brand color, with text in white or near-black, whichever reads better. Links and other brand-colored text in replies use a shade of your brand color that stays readable on the chat's light backgrounds, so a very pale brand color gets a darker shade of itself.
 
 ## Copying a reply
 
@@ -426,6 +452,19 @@ After some answers the chat can offer two or three short questions the visitor m
 
 On Standard the switch is shown locked and the chat never offers follow-up questions. Turning the switch off, or a plan without it, means the assistant is not told about the feature at all.
 
+## Source links
+
+On Pro and above you can show where an answer came from. Turn on **Show source links under answers** in **Settings → Widget → Widget appearance**, and each reply that drew on your knowledge base gets a small **Sources** row under it, with up to three links to the pages it used, in the order it used them. It is off by default, and turning it off removes the row straight away, including from conversations visitors saved earlier.
+
+- **Only pages with a web address.** A link is shown for a published article you imported from a web page by its address (**Knowledge Base → Import → From URL**). Hand-written articles, uploaded files, synced docs and articles made from tickets have no public page, so they are left out rather than listed without a link. When none of the articles an answer used qualifies, no row is shown. If your docs were uploaded as files, import them by web address to get links.
+- **Never internal content.** Unpublished articles and articles replaced by a newer version never appear.
+- **One link per page.** A page imported as several sections is linked once.
+- **Plain, quiet links.** Each link shows the article's title as plain text, shortened when long, in your brand color, and opens in a new tab. The row wraps onto more lines on a narrow screen.
+- **After the reply.** The row appears once the reply has finished arriving. Replies restored from an earlier visit keep their links.
+- **It doesn't change the answer.** answerLoops adds the links after the reply is written; the assistant isn't told about them and answers the same either way.
+
+On Standard the switch is shown locked and no links are shown.
+
 ## Flagging an answer
 
 On Pro and above, each answer in the chat has a thumbs-up and a thumbs-down under it, so a visitor can say when an answer helped or when it was wrong, even if it cited one of your articles.
@@ -450,14 +489,23 @@ A workspace can collect at most 200 flags a day.
 Besides text, the assistant can answer with a small set of prebuilt cards when one is clearer than a paragraph:
 
 - **Steps** — a numbered how-to for setup and troubleshooting sequences.
+- **Checklist** — things to have in place before starting, such as requirements or prerequisites, in any order. Visitors can tick items off as they go; the ticks are only for them, are never saved or sent anywhere, and are gone after a reload. Items are plain text, with no links.
+- **Key facts** — two to four important numbers that answer a question, such as limits, response times or counts, each shown large in your brand color with a short label under it. Facts sit side by side when the visitor uses a mouse or trackpad and stack on touch screens. It is only used when every value is a number from your knowledge base, never for a single number or for comparing options. Facts are plain text, with no links.
+- **Timeline** — three to six stages that happen over time, such as how a request is reviewed or the phases of a trial, as one vertical list. Steps are things the visitor does; a timeline is what happens to them. When your articles or the visitor's own message make it clear which stage they are at, that stage is marked **Now** and highlighted in your brand color, earlier stages show a check, and later ones are quieter. Stages are plain text, with no links, and never include a date or duration your articles don't state.
+- **Comparison** — two to four options side by side, such as plans or versions, each with a title, an optional headline value like a price, and a few short points. It is only used when your articles describe every option, never for a single one. The assistant can highlight one option with your brand color and a label such as **Recommended** when your articles recommend it or the visitor's needs clearly point to it. Options sit side by side when the visitor uses a mouse or trackpad and stack on touch screens. There are no links in a comparison; links stay in the link card.
+- **Code snippet** — a command, embed snippet or configuration line in a monospace box with a **Copy** button. Every line of the code must appear in your knowledge base articles, so the assistant can only show code you wrote, never code of its own. The code is shown exactly as written, never run or turned into links, and long lines scroll sideways inside the box. Copy puts the exact code on the clipboard and the button reads **Copied** for a moment; it works with the keyboard and screen readers. Snippets are limited to 2,000 characters.
 - **Quick replies** — tappable options when a question is ambiguous. Tapping one sends it as the visitor's next message.
 - **Callout** — a highlighted tip, warning or confirmation.
 - **Link card** — a card pointing to a page from your knowledge base.
 - **Contact options** — email, phone or support-page buttons when a visitor needs a person.
 
-The assistant only fills in the content of these cards; it never produces markup or code, and the widget draws every card with its own components, so cards match the widget's look and work on mobile. Links and contact details only appear in a card when they are written in your knowledge base articles — the assistant can't invent a URL, email address or phone number. Links must be `https`, and they open in a new tab. If a card's content doesn't pass those checks, the widget shows nothing for it and the text answer stands on its own.
+The assistant only fills in the content of these cards; it never produces markup or code, and the widget draws every card with its own components, so cards match the widget's look and work on mobile. Links and contact details only appear in a card when they are written in your knowledge base articles — the assistant can't invent a URL, email address or phone number. Links must be `https`, and they open in a new tab.
 
-To get contact or link cards, put the addresses and URLs you want visitors to see in your knowledge base articles. There is nothing to configure.
+Figures in any card, such as prices, counts, limits, percentages and durations, also only come from your knowledge base. A figure counts when the same number is in your articles, however it is written: `$1,428`, `1,428` and `1 428` all match `1428`, and `5%` matches `5 percent`. The number itself has to match exactly, so 14 never matches 140 and 1.5 never matches 15. This checks that the number is in your articles, not that it sits next to the right label.
+
+If a card's content doesn't pass these checks, the widget shows nothing for it and the text answer stands on its own. A suggested follow-up question with a figure your articles don't contain is left out on its own, the same as one your articles can't answer.
+
+To get contact or link cards, put the addresses and URLs you want visitors to see in your knowledge base articles, and keep prices and limits up to date there. There is nothing to configure.
 
 ## Rate limits and input caps
 

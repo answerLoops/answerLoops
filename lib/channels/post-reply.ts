@@ -1,7 +1,9 @@
+import { githubReference } from '@/lib/github/reference'
 import { logger } from '@/lib/logger'
 import { sendToChannel } from '@/lib/discord/send'
 import { sendToSlackChannel } from '@/lib/slack/send'
 import { sendToTelegramChat } from '@/lib/telegram/send'
+import { telegramReplyTarget } from '@/lib/telegram/message-id'
 import { sendEmailReply } from '@/lib/email/reply'
 import { sendToGoogleChatSpace } from '@/lib/google-chat/send'
 import { postToDiscourseTopic } from '@/lib/discourse/send'
@@ -30,9 +32,14 @@ export async function postReply(
   // param, but wrong for Slack, which always needs the real channel id in
   // `channel` plus thread_ts as its own field. See lib/slack/send.ts.
   slackChannelId?: string,
-  slackThreadTs?: string
+  slackThreadTs?: string,
+  // Slack and Discord: the customer's own message, given only when the ticket
+  // has no thread. The reply goes under it (a Slack thread on that message, a
+  // Discord reply to it) rather than as a new message in the channel, so the
+  // conversation stays in one place.
+  replyToMessageId?: string
 ): Promise<string | null> {
-  if (platform === 'slack') return sendToSlackChannel(slackChannelId ?? channelId, content, orgId, slackThreadTs)
+  if (platform === 'slack') return sendToSlackChannel(slackChannelId ?? channelId, content, orgId, slackThreadTs ?? replyToMessageId)
   if (platform === 'google_chat') {
     // channelId here is "thread id if in a thread, else space id" (the
     // Discord-style convention every caller already passes) — a Google Chat
@@ -43,7 +50,12 @@ export async function postReply(
     const spaceName = isThread ? channelId.split('/threads/')[0] : channelId
     return sendToGoogleChatSpace(spaceName, content, isThread ? channelId : undefined)
   }
-  if (platform === 'telegram') return sendToTelegramChat(channelId, content, orgId)
+  if (platform === 'telegram') {
+    // A thread is stored as telegram:<chat>:<message>, not a chat id: send to
+    // that chat, as a reply to that message (lib/telegram/message-id.ts).
+    const { chatId, replyToMessageId } = telegramReplyTarget(channelId)
+    return sendToTelegramChat(chatId, content, orgId, replyToMessageId)
+  }
   // channelId here is the Discourse topic id — every caller passes
   // `threadId ?? channelId` and the ingest route sets threadId to the topic
   // id, so a reply is always a new post appended to that topic.
@@ -70,7 +82,7 @@ export async function postReply(
   // integration configured) or 404 against Discord's API using an
   // "owner/repo" string as a channel id.
   if (platform === 'github') return null
-  return sendToChannel(channelId, content, orgId)
+  return sendToChannel(channelId, content, orgId, replyToMessageId)
 }
 
 // Google Chat's own client shows "[App] is not responding" to everyone in
@@ -98,20 +110,26 @@ export async function sendKeepAlive(platform: Platform, channelId: string, orgId
   }
 }
 
-// GitHub's equivalent of postReply above — posts an issue comment instead
-// of a channel message. Kept as a separate function rather than overloading
-// postReply's channelId param a fifth way (it already does double duty as
-// "thread-id-or-channel-id" for Discord/Slack/Google Chat).
+// GitHub's equivalent of postReply above: a comment on the issue, pull
+// request or discussion the ticket belongs to. Kept as a separate function
+// rather than overloading postReply's channelId param a fifth way (it already
+// does double duty as "thread-id-or-channel-id" for Discord/Slack/Google Chat).
+//
+// Where it goes comes from githubReference(), the same reading the ticket
+// screen uses for its owner/repo#N link: a ticket opened by a comment names
+// its issue, pull request or discussion through its thread id, never through
+// the comment's own id. Issues and pull requests take the comment through the
+// REST issues API; discussions only through GraphQL, which needs the app's
+// Discussions permission to be Read & write. Returns null when nothing was
+// posted, so the caller can tell staff.
 export async function postReplyToGithub(
-  ownerRepoChannelId: string, // ticket.source_channel_id, "owner/repo"
-  sourceMessageId: string,    // ticket.source_message_id, e.g. "github-issue-42"
+  ticket: { source_channel_id: string | null; source_message_id: string | null; source_thread_id?: string | null },
   body: string,
   orgId: number
 ): Promise<string | null> {
-  const [owner, repo] = ownerRepoChannelId.split('/')
-  const parts = sourceMessageId.split('-')
-  const issueNumber = Number(parts[parts.length - 1])
-  if (!owner || !repo || !issueNumber) return null
+  const target = githubReference(ticket)
+  if (!target) return null
+  const { owner, repo, number } = target
 
   try {
     const { getRepoByOwnerAndName } = await import('@/lib/db/queries/github')
@@ -119,10 +137,47 @@ export async function postReplyToGithub(
     const repoRecord = await getRepoByOwnerAndName(owner, repo)
     if (!repoRecord || repoRecord.org_id !== orgId) return null
     const octokit = await getInstallationOctokitById(repoRecord.installation_id)
-    const { data } = await octokit.rest.issues.createComment({ owner, repo, issue_number: issueNumber, body })
+    if (target.kind === 'discussion') return await postDiscussionComment(octokit, owner, repo, number, body)
+    const { data } = await octokit.rest.issues.createComment({ owner, repo, issue_number: number, body })
     return String(data.id)
   } catch (err) {
-    logger.warn('failed to post to github', { module: MOD, error: err })
+    logger.warn('failed to post to github', { module: MOD, kind: target.kind, error: err })
     return null
   }
+}
+
+const DISCUSSION_ID_QUERY = `
+  query($owner: String!, $repo: String!, $number: Int!) {
+    repository(owner: $owner, name: $repo) { discussion(number: $number) { id } }
+  }
+`
+
+const ADD_DISCUSSION_COMMENT = `
+  mutation($discussionId: ID!, $body: String!) {
+    addDiscussionComment(input: { discussionId: $discussionId, body: $body }) { comment { databaseId } }
+  }
+`
+
+async function postDiscussionComment(
+  octokit: Awaited<ReturnType<typeof import('@/lib/github/app').getInstallationOctokitById>>,
+  owner: string,
+  repo: string,
+  number: number,
+  body: string
+): Promise<string | null> {
+  const { githubGraphql } = await import('@/lib/github/graphql')
+  const found = await githubGraphql<{ repository: { discussion: { id: string } | null } | null }>(octokit, DISCUSSION_ID_QUERY, {
+    owner,
+    repo,
+    number,
+  })
+  const discussionId = found.repository?.discussion?.id
+  if (!discussionId) return null
+  const added = await githubGraphql<{ addDiscussionComment: { comment: { databaseId: number } | null } | null }>(
+    octokit,
+    ADD_DISCUSSION_COMMENT,
+    { discussionId, body }
+  )
+  const id = added.addDiscussionComment?.comment?.databaseId
+  return id === undefined ? null : String(id)
 }

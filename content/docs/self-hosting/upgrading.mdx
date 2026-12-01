@@ -60,7 +60,7 @@ This page shows how to move your self-hosted instance to a newer version and how
     docker compose logs app --tail=50
     ```
 
-    Each change appears as an `[migrate] applying` line. If a migration fails, the app stops starting and the log names the file that failed.
+    Each change appears as an `[migrate] applying` line. If a migration fails, the app stops starting and the log names the file that failed. A failed migration leaves nothing half-applied, so once the cause is fixed, the next start applies that file again from the beginning.
   </Step>
   <Step>
     **Verify.** Confirm the app is healthy:
@@ -76,6 +76,16 @@ This page shows how to move your self-hosted instance to a newer version and how
 <Warning>
   Keep your data volume. Never run `docker compose down -v` during an upgrade: it deletes the database volume and everything in it.
 </Warning>
+
+## How migrations are applied
+
+Every time the app starts, it compares the files in its `drizzle/` folder with the migrations already recorded in the database and applies the missing ones in name order.
+
+- **Each migration file is all or nothing.** A file's statements and the record that it ran are saved together in one transaction. If any statement fails, or the app stops partway through, none of that file's changes are kept and it is not marked as applied.
+- **Several app instances can start at once.** When you run more than one app container, or a new deploy starts before the old one stops, only one instance applies migrations at a time. The others wait, then see the files are already applied and skip them, so no migration runs twice. This works whether `DATABASE_URL` is a direct connection or goes through a connection pooler.
+- **Changes that already exist are skipped.** A statement that creates a table, column, index, or constraint that is already there is skipped, and the rest of the file still applies.
+
+Because each file runs inside a transaction, a migration cannot contain statements Postgres refuses inside one, such as `CREATE INDEX CONCURRENTLY` or `VACUUM`. If one does, the app stops starting and the log says so.
 
 ## Check which migrations have run
 

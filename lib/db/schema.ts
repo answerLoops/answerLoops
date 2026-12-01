@@ -92,6 +92,13 @@ export const orgs = pgTable('orgs', {
   // Whether the assistant may suggest follow-up questions after an answer
   // (migration 0081). NULL and true mean on; only an explicit false turns it off.
   widgetFollowUpsEnabled: boolean('widget_follow_ups_enabled'),
+  // Whether each widget reply shows links to the knowledge-base pages it drew
+  // on (migration 0092). Off by default: NULL and false mean off; only an
+  // explicit true turns it on.
+  widgetSourceLinksEnabled: boolean('widget_source_links_enabled'),
+  // The chat window's size (migration 0094): NULL means small (the default);
+  // only 'medium' and 'large' are stored.
+  widgetWindowSize: text('widget_window_size'),
   // When this workspace was last emailed about new website chat leads; limits
   // it to one email per window. See lib/widget/lead-notifications.ts.
   widgetLeadsEmailedAt: timestamp('widget_leads_emailed_at', { withTimezone: true }),
@@ -174,13 +181,24 @@ export const trialClaims = pgTable('trial_claims', {
   endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
 })
 
-export const memberships = pgTable('memberships', {
-  id: serial('id').primaryKey(),
-  userId: integer('user_id').notNull().references(() => users.id),
-  orgId: integer('org_id').notNull().references(() => orgs.id),
-  role: text('role').notNull().default('owner'),
-  createdAt: text('created_at').notNull().default(now),
-})
+// Each user has at most one membership per org: the unique index is what makes
+// joining an org idempotent (see addMember) and lets removal key on
+// (user_id, org_id). Its leading column also serves lookups by user_id.
+// See drizzle/0096_membership_uniqueness.sql.
+export const memberships = pgTable(
+  'memberships',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id').notNull().references(() => users.id),
+    orgId: integer('org_id').notNull().references(() => orgs.id),
+    role: text('role').notNull().default('owner'),
+    createdAt: text('created_at').notNull().default(now),
+  },
+  (t) => [
+    uniqueIndex('memberships_user_org_unique').on(t.userId, t.orgId),
+    index('idx_memberships_org_id').on(t.orgId),
+  ]
+)
 
 // org_id NULL rows are the global defaults; a row with an org_id is that
 // workspace's own target for the priority and takes precedence.
@@ -244,6 +262,15 @@ export const tickets = pgTable(
     // predate the column, and whenever the status moves off needs_human.
     aiDraftSkipReason: text('ai_draft_skip_reason'),
     aiDraftPostedAt: text('ai_draft_posted_at'),
+    // How many times the stuck-ticket sweep has retried this ticket's draft
+    // (the ingest-time run is not counted), and when it last claimed it.
+    // Retries stop at MAX_AI_DRAFT_RETRIES (lib/db/queries/tickets.ts), each
+    // one waiting longer than the last; see drizzle/0097_ai_draft_retry_limit.sql.
+    aiDraftAttempts: integer('ai_draft_attempts').notNull().default(0),
+    aiDraftLastAttemptAt: timestamp('ai_draft_last_attempt_at', { withTimezone: true }),
+    // When the new-ticket notification, push and email went out. Set once by
+    // a conditional update, so a retried draft never announces the ticket again.
+    newTicketNotifiedAt: timestamp('new_ticket_notified_at', { withTimezone: true }),
     priority: text('priority').notNull().default('medium'),
     status: text('status').notNull().default('open'),
     resolutionNotes: text('resolution_notes'),
@@ -371,7 +398,14 @@ export const faqSnapshots = pgTable('faq_snapshots', {
   content: text('content').notNull(),
   ticketCount: integer('ticket_count').notNull(),
   generatedAt: text('generated_at').notNull().default(now),
-})
+  // 'draft' until an owner or admin publishes it; only published snapshots
+  // are served (drizzle/0093_faq_snapshot_review.sql).
+  status: text('status').notNull().default('draft'),
+  publishedAt: text('published_at'),
+  publishedBy: integer('published_by').references(() => users.id, { onDelete: 'set null' }),
+}, (t) => [
+  uniqueIndex('uniq_faq_snapshots_org_draft').on(t.orgId).where(sql`status = 'draft'`),
+])
 
 export const notifications = pgTable('notifications', {
   id: serial('id').primaryKey(),

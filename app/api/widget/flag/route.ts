@@ -15,6 +15,7 @@ import { readBodyCapped } from '@/lib/http/read-body-capped'
 import { clientIp } from '@/lib/http/client-ip'
 import { verifyOriginProxy } from '@/lib/http/origin-guard'
 import { verifyRenderToken } from '@/lib/widget/render-token'
+import { widgetApiCallRejection } from '@/lib/widget/fetch-metadata'
 import { logger } from '@/lib/logger'
 import { getRequestId } from '@/lib/request-id'
 import { isValidWidgetToken } from '@/lib/widget/request-validation'
@@ -30,7 +31,7 @@ import { notifyNewWidgetLead } from '@/lib/widget/lead-notifications'
 
 const MOD = 'api/widget/flag'
 
-// Each call writes a row, so this carries the same abuse controls as the lead
+// Each call writes a row, so this carries the same request limits as the lead
 // route next door: per-token and per-IP rate limits, a body cap, and every
 // stored value cleaned. A workspace also has a daily ceiling on flags
 // (MAX_FLAGS_PER_DAY in lib/db/queries/widget-answer-flags.ts).
@@ -51,12 +52,17 @@ interface Prepared {
 }
 
 // Everything the two methods share, in the order the lead route does it: the
-// proxy check before the client address is trusted, the body cap, the render
-// token binding (lib/widget/render-token.ts), then rate limits before any
-// database lookup.
+// proxy check before the client address is trusted, the same-origin call check
+// (lib/widget/fetch-metadata.ts), the body cap, the render token binding
+// (lib/widget/render-token.ts), then rate limits before any database lookup.
 async function prepare(request: Request): Promise<Prepared | Response> {
   const originRejection = verifyOriginProxy(request)
   if (originRejection) return originRejection
+
+  // Only the widget panel calls this route, with fetch() from its own page,
+  // so a browser reports it as same-origin. See lib/widget/fetch-metadata.ts.
+  const callRejection = widgetApiCallRejection(request)
+  if (callRejection) return callRejection
 
   const ip = clientIp(request)
 

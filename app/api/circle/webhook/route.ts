@@ -81,7 +81,7 @@ function sourceUrlFor(payloadUrl: string | null, communityUrl: string | null, po
  */
 function acknowledgeDropped(
   orgId: number,
-  reason: 'no record' | 'no id' | 'too short' | 'no author' | 'outside watched spaces' | 'own reply' | 'team member',
+  reason: 'no record' | 'no id' | 'no parent post' | 'too short' | 'no author' | 'outside watched spaces' | 'own reply' | 'team member',
   record?: { kind: 'post' | 'comment'; id?: string }
 ): Response {
   logger.info('Circle webhook delivery acknowledged without ingesting', {
@@ -183,6 +183,16 @@ export async function POST(req: NextRequest) {
       })
       return new Response('Could not fetch the full record from Circle', { status: 502 })
     }
+  }
+
+  // A comment whose payload does not name its post: look the comment up, since
+  // replies go to that post and later comments are matched by it. Without it
+  // the comment cannot be placed, so it is not ingested.
+  if (picked.kind === 'comment' && !content.postId) {
+    const lookup = integration.bot_token ? await fetchCircleRecord(integration.bot_token, 'comment', content.id) : null
+    const found = lookup?.ok ? normalizeCircleContent(lookup.record, 'comment') : null
+    if (!found?.postId) return acknowledgeDropped(integration.org_id, 'no parent post', { kind: picked.kind, id: content.id })
+    content = { ...content, postId: found.postId, spaceId: content.spaceId || found.spaceId }
   }
 
   // 3. Filters — all acknowledged with 200 so Circle does not retry.

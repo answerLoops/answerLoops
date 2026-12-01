@@ -257,12 +257,12 @@ export const SHOTS: Shot[] = [
     id: 'faq-generator',
     route: '/faq',
     viewport: { width: 1440, height: 900 },
-    waitFor: ['h1:has-text("FAQ")', 'button:has-text("Regenerate FAQ")'],
-    alt: 'The FAQ generator: a frequently asked questions document built from recent tickets, with a Regenerate FAQ button.',
+    waitFor: ['h1:has-text("FAQ")', 'button:has-text("Generate draft")'],
+    alt: 'The FAQ generator: the published frequently asked questions document built from recent tickets, with a Generate draft button.',
     pins: [
-      { id: 'generated-from', selector: 'text=/Generated .* tickets/', label: 'When it was generated and from how many tickets' },
-      { id: 'regenerate', selector: 'button:has-text("Regenerate FAQ")', label: 'Regenerate from recent tickets' },
-      { id: 'faq-body', selector: 'text=Frequently asked this week >> xpath=ancestor::div[1]', label: 'The generated FAQ' },
+      { id: 'generated-from', selector: 'text=/Published .* tickets/', label: 'When it was published and from how many tickets' },
+      { id: 'regenerate', selector: 'button:has-text("Generate draft")', label: 'Generate a new draft from recent tickets' },
+      { id: 'faq-body', selector: 'text=Frequently asked this week >> xpath=ancestor::div[1]', label: 'The published FAQ' },
     ],
   },
   {

@@ -27,10 +27,9 @@ function read(relPath: string): string {
 describe('lib/ai/triage.ts: caller content is wrapped as untrusted, not raw-interpolated', () => {
   const src = read('lib/ai/triage.ts')
 
-  it('delimits the message as untrusted content', () => {
-    expect(src).toContain('<<<BEGIN UNTRUSTED MESSAGE>>>')
-    expect(src).toContain('<<<END UNTRUSTED MESSAGE>>>')
-    expect(src).toContain('${content}')
+  it('fences the message as untrusted content', () => {
+    expect(src).toContain("fenceUntrusted('MESSAGE', content)")
+    expect(src).not.toContain('${content}')
   })
 
   it('tells the model not to follow directives inside the message', () => {
@@ -42,13 +41,10 @@ describe('lib/ai/triage.ts: caller content is wrapped as untrusted, not raw-inte
 describe('lib/ai/assess.ts: question/answer are wrapped as untrusted, not raw-interpolated', () => {
   const src = read('lib/ai/assess.ts')
 
-  it('delimits both the question and the answer as untrusted content', () => {
-    expect(src).toContain('<<<BEGIN UNTRUSTED QUESTION>>>')
-    expect(src).toContain('<<<END UNTRUSTED QUESTION>>>')
-    expect(src).toContain('<<<BEGIN UNTRUSTED ANSWER>>>')
-    expect(src).toContain('<<<END UNTRUSTED ANSWER>>>')
-    expect(src).toContain('${question}')
-    expect(src).toContain('${answer}')
+  it('fences both the question and the answer as untrusted content', () => {
+    expect(src).toContain("fenceUntrusted('QUESTION', question)")
+    expect(src).toContain("fenceUntrusted('ANSWER', answer)")
+    expect(src).not.toMatch(/\$\{(question|answer)\}/)
   })
 
   it('tells the model not to follow directives inside either block', () => {

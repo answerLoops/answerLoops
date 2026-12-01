@@ -97,6 +97,8 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
     For an ordinary question on a self-hosted instance, a missing draft usually means there is no usable AI key. Go to **Settings → AI Model** and add one, or configure `DEFAULT_CHAT_PROVIDER` and its matching environment API key in `.env`, then restart. OpenAI is the default provider when `DEFAULT_CHAT_PROVIDER` is unset. The Settings page shows a **Key saved** badge after a successful save.
 
     Server-wide chat defaults support OpenAI, Anthropic, Google Gemini, Groq and Mistral. Workspace settings take precedence over these environment defaults.
+
+    A ticket that stays on **AI pending** is retried by the bot service, so check that the bot is running with the same `BOT_SECRET` as the app (see [The bot must be running](/docs/self-hosting/production#the-bot-must-be-running)). After three failed retries the ticket is handed to a person with a notice that the draft could not be written; the app logs show the error from each attempt.
   </Accordion>
   <Accordion title="Knowledge-base search or import fails after switching chat provider">
     A chat provider other than OpenAI cannot produce embeddings. Add an OpenAI key in the **Embeddings** section of **Settings → AI Model**. See [AI model settings](/docs/product/ai-config#self-hosted-installs).

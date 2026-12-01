@@ -22,9 +22,13 @@ import {
   normalizeWidgetWelcome,
   normalizeStarterQuestions,
   readFollowUpsEnabled,
+  readSourceLinksEnabled,
+  readWindowSize,
   readStarterEnabled,
   readWidgetAppearance,
   serializeFollowUpsEnabled,
+  serializeSourceLinksEnabled,
+  serializeWindowSize,
   serializeStarterEnabled,
   serializeStarterQuestions,
   type WidgetAppearance,
@@ -83,6 +87,8 @@ async function findWidgetOrg(match: SQL): Promise<WidgetOrg | null> {
       widget_starter_questions: orgs.widgetStarterQuestions,
       widget_starter_enabled: orgs.widgetStarterEnabled,
       widget_follow_ups_enabled: orgs.widgetFollowUpsEnabled,
+      widget_source_links_enabled: orgs.widgetSourceLinksEnabled,
+      widget_window_size: orgs.widgetWindowSize,
       plan_id: subscriptions.planId,
     })
     .from(orgs)
@@ -142,6 +148,8 @@ async function findWidgetOrg(match: SQL): Promise<WidgetOrg | null> {
       starterQuestions: row.widget_starter_questions,
       starterEnabled: row.widget_starter_enabled,
       followUpsEnabled: row.widget_follow_ups_enabled,
+      sourceLinksEnabled: row.widget_source_links_enabled,
+      windowSize: row.widget_window_size,
     }),
   }
 }
@@ -296,6 +304,8 @@ export async function getWidgetAppearance(orgId: number): Promise<WidgetAppearan
       starterQuestions: orgs.widgetStarterQuestions,
       starterEnabled: orgs.widgetStarterEnabled,
       followUpsEnabled: orgs.widgetFollowUpsEnabled,
+      sourceLinksEnabled: orgs.widgetSourceLinksEnabled,
+      windowSize: orgs.widgetWindowSize,
     })
     .from(orgs)
     .where(eq(orgs.id, orgId))
@@ -307,6 +317,8 @@ export async function getWidgetAppearance(orgId: number): Promise<WidgetAppearan
     starterQuestions: row?.starterQuestions,
     starterEnabled: row?.starterEnabled,
     followUpsEnabled: row?.followUpsEnabled,
+    sourceLinksEnabled: row?.sourceLinksEnabled,
+    windowSize: row?.windowSize,
   })
 }
 
@@ -317,7 +329,7 @@ export async function getWidgetAppearance(orgId: number): Promise<WidgetAppearan
  */
 export async function setWidgetAppearance(
   orgId: number,
-  input: { title: unknown; welcome: unknown; brandColor: unknown; starterQuestions?: unknown; starterEnabled?: unknown; followUpsEnabled?: unknown }
+  input: { title: unknown; welcome: unknown; brandColor: unknown; starterQuestions?: unknown; starterEnabled?: unknown; followUpsEnabled?: unknown; sourceLinksEnabled?: unknown; windowSize?: unknown }
 ): Promise<WidgetAppearance> {
   const title = normalizeWidgetTitle(input.title)
   if (!title.ok) throw new Error(title.error)
@@ -329,6 +341,8 @@ export async function setWidgetAppearance(
   if (!starters.ok) throw new Error(starters.error)
   const starterEnabled = readStarterEnabled(input.starterEnabled)
   const followUpsEnabled = readFollowUpsEnabled(input.followUpsEnabled)
+  const sourceLinksEnabled = readSourceLinksEnabled(input.sourceLinksEnabled)
+  const windowSize = readWindowSize(input.windowSize)
   await getDb()
     .update(orgs)
     .set({
@@ -338,9 +352,11 @@ export async function setWidgetAppearance(
       widgetStarterQuestions: serializeStarterQuestions(starters.value),
       widgetStarterEnabled: serializeStarterEnabled(starterEnabled),
       widgetFollowUpsEnabled: serializeFollowUpsEnabled(followUpsEnabled),
+      widgetSourceLinksEnabled: serializeSourceLinksEnabled(sourceLinksEnabled),
+      widgetWindowSize: serializeWindowSize(windowSize),
     })
     .where(eq(orgs.id, orgId))
-  return { title: title.value, welcome: welcome.value, brandColor: color.value, starterQuestions: starters.value, starterEnabled, followUpsEnabled }
+  return { title: title.value, welcome: welcome.value, brandColor: color.value, starterQuestions: starters.value, starterEnabled, followUpsEnabled, sourceLinksEnabled, windowSize }
 }
 
 /** The org's current public slug, or null when none has been chosen. */

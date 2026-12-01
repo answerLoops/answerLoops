@@ -12,15 +12,18 @@ import {
   PartialUser,
   ChatInputCommandInteraction,
   AnyThreadChannel,
+  MessageFlags,
 } from 'discord.js'
 import {
   forwardMessage,
   forwardReaction,
+  resolveGuildBotSecret,
+  resolveSlashConfig,
   type BotConfig,
   type IncomingMessage,
   type IncomingReaction,
 } from './handlers'
-import { registerSlashCommands, handleAsk, handleSummarize, type SlashConfig } from './slash'
+import { registerSlashCommands, handleAsk, handleSummarize, SLASH_NOT_CONNECTED_MESSAGE } from './slash'
 import { logger } from '../lib/logger'
 import { getIntegration, listActiveSlackIntegrations, parseChannelIds, saveGuildChannelMap } from '../lib/db/queries/integrations'
 import { getDiscordGuildByGuildId, parseDiscordGuildChannelIds } from '../lib/db/queries/discord-guilds'
@@ -28,7 +31,8 @@ import { markDiscordDeleted, markThreadDiscordDeleted } from '../lib/db/queries/
 import { DEFAULT_ORG_ID } from '../lib/db/schema'
 import { startSlackPoller, reloadSlackPoller, stopSlackPoller } from '../lib/slack/poller'
 import { getOrgsPendingPurge, hardPurgeOrg } from '../lib/db/queries/orgs'
-import { getStuckPendingTickets } from '../lib/db/queries/tickets'
+import { failExhaustedAIDraftRetries, getStuckPendingTickets, STUCK_DRAFT_THRESHOLD_MINUTES } from '../lib/db/queries/tickets'
+import { notifyDraftFailed } from '../lib/ai/draft-failure'
 import { claimNextKbSyncJob, reclaimStuckKbSyncJobs } from '../lib/db/queries/kb-sync-jobs'
 import { purgeExpiredReviewText } from '../lib/db/queries/kb-review'
 import { purgeExpiredFlagText } from '../lib/db/queries/widget-answer-flags'
@@ -115,8 +119,14 @@ function startOrgPurgeSweep(): void {
 // instead of importing the pipeline in-process, the same reason the Slack
 // poller forwards to /api/ingest rather than calling processCommunityMessage
 // directly (see lib/slack/poller.ts).
+//
+// The same sweep retries a draft whose generation failed, a bounded number
+// of times with a growing wait (MAX_AI_DRAFT_RETRIES and
+// STUCK_DRAFT_THRESHOLD_MINUTES in lib/db/queries/tickets.ts); the route's
+// claim enforces both. Each pass first hands to a person any ticket whose
+// retries are used up but whose draft is still pending, so no ticket stays
+// "AI pending" for good.
 const STUCK_TICKET_SWEEP_INTERVAL_MS = 5 * 60 * 1000
-const STUCK_TICKET_THRESHOLD_MINUTES = 5
 
 function startStuckTicketSweep(): void {
   const targetUrl = process.env.BOT_TARGET_URL ?? 'http://localhost:3000'
@@ -125,9 +135,24 @@ function startStuckTicketSweep(): void {
   const sweep = async () => {
     if (!botSecret) return // retry-stuck route requires BOT_SECRET; nothing to do without it
 
+    try {
+      const exhausted = await failExhaustedAIDraftRetries(STUCK_DRAFT_THRESHOLD_MINUTES)
+      for (const { id, orgId, orgTicketNumber } of exhausted) {
+        logger.warn('stuck ticket sweep: retries used up — handed to a person', { module: MOD, ticketId: id, orgId })
+        try {
+          await notifyDraftFailed(id, orgId, orgTicketNumber)
+        } catch (err) {
+          logger.error('stuck ticket sweep: failed to notify about a failed draft', { module: MOD, ticketId: id, error: err })
+        }
+      }
+    } catch (err) {
+      // Must not stop the retries below; the next pass tries again.
+      logger.error('stuck ticket sweep: failed to hand over exhausted tickets', { module: MOD, error: err })
+    }
+
     let candidates: { id: number; org_id: number }[]
     try {
-      candidates = await getStuckPendingTickets(STUCK_TICKET_THRESHOLD_MINUTES)
+      candidates = await getStuckPendingTickets(STUCK_DRAFT_THRESHOLD_MINUTES)
     } catch (err) {
       logger.error('stuck ticket sweep: failed to list candidates', { module: MOD, error: err })
       return
@@ -601,12 +626,27 @@ async function loadOrgConfigForGuild(guildId: string): Promise<{ config: BotConf
       })
       return null
     }
+    const botSecret = resolveGuildBotSecret({
+      guildOrgId: guildRow.org_id,
+      orgBotSecret: orgIntegration?.bot_secret,
+      envBotSecret: process.env.BOT_SECRET,
+      defaultOrgId: DEFAULT_ORG_ID,
+    })
+    if (botSecret === null) {
+      // The server is connected to an org that has no Discord credential on
+      // file. Resolve it to that org with nothing monitored, rather than
+      // returning null: null would make callers fall back to live.config,
+      // which forwards as the default org.
+      logger.warn('Discord server is connected to an org with no Discord credential — not forwarding', {
+        module: MOD, guildId, orgId: guildRow.org_id,
+      })
+    }
     result = {
       orgId: guildRow.org_id,
       config: {
         targetUrl,
-        botSecret: orgIntegration?.bot_secret ?? process.env.BOT_SECRET ?? '',
-        channelIds: parseDiscordGuildChannelIds(guildRow),
+        botSecret: botSecret ?? '',
+        channelIds: botSecret === null ? [] : parseDiscordGuildChannelIds(guildRow),
       },
     }
   }
@@ -618,7 +658,6 @@ async function loadOrgConfigForGuild(guildId: string): Promise<{ config: BotConf
 async function loadConfig(): Promise<{
   discordToken: string
   config: BotConfig
-  slashConfig: SlashConfig
 }> {
   const targetUrl = process.env.BOT_TARGET_URL ?? 'http://localhost:3000'
   let dbIntegration: Awaited<ReturnType<typeof getIntegration>> = null
@@ -655,7 +694,6 @@ async function loadConfig(): Promise<{
   return {
     discordToken,
     config: { targetUrl, botSecret, channelIds },
-    slashConfig: { targetUrl, botSecret },
   }
 }
 
@@ -681,7 +719,6 @@ async function main() {
   // change requires a bot restart.
   const live = {
     config: initial.config,
-    slashConfig: initial.slashConfig,
   }
 
   // client is declared below — capture via closure after it's assigned
@@ -693,7 +730,6 @@ async function main() {
     const prev = live.config.channelIds.join(',')
     const next = fresh.config.channelIds.join(',')
     live.config = fresh.config
-    live.slashConfig = fresh.slashConfig
     // Invalidate per-guild cache so new channel/secret values are used immediately.
     clearGuildConfigCache()
     if (prev !== next) {
@@ -958,10 +994,29 @@ async function main() {
 
     logger.info('slash command received', { module: MOD, command: cmd.commandName, userId: cmd.user.id })
 
+    if (cmd.commandName !== 'ask' && cmd.commandName !== 'summarize') return
+
+    // Each command runs for the org that owns the server it was used in.
+    const channel = cmd.channel
+    const parentChannelId = channel && channel.isThread() ? channel.parentId : null
+    const orgCfg = cmd.guildId ? await loadOrgConfigForGuild(cmd.guildId) : null
+    const slashCfg = resolveSlashConfig({
+      guildId: cmd.guildId,
+      channelId: cmd.channelId,
+      parentChannelId,
+      orgCfg,
+      fallback: live.config,
+    })
+    if (!slashCfg) {
+      logger.info('slash command not run — server not connected', { module: MOD, command: cmd.commandName, guildId: cmd.guildId })
+      await cmd.reply({ content: SLASH_NOT_CONNECTED_MESSAGE, flags: MessageFlags.Ephemeral }).catch(() => null)
+      return
+    }
+
     if (cmd.commandName === 'ask') {
-      await handleAsk(cmd, live.slashConfig)
-    } else if (cmd.commandName === 'summarize') {
-      await handleSummarize(cmd, live.slashConfig)
+      await handleAsk(cmd, slashCfg)
+    } else {
+      await handleSummarize(cmd, slashCfg)
     }
   })
 

@@ -19,6 +19,7 @@ import {
   setWidgetDailyAnswerLimit,
 } from '@/lib/db/queries/widgets'
 import { normalizeDailyLimit, widgetUsageLimits } from '@/lib/widget/usage-limits'
+import { getOrg } from '@/lib/db/queries/orgs'
 import { orgHasFeature } from '@/lib/billing/entitlements-server'
 import { deleteWidgetLogo, getWidgetLogoVersion } from '@/lib/db/queries/widget-logos'
 import { widgetLogoPath } from '@/lib/widget/logo'
@@ -27,6 +28,8 @@ import {
   normalizeStarterQuestions,
   normalizeWidgetTitle,
   readFollowUpsEnabled,
+  readSourceLinksEnabled,
+  readWindowSize,
   readStarterEnabled,
   normalizeWidgetWelcome,
   type WidgetAppearance,
@@ -68,6 +71,8 @@ interface WidgetTokenResult {
   dailyAnswerLimit?: number | null
   /** The most answers a day this instance allows any workspace. */
   dailyAnswerCeiling?: number
+  /** The workspace's name, for the default chat title in the appearance preview; null if it could not be read. */
+  orgName?: string | null
   error?: string
 }
 
@@ -89,7 +94,12 @@ export async function getWidgetTokenAction(): Promise<WidgetTokenResult> {
   const customizationAvailable = await orgHasFeature(access.orgId, 'white_label_widget')
   const logo = customizationAvailable ? await getWidgetLogoVersion(access.orgId) : null
   const dailyAnswerLimit = await getWidgetDailyAnswerLimit(access.orgId)
+  // Only for the preview's default title; a failed lookup must not hide the settings.
+  const orgName = await getOrg(access.orgId)
+    .then((org) => org?.name ?? null)
+    .catch(() => null)
   return {
+    orgName,
     token: info.token,
     dailyAnswerLimit,
     dailyAnswerCeiling: widgetUsageLimits().perWorkspacePerDay,
@@ -322,6 +332,8 @@ export async function saveWidgetAppearanceAction(
     starterQuestions: starters.value,
     starterEnabled: readStarterEnabled(formData.get('starterEnabled')),
     followUpsEnabled: readFollowUpsEnabled(formData.get('followUpsEnabled')),
+    sourceLinksEnabled: readSourceLinksEnabled(formData.get('sourceLinksEnabled')),
+    windowSize: readWindowSize(formData.get('windowSize')),
   })
   return { appearance }
 }
@@ -333,7 +345,7 @@ export async function resetWidgetAppearanceAction(): Promise<WidgetAppearanceRes
   if (!(await orgHasFeature(access.orgId, 'white_label_widget'))) {
     return { error: CUSTOMIZATION_REQUIRES_PRO }
   }
-  const appearance = await setWidgetAppearance(access.orgId, { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true })
+  const appearance = await setWidgetAppearance(access.orgId, { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' })
   // Back to the answerLoops look includes the answerLoops mark.
   await deleteWidgetLogo(access.orgId)
   return { appearance }

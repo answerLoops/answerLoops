@@ -22,7 +22,7 @@ icon: Cable
   ]}
   outcomes={[
     { tone: 'post', title: 'Search the knowledge base', text: 'search_kb returns the closest published articles with a relevance score.' },
-    { tone: 'post', title: 'Read the FAQ and tickets', text: 'get_faq returns the latest weekly FAQ digest, and get_tickets lists tickets, filtered by status, priority, or category.' },
+    { tone: 'post', title: 'Read the FAQ and tickets', text: 'get_faq returns the latest published FAQ digest, and get_tickets lists tickets, filtered by status, priority, or category.' },
     { tone: 'post', title: 'Open a ticket', text: 'create_ticket runs the new ticket through triage and auto-draft. Replies are saved on the ticket for the agent to read back with get_tickets.' },
     { tone: 'post', title: 'Generate an answer', text: 'generate_answer returns a source-grounded answer with a confidence score, without opening a ticket.' },
   ]}
@@ -84,7 +84,7 @@ Each tool requires one scope, shared with the matching REST endpoint — see the
 | Tool | Required scope | Purpose |
 |---|---|---|
 | `search_kb` | `kb:read` | Semantic search over published KB articles (promoted from resolved tickets) |
-| `get_faq` | `faq:read` | Fetch the most recently generated FAQ digest |
+| `get_faq` | `faq:read` | Fetch the most recently published FAQ digest |
 | `get_tickets` | `tickets:read` | List tickets, optionally filtered by `status`, `priority`, or `category` |
 | `create_ticket` | `tickets:write` | Open a new ticket — runs through the same AI triage pipeline as every other channel |
 | `generate_answer` | `answers:write` | Generate a KB-grounded answer with a confidence score, without opening a ticket |
@@ -99,7 +99,7 @@ Each tool requires one scope, shared with the matching REST endpoint — see the
 
 ### get_faq
 
-No arguments. Returns the latest weekly FAQ digest, or a message if none has been generated yet.
+No arguments. Returns the latest published FAQ digest, or a message if none has been published yet. A generated FAQ is a draft until an owner or admin publishes it in the dashboard.
 
 ### get_tickets
 

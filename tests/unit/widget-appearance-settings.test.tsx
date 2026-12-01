@@ -27,7 +27,7 @@ vi.mock('next/link', () => ({
   ),
 }))
 
-const NONE = { title: null, welcome: null, brandColor: null, starterQuestions: [] as string[], starterEnabled: true, followUpsEnabled: true }
+const NONE = { title: null, welcome: null, brandColor: null, starterQuestions: [] as string[], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' as const }
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -38,6 +38,7 @@ const welcome = () => screen.getByLabelText('Welcome message') as HTMLTextAreaEl
 const starters = () => screen.getByLabelText('Starter questions') as HTMLTextAreaElement
 const toggle = () => screen.getByRole('switch', { name: /show starter questions/i }) as HTMLInputElement
 const followUps = () => screen.getByRole('switch', { name: /suggest follow-up questions/i }) as HTMLInputElement
+const sourceLinks = () => screen.getByRole('switch', { name: /show source links under answers/i }) as HTMLInputElement
 const colorText = () => screen.getByLabelText('Brand color') as HTMLInputElement
 const colorPicker = () => screen.getByLabelText('Pick a brand color') as HTMLInputElement
 const save = () => screen.getByRole('button', { name: /save appearance|saving/i }) as HTMLButtonElement
@@ -50,7 +51,7 @@ describe('the color preview', () => {
       <WidgetAppearanceSettings
         canManage
         customizationAvailable
-        initialAppearance={{ title: null, welcome: null, brandColor: '#0f7f93', starterQuestions: [], starterEnabled: true, followUpsEnabled: true }}
+        initialAppearance={{ title: null, welcome: null, brandColor: '#0f7f93', starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' as const }}
       />
     )
     expect(screen.getByText('Preview')).toBeTruthy()
@@ -68,7 +69,7 @@ describe('a Pro or above owner or admin', () => {
       <WidgetAppearanceSettings
         canManage
         customizationAvailable
-        initialAppearance={{ title: 'Acme Help', welcome: 'Hello there', brandColor: '#ffd60a', starterQuestions: [], starterEnabled: true, followUpsEnabled: true }}
+        initialAppearance={{ title: 'Acme Help', welcome: 'Hello there', brandColor: '#ffd60a', starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' as const }}
       />
     )
     expect(title().value).toBe('Acme Help')
@@ -91,7 +92,7 @@ describe('a Pro or above owner or admin', () => {
 
   it('keeps Save off until something changes, then sends the form and shows what was stored', async () => {
     h.saveWidgetAppearanceAction.mockResolvedValue({
-      appearance: { title: 'Acme Help', welcome: null, brandColor: '#ffd60a', starterQuestions: [], starterEnabled: true, followUpsEnabled: true },
+      appearance: { title: 'Acme Help', welcome: null, brandColor: '#ffd60a', starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' as const },
     })
     render(<WidgetAppearanceSettings canManage customizationAvailable initialAppearance={NONE} />)
     expect(save().disabled).toBe(true)
@@ -162,7 +163,7 @@ describe('a Pro or above owner or admin', () => {
       <WidgetAppearanceSettings
         canManage
         customizationAvailable
-        initialAppearance={{ title: 'Acme Help', welcome: 'Hello', brandColor: '#ffd60a', starterQuestions: [], starterEnabled: true, followUpsEnabled: true }}
+        initialAppearance={{ title: 'Acme Help', welcome: 'Hello', brandColor: '#ffd60a', starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' as const }}
       />
     )
     await userEvent.click(reset())
@@ -300,7 +301,7 @@ describe('the starter questions switch', () => {
       <WidgetAppearanceSettings
         canManage
         customizationAvailable
-        initialAppearance={{ ...NONE, starterQuestions: QS, starterEnabled: false, followUpsEnabled: true }}
+        initialAppearance={{ ...NONE, starterQuestions: QS, starterEnabled: false, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' as const }}
       />
     )
     expect(toggle().checked).toBe(false)
@@ -312,13 +313,13 @@ describe('the starter questions switch', () => {
 
   it('turns Save on when flipped, sends the choice with the form, and shows what was stored', async () => {
     h.saveWidgetAppearanceAction.mockResolvedValue({
-      appearance: { ...NONE, starterQuestions: QS, starterEnabled: false, followUpsEnabled: true },
+      appearance: { ...NONE, starterQuestions: QS, starterEnabled: false, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' as const },
     })
     render(
       <WidgetAppearanceSettings
         canManage
         customizationAvailable
-        initialAppearance={{ ...NONE, starterQuestions: QS, starterEnabled: true, followUpsEnabled: true }}
+        initialAppearance={{ ...NONE, starterQuestions: QS, starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' as const }}
       />
     )
     expect(save().disabled).toBe(true)
@@ -349,7 +350,7 @@ describe('the starter questions switch', () => {
       <WidgetAppearanceSettings
         canManage
         customizationAvailable
-        initialAppearance={{ ...NONE, starterQuestions: QS, starterEnabled: false, followUpsEnabled: true }}
+        initialAppearance={{ ...NONE, starterQuestions: QS, starterEnabled: false, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' as const }}
       />
     )
     expect(reset().disabled).toBe(false)
@@ -363,7 +364,7 @@ describe('the starter questions switch', () => {
       <WidgetAppearanceSettings
         canManage
         customizationAvailable
-        initialAppearance={{ ...NONE, starterEnabled: false, followUpsEnabled: true }}
+        initialAppearance={{ ...NONE, starterEnabled: false, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' as const }}
       />
     )
     expect(reset().disabled).toBe(false)
@@ -390,7 +391,7 @@ describe('the follow-up suggestions switch', () => {
   })
 
   it('turns Save on when flipped, sends the choice with the form, and shows what was stored', async () => {
-    h.saveWidgetAppearanceAction.mockResolvedValue({ appearance: { ...NONE, followUpsEnabled: false } })
+    h.saveWidgetAppearanceAction.mockResolvedValue({ appearance: { ...NONE, followUpsEnabled: false, sourceLinksEnabled: false, windowSize: 'small' as const } })
     render(<WidgetAppearanceSettings canManage customizationAvailable initialAppearance={NONE} />)
     expect(save().disabled).toBe(true)
     await userEvent.click(followUps())
@@ -423,14 +424,14 @@ describe('the follow-up suggestions switch', () => {
 
   it('is back on after Reset to default', async () => {
     h.resetWidgetAppearanceAction.mockResolvedValue({ appearance: NONE })
-    render(<WidgetAppearanceSettings canManage customizationAvailable initialAppearance={{ ...NONE, followUpsEnabled: false }} />)
+    render(<WidgetAppearanceSettings canManage customizationAvailable initialAppearance={{ ...NONE, followUpsEnabled: false, sourceLinksEnabled: false, windowSize: 'small' as const }} />)
     expect(reset().disabled).toBe(false)
     await userEvent.click(reset())
     await waitFor(() => expect(followUps().checked).toBe(true))
   })
 
   it('counts as something to reset when it is the only thing switched off', () => {
-    render(<WidgetAppearanceSettings canManage customizationAvailable initialAppearance={{ ...NONE, followUpsEnabled: false }} />)
+    render(<WidgetAppearanceSettings canManage customizationAvailable initialAppearance={{ ...NONE, followUpsEnabled: false, sourceLinksEnabled: false, windowSize: 'small' as const }} />)
     expect(reset().disabled).toBe(false)
   })
 
@@ -440,6 +441,62 @@ describe('the follow-up suggestions switch', () => {
     unmount()
     render(<WidgetAppearanceSettings canManage={false} customizationAvailable initialAppearance={NONE} />)
     expect(followUps().disabled).toBe(true)
+  })
+})
+
+describe('the source links switch', () => {
+  it('is off by default, with a comfortable tap target and a plain description', () => {
+    render(<WidgetAppearanceSettings canManage customizationAvailable initialAppearance={NONE} />)
+    expect(sourceLinks().checked).toBe(false)
+    expect(sourceLinks().getAttribute('aria-checked')).toBe('false')
+    expect(sourceLinks().closest('label')?.className).toMatch(/min-h-11/)
+    expect(screen.getByText(/lists up to three of your published pages it drew on/i)).toBeTruthy()
+  })
+
+  it('turns Save on when flipped, sends the choice with the form, and shows what was stored', async () => {
+    h.saveWidgetAppearanceAction.mockResolvedValue({ appearance: { ...NONE, sourceLinksEnabled: true } })
+    render(<WidgetAppearanceSettings canManage customizationAvailable initialAppearance={NONE} />)
+    expect(save().disabled).toBe(true)
+    await userEvent.click(sourceLinks())
+    expect(sourceLinks().checked).toBe(true)
+    expect(sourceLinks().getAttribute('aria-checked')).toBe('true')
+    expect(save().disabled).toBe(false)
+    await userEvent.click(save())
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/within about a minute/))
+    expect((h.saveWidgetAppearanceAction.mock.calls[0][1] as FormData).get('sourceLinksEnabled')).toBe('true')
+    expect(sourceLinks().checked).toBe(true)
+    expect(save().disabled).toBe(true)
+  })
+
+  it('sends "false" when left off', async () => {
+    h.saveWidgetAppearanceAction.mockResolvedValue({ appearance: { ...NONE, title: 'Acme' } })
+    render(<WidgetAppearanceSettings canManage customizationAvailable initialAppearance={NONE} />)
+    await userEvent.type(title(), 'Acme')
+    await userEvent.click(save())
+    await waitFor(() => expect(h.saveWidgetAppearanceAction).toHaveBeenCalled())
+    expect((h.saveWidgetAppearanceAction.mock.calls[0][1] as FormData).get('sourceLinksEnabled')).toBe('false')
+  })
+
+  it('is independent of the follow-up questions switch', async () => {
+    render(<WidgetAppearanceSettings canManage customizationAvailable initialAppearance={NONE} />)
+    await userEvent.click(sourceLinks())
+    expect(followUps().checked).toBe(true)
+  })
+
+  it('is back off after Reset to default, and counts as something to reset when it is the only thing on', async () => {
+    h.resetWidgetAppearanceAction.mockResolvedValue({ appearance: NONE })
+    render(<WidgetAppearanceSettings canManage customizationAvailable initialAppearance={{ ...NONE, sourceLinksEnabled: true }} />)
+    expect(reset().disabled).toBe(false)
+    await userEvent.click(reset())
+    await waitFor(() => expect(sourceLinks().checked).toBe(false))
+  })
+
+  it('is locked on a plan without customization and for a member', () => {
+    const { unmount } = render(<WidgetAppearanceSettings canManage customizationAvailable={false} initialAppearance={NONE} />)
+    expect(sourceLinks().disabled).toBe(true)
+    unmount()
+    render(<WidgetAppearanceSettings canManage={false} customizationAvailable initialAppearance={NONE} />)
+    expect(sourceLinks().disabled).toBe(true)
   })
 })
 
@@ -465,7 +522,7 @@ describe('a member who is not an owner or admin', () => {
       <WidgetAppearanceSettings
         canManage={false}
         customizationAvailable
-        initialAppearance={{ title: 'Acme Help', welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true }}
+        initialAppearance={{ title: 'Acme Help', welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' as const }}
       />
     )
     expect(screen.getByText(/only owners and admins can change this/i)).toBeTruthy()

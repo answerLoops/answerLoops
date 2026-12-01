@@ -41,7 +41,9 @@ export function CopyReply({ bubbleRef }: { bubbleRef: RefObject<HTMLElement | nu
   const label = status === 'copied' ? 'Copied' : status === 'failed' ? "Couldn't copy" : 'Copy'
 
   return (
-    <div className="pl-8">
+    // Below the bubble on a touch screen (a full-width line, lined up with the
+    // text); beside its bottom edge with a mouse.
+    <div className="basis-full pl-8 pointer-fine:basis-auto pointer-fine:pl-1">
       <button
         type="button"
         aria-label="Copy reply"

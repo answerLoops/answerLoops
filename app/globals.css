@@ -35,6 +35,13 @@
   --radius-lg: var(--radius-lg);
   --radius-xl: var(--radius-xl);
 
+  /* The two colors in the answerLoops logo itself, for surfaces that wear
+     the logo's look (the sign-in screen). Not the UI brand blue below. */
+  --color-logo-navy: #022e53;
+  --color-logo-teal: #0787a1;
+  /* Solid tile on a logo-navy page, one step lighter so it reads as raised. */
+  --color-logo-navy-raised: #0a3c66;
+
   /* answerLoops brand blue — Brand Style Guide §2 */
   --color-brand-50:  var(--brand-50, #eff6ff);
   --color-brand-100: var(--brand-100, #dbeafe);
@@ -50,6 +57,10 @@
   /* Keyboard focus rings in the chat panel: the brand color when it stands out
      against white, else near-black (lib/widget/appearance.ts focusRingColor). */
   --color-brand-focus: var(--brand-focus, #2563eb);
+  /* Brand-colored text in the chat panel (links, link cards, choices): a shade
+     of the brand that reads at AA contrast (lib/widget/appearance.ts
+     readableBrandText). */
+  --color-brand-link: var(--brand-link, #2563eb);
 
   /* Charcoal neutrals (aligned to gray scale for dashboards) */
   --color-ink-50:  var(--ink-50, #f9fafb);

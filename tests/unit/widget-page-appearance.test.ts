@@ -41,6 +41,7 @@ const org = (appearance: {
   brandColor: string | null
   starterQuestions?: string[]
   starterEnabled?: boolean
+  sourceLinksEnabled?: boolean
 }) => ({
   id: 7,
   name: 'Acme',
@@ -131,12 +132,29 @@ describe('widget page appearance', () => {
     h.getOrgByWidgetToken.mockResolvedValue(org({ title: null, welcome: null, brandColor: '#0b1f4d' }))
     const style = (await renderPage()).brandStyle as Record<string, string>
     for (const [name, value] of Object.entries(style)) {
-      expect(name).toMatch(/^--brand-(50|100|200|300|400|500|600|700|800|900|950|on|focus)$/)
+      expect(name).toMatch(/^--brand-(50|100|200|300|400|500|600|700|800|900|950|on|focus|link)$/)
       expect(value).toMatch(/^#[0-9a-f]{6}$/)
     }
   })
 })
 
+describe('widget page source links', () => {
+  it('turns the Sources row on in the panel when the owner switched it on, on a customization plan', async () => {
+    h.getOrgByWidgetToken.mockResolvedValue(org({ title: null, welcome: null, brandColor: null, sourceLinksEnabled: true }))
+    expect((await renderPage()).sourceLinksEnabled).toBe(true)
+  })
+
+  it('leaves it off when the owner has not switched it on', async () => {
+    h.getOrgByWidgetToken.mockResolvedValue(org({ title: null, welcome: null, brandColor: null }))
+    expect((await renderPage()).sourceLinksEnabled).toBe(false)
+  })
+
+  it('leaves it off on a plan without customization, even when the stored switch is on', async () => {
+    h.orgHasFeature.mockResolvedValue(false)
+    h.getOrgByWidgetToken.mockResolvedValue(org({ title: null, welcome: null, brandColor: null, sourceLinksEnabled: true }))
+    expect((await renderPage()).sourceLinksEnabled).toBe(false)
+  })
+})
 
 describe('widget page logo', () => {
   it('passes the workspace logo\'s address to the panel on a customization plan', async () => {

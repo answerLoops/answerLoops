@@ -128,6 +128,50 @@ export const readFollowUpsEnabled = readStarterEnabled
 /** The value stored in the column: false when switched off, null (the default, on) otherwise. */
 export const serializeFollowUpsEnabled = serializeStarterEnabled
 
+/**
+ * Whether source links under replies are switched on. Off by default, the
+ * opposite of the switches above: only an explicit "on" (true, "true", "on" or
+ * "1") turns them on; anything else, including nothing at all, leaves them off.
+ */
+export function readSourceLinksEnabled(raw: unknown): boolean {
+  if (raw === true) return true
+  return typeof raw === 'string' && ['true', 'on', '1'].includes(raw.trim().toLowerCase())
+}
+
+/** The value stored in the column: true when switched on, null (the default, off) otherwise. */
+export function serializeSourceLinksEnabled(enabled: boolean): boolean | null {
+  return enabled ? true : null
+}
+
+/**
+ * The chat window sizes, smallest first. Small is today's size and the default.
+ * The embed script (public/widget.js) holds the pixel size of each.
+ */
+export const WIDGET_WINDOW_SIZES = ['small', 'medium', 'large'] as const
+export type WidgetWindowSize = (typeof WIDGET_WINDOW_SIZES)[number]
+
+/** Width and height in pixels of each size, as the embed script draws it (public/widget.js SIZES). */
+export const WIDGET_WINDOW_PIXELS: Record<WidgetWindowSize, { width: number; height: number }> = {
+  small: { width: 380, height: 580 },
+  medium: { width: 440, height: 680 },
+  large: { width: 520, height: 760 },
+}
+
+export function isWidgetWindowSize(value: unknown): value is WidgetWindowSize {
+  return typeof value === 'string' && (WIDGET_WINDOW_SIZES as readonly string[]).includes(value)
+}
+
+/** The window size from a stored or submitted value: a known size, else small. */
+export function readWindowSize(raw: unknown): WidgetWindowSize {
+  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : raw
+  return isWidgetWindowSize(value) ? value : 'small'
+}
+
+/** The value stored in the column: null for small (the default), else the size. */
+export function serializeWindowSize(size: WidgetWindowSize): string | null {
+  return size === 'small' ? null : size
+}
+
 /** The text stored in the column: one question per line, or null for none. */
 export function serializeStarterQuestions(questions: string[]): string | null {
   return questions.length > 0 ? questions.join('\n') : null
@@ -290,6 +334,32 @@ export function focusRingColor(brand: string): string {
   return contrastRatio(brand, ON_BRAND_LIGHT) >= FOCUS_RING_MIN_CONTRAST ? brand : ON_BRAND_DARK
 }
 
+/** WCAG AA contrast for normal-size text. */
+export const TEXT_MIN_CONTRAST = 4.5
+
+/**
+ * The backgrounds brand-colored text sits on in the chat panel: the white
+ * panel and cards, the light grey reply bubble, and the brand tint behind
+ * choice buttons.
+ */
+export const BRAND_TEXT_BACKGROUNDS = ['#ffffff', '#f3f4f6'] as const
+
+/**
+ * The color for brand-colored text in the chat (links in replies, link cards,
+ * choice buttons): the first of the brand's own shades, from the chosen color
+ * down to the darkest, that reads at AA contrast on every background it sits
+ * on, including the palette's own lightest tint. A pale brand color gets a
+ * darker shade of itself; if no shade is dark enough, near-black.
+ */
+export function readableBrandText(palette: BrandPalette): string {
+  const backgrounds = [...BRAND_TEXT_BACKGROUNDS, palette['--brand-50']].filter(Boolean)
+  for (const step of ['600', '700', '800', '900', '950']) {
+    const shade = palette[`--brand-${step}`]
+    if (shade && backgrounds.every((bg) => contrastRatio(shade, bg) >= TEXT_MIN_CONTRAST)) return shade
+  }
+  return ON_BRAND_DARK
+}
+
 export function brandPalette(color: string): BrandPalette {
   const base = isValidBrandColor(color) ? color.toLowerCase() : DEFAULT_WIDGET_BRAND_COLOR
   const [r, g, b] = hexToRgb(base)
@@ -306,6 +376,7 @@ export function brandPalette(color: string): BrandPalette {
   }
   palette['--brand-on'] = readableTextColor(base)
   palette['--brand-focus'] = focusRingColor(base)
+  palette['--brand-link'] = readableBrandText(palette)
   return palette
 }
 
@@ -319,6 +390,10 @@ export interface WidgetAppearance {
   starterEnabled: boolean
   /** Whether the assistant may suggest follow-up questions after an answer. On by default. */
   followUpsEnabled: boolean
+  /** Whether each reply shows links to the knowledge-base pages it drew on. Off by default. */
+  sourceLinksEnabled: boolean
+  /** The chat window's size. Small by default. */
+  windowSize: WidgetWindowSize
 }
 
 export const EMPTY_WIDGET_APPEARANCE: WidgetAppearance = {
@@ -328,6 +403,8 @@ export const EMPTY_WIDGET_APPEARANCE: WidgetAppearance = {
   starterQuestions: [],
   starterEnabled: true,
   followUpsEnabled: true,
+  sourceLinksEnabled: false,
+  windowSize: 'small',
 }
 
 /**
@@ -342,6 +419,8 @@ export function readWidgetAppearance(stored: {
   starterQuestions?: unknown
   starterEnabled?: unknown
   followUpsEnabled?: unknown
+  sourceLinksEnabled?: unknown
+  windowSize?: unknown
 }): WidgetAppearance {
   const title = normalizeWidgetTitle(stored.title)
   const welcome = normalizeWidgetWelcome(stored.welcome)
@@ -353,5 +432,7 @@ export function readWidgetAppearance(stored: {
     starterQuestions: readStarterQuestions(stored.starterQuestions),
     starterEnabled: readStarterEnabled(stored.starterEnabled),
     followUpsEnabled: readFollowUpsEnabled(stored.followUpsEnabled),
+    sourceLinksEnabled: readSourceLinksEnabled(stored.sourceLinksEnabled),
+    windowSize: readWindowSize(stored.windowSize),
   }
 }

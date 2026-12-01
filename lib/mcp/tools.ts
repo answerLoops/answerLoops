@@ -47,7 +47,7 @@ async function searchKb(orgId: number, args: Record<string, unknown>): Promise<M
 
 const getFaqDef: McpToolDefinition = {
   name: 'get_faq',
-  description: "Get the organization's most recently generated FAQ digest — a markdown summary of the top questions resolved this week, grouped by category.",
+  description: "Get the organization's most recently published FAQ digest — a markdown summary of the top questions resolved in a week, grouped by category. A FAQ is published by an owner or admin after review.",
   inputSchema: { type: 'object', properties: {} },
   _meta: { requiredScope: TOOL_SCOPES.get_faq },
 }

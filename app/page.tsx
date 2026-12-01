@@ -17,12 +17,20 @@ import { ORDERED_PLANS } from '@/lib/billing/plans'
 import { isCustomPriced } from '@/lib/marketing/pricing'
 import { INCLUDED_AI_SUMMARY, TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
 import { marketingSiteEnabled } from '@/lib/site'
-import { ORGANIZATION_ID, PRODUCT_HEADLINE, PRODUCT_TAGLINE } from '@/lib/site-identity'
+import {
+  ORGANIZATION_ID,
+  PRODUCT_DESCRIPTION,
+  PRODUCT_HEADLINE,
+  PRODUCT_TAGLINE,
+  SOFTWARE_ID,
+} from '@/lib/site-identity'
 import { ArrowRight, MessageCircle, Terminal, Users, GraduationCap, Headphones, Palette, MessagesSquare } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
-const PAGE_TITLE = 'Community support for growing teams | answerLoops'
-const PAGE_DESCRIPTION = PRODUCT_TAGLINE
+const PAGE_TITLE = 'answerLoops: AI answers for your community, from your own docs'
+// Names the product and what it does, so the title, description and schema
+// describe one subject. The H1 and the visible tagline carry the positioning.
+const PAGE_DESCRIPTION = PRODUCT_DESCRIPTION
 export const metadata: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
@@ -83,7 +91,10 @@ export default function LandingPage() {
   const schema = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
+    '@id': SOFTWARE_ID,
     name: 'answerLoops',
+    url: 'https://answerloops.com',
+    image: 'https://answerloops.com/logo.png',
     description: PAGE_DESCRIPTION,
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web',
@@ -94,6 +105,14 @@ export default function LandingPage() {
       name: p.name,
       price: (p.priceMonthly / 100).toString(),
       priceCurrency: 'USD',
+      availability: 'https://schema.org/InStock',
+      url: 'https://answerloops.com/pricing',
+      priceSpecification: {
+        '@type': 'UnitPriceSpecification',
+        price: (p.priceMonthly / 100).toString(),
+        priceCurrency: 'USD',
+        billingDuration: 'P1M',
+      },
       description:
         'Monthly subscription with a 14-day trial. AI usage is included up to a limit; connect your own provider to remove it.',
     })),
@@ -101,27 +120,15 @@ export default function LandingPage() {
   return (
     <MarketingPage chat>
       <PageSchema
-        name={PAGE_TITLE}
+        name={PRODUCT_HEADLINE}
         description={metadata.description!}
         path="/"
+        mainEntityId={SOFTWARE_ID}
+        faq={FAQ_ITEMS.map((item) => ({ question: item.q, answer: item.a }))}
       />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdHtml(schema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: jsonLdHtml({
-            '@context': 'https://schema.org',
-            '@type': 'FAQPage',
-            mainEntity: FAQ_ITEMS.map((item) => ({
-              '@type': 'Question',
-              name: item.q,
-              acceptedAnswer: { '@type': 'Answer', text: item.a },
-            })),
-          }),
-        }}
       />
       <section className="marketing-home-hero">
         <div className="marketing-container marketing-home-grid home-hero-stacked">

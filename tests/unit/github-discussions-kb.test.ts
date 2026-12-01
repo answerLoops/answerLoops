@@ -35,8 +35,11 @@ describe('lib/github/kb-sync.ts — discussion sync', () => {
   })
 
   it('calls the GitHub GraphQL endpoint directly rather than REST, since REST has no discussion-answer field', () => {
-    expect(src).toContain("fetch('https://api.github.com/graphql'")
-    expect(src).toContain("type: 'installation'")
+    // The request itself lives in lib/github/graphql.ts, shared with discussion replies.
+    expect(src).toContain("import { githubGraphql } from './graphql'")
+    const graphql = fs.readFileSync(path.join(process.cwd(), 'lib/github/graphql.ts'), 'utf-8')
+    expect(graphql).toContain("fetch('https://api.github.com/graphql'")
+    expect(graphql).toContain("type: 'installation'")
   })
 
   it('builds the article with the discussion title as question and the answer body attributed to the answering user', () => {

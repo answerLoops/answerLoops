@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
+import Image from 'next/image'
 import Link from 'next/link'
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { auth } from '@/auth'
 import { parsePromoCode } from '@/lib/billing/promo'
@@ -8,6 +10,9 @@ import { configuredSignInProviders } from '@/lib/auth/providers'
 import { Logo, LogoMark } from '@/components/logo'
 import { ORDERED_PLANS, TRIAL_DAYS } from '@/lib/billing/plans'
 import { SupportedChannels } from '@/components/marketing/supported-channels'
+import { LoopBackdrop, SignInShowcase } from '@/components/auth/sign-in-showcase'
+import { RETURNING_VISITOR_COOKIE, verifyReturningVisitor } from '@/lib/auth/returning-visitor'
+import { HomeLogo } from '@/components/home-logo'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,11 +43,12 @@ interface Props {
     callbackUrl?: string
     code?: string
     signedOut?: string
+    new?: string
   }>
 }
 
 export default async function LoginPage({ searchParams }: Props) {
-  const { error, code, callbackUrl, signedOut } = await searchParams
+  const { error, code, callbackUrl, signedOut, new: wantsTrial } = await searchParams
   const promoCode = parsePromoCode(code)
 
   if (await auth()) {
@@ -60,14 +66,39 @@ export default async function LoginPage({ searchParams }: Props) {
   const idleSignOut = !errorMessage && signedOut === 'idle'
 
   const providers = configuredSignInProviders()
+
+  // A browser that has signed in here before gets a plain sign-in screen
+  // instead of the trial pitch: someone whose session expired has an account
+  // already. The pitch still shows when they ask for it (?new=1, linked from
+  // the sign-in screen for a shared computer) or arrive on a promotion link.
+  const returning =
+    wantsTrial !== '1' &&
+    !promoCode &&
+    (await verifyReturningVisitor(
+      (await cookies()).get(RETURNING_VISITOR_COOKIE)?.value,
+      process.env.AUTH_SECRET
+    ))
+
+  if (returning) {
+    const trialParams = new URLSearchParams({ new: '1' })
+    if (callbackUrl) trialParams.set('callbackUrl', callbackUrl)
+    return (
+      <ReturningSignIn
+        errorMessage={errorMessage}
+        idleSignOut={idleSignOut}
+        providers={providers}
+        trialHref={`/login?${trialParams.toString()}`}
+      />
+    )
+  }
   const startingPrice = ORDERED_PLANS[0].priceMonthly / 100
 
   return (
     <div className="flex min-h-screen flex-col bg-[#f5f5f3]">
       <header className="mx-auto flex w-full max-w-6xl items-center px-5 py-3 sm:px-8">
-        <Link href="/" aria-label="answerLoops home" className="inline-flex">
+        <HomeLogo>
           <Logo width={76} />
-        </Link>
+        </HomeLogo>
       </header>
 
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-5 pb-8 sm:px-8">
@@ -165,6 +196,99 @@ export default async function LoginPage({ searchParams }: Props) {
               New accounts accept our Terms of Service and Privacy Policy on the next step.
             </p>
           </main>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+interface ReturningSignInProps {
+  errorMessage: string | null
+  idleSignOut: boolean
+  providers: ReturnType<typeof configuredSignInProviders>
+  trialHref: string
+}
+
+/**
+ * The sign-in screen for a browser that has been signed in before. Brand and
+ * one action, nothing to sell: the person already has an account.
+ */
+function ReturningSignIn({ errorMessage, idleSignOut, providers, trialHref }: ReturningSignInProps) {
+  return (
+    // Split screen: sign-in on plain white on the left, and a logo-navy panel
+    // on the right with the teal loop line-art and every channel. The panel
+    // drops away below lg so a phone gets the sign-in alone.
+    <div className="flex min-h-screen bg-white">
+      <div className="flex flex-1 flex-col px-5 py-8 sm:px-8 lg:w-1/2 lg:flex-none">
+        <header className="flex justify-center">
+          {/* At least 44px tall, so the logo is easy to tap. */}
+          <HomeLogo className="inline-flex min-h-11 items-center">
+            <Image
+              src="/checkout-logo.png"
+              alt="answerLoops"
+              width={220}
+              height={52}
+              priority
+              className="h-auto w-[180px] sm:w-[200px]"
+            />
+          </HomeLogo>
+        </header>
+
+        <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12 text-center">
+          <h1 className="text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">
+            Welcome back
+          </h1>
+          <p className="mt-3 text-base text-slate-500">
+            Sign in to pick up where you left off.
+          </p>
+
+          {idleSignOut && (
+            <div
+              role="status"
+              className="mt-6 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-left text-sm text-slate-700"
+            >
+              You were signed out after a period of inactivity. Sign in again to continue.
+            </div>
+          )}
+
+          {errorMessage && (
+            <div
+              role="alert"
+              className="mt-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-left text-sm text-red-700"
+            >
+              {errorMessage}
+            </div>
+          )}
+
+          <div className="mt-10">
+            <LoginForm providers={providers} />
+          </div>
+
+          <p className="mt-8 text-sm text-slate-500">
+            New to answerLoops?{' '}
+            <Link
+              href={trialHref}
+              className="inline-flex min-h-11 items-center font-medium text-slate-900 underline underline-offset-2 hover:text-slate-700"
+            >
+              Start a free trial
+            </Link>
+          </p>
+        </main>
+
+        {/* Each link at least 44px tall, so they are easy to tap apart on a phone. */}
+        <footer className="flex flex-wrap justify-center gap-x-6 text-sm text-slate-500">
+          <Link href="/terms" className="inline-flex min-h-11 items-center hover:text-slate-800">Terms of Service</Link>
+          <Link href="/privacy" className="inline-flex min-h-11 items-center hover:text-slate-800">Privacy Policy</Link>
+          <Link href="/docs" className="inline-flex min-h-11 items-center hover:text-slate-800">Docs</Link>
+        </footer>
+      </div>
+
+      <div className="hidden p-4 lg:flex lg:w-1/2">
+        <div className="relative flex w-full items-center justify-center overflow-hidden rounded-3xl bg-logo-navy px-12 py-16">
+          <LoopBackdrop />
+          <div className="relative">
+            <SignInShowcase />
+          </div>
         </div>
       </div>
     </div>

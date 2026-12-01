@@ -29,6 +29,9 @@ describe('DraftSkippedNotice', () => {
     ['ai_unavailable', /couldn't draft a reply/i],
     ['bug_or_feature', /bug reports and feature requests aren't answered automatically/i],
     ['unverified_sender', /couldn't verify the sender/i],
+    // Every attempt to draft failed: the ticket is waiting on a person, and
+    // the reply form is the way forward.
+    ['draft_failed', /tried to draft a reply for this ticket but couldn't.*reply to the customer below/i],
   ] as const)('%s: explains in plain words with no link and no provider hint', (reason, text) => {
     render(<DraftSkippedNotice reason={reason} />)
     expect(screen.getByText(text)).toBeTruthy()

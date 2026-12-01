@@ -10,6 +10,7 @@ import { chatModel, DEFAULT_FAST_MODEL, NoAIProviderConfiguredError } from '@/li
 import { embedQueryCached } from '@/lib/widget/embed-cache'
 import { buildGenuiTools } from '@/lib/widget/genui-tools'
 import { followUpsAvailable, groundFollowUps } from '@/lib/widget/follow-ups'
+import { findSourceLinks, sourceLinksAvailable, withSourceLinks } from '@/lib/widget/source-links'
 import { orgHasFeature } from '@/lib/billing/entitlements-server'
 import { flattenMastraStream } from '@/lib/widget/mastra-stream'
 import { getWidgetKBContext } from '@/lib/db/queries/kb'
@@ -25,6 +26,7 @@ import { rateLimitShared } from '@/lib/ratelimit'
 import { clientIp } from '@/lib/http/client-ip'
 import { verifyOriginProxy } from '@/lib/http/origin-guard'
 import { verifyRenderToken } from '@/lib/widget/render-token'
+import { widgetApiCallRejection } from '@/lib/widget/fetch-metadata'
 import { readBodyCapped } from '@/lib/http/read-body-capped'
 import { reserveGeneration, commitDeflection, releaseGeneration } from '@/lib/billing/usage'
 import { logger } from '@/lib/logger'
@@ -98,9 +100,10 @@ export interface PendingRun {
     // from the request.
     widget_answer_scope: WidgetAnswerScope
     widget_guidance: string | null
-    // The owner's switch for follow-up suggestions (the workspace row the token
-    // resolved to). Whether the plan includes them is checked per run.
-    widget_appearance?: { followUpsEnabled: boolean }
+    // The owner's switches for follow-up suggestions and source links (the
+    // workspace row the token resolved to). Whether the plan includes them is
+    // checked per run.
+    widget_appearance?: { followUpsEnabled: boolean; sourceLinksEnabled?: boolean }
   }
   widgetToken: string
   // Which widget message this run answers; scopes the lead-capture signal so
@@ -224,11 +227,16 @@ function rebuildRequest(request: Request, bodyText: string): Request {
 
 async function validateAndPrepare(request: Request): Promise<Response | Request> {
   const startedAt = performance.now()
-  // Rejects requests that bypassed our edge proxy, before clientIp() below
-  // trusts the proxy-supplied client-IP header — see lib/http/origin-guard.ts.
-  // No-op until ORIGIN_VERIFY_SECRET is set.
+  // Accepts only requests that arrived through our edge proxy, before
+  // clientIp() below reads the proxy-supplied client-IP header — see
+  // lib/http/origin-guard.ts. No-op until ORIGIN_VERIFY_SECRET is set.
   const originRejection = verifyOriginProxy(request)
   if (originRejection) return originRejection
+
+  // Only the widget panel calls this route, with fetch() from its own page,
+  // so a browser reports it as same-origin. See lib/widget/fetch-metadata.ts.
+  const callRejection = widgetApiCallRejection(request)
+  if (callRejection) return callRejection
 
   // Read (and cap) the body directly rather than via request.clone(): Node's
   // fetch implements clone() by tee()-ing the stream, and canceling one
@@ -286,10 +294,9 @@ async function validateAndPrepare(request: Request): Promise<Response | Request>
   // reads back, never what it is allowed to do.
   const turnId = isValidTurnId(body?.forwardedProps?.turnId) ? body.forwardedProps.turnId : 'legacy'
 
-  // Proves this call followed a page render that passed the origin allowlist
-  // (lib/widget/origin.ts) — the token itself is public in page source, so
-  // without this any caller who extracts it can spend against the org's
-  // quota from anywhere, bypassing the allowlist entirely. See Known Issue 114.
+  // The render token is minted only by a panel page render that passed the
+  // allowed-domains check (lib/widget/origin.ts), so a reply is generated only
+  // for a visitor of a site the owner listed. See lib/widget/render-token.ts.
   if (!verifyRenderToken(body?.forwardedProps?.renderToken, widgetToken, ip)) {
     return new Response('Forbidden', { status: 403 })
   }
@@ -337,22 +344,20 @@ async function validateAndPrepare(request: Request): Promise<Response | Request>
     return new Response('Too many requests', { status: 429 })
   }
 
-  // Client-asserted, not re-derivable here: this request is same-origin to us
-  // from inside the iframe (see the no-origin-allowlist note below), so the
-  // only place that knows whether the embedding page is the org's own
-  // instance is the page render in app/widget/[widgetToken]/page.tsx, which
-  // forwards it. Worst case a caller lies and sees "connect an AI provider"
-  // instead of the generic message — a config-state hint, not a credential —
-  // so trusting it here is an acceptable tradeoff for a real error message.
+  // Sent by the panel: this request is same-origin to us from inside the
+  // iframe (see the note below), so the page render in
+  // app/widget/[widgetToken]/page.tsx is what knows whether the embedding page
+  // is the org's own instance, and it forwards that here. It only chooses
+  // which configuration message is shown when no AI provider is set up.
   const isSelfPreview = body?.forwardedProps?.isSelfPreview === true
 
-  // No Origin header check here: this request is made from inside our own
-  // iframe, so it is same-origin to us and its Origin header is our own
-  // hostname — the embedding page's identity is never present on it. The
-  // origin allowlist is enforced at the iframe navigation instead (see
-  // app/widget/[widgetToken]/page.tsx) and carried forward to this call via
-  // the renderToken check above, which only a render that passed the
-  // allowlist can have produced.
+  // No Origin header check against the allowed domains here: this request is
+  // made from inside our own iframe, so it is same-origin to us and its Origin
+  // header is our own hostname. The allowed-domains list is checked at the
+  // iframe navigation instead (see app/widget/[widgetToken]/page.tsx) and
+  // carried forward to this call by the renderToken check above. The browser's
+  // fetch metadata for this request is checked at the top of
+  // validateAndPrepare (lib/widget/fetch-metadata.ts).
 
   const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')
   // A user message's content is always a string once checkWidgetMessages passed.
@@ -365,9 +370,9 @@ async function validateAndPrepare(request: Request): Promise<Response | Request>
   }
 
   // Reserved before any model work starts — same atomic quota path as
-  // generate_answer (MCP/Agent API). The widget's own per-token/per-IP rate
-  // limits above throttle abuse rate but never enforced the org's actual
-  // monthly deflection allowance, so a plan's cap was unmetered here.
+  // generate_answer (MCP/Agent API). The per-token and per-address rate
+  // limits above bound how fast replies are requested; this reservation
+  // counts each reply against the workspace's monthly reply allowance.
   const reservation = await reserveGeneration(org.id)
   if (!reservation.granted) {
     return new Response('Monthly usage limit reached', { status: 402 })
@@ -454,13 +459,16 @@ async function runWidgetAgent(ctx: AgentFactoryContext) {
   // reach the business, in parallel so it adds no wait, for the fallback reply
   // to a question its articles don't cover (lib/widget/contact-context.ts).
   // Best-effort like the main search: a failure means no contact details.
-  const [retrieved, followUps, flagsAvailable, contactFound] = await Promise.all([
+  const [retrieved, followUps, flagsAvailable, contactFound, sourceLinks] = await Promise.all([
     run.context ?? retrieveContext(run.lookupText ?? query, org.id),
     followUpsAvailable({ id: org.id, followUpsEnabled: org.widget_appearance?.followUpsEnabled !== false }),
     orgHasFeature(org.id, 'kb_review_queue').catch(() => false),
     needsContactLookup(org.widget_answer_scope, query)
       ? retrieveContext(CONTACT_LOOKUP_QUERY, org.id)
       : Promise.resolve(NO_CONTEXT),
+    // Source links under the reply: the owner's switch and the plan, like
+    // follow-ups. A lookup that fails counts as off.
+    sourceLinksAvailable({ id: org.id, sourceLinksEnabled: org.widget_appearance?.sourceLinksEnabled === true }).catch(() => false),
   ])
   // Everything the model is given this turn: what was found up front plus
   // whatever its own searches add. Strong matches and near misses alike; usage
@@ -625,7 +633,19 @@ async function runWidgetAgent(ctx: AgentFactoryContext) {
   }
   // Search calls stay on the server: their results are whole articles, which
   // the browser would otherwise keep and resend with every later message.
-  return { fullStream: flattenMastraStream(result.fullStream as unknown as AsyncIterable<unknown>, onFirstText, [SEARCH_TOOL_NAME]) }
+  const flat = flattenMastraStream(result.fullStream as unknown as AsyncIterable<unknown>, onFirstText, [SEARCH_TOOL_NAME])
+  // With source links on, the pages this turn's articles came from are added
+  // just before the reply finishes, once every search the model ran is in.
+  return {
+    fullStream: sourceLinks
+      ? withSourceLinks(flat, () =>
+          findSourceLinks(
+            org.id,
+            turn.articles().flatMap((a) => (a.articleId === undefined ? [] : [a.articleId]))
+          )
+        )
+      : flat,
+  }
 }
 
 const runtime = new CopilotRuntime({

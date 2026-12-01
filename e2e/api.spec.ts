@@ -41,15 +41,43 @@ test.describe('GET /api/tickets/[id]', () => {
 })
 
 test.describe('FAQ', () => {
-  test('generate then fetch the latest snapshot', async ({ request }) => {
+  type FaqBody = {
+    live: { id: number; content: string } | null
+    draft: { id: number; content: string } | null
+    can_manage: boolean
+  }
+
+  test('a generated FAQ is a draft until it is published', async ({ request }) => {
     const gen = await request.post('/api/faq/generate')
     expect(gen.ok()).toBeTruthy()
-    const genBody = (await gen.json()) as { ok: boolean; snapshot_id: number }
+    const genBody = (await gen.json()) as { ok: boolean; draft_id: number }
     expect(genBody.ok).toBe(true)
 
-    const faq = await request.get('/api/faq')
-    const body = (await faq.json()) as { content: string | null }
-    expect(body.content).toContain('FAQ')
+    const before = (await request.get('/api/faq').then((r) => r.json())) as FaqBody
+    expect(before.can_manage).toBe(true)
+    expect(before.draft?.id).toBe(genBody.draft_id)
+    expect(before.draft?.content).toContain('FAQ')
+    expect(before.live?.id).not.toBe(genBody.draft_id)
+
+    const pub = await request.post(`/api/faq/drafts/${genBody.draft_id}/publish`)
+    expect(pub.ok()).toBeTruthy()
+
+    const after = (await request.get('/api/faq').then((r) => r.json())) as FaqBody
+    expect(after.draft).toBeNull()
+    expect(after.live?.id).toBe(genBody.draft_id)
+
+    const again = await request.post(`/api/faq/drafts/${genBody.draft_id}/publish`)
+    expect(again.status()).toBe(404)
+  })
+
+  test('a discarded draft is never served', async ({ request }) => {
+    const gen = (await request.post('/api/faq/generate').then((r) => r.json())) as { draft_id: number }
+    const del = await request.delete(`/api/faq/drafts/${gen.draft_id}`)
+    expect(del.ok()).toBeTruthy()
+
+    const body = (await request.get('/api/faq').then((r) => r.json())) as FaqBody
+    expect(body.draft).toBeNull()
+    expect(body.live?.id).not.toBe(gen.draft_id)
   })
 })
 

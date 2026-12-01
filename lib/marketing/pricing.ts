@@ -1,4 +1,4 @@
-import type { Plan, PlanId } from '@/lib/billing/plans'
+import { annualMonthlyPrice, ORDERED_PLANS, TRIAL_DAYS, type Plan, type PlanId } from '@/lib/billing/plans'
 import { INCLUDED_AI_SUMMARY } from '@/lib/marketing/plan-summary'
 
 export function formatPrice(cents: number): string {
@@ -85,7 +85,31 @@ export const PLAN_COPY: Record<
     ],
   },
 }
+/**
+ * The direct answer to "how much does answerLoops cost?", built from the plan
+ * data so it can never disagree with the plan cards above it.
+ */
+function costAnswer(): string {
+  const priced = ORDERED_PLANS.filter((plan) => !isCustomPriced(plan.id))
+  const custom = ORDERED_PLANS.filter((plan) => isCustomPriced(plan.id))
+  const monthly = listSentence(priced.map((plan) => `${plan.name} is ${formatPrice(plan.priceMonthly)} a month`))
+  const annual = listSentence(priced.map((plan) => formatPrice(annualMonthlyPrice(plan))))
+  const customSentence = custom.length
+    ? ` ${listSentence(custom.map((plan) => plan.name))} ${custom.length === 1 ? 'has' : 'have'} custom pricing.`
+    : ''
+  return `${monthly}, or ${annual} a month billed annually.${customSentence} Every hosted plan starts with a free ${TRIAL_DAYS}-day trial, and the self-hosted edition is free under AGPL-3.0.`
+}
+
+function listSentence(items: string[]): string {
+  if (items.length <= 1) return items.join('')
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
+
 export const PRICING_FAQ = [
+  {
+    q: 'How much does answerLoops cost?',
+    a: costAnswer(),
+  },
   {
     q: 'What counts toward my AI reply allowance?',
     a: 'An AI reply is an answer answerLoops posts on its own, with confidence above your threshold and no person stepping in. Answers generated through MCP or the REST API count too when they meet the confidence requirement. Drafts held for your team to review do not count, including ones a team member later approves or edits. Your allowance renews each calendar month, including on annual subscriptions.',

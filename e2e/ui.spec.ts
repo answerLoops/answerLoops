@@ -60,9 +60,13 @@ test.describe('dashboard surfaces', () => {
     await expect(page).toHaveURL(/\/simulation$/)
   })
 
-  test('faq page renders after generation', async ({ request, page }) => {
+  test('faq page shows a generated draft for review and publishes it', async ({ request, page }) => {
     await request.post('/api/faq/generate')
     await page.goto('/faq')
-    await expect(page.getByText(/FAQ/i).first()).toBeVisible()
+    const draft = page.getByTestId('faq-draft')
+    await expect(draft).toBeVisible()
+    await draft.getByRole('button', { name: 'Publish' }).click()
+    await expect(page.getByTestId('faq-draft')).toHaveCount(0)
+    await expect(page.getByTestId('faq-live')).toContainText('FAQ')
   })
 })

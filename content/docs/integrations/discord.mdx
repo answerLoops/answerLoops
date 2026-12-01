@@ -20,7 +20,7 @@ icon: MessagesSquare
     { title: 'Review confidence', text: 'A separate AI reviews the draft and scores how confident it is. Your confidence threshold, 0.8 by default, decides which path the answer takes.' },
   ]}
   outcomes={[
-    { tone: 'post', title: 'Posted in Discord', text: 'With Automatic Deflections on and a confident answer, the bot posts it in the channel or thread where the question was asked.' },
+    { tone: 'post', title: 'Posted in Discord', text: 'With Automatic Deflections on and a confident answer, the bot posts it as a reply to the question, or in the thread or forum post where it was asked.' },
     { tone: 'review', title: 'Held as a draft', text: 'Automatic Deflections is off by default, so even a confident answer waits on your dashboard. Your team approves, edits, or dismisses it, and Discord gets no automatic reply until you do.' },
     { tone: 'escalate', title: 'Your team is pulled in', text: 'Below the threshold, the draft waits for a person on your dashboard. With Automatic Deflections on, the bot also says a team member will follow up and mentions the escalation role you set for that server.' },
   ]}
@@ -31,7 +31,7 @@ icon: MessagesSquare
 
 answerLoops integrates with Discord at two levels:
 
-- **Text channels** — every message in a watched channel is ingested as a ticket. The bot replies in the channel when AI confidence is above your threshold **and Automatic Deflections is turned on**.
+- **Text channels** — every message in a watched channel is ingested as a ticket. The bot answers as a reply to the question when AI confidence is above your threshold **and Automatic Deflections is turned on**, and replies your team sends from answerLoops do the same.
 - **Forum channels** — new forum posts create tickets via the `ThreadCreate` event. The initial post is ingested as the ticket body. Replies inside the forum thread also ingest via `MessageCreate` and are attached to the same ticket.
 
 Both channel types appear in the unified ticket list with a Discord source badge.
@@ -46,11 +46,23 @@ Both channel types appear in the unified ticket list with a Discord source badge
 
 No Discord Developer Portal access required. answerLoops manages the bot and OAuth app on your behalf.
 
-1. In the onboarding wizard (or **Integrations → Discord**), click **"Add answerLoops to Discord"**
-2. Select the server you want to connect in the Discord authorization screen
-3. Approve the requested permissions and click **Authorize**
-4. Back in answerLoops, a channel picker appears showing all text channels and forum channels on your server
-5. Select the channels where the bot should listen and click **Save channels**
+<SetupTour id="discord-setup" label="Connect Discord">
+  <TourStep title="Add answerLoops to Discord">
+    In the onboarding wizard (or **Integrations → Discord**), click **"Add answerLoops to Discord"**
+  </TourStep>
+  <TourStep title="Pick your server">
+    Select the server you want to connect in the Discord authorization screen
+  </TourStep>
+  <TourStep title="Authorize">
+    Approve the requested permissions and click **Authorize**
+  </TourStep>
+  <TourStep title="The channel picker appears">
+    Back in answerLoops, a channel picker appears showing all text channels and forum channels on your server
+  </TourStep>
+  <TourStep title="Save your channels">
+    Select the channels where the bot should listen and click **Save channels**
+  </TourStep>
+</SetupTour>
 
 The bot joins your server immediately. No token to copy, no manifest to upload.
 
@@ -69,6 +81,8 @@ If something goes wrong while connecting, the reason is shown at the top of **In
 ## Connecting multiple servers
 
 You're not limited to one Discord server. Click **"Add answerLoops to Discord"** again from **Integrations → Discord** to connect another — each server gets its own card with its own channel picker and its own escalation role, and can be removed independently without affecting the others. A server can only be connected to one answerLoops account at a time; if you try to connect a server that's already linked elsewhere, you'll see an error instead of it silently switching ownership.
+
+To stop answerLoops listening on a single server, use **Remove** on that server's card. **Disconnect** removes Discord from your account entirely: every connected server is removed along with the connection, the bot stops forwarding their messages straight away, and any of those servers can then be connected to a different answerLoops account.
 
 ---
 
@@ -138,8 +152,10 @@ answerLoops supports two slash commands in connected servers:
 
 | Command | What it does |
 |---|---|
-| `/ask <question>` | Queries the KB and returns an AI answer inline (visible only to the user who ran it) |
-| `/summarize` | Summarizes the current thread or recent channel activity |
+| `/ask <question>` | Searches your knowledge base and posts an AI answer in the channel |
+| `/summarize` | Summarizes the last 20 messages in the channel as bullet points (an optional `count` from 5 to 50 changes how many) |
+
+The commands work only inside a server, not in direct messages with the bot. Each one runs for the answerLoops account that server is connected to: it searches that account's knowledge base and counts toward that account's monthly AI replies. In a server that isn't connected to an account, the bot replies privately that answerLoops isn't set up there yet.
 
 Slash commands require `DISCORD_APPLICATION_ID` to be set on the bot service. The bot registers them itself when it starts, so after setting it, restart the bot.
 

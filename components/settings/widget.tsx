@@ -36,6 +36,7 @@ export function WidgetSection() {
   const [appearance, setAppearance] = useState<WidgetAppearance>(EMPTY_WIDGET_APPEARANCE)
   const [customizationAvailable, setCustomizationAvailable] = useState(false)
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
+  const [orgName, setOrgName] = useState<string | null>(null)
   // The saved slug is what the snippet carries; the draft is what's in the box.
   const [slug, setSlug] = useState<string | null>(null)
   const [slugDraft, setSlugDraft] = useState('')
@@ -120,6 +121,7 @@ export function WidgetSection() {
           setAppearance(result.appearance ?? EMPTY_WIDGET_APPEARANCE)
           setCustomizationAvailable(result.customizationAvailable === true)
           setLogoUrl(result.logoUrl ?? null)
+          setOrgName(result.orgName ?? null)
           setSlug(result.slug ?? null)
           setSlugDraft(result.slug ?? '')
         }
@@ -371,11 +373,12 @@ export function WidgetSection() {
 
           {/* Keyed the same way, for the same reason. */}
           <WidgetAppearanceSettings
-            key={`${customizationAvailable}:${appearance.title ?? ''}:${appearance.welcome ?? ''}:${appearance.brandColor ?? ''}:${appearance.starterQuestions.join('|')}:${appearance.starterEnabled}:${appearance.followUpsEnabled}`}
+            key={`${customizationAvailable}:${appearance.title ?? ''}:${appearance.welcome ?? ''}:${appearance.brandColor ?? ''}:${appearance.starterQuestions.join('|')}:${appearance.starterEnabled}:${appearance.followUpsEnabled}:${appearance.sourceLinksEnabled}:${appearance.windowSize}`}
             canManage={canManage}
             customizationAvailable={customizationAvailable}
             initialAppearance={appearance}
             initialLogoUrl={logoUrl}
+            orgName={orgName ?? 'Your workspace'}
           />
         </div>
       )}
