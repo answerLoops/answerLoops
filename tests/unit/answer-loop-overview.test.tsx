@@ -94,6 +94,7 @@ describe('answer loop overview', () => {
     }
     expect(screen.queryAllByRole('link')).toHaveLength(0)
     expect(document.getElementById('integrations')).not.toBeNull()
+    expect(screen.getByRole('group', { name: 'Supported channels' })).toHaveAttribute('id', 'integrations')
   })
 
   it('highlights each step in order, then the loop back into the docs, then restarts', () => {
