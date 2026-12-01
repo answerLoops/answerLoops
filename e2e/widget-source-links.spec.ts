@@ -1,16 +1,15 @@
 import fs from 'fs'
 import postgres from 'postgres'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Frame, type Page } from '@playwright/test'
 import { WIDGET_TOKEN_FILE } from './global-setup'
 import { DEFAULT_ORG_ID } from '../lib/db/schema'
+import { openEmbeddedWidget } from './helpers'
 
 // Source links under widget replies (#668) in a real browser, drawn from a
 // saved conversation whose reply carries the Sources links: shown while the
 // owner's switch is on, gone as soon as it is off, links opening in a new tab,
-// and the row wrapping at phone width without sideways scrolling. Loaded with a
-// customer referrer, as an embed is.
-
-const CUSTOMER_SITE = 'https://customer.example/help'
+// and the row wrapping at phone width without sideways scrolling.
+// Loaded inside an iframe on a customer page, as an embed is.
 
 // This file loads the widget from its own client address (the e2e server reads
 // it from cf-connecting-ip), so its page loads count against its own
@@ -64,19 +63,20 @@ async function open(page: Page, links = LINKS) {
     `al_chat:${t}`,
     JSON.stringify({ v: 1, savedAt: Date.now(), messages: thread }),
   ])
-  await page.goto(`/widget/${t}`, { referer: CUSTOMER_SITE })
-  await expect(page.getByText(REPLY)).toBeVisible()
+  const chat = await openEmbeddedWidget(page, t)
+  await expect(chat.getByText(REPLY)).toBeVisible()
+  return chat
 }
 
-const sources = (page: Page) => page.getByRole('navigation', { name: 'Sources' })
+const sources = (chat: Frame) => chat.getByRole('navigation', { name: 'Sources' })
 
 test.describe('source links on a phone', () => {
   test.use({ viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true })
 
   test('shows the links under the reply, wrapping without sideways scrolling, in the brand color', async ({ page }) => {
     await setSourceLinks(true)
-    await open(page)
-    const row = sources(page)
+    const chat = await open(page)
+    const row = sources(chat)
     await expect(row).toBeVisible()
     const links = row.getByRole('link')
     await expect(links).toHaveCount(3)
@@ -85,13 +85,13 @@ test.describe('source links on a phone', () => {
       await expect(links.nth(i)).toHaveAttribute('target', '_blank')
     }
     // Under the reply, not beside it.
-    const bubble = (await page.getByText(REPLY).boundingBox())!
+    const bubble = (await chat.getByText(REPLY).boundingBox())!
     const rowBox = (await row.boundingBox())!
     expect(rowBox.y).toBeGreaterThanOrEqual(bubble.y + bubble.height - 1)
     // Wraps inside the thread.
-    const thread = page.getByTestId('chat-thread')
+    const thread = chat.getByTestId('chat-thread')
     expect(await thread.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    expect(await chat.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     const threadBox = (await thread.boundingBox())!
     expect(rowBox.x + rowBox.width).toBeLessThanOrEqual(threadBox.x + threadBox.width + 0.5)
 
@@ -112,10 +112,10 @@ test.describe('source links on a phone', () => {
   test('breaks a title with no spaces to fit instead of pushing the chat sideways', async ({ page }) => {
     await setSourceLinks(true)
     const slug = 'getting-started-with-the-widget-embed-api-reference-and-every-option'
-    await open(page, [{ title: slug, url: 'https://docs.acme.test/slug' }])
-    const link = sources(page).getByRole('link')
+    const chat = await open(page, [{ title: slug, url: 'https://docs.acme.test/slug' }])
+    const link = sources(chat).getByRole('link')
     await expect(link).toBeVisible()
-    const thread = page.getByTestId('chat-thread')
+    const thread = chat.getByTestId('chat-thread')
     expect(await thread.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     const threadBox = (await thread.boundingBox())!
     const linkBox = (await link.boundingBox())!
@@ -126,8 +126,8 @@ test.describe('source links on a phone', () => {
     await setSourceLinks(true)
     // The test pages do not exist; the new tab only has to open at the right address.
     await context.route('https://docs.acme.test/**', (route) => route.fulfill({ status: 200, body: 'docs' }))
-    await open(page)
-    const [popup] = await Promise.all([context.waitForEvent('page'), sources(page).getByRole('link').first().tap()])
+    const chat = await open(page)
+    const [popup] = await Promise.all([context.waitForEvent('page'), sources(chat).getByRole('link').first().tap()])
     await expect.poll(() => popup.url()).toBe(LINKS[0].url)
   })
 })
@@ -135,7 +135,7 @@ test.describe('source links on a phone', () => {
 test.describe('source links switched off', () => {
   test('hides the row, even on a saved reply that carries links', async ({ page }) => {
     await setSourceLinks(false)
-    await open(page)
-    await expect(sources(page)).toHaveCount(0)
+    const chat = await open(page)
+    await expect(sources(chat)).toHaveCount(0)
   })
 })

@@ -1,16 +1,17 @@
 import fs from 'fs'
 import postgres from 'postgres'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Frame, type Page } from '@playwright/test'
 import { WIDGET_TOKEN_FILE } from './global-setup'
 import { DEFAULT_ORG_ID } from '../lib/db/schema'
+import { openEmbeddedWidget } from './helpers'
 
 // The polished message bubbles in a real browser, on a very light, a very dark
 // and the default brand color: links in replies read at AA contrast on the
 // reply bubble, a run of replies shows one avatar, reply lines stay a
 // comfortable length on a wide window, and nothing overflows at 375px. The chat
-// starts from a saved conversation and is loaded with a customer referrer.
+// starts from a saved conversation and is loaded inside an iframe on a
+// customer page, as an embed loads it.
 
-const CUSTOMER_SITE = 'https://customer.example/help'
 const sql = postgres(process.env.DATABASE_URL!, { max: 1 })
 let previous: { widget_allowed_origins: string | null; widget_lead_capture_mode: string; widget_brand_color: string | null } | null = null
 
@@ -40,20 +41,21 @@ const THREAD = [
   { id: 'a3', role: 'assistant', content: 'Glad to help.' },
 ]
 
-async function openWithBrand(page: Page, color: string | null) {
+async function openWithBrand(page: Page, color: string | null): Promise<Frame> {
   await sql`update orgs set widget_brand_color = ${color} where id = ${DEFAULT_ORG_ID}`
   const t = token()
   await page.addInitScript(
     ([key, value]) => window.localStorage.setItem(key, value),
     [`al_chat:${t}`, JSON.stringify({ v: 1, savedAt: Date.now(), messages: THREAD })]
   )
-  await page.goto(`/widget/${t}`, { referer: CUSTOMER_SITE })
-  await expect(page.getByText('Glad to help.')).toBeVisible()
+  const chat = await openEmbeddedWidget(page, t)
+  await expect(chat.getByText('Glad to help.')).toBeVisible()
+  return chat
 }
 
 /** WCAG contrast between two computed CSS colors, measured in the page. */
-async function linkContrast(page: Page): Promise<number> {
-  const link = page.getByRole('link', { name: 'the export guide' })
+async function linkContrast(chat: Frame): Promise<number> {
+  const link = chat.getByRole('link', { name: 'the export guide' })
   return link.evaluate((el) => {
     // Any CSS color (Tailwind's greys are oklch) to sRGB, by painting one pixel.
     const ctx = document.createElement('canvas').getContext('2d')!
@@ -87,12 +89,12 @@ for (const [name, color] of [
     test.use({ viewport: { width: 1200, height: 800 } })
 
     test('links read at AA contrast, a run of replies shows one avatar, and lines stay a comfortable length', async ({ page }) => {
-      await openWithBrand(page, color)
-      expect(await linkContrast(page)).toBeGreaterThanOrEqual(4.5)
-      await expect(page.getByTestId('reply-avatar')).toHaveCount(2)
-      const replyWidth = (await page.getByText(LONG).locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]').boundingBox())!.width
+      const chat = await openWithBrand(page, color)
+      expect(await linkContrast(chat)).toBeGreaterThanOrEqual(4.5)
+      await expect(chat.getByTestId('reply-avatar')).toHaveCount(2)
+      const replyWidth = (await chat.getByText(LONG).locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]').boundingBox())!.width
       // 28rem, measured against the page's own root font size.
-      const rem = await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize))
+      const rem = await chat.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize))
       expect(replyWidth).toBeLessThanOrEqual(28 * rem + 1)
       expect(replyWidth).toBeGreaterThan(20 * rem) // the cap, not a narrow bubble, is what limits it
       await page.screenshot({ path: `test-results/widget-bubbles-${name.replace(' ', '-')}-wide.png` })
@@ -103,9 +105,9 @@ for (const [name, color] of [
     test.use({ viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true })
 
     test('nothing overflows and replies use the row', async ({ page }) => {
-      await openWithBrand(page, color)
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-      expect(await linkContrast(page)).toBeGreaterThanOrEqual(4.5)
+      const chat = await openWithBrand(page, color)
+      expect(await chat.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+      expect(await linkContrast(chat)).toBeGreaterThanOrEqual(4.5)
       await page.screenshot({ path: `test-results/widget-bubbles-${name.replace(' ', '-')}-375.png` })
     })
   })

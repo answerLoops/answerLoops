@@ -1,17 +1,16 @@
 import fs from 'fs'
 import postgres from 'postgres'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Frame, type Page } from '@playwright/test'
 import { WIDGET_TOKEN_FILE } from './global-setup'
 import { DEFAULT_ORG_ID } from '../lib/db/schema'
+import { openEmbeddedWidget } from './helpers'
 
 // The code snippet card in a real browser, drawn from a saved conversation
 // that holds a show_code_snippet call and its result: a long line scrolls
 // inside the code box and never makes the page scroll sideways, Copy puts the
 // exact code on the clipboard and reads "Copied" before going back to "Copy",
-// and it all works with the keyboard. Loaded with a customer referrer, as an
-// embed is.
-
-const CUSTOMER_SITE = 'https://customer.example/help'
+// and it all works with the keyboard.
+// Loaded inside an iframe on a customer page, as an embed is.
 
 // This file loads the widget from its own client address (the e2e server reads
 // it from cf-connecting-ip), so its page loads count against its own
@@ -62,19 +61,20 @@ async function open(page: Page, card: typeof CARD = CARD) {
     `al_chat:${t}`,
     JSON.stringify({ v: 1, savedAt: Date.now(), messages: thread }),
   ])
-  await page.goto(`/widget/${t}`, { referer: CUSTOMER_SITE })
-  await expect(page.getByRole('region', { name: card.title, exact: true })).toBeVisible()
+  const chat = await openEmbeddedWidget(page, t)
+  await expect(chat.getByRole('region', { name: card.title, exact: true })).toBeVisible()
+  return chat
 }
 
-async function scrollsInsideOnly(page: Page) {
-  const pre = page.getByRole('region', { name: `${CARD.title}, code`, exact: true })
+async function scrollsInsideOnly(chat: Frame) {
+  const pre = chat.getByRole('region', { name: `${CARD.title}, code`, exact: true })
   const [scrollWidth, clientWidth] = await pre.evaluate((el) => [el.scrollWidth, el.clientWidth])
   expect(scrollWidth).toBeGreaterThan(clientWidth)
-  const card = (await page.getByRole('region', { name: CARD.title, exact: true }).boundingBox())!
+  const card = (await chat.getByRole('region', { name: CARD.title, exact: true }).boundingBox())!
   const box = (await pre.boundingBox())!
   expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width + 0.5)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  const thread = page.getByTestId('chat-thread')
+  expect(await chat.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  const thread = chat.getByTestId('chat-thread')
   expect(await thread.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 }
 
@@ -82,14 +82,14 @@ test.describe('code snippet on a phone', () => {
   test.use({ viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true })
 
   test('scrolls a long line inside the box only, and Copy copies the exact code then resets', async ({ page }) => {
-    await open(page)
-    await scrollsInsideOnly(page)
-    const copy = page.getByRole('button', { name: 'Copy code' })
+    const chat = await open(page)
+    await scrollsInsideOnly(chat)
+    const copy = chat.getByRole('button', { name: 'Copy code' })
     expect((await copy.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     await copy.tap()
     await expect(copy).toHaveText('Copied')
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(CODE)
-    await expect(page.getByText('Code copied')).toBeAttached()
+    await expect(chat.getByText('Code copied')).toBeAttached()
     await expect(copy).toHaveText('Copy', { timeout: 5_000 })
     await page.screenshot({ path: 'test-results/widget-code-snippet-375.png' })
   })
@@ -100,16 +100,16 @@ test.describe('code snippet header on a phone', () => {
 
   test('a long title and a long language label stay inside the card, and the title stays easy to read', async ({ page }) => {
     const card = { title: 'Configure the reverse proxy in front of the self-hosted server for production', language: 'nginx-configuration', code: CODE }
-    await open(page, card)
-    const region = page.getByRole('region', { name: card.title, exact: true })
+    const chat = await open(page, card)
+    const region = chat.getByRole('region', { name: card.title, exact: true })
     const cardBox = (await region.boundingBox())!
-    for (const el of [page.getByRole('heading', { name: card.title }), page.getByText(card.language), page.getByRole('button', { name: 'Copy code' })]) {
+    for (const el of [chat.getByRole('heading', { name: card.title }), chat.getByText(card.language), chat.getByRole('button', { name: 'Copy code' })]) {
       const box = (await el.boundingBox())!
       expect(box.x + box.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 0.5)
     }
     // The title keeps a readable width rather than being squeezed to a sliver.
-    expect((await page.getByRole('heading', { name: card.title }).boundingBox())!.width).toBeGreaterThan(100)
-    expect(await page.getByTestId('chat-thread').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect((await chat.getByRole('heading', { name: card.title }).boundingBox())!.width).toBeGreaterThan(100)
+    expect(await chat.getByTestId('chat-thread').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     await page.screenshot({ path: 'test-results/widget-code-snippet-375-long.png' })
   })
 })
@@ -118,16 +118,16 @@ test.describe('code snippet with a keyboard', () => {
   test.use({ viewport: { width: 380, height: 640 } })
 
   test('Enter on Copy copies the code, and the code box takes focus so arrow keys scroll it', async ({ page }) => {
-    await open(page)
-    await scrollsInsideOnly(page)
-    const copy = page.getByRole('button', { name: 'Copy code' })
+    const chat = await open(page)
+    await scrollsInsideOnly(chat)
+    const copy = chat.getByRole('button', { name: 'Copy code' })
     await copy.focus()
     await page.keyboard.press('Enter')
     await expect(copy).toHaveText('Copied')
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(CODE)
 
     await page.keyboard.press('Tab')
-    const pre = page.getByRole('region', { name: `${CARD.title}, code`, exact: true })
+    const pre = chat.getByRole('region', { name: `${CARD.title}, code`, exact: true })
     await expect(pre).toBeFocused()
     await page.keyboard.press('ArrowRight')
     await page.keyboard.press('ArrowRight')
