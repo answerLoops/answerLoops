@@ -78,6 +78,7 @@ updates:
       - dependency-name: "nanoid"
       - dependency-name: "esbuild"
       - dependency-name: "hono"
+      - dependency-name: "@hono/node-server"
       - dependency-name: "@ai-sdk/provider-utils"
       - dependency-name: "fast-uri"
       - dependency-name: "image-size"

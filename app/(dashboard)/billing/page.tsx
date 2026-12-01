@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from 'react'
 import { ORDERED_PLANS, type Plan, overageUnits } from '@/lib/billing/plans'
 import { useUpgrade } from '@/components/billing/use-upgrade'
+import { redirectToProvider } from '@/lib/url/provider-redirect'
 import { Page, PageHeader } from '@/components/dashboard/page-shell'
 import { TALK_TO_US_HREF } from '@/components/marketing/nav-shared'
 import {
@@ -350,7 +351,7 @@ export default function BillingPage() {
       const r = await fetch('/api/billing/portal', { method: 'POST' })
       const { url, error: err } = await r.json() as { url?: string; error?: string }
       if (err) { setPortalError(err); return }
-      if (url) window.location.href = url
+      if (url && !redirectToProvider(url)) setPortalError('Could not open the billing portal. Please try again.')
     })
   }
 

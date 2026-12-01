@@ -65,7 +65,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'location', {
     configurable: true,
     writable: true,
-    value: { href: 'http://localhost/billing' },
+    value: { href: 'http://localhost/billing', assign(url: string) { this.href = url } },
   })
 })
 
@@ -188,6 +188,16 @@ describe('billing page checkout click', () => {
     await waitFor(() => expect(screen.getByText('Your trial has ended')).toBeTruthy())
     await user.click(screen.getByRole('button', { name: 'Subscribe to Pro' }))
     await waitFor(() => expect(screen.getByText('Checkout unavailable')).toBeTruthy())
+    expect(window.location.href).toBe('http://localhost/billing')
+  })
+
+  it('shows an error and does not redirect when checkout returns a non-https address', async () => {
+    const user = userEvent.setup()
+    mockFetch(status({ status: 'trial_expired', isAppTrial: true }), { url: 'javascript:alert(1)' })
+    render(<BillingPage />)
+    await waitFor(() => expect(screen.getByText('Your trial has ended')).toBeTruthy())
+    await user.click(screen.getByRole('button', { name: 'Subscribe to Pro' }))
+    await waitFor(() => expect(screen.getByText('Could not open checkout. Please try again.')).toBeTruthy())
     expect(window.location.href).toBe('http://localhost/billing')
   })
 })
