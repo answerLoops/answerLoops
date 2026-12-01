@@ -2,6 +2,8 @@
 // detection, spam verdict, HTML fallback, Message-ID parsing. No I/O —
 // everything here is directly unit-testable.
 
+import { removeElementBlocks, replaceTags } from '@/lib/html/strip-tags'
+
 interface InboundHeaders {
   get(name: string): string | null
 }
@@ -86,12 +88,11 @@ export function extractSpamVerdict(headers: InboundHeaders, payload: Record<stri
  * block-level tags to newlines, strip the rest, decode common entities.
  */
 export function htmlToText(html: string): string {
-  return html
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
+  const withoutBlocks = removeElementBlocks(removeElementBlocks(html, 'style'), 'script')
+  const withBreaks = withoutBlocks
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|tr|li|h[1-6]|blockquote)>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
+  return replaceTags(withBreaks, '')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')

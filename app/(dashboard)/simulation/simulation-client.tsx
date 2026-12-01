@@ -25,10 +25,13 @@ interface SimulationClientProps {
   configuredModel: string | null
   /**
    * Hosted only: the included platform chat model a workspace without its
-   * own provider runs on. The picker is locked to it. Null with an own
-   * provider, and on self-hosted (which runs the .env key with a choice).
+   * own provider runs on. The picker is locked to it. Null when a workspace
+   * has its own provider or when the deployment is self-hosted.
    */
   includedModel: string | null
+  /** Self-hosted operator defaults, used only when the workspace has no provider. */
+  selfHostedDefaultProvider: string | null
+  selfHostedDefaultModel: string | null
 }
 
 interface ProgressEntry {
@@ -42,17 +45,23 @@ interface ProgressEntry {
   wouldDeflect?: boolean
 }
 
-export default function SimulationClient({ configuredProvider, configuredModel, includedModel }: SimulationClientProps) {
-  // Runnable models: the org's own provider's curated list if we have one
-  // for it, else just the org's single configured model; without an own
-  // provider, the included model on hosted (chatModel() runs nothing else on
-  // the platform key there), or the platform key's OpenAI models self-hosted.
+export default function SimulationClient({ configuredProvider, configuredModel, includedModel, selfHostedDefaultProvider, selfHostedDefaultModel }: SimulationClientProps) {
+  // Workspace settings take precedence. Hosted workspaces without their own
+  // provider are locked to the included model. Self-hosted deployments use
+  // the operator's configured model when set; otherwise OpenAI keeps its
+  // curated choices. Non-OpenAI defaults require an explicit model.
   const runnableModels = configuredProvider
-    ? MODELS_BY_PROVIDER[configuredProvider] ?? (configuredModel ? [configuredModel] : MODELS_BY_PROVIDER.openai)
-    : includedModel ? [includedModel] : MODELS_BY_PROVIDER.openai
+    ? MODELS_BY_PROVIDER[configuredProvider] ?? (configuredModel ? [configuredModel] : [])
+    : includedModel
+      ? [includedModel]
+      : selfHostedDefaultModel
+        ? [selfHostedDefaultModel]
+        : selfHostedDefaultProvider && selfHostedDefaultProvider !== 'openai'
+          ? []
+          : MODELS_BY_PROVIDER.openai
 
   const [count, setCount] = useState(20)
-  const [model, setModel] = useState(configuredModel && runnableModels.includes(configuredModel) ? configuredModel : runnableModels[0])
+  const [model, setModel] = useState(configuredModel && runnableModels.includes(configuredModel) ? configuredModel : runnableModels[0] ?? '')
   const [threshold, setThreshold] = useState(0.8)
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState<ProgressEntry[]>([])
@@ -191,19 +200,29 @@ export default function SimulationClient({ configuredProvider, configuredModel, 
               id="simulation-model"
               value={model}
               onChange={e => setModel(e.target.value)}
-              disabled={running || !!includedModel}
+              disabled={running || !!includedModel || !!selfHostedDefaultModel || runnableModels.length === 0}
               className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm disabled:opacity-50"
             >
               {runnableModels.map(m => <option key={m} value={m}>{m}</option>)}
             </select>
+            {!configuredProvider && selfHostedDefaultProvider && selfHostedDefaultProvider !== 'openai' && !selfHostedDefaultModel && (
+              <p className="mt-1 text-[0.6875rem] text-amber-400">
+                Set DEFAULT_CHAT_MODEL in the server environment for the configured self-hosted provider.
+              </p>
+            )}
             {!configuredProvider && includedModel && (
               <p className="mt-1 text-[0.6875rem] text-gray-400">
                 Included model. Add your own provider in Settings → AI Model to choose another.
               </p>
             )}
-            {!configuredProvider && !includedModel && (
-              <p className="mt-1 text-[0.6875rem] text-amber-400">
-                No AI provider connected — running on the platform's default OpenAI key.
+            {!configuredProvider && !includedModel && selfHostedDefaultModel && (
+              <p className="mt-1 text-[0.6875rem] text-gray-400">
+                Using the server default {selfHostedDefaultProvider} model: {selfHostedDefaultModel}.
+              </p>
+            )}
+            {!configuredProvider && !includedModel && !selfHostedDefaultModel && (!selfHostedDefaultProvider || selfHostedDefaultProvider === 'openai') && (
+              <p className="mt-1 text-[0.6875rem] text-gray-400">
+                Using the server's default OpenAI key. Choose a model for this simulation.
               </p>
             )}
           </div>
@@ -225,7 +244,7 @@ export default function SimulationClient({ configuredProvider, configuredModel, 
         </div>
         <button
           onClick={run}
-          disabled={running}
+          disabled={running || !model}
           className="relative mt-5 rounded-lg bg-[#dceff0] px-5 py-2.5 text-sm font-semibold text-[#082e50] shadow-lg shadow-blue-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {running ? 'Running simulation…' : 'Run simulation'}

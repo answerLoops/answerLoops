@@ -34,18 +34,12 @@ import { readBodyCapped, readBodyBytesCapped } from '@/lib/http/read-body-capped
 import { logger } from '@/lib/logger'
 import { notifyTicketActivity } from '@/lib/tickets/notify-activity'
 import { stripQuotedReplies } from '@/lib/email/quoted-replies'
+import { parseSender } from '@/lib/email/parse-sender'
 
 const MOD = 'api/email/ingest'
 const MAX_BODY_BYTES = 2_000_000
 const REPLY_THROTTLE_WINDOW_MS = 60 * 60 * 1000
 const REPLY_THROTTLE_MAX = 5
-
-// Normalise sender: "Jane Smith <jane@example.com>" → { name, email }
-function parseSender(from: string): { name: string; email: string } {
-  const match = from.match(/^(.+?)\s*<([^>]+)>$/)
-  if (match) return { name: match[1].trim(), email: match[2].trim().toLowerCase() }
-  return { name: from.trim(), email: from.trim().toLowerCase() }
-}
 
 // Resend's outbound delivery-status webhooks reference their own internal id
 // (not our RFC Message-ID) — that's why outbound sends persist provider_message_id.

@@ -23,135 +23,142 @@ import {
   FileParseError,
   MAX_PDF_PAGES,
   PDF_PARSE_TIMEOUT_MS,
+  DOCX_PARSE_TIMEOUT_MS,
+  MAX_DOCX_UNCOMPRESSED_BYTES,
 } from '@/lib/ingest/file-parsers'
-import { inspectZipArchive } from '@/lib/ingest/zip-inspect'
+import { buildTestZip, type TestZipEntry } from './helpers/zip'
 
-interface FakeEntry {
-  name: string
-  compressed: number
-  uncompressed: number
-}
+// The upload route refuses files over 10 MB.
+const MAX_UPLOAD_SIZE_FOR_TEST = 10 * 1024 * 1024
 
-/** Builds just enough of a zip (central directory + end record) to be inspected. */
-function buildZip(entries: FakeEntry[]): Buffer {
-  const parts: Buffer[] = []
-  for (const e of entries) {
-    const name = Buffer.from(e.name)
-    const h = Buffer.alloc(46)
-    h.writeUInt32LE(0x02014b50, 0)
-    h.writeUInt32LE(e.compressed, 20)
-    h.writeUInt32LE(e.uncompressed, 24)
-    h.writeUInt16LE(name.length, 28)
-    parts.push(h, name)
+const manyEntries = (n: number): TestZipEntry[] =>
+  Array.from({ length: n }, (_, i) => ({ name: `f${i}.xml`, data: `<x>${i}</x>` }))
+
+/** Text that compresses about as well as real document XML (well under 100:1). */
+function documentLike(bytes: number): Buffer {
+  let s = ''
+  let seed = 7
+  while (s.length < bytes) {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff
+    s += `<w:t>${seed.toString(36)}</w:t>`
   }
-  const directory = Buffer.concat(parts)
-  const eocd = Buffer.alloc(22)
-  eocd.writeUInt32LE(0x06054b50, 0)
-  eocd.writeUInt16LE(entries.length, 8)
-  eocd.writeUInt16LE(entries.length, 10)
-  eocd.writeUInt32LE(directory.length, 12)
-  eocd.writeUInt32LE(0, 16) // directory starts at the front of the buffer
-  return Buffer.concat([directory, eocd])
+  return Buffer.from(s.slice(0, bytes))
 }
-
-const manyEntries = (n: number, compressed = 100, uncompressed = 200): FakeEntry[] =>
-  Array.from({ length: n }, (_, i) => ({ name: `f${i}.xml`, compressed, uncompressed }))
-
-describe('inspectZipArchive', () => {
-  it('reads entry count and summed sizes from the central directory', () => {
-    const result = inspectZipArchive(buildZip(manyEntries(3, 10, 40)))
-    expect(result).toEqual({ ok: true, entries: 3, compressedBytes: 30, uncompressedBytes: 120 })
-  })
-
-  it('finds the end record when a trailing comment follows it', () => {
-    const zip = buildZip(manyEntries(1))
-    const comment = Buffer.from('hello')
-    zip.writeUInt16LE(comment.length, zip.length - 2)
-    expect(inspectZipArchive(Buffer.concat([zip, comment])).ok).toBe(true)
-  })
-
-  it.each([
-    ['too short', Buffer.alloc(5)],
-    ['no end record', Buffer.alloc(200, 1)],
-    ['plain text', Buffer.from('this is not a zip archive at all, just text')],
-  ])('reports %s as unreadable', (_l, buf) => {
-    expect(inspectZipArchive(buf)).toEqual({ ok: false })
-  })
-
-  it('reports a directory that runs past the end of the data as unreadable', () => {
-    const zip = buildZip(manyEntries(1))
-    zip.writeUInt32LE(0xfffff, zip.length - 10) // inflate the declared directory size
-    expect(inspectZipArchive(zip)).toEqual({ ok: false })
-  })
-
-  it('reports an entry count that disagrees with the directory as unreadable', () => {
-    const zip = buildZip(manyEntries(2))
-    zip.writeUInt16LE(5, zip.length - 12)
-    expect(inspectZipArchive(zip)).toEqual({ ok: false })
-  })
-})
 
 describe('parseFile docx limits', () => {
   beforeEach(() => {
     h.extractRawText.mockReset()
     h.extractRawText.mockResolvedValue({ value: 'document text' })
   })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
 
-  it('extracts a normal archive', async () => {
-    await expect(parseFile(buildZip(manyEntries(12, 1000, 4000)), 'docx')).resolves.toBe('document text')
+  it('extracts a normal archive from the rebuilt copy, not the upload', async () => {
+    const upload = buildTestZip(manyEntries(12))
+    await expect(parseFile(upload, 'docx')).resolves.toBe('document text')
     expect(h.extractRawText).toHaveBeenCalledTimes(1)
+    const handed = h.extractRawText.mock.calls[0][0].buffer as Buffer
+    expect(Buffer.isBuffer(handed)).toBe(true)
+    expect(handed.equals(upload)).toBe(false)
+    // Every entry in the rebuilt copy is stored, with no compression.
+    expect(handed.readUInt16LE(8)).toBe(0)
   })
 
   it('accepts exactly 2000 entries', async () => {
-    await expect(parseFile(buildZip(manyEntries(2000, 100, 200)), 'docx')).resolves.toBe('document text')
+    await expect(parseFile(buildTestZip(manyEntries(2000)), 'docx')).resolves.toBe('document text')
   })
 
   it('rejects more than 2000 entries before extraction', async () => {
-    const err = await parseFile(buildZip(manyEntries(2001)), 'docx').catch((e) => e)
+    const err = await parseFile(buildTestZip(manyEntries(2001)), 'docx').catch((e) => e)
     expect(err).toBeInstanceOf(FileParseError)
     expect(err.message).toMatch(/too many internal parts/)
     expect(h.extractRawText).not.toHaveBeenCalled()
   })
 
-  it('rejects more than 50 MB once unpacked before extraction', async () => {
-    // 20:1 ratio so only the total-size rule trips.
-    const zip = buildZip([{ name: 'word/document.xml', compressed: 3 * 1024 * 1024, uncompressed: 51 * 1024 * 1024 }])
+  it('rejects data that unpacks past 50 MB even when the entry declares a small size', async () => {
+    // About 60 KB uploaded; the entry claims 1 KB; the data unpacks to 60 MB.
+    const zip = buildTestZip([{ name: 'word/document.xml', data: Buffer.alloc(60 * 1024 * 1024), declaredSize: 1024 }])
+    expect(zip.length).toBeLessThan(MAX_UPLOAD_SIZE_FOR_TEST)
     const err = await parseFile(zip, 'docx').catch((e) => e)
     expect(err).toBeInstanceOf(FileParseError)
     expect(err.message).toMatch(/too large once unpacked/)
     expect(h.extractRawText).not.toHaveBeenCalled()
   })
 
-  it('accepts exactly 50 MB unpacked', async () => {
-    const zip = buildZip([{ name: 'word/document.xml', compressed: 5 * 1024 * 1024, uncompressed: 50 * 1024 * 1024 }])
-    await expect(parseFile(zip, 'docx')).resolves.toBe('document text')
+  it('accepts exactly 50 MB unpacked and rejects one byte more', async () => {
+    const limit = MAX_DOCX_UNCOMPRESSED_BYTES
+    const atLimit = buildTestZip([{ name: 'word/document.xml', data: Buffer.alloc(limit), method: 'store' }])
+    await expect(parseFile(atLimit, 'docx')).resolves.toBe('document text')
+    const over = buildTestZip([
+      { name: 'word/document.xml', data: Buffer.alloc(limit), method: 'store' },
+      { name: 'extra.xml', data: 'x', method: 'store' },
+    ])
+    const err = await parseFile(over, 'docx').catch((e) => e)
+    expect(err.message).toMatch(/too large once unpacked/)
+    expect(h.extractRawText).toHaveBeenCalledTimes(1)
   })
 
-  it('rejects a compression ratio above 100:1 before extraction', async () => {
-    const zip = buildZip([{ name: 'word/document.xml', compressed: 10_000, uncompressed: 1_500_000 }])
+  it('rejects data compressed beyond 100:1 before extraction', async () => {
+    const zip = buildTestZip([{ name: 'word/document.xml', data: Buffer.alloc(2 * 1024 * 1024) }])
     const err = await parseFile(zip, 'docx').catch((e) => e)
     expect(err).toBeInstanceOf(FileParseError)
     expect(err.message).toMatch(/compressed in a way/)
     expect(h.extractRawText).not.toHaveBeenCalled()
   })
 
-  it('accepts a ratio of exactly 100:1', async () => {
-    const zip = buildZip([{ name: 'word/document.xml', compressed: 10_000, uncompressed: 1_000_000 }])
+  it('accepts ordinary document text', async () => {
+    const zip = buildTestZip([{ name: 'word/document.xml', data: documentLike(1024 * 1024) }])
     await expect(parseFile(zip, 'docx')).resolves.toBe('document text')
   })
 
   it('rejects data that is not a zip archive without calling the extractor', async () => {
     const err = await parseFile(Buffer.from('plainly not a docx'.repeat(5)), 'docx').catch((e) => e)
     expect(err).toBeInstanceOf(FileParseError)
+    expect(err.message).toMatch(/could not be read/)
     expect(h.extractRawText).not.toHaveBeenCalled()
   })
 
-  it('treats archives that need the 64-bit directory as too complex', async () => {
-    const zip = buildZip(manyEntries(1))
+  it('rejects an entry whose declared size does not match its data', async () => {
+    const zip = buildTestZip([{ name: 'word/document.xml', data: documentLike(5000), declaredSize: 4000 }])
+    const err = await parseFile(zip, 'docx').catch((e) => e)
+    expect(err.message).toMatch(/could not be read/)
+    expect(h.extractRawText).not.toHaveBeenCalled()
+  })
+
+  it('treats archives that need the 64-bit directory as unreadable', async () => {
+    const zip = buildTestZip(manyEntries(1))
     zip.writeUInt16LE(0xffff, zip.length - 12)
     zip.writeUInt16LE(0xffff, zip.length - 14)
     await expect(parseFile(zip, 'docx')).rejects.toBeInstanceOf(FileParseError)
     expect(h.extractRawText).not.toHaveBeenCalled()
+  })
+
+  it('gives up on extraction that runs past the timeout', async () => {
+    vi.useFakeTimers()
+    h.extractRawText.mockReturnValue(new Promise(() => {})) // never settles
+    const pending = parseFile(buildTestZip(manyEntries(3)), 'docx').catch((e) => e)
+    await vi.advanceTimersByTimeAsync(DOCX_PARSE_TIMEOUT_MS - 1)
+    expect(await Promise.race([pending, Promise.resolve('still waiting')])).toBe('still waiting')
+    await vi.advanceTimersByTimeAsync(1)
+    const err = await pending
+    expect(err).toBeInstanceOf(FileParseError)
+    expect(err.message).toMatch(/took too long/)
+  })
+
+  it('does not time out a document that finishes in time and leaves no timer behind', async () => {
+    vi.useFakeTimers()
+    await expect(parseFile(buildTestZip(manyEntries(3)), 'docx')).resolves.toBe('document text')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('passes an extraction failure through instead of reporting a timeout', async () => {
+    vi.useFakeTimers()
+    h.extractRawText.mockRejectedValue(new Error('corrupt xml'))
+    const err = await parseFile(buildTestZip(manyEntries(3)), 'docx').catch((e) => e)
+    expect(err).not.toBeInstanceOf(FileParseError)
+    expect(err.message).toBe('corrupt xml')
+    expect(vi.getTimerCount()).toBe(0)
   })
 })
 

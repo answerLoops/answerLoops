@@ -15,14 +15,22 @@ import { PageSchema } from '@/components/marketing/page-schema'
 import { jsonLdHtml } from '@/lib/marketing/json-ld'
 import { ORDERED_PLANS } from '@/lib/billing/plans'
 import { isCustomPriced } from '@/lib/marketing/pricing'
-import { INCLUDED_AI_SUMMARY, TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
+import { INCLUDED_AI_POINTS, TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
 import { marketingSiteEnabled } from '@/lib/site'
-import { ORGANIZATION_ID, PRODUCT_HEADLINE, PRODUCT_TAGLINE } from '@/lib/site-identity'
+import {
+  HOME_HEADING,
+  ORGANIZATION_ID,
+  PRODUCT_DESCRIPTION,
+  PRODUCT_TAGLINE,
+  SOFTWARE_ID,
+} from '@/lib/site-identity'
 import { ArrowRight, MessageCircle, Terminal, Users, GraduationCap, Headphones, Palette, MessagesSquare } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
-const PAGE_TITLE = 'Community support for growing teams | answerLoops'
-const PAGE_DESCRIPTION = PRODUCT_TAGLINE
+const PAGE_TITLE = 'answerLoops: AI answers for your community, from your own docs'
+// Names the product and what it does, so the title, description and schema
+// describe one subject. The H1 and the visible tagline carry the positioning.
+const PAGE_DESCRIPTION = PRODUCT_DESCRIPTION
 export const metadata: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
@@ -39,7 +47,18 @@ export const metadata: Metadata = {
     description: PAGE_DESCRIPTION,
   },
 }
-const FAQ_ITEMS = [
+interface FaqItem {
+  q: string
+  /** A single-paragraph answer, or `paragraphs` for one that reads better split. */
+  a?: string
+  paragraphs?: readonly string[]
+}
+
+function answerParagraphs(item: FaqItem): readonly string[] {
+  return item.paragraphs ?? [item.a ?? '']
+}
+
+const FAQ_ITEMS: FaqItem[] = [
   {
     q: 'What does answerLoops do?',
     a: 'answerLoops collects questions from your community channels and drafts replies using your documented knowledge. A separate AI review checks each draft against its sources. You can approve replies yourself or enable automatic replies for individual channels. Useful resolutions can be saved for future questions.',
@@ -54,7 +73,8 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Do I need an AI provider account?',
-    a: INCLUDED_AI_SUMMARY,
+    // A direct answer first, then one short paragraph per point.
+    paragraphs: [`No. ${INCLUDED_AI_POINTS[0]}`, ...INCLUDED_AI_POINTS.slice(1)],
   },
   {
     q: 'Can I add the chat widget to my website or docs?',
@@ -83,7 +103,10 @@ export default function LandingPage() {
   const schema = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
+    '@id': SOFTWARE_ID,
     name: 'answerLoops',
+    url: 'https://answerloops.com',
+    image: 'https://answerloops.com/logo.png',
     description: PAGE_DESCRIPTION,
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web',
@@ -94,6 +117,14 @@ export default function LandingPage() {
       name: p.name,
       price: (p.priceMonthly / 100).toString(),
       priceCurrency: 'USD',
+      availability: 'https://schema.org/InStock',
+      url: 'https://answerloops.com/pricing',
+      priceSpecification: {
+        '@type': 'UnitPriceSpecification',
+        price: (p.priceMonthly / 100).toString(),
+        priceCurrency: 'USD',
+        billingDuration: 'P1M',
+      },
       description:
         'Monthly subscription with a 14-day trial. AI usage is included up to a limit; connect your own provider to remove it.',
     })),
@@ -101,33 +132,21 @@ export default function LandingPage() {
   return (
     <MarketingPage chat>
       <PageSchema
-        name={PAGE_TITLE}
+        name={HOME_HEADING}
         description={metadata.description!}
         path="/"
+        mainEntityId={SOFTWARE_ID}
+        faq={FAQ_ITEMS.map((item) => ({ question: item.q, answer: answerParagraphs(item).join(' ') }))}
       />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdHtml(schema) }}
       />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: jsonLdHtml({
-            '@context': 'https://schema.org',
-            '@type': 'FAQPage',
-            mainEntity: FAQ_ITEMS.map((item) => ({
-              '@type': 'Question',
-              name: item.q,
-              acceptedAnswer: { '@type': 'Answer', text: item.a },
-            })),
-          }),
-        }}
-      />
       <section className="marketing-home-hero">
         <div className="marketing-container marketing-home-grid home-hero-stacked">
           <div className="home-hero-copy">
             <h1>
-              {PRODUCT_HEADLINE}
+              {HOME_HEADING}
             </h1>
             <p className="marketing-intro">
               {PRODUCT_TAGLINE}
@@ -212,7 +231,7 @@ export default function LandingPage() {
         <div className="marketing-container mid-cta-inner">
           <div>
             <h2 id="mid-cta-title">Try answerLoops with real member questions</h2>
-            <p>{TRIAL_CTA_NOTE}</p>
+            <p>Connect a channel, add your docs, and review the first drafts before anything is sent.</p>
           </div>
           <Link href={START_HREF} className="marketing-button marketing-button-hero">
             Start your free trial
@@ -365,13 +384,15 @@ export default function LandingPage() {
             {FAQ_ITEMS.map((item) => (
               <details key={item.q}>
                 <summary>{item.q}</summary>
-                <p>{item.a}</p>
+                {answerParagraphs(item).map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
               </details>
             ))}
           </div>
         </div>
       </section>
-      <TrialCta />
+      <TrialCta showTrialNote={false} />
     </MarketingPage>
   )
 }

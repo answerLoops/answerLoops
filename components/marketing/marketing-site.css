@@ -104,7 +104,7 @@
 }
 .marketing-note {
   color: var(--marketing-muted);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   margin-top: 1rem;
   max-width: 29rem;
 }
@@ -361,7 +361,7 @@
 
 .marketing-meta {
   color: var(--marketing-muted);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   margin-block: 1rem;
 }
 .marketing-site :focus-visible {
@@ -431,7 +431,7 @@
   gap: 0.65rem;
 }
 .marketing-note {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 .marketing-section-heading {
   gap: 5rem;
@@ -555,7 +555,7 @@
 }
 .marketing-home-hero .marketing-note {
   color: var(--marketing-muted);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   max-width: 27rem;
 }
 .hero-foundations {
@@ -745,7 +745,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
 }
 .terminal-endpoint {
   display: flex;
@@ -767,7 +767,7 @@
   padding: 0.8rem 1.5rem;
 }
 .terminal-tool code {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   color: #cfcfcf;
 }
 .terminal-tool code span {
@@ -775,7 +775,7 @@
 }
 .terminal-tool p {
   color: #a6a6a6;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   margin-top: 3px;
   padding-left: 1.25rem;
 }
@@ -787,7 +787,7 @@
   border-top: 1px solid #414141;
   padding: 1rem 1.5rem;
   color: #a4a4a4;
-  font-size: 0.6875rem;
+  font-size: 0.875rem;
 }
 .marketing-section-heading-center {
   grid-template-columns: 1fr;
@@ -991,13 +991,13 @@
 .hero-bottom-line,
 .terminal-bar,
 .terminal-endpoint span {
-  font-size: 0.75rem;
+  font-size: 0.875rem;
 }
 .agent-checks,
 .agent-outcome,
 .agent-source-tag,
 .terminal-foot {
-  font-size: 0.75rem;
+  font-size: 0.875rem;
 }
 @media (max-width: 767px) {
   .marketing-home-hero .marketing-eyebrow {
@@ -1456,7 +1456,7 @@
     min-height: 42px;
   }
   .marketing-home-hero .marketing-note {
-    font-size: 0.6875rem;
+    font-size: 0.875rem;
     margin-top: 0.7rem;
   }
   .marketing-home-grid .marketing-channel-list {
@@ -1885,7 +1885,7 @@
   border-radius: 999px;
   background: transparent;
   color: var(--marketing-link);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -1961,7 +1961,7 @@
   border-radius: 10px;
   background: #f1f6f8;
   color: var(--marketing-navy);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   line-height: 1.4;
   transition: opacity 0.4s, transform 0.4s;
 }
@@ -1976,8 +1976,8 @@
 .loop-example-where {
   display: block;
   margin-top: 0.2rem;
-  color: #6a7f8c;
-  font-size: 0.75rem;
+  color: #5f7280;
+  font-size: 0.875rem;
 }
 .loop-example-sources {
   display: flex;
@@ -1992,7 +1992,7 @@
   border-radius: 999px;
   background: #e1f0f2;
   color: var(--marketing-link);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 500;
 }
 .loop-example-note {
@@ -2144,7 +2144,8 @@
   padding: 0;
   list-style: none;
 }
-.loop-channels a {
+.loop-channels a,
+.loop-channels .loop-channel {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2258,9 +2259,25 @@
   .marketing-site .loop-overview-title {
     font-size: 1.375rem;
   }
+  /* The picker and the pause button share a row while it fits, and the pause
+     button drops under the picker on the narrowest phones. */
+  .loop-overview-controls {
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 100%;
+  }
+  .loop-run-picker {
+    max-width: 100%;
+  }
   .loop-run-picker button {
-    padding-inline: 0.7rem;
-    font-size: 0.75rem;
+    padding-inline: 0.6rem;
+    font-size: 0.875rem;
+  }
+  @media (max-width: 359px) {
+    .loop-run-picker button {
+      white-space: normal;
+      line-height: 1.2;
+    }
   }
   .loop-step {
     padding: 1rem 1.1rem 1.1rem;
@@ -2328,7 +2345,8 @@
   .loop-example,
   .loop-return::before,
   .loop-return > span,
-  .loop-channels a {
+  .loop-channels a,
+  .loop-channels .loop-channel {
     transition: none;
   }
   .loop-step[data-state='active'] {
@@ -2465,7 +2483,7 @@
   border-radius: 999px;
   background: var(--marketing-navy);
   color: #fff;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 .chat-steps h3 {
@@ -2492,7 +2510,9 @@
 }
 
 .chat-mock {
-  --chat-brand: #168fa3;
+  /* Darker than the widget's default teal so white bubble text and teal
+     links in this mock reach 4.5:1. */
+  --chat-brand: #0d7889;
   margin: 0;
 }
 .chat-mock-browser {
@@ -2524,8 +2544,8 @@
   border-radius: 6px;
   background: #f1f4f8;
   padding: 0.2rem 0.6rem;
-  color: #64748b;
-  font-size: 0.6875rem;
+  color: #475569;
+  font-size: 0.875rem;
 }
 .chat-mock-page {
   display: grid;
@@ -2560,7 +2580,7 @@
   border-radius: 16px;
   background: #fff;
   box-shadow: 0 18px 40px -12px rgba(8, 46, 80, 0.3);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   line-height: 1.5;
   color: #1f2937;
 }
@@ -2576,9 +2596,9 @@
   color: #111827;
 }
 .chat-mock-head .chat-mock-online {
-  font-size: 0.625rem;
+  font-size: 0.875rem;
   font-weight: 500;
-  color: #22c55e;
+  color: #15803d;
 }
 .chat-mock-avatar,
 .chat-mock-bubble,
@@ -2635,11 +2655,11 @@
   border-radius: 4px;
   background: #f3f4f6;
   padding: 0 0.25rem;
-  font-size: 0.6875rem;
+  font-size: 0.875rem;
 }
 .chat-mock-host {
-  font-size: 0.625rem;
-  color: #9ca3af;
+  font-size: 0.875rem;
+  color: #6b7280;
 }
 .chat-mock-link span {
   display: inline-flex;
@@ -2658,7 +2678,7 @@
   border-radius: 999px;
   background: #f9fafb;
   padding: 0.3rem 0.3rem 0.3rem 0.85rem;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .chat-mock-send {
   width: 1.6rem;
@@ -2667,8 +2687,8 @@
 .chat-mock-powered {
   padding: 0.4rem 0 0.55rem;
   text-align: center;
-  font-size: 0.5625rem;
-  color: #cbd5e1;
+  font-size: 0.875rem;
+  color: #64748b;
 }
 .chat-mock-bubble {
   position: absolute;
@@ -2751,7 +2771,7 @@
   transform: rotateY(-4deg) rotateX(2deg);
 }
 .chat-mock-browser {
-  min-height: 34rem;
+  min-height: 39.5rem;
 }
 .chat-mock-panel {
   top: -1.25rem;
@@ -2855,7 +2875,7 @@
   border-radius: 999px;
   background: #fff7e6;
   padding: 0.15rem 0.6rem;
-  font-size: 0.6875rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: #9a6400;
 }
@@ -2877,7 +2897,7 @@
   color: #4338ca;
 }
 .verify-mock-author {
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: #111827;
 }
@@ -2890,12 +2910,14 @@
 }
 .verify-mock-label {
   margin-bottom: 0.3rem;
-  font-size: 0.6875rem;
+  font-size: 0.875rem;
   font-weight: 700;
   color: #0f6f80;
 }
 .verify-mock-draft sup {
   margin-left: 0.1rem;
+  font-size: 0.875rem;
+  line-height: 0;
   font-weight: 700;
   color: #0f6f80;
 }
@@ -2913,7 +2935,7 @@
   border-radius: 999px;
   background: #fff;
   padding: 0.1rem 0.55rem 0.1rem 0.2rem;
-  font-size: 0.6875rem;
+  font-size: 0.875rem;
   color: #334155;
 }
 .verify-mock-sources li span {
@@ -2924,7 +2946,7 @@
   height: 1rem;
   border-radius: 999px;
   background: #0f6f80;
-  font-size: 0.5625rem;
+  font-size: 0.875rem;
   font-weight: 700;
   color: #fff;
 }
@@ -2937,7 +2959,7 @@
   border: 1px solid var(--marketing-border);
   border-radius: 8px;
   padding: 0.3rem 0.8rem;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: #475569;
 }
@@ -2955,7 +2977,7 @@
   border-radius: 14px;
   background: #fff;
   padding: 0.85rem 0.95rem;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   line-height: 1.5;
   color: #1f2937;
   transform: translateZ(70px);
@@ -2983,7 +3005,7 @@
   color: #111827;
 }
 .verify-mock-review-sub {
-  font-size: 0.6875rem;
+  font-size: 0.875rem;
   color: #64748b;
 }
 .verify-mock-checks {
@@ -3004,7 +3026,7 @@
 .verify-mock-meter div {
   display: flex;
   justify-content: space-between;
-  font-size: 0.6875rem;
+  font-size: 0.875rem;
   color: #64748b;
 }
 .verify-mock-meter strong {

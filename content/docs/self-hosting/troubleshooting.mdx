@@ -11,7 +11,7 @@ docker compose logs app --tail=50
 docker compose logs bot --tail=50
 ```
 
-If you run the published-image or from-source stack, add `-f docker-compose.ghcr.yml` or `-f docker-compose.prod.yml` after `docker compose`.
+If you run the published-image or from-source stack, add `-f docker-compose.ghcr.yml` or `-f docker-compose.prod.yml` after `docker compose`. If the installer bundled your database, add `-f docker-compose.ghcr.yml -f docker-compose.ghcr.postgres.yml`; the `postgres` commands below need both files.
 
 ## Quick lookup
 
@@ -49,13 +49,13 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
     DATABASE_URL=postgresql://community:<your-password>@postgres:5432/community
     ```
 
-    The default compose file sets this for you. Bring-your-own-Postgres stacks use the address you provide.
+    The default compose file and the installer's bundled database set this for you. Bring-your-own-Postgres stacks use the address you provide.
   </Accordion>
   <Accordion title="Live updates or settings changes do not appear">
     If `DATABASE_URL` goes through a connection pooler, live updates and config reload need a direct connection. Set `DIRECT_DATABASE_URL` to your provider's direct or session-mode connection string and restart.
   </Accordion>
   <Accordion title="All my data disappeared after a restart">
-    The database volume was deleted, most likely by `docker compose down -v`. The `-v` flag removes named volumes, including `postgres-data`. This cannot be undone without a backup.
+    The database volume was deleted, most likely by `docker compose down -v`. The `-v` flag removes named volumes, including `postgres-data` (or `answerloops_pgdata` for a bundled-database install). This cannot be undone without a backup.
 
     Stop the stack with `docker compose down` and never add `-v` unless you mean to wipe everything. See [Upgrading](/docs/self-hosting/upgrading) for how to take backups.
   </Accordion>
@@ -94,9 +94,11 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
   <Accordion title="An AI draft never appears">
     Open the ticket. Where the draft would be, a notice explains why there is none (see [When a ticket has no draft](/docs/product/tickets#when-a-ticket-has-no-draft)). Bug reports and feature requests are never answered automatically, and email from an unverified sender is held for a person, so no draft is expected for those.
 
-    For an ordinary question on a self-hosted instance, a missing draft usually means there is no usable AI key. Go to **Settings → AI Model** and add one, or set `OPENAI_API_KEY` in `.env` and restart. The Settings page shows a **Key saved** badge after a successful save.
+    For an ordinary question on a self-hosted instance, a missing draft usually means there is no usable AI key. Go to **Settings → AI Model** and add one, or configure `DEFAULT_CHAT_PROVIDER` and its matching environment API key in `.env`, then restart. OpenAI is the default provider when `DEFAULT_CHAT_PROVIDER` is unset. The Settings page shows a **Key saved** badge after a successful save.
 
-    Anthropic, Gemini, Groq, and Mistral keys can only be saved in **Settings → AI Model**; they are not read from `.env`.
+    Server-wide chat defaults support OpenAI, Anthropic, Google Gemini, Groq and Mistral. Workspace settings take precedence over these environment defaults.
+
+    A ticket that stays on **AI pending** is retried by the bot service, so check that the bot is running with the same `BOT_SECRET` as the app (see [The bot must be running](/docs/self-hosting/production#the-bot-must-be-running)). After three failed retries the ticket is handed to a person with a notice that the draft could not be written; the app logs show the error from each attempt.
   </Accordion>
   <Accordion title="Knowledge-base search or import fails after switching chat provider">
     A chat provider other than OpenAI cannot produce embeddings. Add an OpenAI key in the **Embeddings** section of **Settings → AI Model**. See [AI model settings](/docs/product/ai-config#self-hosted-installs).
@@ -117,7 +119,7 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
     **Automatic Deflections** is off by default. While it is off, answers are held as drafts on the dashboard for your team to approve, edit, or dismiss, and nothing is posted to the channel on its own. Turn it on for the channel in its integration settings once you trust the answers.
   </Accordion>
   <Accordion title="Knowledge-base syncs or re-indexing never finish">
-    The **bot** service runs those jobs. Check that it is running (`docker compose ps`) and that `BOT_SECRET` is set to the same value on the app and the bot. If the bot and app are on different hosts, set `BOT_TARGET_URL` on the bot to the app's address.
+    The **bot** service runs those jobs, whether or not Discord is connected. Check that it is running (`docker compose ps`) and that `BOT_SECRET` is set to the same value on the app and the bot. If the bot and app are on different hosts, set `BOT_TARGET_URL` on the bot to the app's address.
   </Accordion>
   <Accordion title="The bot gets 404 on /api/ingest">
     The bot adds `/api/ingest` to the end of `BOT_TARGET_URL`, so a trailing slash or period breaks the address.
@@ -134,7 +136,7 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
     The picker asks Discord for your channels from the **app** service, so `DISCORD_TOKEN` must be set on the app and not only on the bot. Add it to the app's environment and restart: `docker compose up -d app`.
   </Accordion>
   <Accordion title="The Discord bot will not connect">
-    `DISCORD_TOKEN` and `DISCORD_CLIENT_ID` must come from the same Discord application. If you created a new application or regenerated the token, update both together and restart the bot.
+    Check the bot logs (`docker compose logs bot`). "Discord is not configured" means the bot found no token: save a Discord connection in Settings, or set `DISCORD_TOKEN` and restart the bot. "Discord login failed" means the token was rejected. `DISCORD_TOKEN` and `DISCORD_CLIENT_ID` must come from the same Discord application. If you created a new application or regenerated the token, update both together and restart the bot.
   </Accordion>
   <Accordion title="Slack events are not arriving">
     1. Check that `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, and `SLACK_SIGNING_SECRET` are all set.

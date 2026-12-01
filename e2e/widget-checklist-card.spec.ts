@@ -3,13 +3,13 @@ import postgres from 'postgres'
 import { test, expect, type Page } from '@playwright/test'
 import { WIDGET_TOKEN_FILE } from './global-setup'
 import { DEFAULT_ORG_ID } from '../lib/db/schema'
+import { embeddedWidgetFrame, openEmbeddedWidget } from './helpers'
 
 // The checklist card in a real browser at phone width: drawn from a saved
 // conversation that holds a show_checklist call and its result, ticked by tap
 // and by keyboard, comfortable to tap, no sideways scrolling, and the ticks are
-// gone after a reload. Loaded with a customer referrer, as an embed is.
-
-const CUSTOMER_SITE = 'https://customer.example/help'
+// gone after a reload.
+// Loaded inside an iframe on a customer page, as an embed is.
 
 // This file loads the widget from its own client address (the e2e server reads
 // it from cf-connecting-ip), so its page loads count against its own
@@ -67,41 +67,43 @@ async function open(page: Page) {
     },
     [`al_chat:${t}`, JSON.stringify({ v: 1, savedAt: Date.now(), messages: THREAD })]
   )
-  await page.goto(`/widget/${t}`, { referer: CUSTOMER_SITE })
-  await expect(page.getByRole('region', { name: CHECKLIST.title })).toBeVisible()
+  const chat = await openEmbeddedWidget(page, t)
+  await expect(chat.getByRole('region', { name: CHECKLIST.title })).toBeVisible()
+  return chat
 }
 
 test.describe('checklist card on a phone', () => {
   test.use({ viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true })
 
   test('ticks by tap, fits the screen with comfortable targets, and keeps nothing after a reload', async ({ page }) => {
-    await open(page)
-    const first = page.getByRole('checkbox', { name: CHECKLIST.items[0] })
+    let chat = await open(page)
+    const first = chat.getByRole('checkbox', { name: CHECKLIST.items[0] })
     await expect(first).not.toBeChecked()
-    await page.getByText(CHECKLIST.items[0]).tap()
+    await chat.getByText(CHECKLIST.items[0]).tap()
     await expect(first).toBeChecked()
-    await page.getByText(CHECKLIST.items[0]).tap()
+    await chat.getByText(CHECKLIST.items[0]).tap()
     await expect(first).not.toBeChecked()
 
     for (const item of CHECKLIST.items) {
-      const row = page.getByRole('checkbox', { name: item }).locator('xpath=ancestor::label[1]')
+      const row = chat.getByRole('checkbox', { name: item }).locator('xpath=ancestor::label[1]')
       expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-    await page.getByText(CHECKLIST.items[1]).tap()
+    expect(await chat.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await chat.getByText(CHECKLIST.items[1]).tap()
     await page.screenshot({ path: 'test-results/widget-checklist-375.png' })
 
-    // Load again the way an embed does (a plain reload drops the referrer).
-    await page.goto(`/widget/${token()}`, { referer: CUSTOMER_SITE })
-    await expect(page.getByRole('region', { name: CHECKLIST.title })).toBeVisible()
-    await expect(page.getByRole('checkbox', { name: CHECKLIST.items[1] })).not.toBeChecked()
+    // Reload the customer page, which loads the chat again inside its iframe.
+    await page.reload()
+    chat = await embeddedWidgetFrame(page)
+    await expect(chat.getByRole('region', { name: CHECKLIST.title })).toBeVisible()
+    await expect(chat.getByRole('checkbox', { name: CHECKLIST.items[1] })).not.toBeChecked()
   })
 })
 
 test.describe('checklist card with a keyboard', () => {
   test('Space ticks the focused item', async ({ page }) => {
-    await open(page)
-    const first = page.getByRole('checkbox', { name: CHECKLIST.items[0] })
+    const chat = await open(page)
+    const first = chat.getByRole('checkbox', { name: CHECKLIST.items[0] })
     await first.focus()
     await page.keyboard.press('Space')
     await expect(first).toBeChecked()

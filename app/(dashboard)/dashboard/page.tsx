@@ -7,9 +7,12 @@ import { ACTIVITY_PREVIEW_LIMIT, ActivityPanel } from '@/components/dashboard/ac
 import { VIEW_ALL_TICKETS_ID } from '@/components/dashboard/activity-ids'
 import { NeedsAttention } from '@/components/dashboard/needs-attention'
 import Link from 'next/link'
+import { Suspense } from 'react'
 import { auth } from '@/auth'
 import { DEFAULT_ORG_ID } from '@/lib/db/schema'
 import { Page, PageHeader } from '@/components/dashboard/page-shell'
+import { MilestonePrompt } from '@/components/dashboard/milestone-prompt'
+import { getDeploymentMode } from '@/lib/billing/plans'
 
 export const dynamic = 'force-dynamic'
 
@@ -56,6 +59,13 @@ export default async function DashboardPage() {
 
       {/* Stats */}
       <StatsCards {...stats} deflectionRate={dashboardDeflectionRate} />
+
+      {/* Self-hosted installs only: an occasional request to star the repository or share feedback. */}
+      {getDeploymentMode() === 'self-hosted' && (
+        <Suspense fallback={null}>
+          <MilestonePrompt />
+        </Suspense>
+      )}
 
       <NeedsAttention
         counts={{ slaBreaches: stats.slaBreaches, pendingDrafts: stats.pendingDrafts, needsReview: stats.needsReview }}

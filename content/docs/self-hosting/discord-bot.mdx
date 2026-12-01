@@ -66,9 +66,15 @@ When you are done, anyone who is an owner or admin of your answerLoops workspace
 
 <Accordions>
   <Accordion title="Run one server from environment variables only">
-    If you have not saved a Discord connection in Settings, the bot falls back to environment variables: `DISCORD_TOKEN` for the token, `DISCORD_CHANNEL_IDS` for a comma-separated list of channel IDs, and `BOT_SECRET` as the shared secret between the bot and the app. In this mode you invite the bot yourself: under **OAuth2 → URL Generator** choose the scopes `bot` and `applications.commands`, give it the permissions View Channels, Send Messages and Read Message History, and open the generated URL. To copy a channel ID, turn on Developer Mode (Discord **User Settings → Advanced**), then right-click the channel and choose **Copy Channel ID**.
+    If you have not saved a Discord connection in Settings, the bot falls back to environment variables: `DISCORD_TOKEN` for the token, `DISCORD_CHANNEL_IDS` for a comma-separated list of channel IDs, and `BOT_SECRET` as the shared secret between the bot and the app. `BOT_SECRET` stands in only for the first account on the install (the one created at setup); a server connected to any other account is forwarded with that account's own connection, and the bot ignores it if that account has no Discord connection saved. In this mode you invite the bot yourself: under **OAuth2 → URL Generator** choose the scopes `bot` and `applications.commands`, give it the permissions View Channels, Send Messages and Read Message History, and open the generated URL. To copy a channel ID, turn on Developer Mode (Discord **User Settings → Advanced**), then right-click the channel and choose **Copy Channel ID**.
   </Accordion>
 </Accordions>
+
+## Running without Discord
+
+The `bot` service is also the worker for knowledge-base syncs, AI draft retries, Slack polling, website chat lead emails and other background jobs, so it runs whether or not Discord is connected. With no Discord token saved in Settings and no `DISCORD_TOKEN`, it logs once that Discord is not configured, skips the Discord connection and slash commands, and carries on with everything else. It does not exit or restart.
+
+If the bot cannot log in, for example because the token was reset, it logs the error, keeps the background jobs running and tries again after a growing wait (30 seconds up to 10 minutes). Saving a corrected token in Settings makes it try again at once.
 
 ## How the bot picks up config changes
 
@@ -89,7 +95,8 @@ You never restart the bot to change channels. When someone saves a change in **I
 />
 
 - **What reloads:** the channel list for the workspace and for every connected server, and the Slack polling list (the same notification drives it).
-- **What does not:** the Discord bot token and environment variables. The bot is already logged in with the token it started with, so after you change `DISCORD_TOKEN` restart the `bot` service.
+- **Connecting for the first time:** the bot service runs without Discord until a token exists. If you save a Discord connection with a bot token in Settings while it is running, it connects straight away, with no restart.
+- **What does not reload:** a token change after the bot has logged in, and environment variables. The bot stays logged in with the token it connected with and logs that a restart is needed, so after you change the saved token or `DISCORD_TOKEN`, restart the `bot` service.
 - **Joining and leaving servers:** when the bot joins or leaves a server it refreshes its map of which server owns which channel, which source links on tickets rely on.
 - **Staying connected:** the bot holds one dedicated database connection just for notifications and pings it every 4 minutes. If a heartbeat fails or the connection drops, which can happen when a serverless Postgres suspends an idle database, the bot reconnects and subscribes again after a short delay. No manual restart is needed.
 
@@ -104,13 +111,15 @@ When `DISCORD_APPLICATION_ID` is set, the bot registers its slash commands every
 - `/ask <question>` searches your knowledge base and answers inline.
 - `/summarize` summarizes the last 20 messages in the channel as bullet points. An optional `count` (5 to 50) changes how many.
 
+Both commands work only inside a server, not in direct messages, and run for the account that server is connected to. On an install run from environment variables only, a server with no saved connection is served by the first account, but only in the channels listed in `DISCORD_CHANNEL_IDS` (and threads inside them).
+
 Discord can take up to an hour to show commands registered for all servers. Set `DISCORD_GUILD_ID` while testing to register them for one server at once.
 
 ## Troubleshooting
 
 <Accordions>
   <Accordion title="The bot will not log in, or Discord answers 401 Unauthorized">
-    The value in `DISCORD_TOKEN` is not a live token. Discord shows a token only once, and resetting it invalidates the old one immediately. On the **Bot** tab click **Reset Token**, copy the new value into `DISCORD_TOKEN` with no quotes or spaces around it, and restart the `bot` service.
+    The value in `DISCORD_TOKEN` is not a live token. The bot logs "Discord login failed" and keeps retrying while its other jobs run. Discord shows a token only once, and resetting it invalidates the old one immediately. On the **Bot** tab click **Reset Token**, copy the new value into `DISCORD_TOKEN` with no quotes or spaces around it, and restart the `bot` service.
   </Accordion>
   <Accordion title="The bot is online but never sees messages">
     **Message Content Intent** is off. Enable it under **Bot → Privileged Gateway Intents** and restart the `bot` service.

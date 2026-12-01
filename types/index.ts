@@ -11,7 +11,8 @@ export type AIDraftStatus = 'pending' | 'needs_human' | 'posted' | 'approved' | 
 // its included AI limit (monthly or trial), has no active plan, or AI was
 // otherwise unavailable on the platform; or the draft was skipped on purpose
 // for a bug report or feature request, or an email from a sender that could
-// not be verified.
+// not be verified; or every attempt to generate the draft failed (the
+// stuck-ticket sweep ran out of retries, or the error was one a retry cannot fix).
 export type AIDraftSkipReason =
   | 'ai_limit_reached'
   | 'trial_ai_limit_reached'
@@ -19,6 +20,7 @@ export type AIDraftSkipReason =
   | 'ai_unavailable'
   | 'bug_or_feature'
   | 'unverified_sender'
+  | 'draft_failed'
 
 export type SourcePlatform = 'discord' | 'slack' | 'telegram' | 'email' | 'github' | 'mcp' | 'google_chat' | 'discourse' | 'circle'
 

@@ -42,7 +42,7 @@ function NavWordmark() {
         aria-hidden="true"
         className="text-xl font-semibold tracking-tight sm:text-[30px]"
       >
-        answer<span className="text-[#0e7c8f]">Loops</span>
+        answer<span className="text-[#0d7889]">Loops</span>
       </span>
     </span>
   )
@@ -50,7 +50,7 @@ function NavWordmark() {
 const NAV = [
   ['Product', '/#features'],
   ['Website chat', '/#website-chat'],
-  ['Integrations', '/#integrations'],
+  ['Integrations', '/docs/integrations'],
   ['Pricing', PRICING_HREF],
   ['Docs', DOCS_HREF],
   ['Blog', '/blog'],

@@ -181,13 +181,24 @@ export const trialClaims = pgTable('trial_claims', {
   endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
 })
 
-export const memberships = pgTable('memberships', {
-  id: serial('id').primaryKey(),
-  userId: integer('user_id').notNull().references(() => users.id),
-  orgId: integer('org_id').notNull().references(() => orgs.id),
-  role: text('role').notNull().default('owner'),
-  createdAt: text('created_at').notNull().default(now),
-})
+// Each user has at most one membership per org: the unique index is what makes
+// joining an org idempotent (see addMember) and lets removal key on
+// (user_id, org_id). Its leading column also serves lookups by user_id.
+// See drizzle/0096_membership_uniqueness.sql.
+export const memberships = pgTable(
+  'memberships',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id').notNull().references(() => users.id),
+    orgId: integer('org_id').notNull().references(() => orgs.id),
+    role: text('role').notNull().default('owner'),
+    createdAt: text('created_at').notNull().default(now),
+  },
+  (t) => [
+    uniqueIndex('memberships_user_org_unique').on(t.userId, t.orgId),
+    index('idx_memberships_org_id').on(t.orgId),
+  ]
+)
 
 // org_id NULL rows are the global defaults; a row with an org_id is that
 // workspace's own target for the priority and takes precedence.
@@ -251,6 +262,15 @@ export const tickets = pgTable(
     // predate the column, and whenever the status moves off needs_human.
     aiDraftSkipReason: text('ai_draft_skip_reason'),
     aiDraftPostedAt: text('ai_draft_posted_at'),
+    // How many times the stuck-ticket sweep has retried this ticket's draft
+    // (the ingest-time run is not counted), and when it last claimed it.
+    // Retries stop at MAX_AI_DRAFT_RETRIES (lib/db/queries/tickets.ts), each
+    // one waiting longer than the last; see drizzle/0097_ai_draft_retry_limit.sql.
+    aiDraftAttempts: integer('ai_draft_attempts').notNull().default(0),
+    aiDraftLastAttemptAt: timestamp('ai_draft_last_attempt_at', { withTimezone: true }),
+    // When the new-ticket notification, push and email went out. Set once by
+    // a conditional update, so a retried draft never announces the ticket again.
+    newTicketNotifiedAt: timestamp('new_ticket_notified_at', { withTimezone: true }),
     priority: text('priority').notNull().default('medium'),
     status: text('status').notNull().default('open'),
     resolutionNotes: text('resolution_notes'),
@@ -1436,6 +1456,39 @@ export const rateLimitBuckets = pgTable('rate_limit_buckets', {
   key: text('key').primaryKey(),
   count: integer('count').notNull().default(1),
   resetAt: timestamp('reset_at', { withTimezone: true }).notNull(),
+})
+
+// The occasional prompts owners and admins see on self-hosted installs: a
+// request to star the repository, and later one to share feedback. One row
+// per person per ask ('star' | 'feedback'), so answering one never silences
+// the other. "Not now" (snoozedAt) hides that ask for 60 days; "Don't ask
+// again" (dismissedAt) and following the link (clickedAt) are permanent.
+// lastMoment is the furthest moment of that ask they have been shown; a
+// moment is never shown twice. See lib/self-host-prompts/ and
+// lib/db/queries/self-host-prompts.ts.
+export const selfHostPromptState = pgTable(
+  'self_host_prompt_state',
+  {
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    // 'star' | 'feedback'
+    ask: text('ask').notNull(),
+    snoozedAt: timestamp('snoozed_at', { withTimezone: true }),
+    dismissedAt: timestamp('dismissed_at', { withTimezone: true }),
+    clickedAt: timestamp('clicked_at', { withTimezone: true }),
+    // 'first_answer' | 'milestone_25' | 'milestone_50'
+    lastMoment: text('last_moment'),
+    lastMomentAt: timestamp('last_moment_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(now),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.ask] })]
+)
+
+// How many times each prompt's link was followed, per moment. No user ids.
+export const selfHostPromptClicks = pgTable('self_host_prompt_clicks', {
+  // 'first_answer' | 'milestone_25' | 'milestone_50'
+  moment: text('moment').primaryKey(),
+  clicks: integer('clicks').notNull().default(0),
+  lastClickedAt: timestamp('last_clicked_at', { withTimezone: true }),
 })
 
 /** The default workspace that owns all data until real auth assigns memberships. */

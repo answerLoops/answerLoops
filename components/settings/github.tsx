@@ -11,6 +11,7 @@ import { useToast } from '@/components/settings/shared'
 import { DocFolderPicker, DOC_FOLDERS_INTRO } from '@/components/settings/doc-folder-picker'
 import { Modal } from '@/components/ui/modal'
 import { runKbSync } from '@/lib/kb/sync-client'
+import { PROVIDER_HOSTS, redirectToProvider } from '@/lib/url/provider-redirect'
 
 export function GitHubIntegrationCard() {
   const [repos, setRepos] = useState<GitHubRepo[]>([])
@@ -70,7 +71,10 @@ export function GitHubIntegrationCard() {
         setConnecting(false)
         return
       }
-      window.location.href = data.url
+      if (!redirectToProvider(data.url, PROVIDER_HOSTS.github)) {
+        showToast('Failed to get GitHub install URL')
+        setConnecting(false)
+      }
     } catch {
       showToast('Failed to get GitHub install URL')
       setConnecting(false)

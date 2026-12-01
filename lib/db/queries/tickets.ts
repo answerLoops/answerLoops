@@ -1,4 +1,4 @@
-import { eq, and, or, inArray, sql, desc, lt, ne, isNotNull, isNull, gt, getTableColumns, type SQL } from 'drizzle-orm'
+import { eq, and, or, inArray, sql, desc, lt, ne, isNotNull, isNull, gt, gte, getTableColumns, type SQL } from 'drizzle-orm'
 import { isSourcePlatform } from '@/lib/tickets/platform-label'
 import { ticketActivityMessage } from '@/lib/tickets/activity'
 import { getDb } from '../drizzle'
@@ -700,58 +700,186 @@ export async function getSLABreachedTickets(orgId: number): Promise<Ticket[]> {
 // Safety net for GitHub issue #222: a ticket's after()-scheduled background
 // job (embedding, AI draft, notifications) has been observed to silently
 // never run for some messages under rapid concurrent ingestion — no error
-// logged anywhere, no way to detect it at the call site. This finds
-// candidates for the retry sweep in bot/index.ts. Best-effort discovery
-// only — a slightly stale read here is fine, since claimStuckTicketForRetry
-// below does the actual atomic claim right before any work happens.
-// Bounded to the last 24h so a genuinely un-retryable ticket (repeatedly
-// erroring, not just never-started) doesn't get retried forever.
-export async function getStuckPendingTickets(thresholdMinutes: number): Promise<{ id: number; org_id: number }[]> {
-  // created_at is stored as text (an ISO string, see lib/db/schema.ts), not
-  // a native timestamp — cast it to timestamptz for comparison rather than
-  // casting the computed side to text, which would compare Postgres's own
-  // timestamptz-to-text format (space-separated, +00 offset) against JS's
-  // toISOString() format (T-separated, Z suffix) and risk a wrong lexical
-  // sort despite both representing the same instant.
-  // Plain interval multiplication here, not a named-argument function call
-  // — that combined with a bind parameter in the same argument position
-  // broke this query in production (postgres.js mis-tokenizing it when
-  // building the query from this sql-tagged template; no live-DB test had
-  // ever exercised this query before, only a source-shape one). `n *
-  // interval '1 minute'` has no equivalent ambiguity.
-  const rows = await getDb().execute(sql`
-    SELECT id, org_id FROM tickets
-    WHERE ai_draft_status = 'pending'
+// logged anywhere, no way to detect it at the call site. The sweep in
+// bot/index.ts retries a ticket whose draft is still pending; the same sweep
+// also retries a draft whose generation failed (an AI provider outage, say).
+//
+// Retries are bounded. A ticket is retried at most MAX_AI_DRAFT_RETRIES
+// times, each retry waiting twice as long as the one before it
+// (STUCK_DRAFT_THRESHOLD_MINUTES, then 2x, then 4x, measured from the
+// previous claim), and only within 24 hours of the ticket arriving. When the
+// retries are used up and the draft is still pending, the ticket goes to a
+// person (needs_human, reason draft_failed) instead of staying "AI pending".
+
+/** How long a draft may stay pending before the sweep retries it, in minutes. Later retries wait 2x, 4x, ... this. */
+export const STUCK_DRAFT_THRESHOLD_MINUTES = 5
+/** How many times the sweep retries a ticket's draft before handing the ticket to a person. */
+export const MAX_AI_DRAFT_RETRIES = 3
+
+// The wait since the previous claim has passed: thresholdMinutes * 2^attempts.
+// A ticket never claimed (ai_draft_last_attempt_at is null) has nothing to
+// wait on. Plain interval multiplication, not a named-argument function
+// call: that combined with a bind parameter in the same argument position
+// broke a query here in production (postgres.js mis-tokenizing it when
+// building the query from this sql-tagged template). `n * interval '1
+// minute'` has no equivalent ambiguity. ai_draft_attempts never exceeds
+// MAX_AI_DRAFT_RETRIES, so the shift stays small.
+function retryBackoffElapsed(thresholdMinutes: number): SQL {
+  return sql`(ai_draft_last_attempt_at IS NULL
+      OR ai_draft_last_attempt_at < now() - (${thresholdMinutes}::int * (1 << ai_draft_attempts) * interval '1 minute'))`
+}
+
+// Every condition a ticket must meet to be retried. Shared by the discovery
+// read and the claim, so the claim re-checks, inside its own UPDATE, exactly
+// what made the ticket a candidate.
+//
+// created_at is stored as text (an ISO string, see lib/db/schema.ts), not a
+// native timestamp. It is cast to timestamptz for comparison rather than
+// casting the computed side to text, which would compare Postgres's own
+// timestamptz-to-text format (space-separated, +00 offset) against JS's
+// toISOString() format (T-separated, Z suffix) and risk a wrong lexical sort
+// despite both representing the same instant.
+function stuckDraftEligible(thresholdMinutes: number): SQL {
+  return sql`ai_draft_status = 'pending'
       AND status = 'open'
+      AND ai_draft_attempts < ${MAX_AI_DRAFT_RETRIES}
       AND created_at::timestamptz < now() - (${thresholdMinutes} * interval '1 minute')
       AND created_at::timestamptz > now() - interval '24 hours'
+      AND ${retryBackoffElapsed(thresholdMinutes)}`
+}
+
+// Candidates for the retry sweep. Best-effort discovery only: a slightly
+// stale read here is fine, since claimStuckTicketForRetry below re-checks
+// the same conditions in its own atomic claim right before any work happens.
+export async function getStuckPendingTickets(
+  thresholdMinutes: number = STUCK_DRAFT_THRESHOLD_MINUTES
+): Promise<{ id: number; org_id: number }[]> {
+  const rows = await getDb().execute(sql`
+    SELECT id, org_id FROM tickets
+    WHERE ${stuckDraftEligible(thresholdMinutes)}
     ORDER BY created_at ASC
     LIMIT 50
   `)
   return rows as unknown as { id: number; org_id: number }[]
 }
 
-// Atomically claims a stuck ticket for retry — single UPDATE...RETURNING,
-// same race-safe pattern as getNextOrgTicketNumber.
-// Returns null if another process already claimed it, or if the original
-// background job actually finished in the tiny window between the sweep's
-// discovery read and this claim (ai_draft_status is no longer 'pending') —
-// either way, null means "don't do the work, it's already handled."
-// When `orgId` is given the claim only matches a ticket owned by that org, so a
-// caller naming the wrong org claims nothing.
-export async function claimStuckTicketForRetry(id: number, orgId?: number): Promise<Ticket | null> {
+// Claims a stuck ticket for one retry: a single conditional UPDATE...RETURNING
+// that counts the attempt and records when it was made, matching only while
+// the ticket is still eligible. Two sweeps (or two bot replicas) racing for
+// the same ticket cannot both win: Postgres re-checks the WHERE clause
+// against the row the first claim wrote, whose new attempt time makes the
+// backoff condition false, so the second claim updates nothing.
+//
+// Returns null when the ticket is not eligible any more: another process
+// claimed it, the original background job finished in the window since the
+// sweep's discovery read (ai_draft_status is no longer 'pending'), or its
+// retries are used up. Null always means "don't do the work."
+//
+// When `orgId` is given the claim only matches a ticket owned by that org, so
+// a caller naming the wrong org claims nothing. updated_at is left alone: the
+// claim is bookkeeping, not a change anyone made to the ticket.
+export async function claimStuckTicketForRetry(
+  id: number,
+  orgId?: number,
+  thresholdMinutes: number = STUCK_DRAFT_THRESHOLD_MINUTES
+): Promise<Ticket | null> {
   const [row] = await getDb()
     .update(tickets)
-    .set({ updatedAt: new Date().toISOString() })
+    .set({
+      aiDraftAttempts: sql`${tickets.aiDraftAttempts} + 1`,
+      aiDraftLastAttemptAt: sql`now()`,
+    })
     .where(
       and(
         eq(tickets.id, id),
-        eq(tickets.aiDraftStatus, 'pending'),
-        orgId !== undefined ? eq(tickets.orgId, orgId) : undefined
+        orgId !== undefined ? eq(tickets.orgId, orgId) : undefined,
+        stuckDraftEligible(thresholdMinutes)
       )
     )
     .returning()
   return row ? toTicket(row) : null
+}
+
+/**
+ * Hands a ticket whose draft could not be generated to a person: needs_human
+ * with the reason draft_failed, so the ticket page explains it and the reply
+ * form is the way forward rather than an "AI pending" notice that never ends.
+ *
+ * Only a ticket still pending changes, so a draft that was written (or a
+ * ticket already handed to a person) is never overwritten. With
+ * `onlyIfRetriesExhausted` the ticket also has to have used up its sweep
+ * retries; that is the call for an error a retry might fix, which leaves the
+ * ticket pending for the sweep until the last retry fails.
+ *
+ * Returns true when this call made the change, so the caller notifies the
+ * team exactly once.
+ */
+export async function markAIDraftFailed(
+  id: number,
+  { onlyIfRetriesExhausted }: { onlyIfRetriesExhausted: boolean }
+): Promise<boolean> {
+  const rows = await getDb()
+    .update(tickets)
+    .set({
+      aiDraftStatus: 'needs_human',
+      aiDraftSkipReason: 'draft_failed',
+      updatedAt: new Date().toISOString(),
+    })
+    .where(
+      and(
+        eq(tickets.id, id),
+        eq(tickets.aiDraftStatus, 'pending'),
+        onlyIfRetriesExhausted ? gte(tickets.aiDraftAttempts, MAX_AI_DRAFT_RETRIES) : undefined
+      )
+    )
+    .returning({ id: tickets.id })
+  return rows.length > 0
+}
+
+/**
+ * Hands to a person every ticket whose sweep retries are used up but whose
+ * draft is still pending after the last retry had its full wait to finish:
+ * a retry that died without recording its failure (a crash or a redeploy
+ * mid-run) would otherwise leave the ticket "AI pending" for good. Returns
+ * the tickets it changed, for the caller to notify each org once.
+ */
+export async function failExhaustedAIDraftRetries(
+  thresholdMinutes: number = STUCK_DRAFT_THRESHOLD_MINUTES
+): Promise<{ id: number; orgId: number; orgTicketNumber: number }[]> {
+  return getDb()
+    .update(tickets)
+    .set({
+      aiDraftStatus: 'needs_human',
+      aiDraftSkipReason: 'draft_failed',
+      updatedAt: new Date().toISOString(),
+    })
+    .where(
+      and(
+        eq(tickets.aiDraftStatus, 'pending'),
+        eq(tickets.status, 'open'),
+        gte(tickets.aiDraftAttempts, MAX_AI_DRAFT_RETRIES),
+        retryBackoffElapsed(thresholdMinutes)
+      )
+    )
+    .returning({ id: tickets.id, orgId: tickets.orgId, orgTicketNumber: tickets.orgTicketNumber })
+}
+
+/**
+ * Claims the right to announce a new ticket (dashboard notification, push,
+ * email). Returns true for exactly one caller per ticket: the conditional
+ * update stamps new_ticket_notified_at only while it is still null. The
+ * announcement belongs to the ticket's arrival, so a retried draft, which
+ * runs the same background job again, finds it already claimed and skips it,
+ * while a ticket whose first job never ran at all is still announced once by
+ * its retry.
+ */
+export async function claimNewTicketAnnouncement(id: number): Promise<boolean> {
+  const rows = await getDb()
+    .update(tickets)
+    .set({ newTicketNotifiedAt: sql`now()` })
+    .where(and(eq(tickets.id, id), isNull(tickets.newTicketNotifiedAt)))
+    .returning({ id: tickets.id })
+  return rows.length > 0
 }
 
 export async function markDiscordDeleted(sourceMessageId: string): Promise<void> {
