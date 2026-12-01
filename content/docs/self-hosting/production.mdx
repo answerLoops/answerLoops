@@ -74,7 +74,7 @@ The **app** is the only service that needs to be reachable from the internet. Th
   </Step>
 </Steps>
 
-Database migrations run automatically when the app starts, so there is no separate migration step.
+Database migrations run automatically when the app starts, so there is no separate migration step. Running more than one app instance is safe: only one applies migrations at a time while the others wait. See [How migrations are applied](/docs/self-hosting/upgrading#how-migrations-are-applied).
 
 ## Production checklist
 
