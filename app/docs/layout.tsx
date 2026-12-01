@@ -8,6 +8,7 @@ import { GITHUB_SOURCE_URL } from '@/lib/site'
 import { resolveChangelogUrl } from '@/lib/marketing/changelog-link'
 import { DocsSidebarFooter } from '@/components/docs/docs-sidebar-footer'
 import './docs.css'
+import { GitHubIcon } from '@/components/docs/github-icon'
 import { SiteChatWidget } from '@/components/site-chat-widget'
 
 // Rendered per request, not at build time. The changelog link in the sidebar
@@ -61,7 +62,6 @@ export default function DocsRootLayout({ children }: { children: ReactNode }) {
           // introduction' does exactly that when clicked from within docs).
           url: 'https://answerloops.com',
         }}
-        githubUrl={GITHUB_SOURCE_URL}
         // The changelog sits at the foot of the sidebar, below the GitHub
         // button, not in the header: the header is for getting in. Fumadocs
         // renders the same footer in the mobile drawer.
@@ -72,6 +72,17 @@ export default function DocsRootLayout({ children }: { children: ReactNode }) {
           // links in production, in-app routes in local/dev (nav-shared.ts).
           { type: 'button', text: SIGNIN_LABEL, url: SIGNIN_HREF },
           { type: 'button', text: START_LABEL, url: START_HREF },
+          // The GitHub link, in the place Fumadocs' own githubUrl option puts it.
+          // That option draws its icon as an unlabelled image inside the link;
+          // this one hides the icon and lets the link's own label name it.
+          {
+            type: 'icon',
+            text: 'GitHub',
+            label: 'GitHub',
+            icon: <GitHubIcon />,
+            url: GITHUB_SOURCE_URL,
+            external: true,
+          },
         ]}
       >
         {/* The chat assistant, when SITE_CHAT_WIDGET_ID names one. It reads the
