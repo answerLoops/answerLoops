@@ -15,7 +15,7 @@ import { PageSchema } from '@/components/marketing/page-schema'
 import { jsonLdHtml } from '@/lib/marketing/json-ld'
 import { ORDERED_PLANS } from '@/lib/billing/plans'
 import { isCustomPriced } from '@/lib/marketing/pricing'
-import { INCLUDED_AI_SUMMARY, TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
+import { INCLUDED_AI_POINTS, TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
 import { marketingSiteEnabled } from '@/lib/site'
 import {
   ORGANIZATION_ID,
@@ -47,7 +47,18 @@ export const metadata: Metadata = {
     description: PAGE_DESCRIPTION,
   },
 }
-const FAQ_ITEMS = [
+interface FaqItem {
+  q: string
+  /** A single-paragraph answer, or `paragraphs` for one that reads better split. */
+  a?: string
+  paragraphs?: readonly string[]
+}
+
+function answerParagraphs(item: FaqItem): readonly string[] {
+  return item.paragraphs ?? [item.a ?? '']
+}
+
+const FAQ_ITEMS: FaqItem[] = [
   {
     q: 'What does answerLoops do?',
     a: 'answerLoops collects questions from your community channels and drafts replies using your documented knowledge. A separate AI review checks each draft against its sources. You can approve replies yourself or enable automatic replies for individual channels. Useful resolutions can be saved for future questions.',
@@ -62,7 +73,8 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Do I need an AI provider account?',
-    a: INCLUDED_AI_SUMMARY,
+    // A direct answer first, then one short paragraph per point.
+    paragraphs: [`No. ${INCLUDED_AI_POINTS[0]}`, ...INCLUDED_AI_POINTS.slice(1)],
   },
   {
     q: 'Can I add the chat widget to my website or docs?',
@@ -124,7 +136,7 @@ export default function LandingPage() {
         description={metadata.description!}
         path="/"
         mainEntityId={SOFTWARE_ID}
-        faq={FAQ_ITEMS.map((item) => ({ question: item.q, answer: item.a }))}
+        faq={FAQ_ITEMS.map((item) => ({ question: item.q, answer: answerParagraphs(item).join(' ') }))}
       />
       <script
         type="application/ld+json"
@@ -219,7 +231,7 @@ export default function LandingPage() {
         <div className="marketing-container mid-cta-inner">
           <div>
             <h2 id="mid-cta-title">Try answerLoops with real member questions</h2>
-            <p>{TRIAL_CTA_NOTE}</p>
+            <p>Connect a channel, add your docs, and review the first drafts before anything is sent.</p>
           </div>
           <Link href={START_HREF} className="marketing-button marketing-button-hero">
             Start your free trial
@@ -372,7 +384,9 @@ export default function LandingPage() {
             {FAQ_ITEMS.map((item) => (
               <details key={item.q}>
                 <summary>{item.q}</summary>
-                <p>{item.a}</p>
+                {answerParagraphs(item).map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
               </details>
             ))}
           </div>
