@@ -2,22 +2,20 @@
 
 import crypto from 'crypto'
 import { z } from 'zod'
-import { eq, and, sql } from 'drizzle-orm'
+import { eq, and } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
 import { refresh } from 'next/cache'
 import { Resend } from 'resend'
 import { auth, unstable_update } from '@/auth'
 import { requireOrgAccess } from '@/lib/auth/org'
-import { DEFAULT_ORG_ID } from '@/lib/db/schema'
 import { getDb } from '@/lib/db/drizzle'
-import { users, orgs, memberships, tickets } from '@/lib/db/schema'
+import { users, orgs, memberships, DEFAULT_ORG_ID } from '@/lib/db/schema'
 import {
   createInvitation,
   getInvitationByToken,
-  acceptInvitation,
   revokeInvitation,
 } from '@/lib/db/queries/invitations'
-import { addMember, isMember } from '@/lib/db/queries/members'
+import { isMember, joinOrgFromInvitation, removeMember } from '@/lib/db/queries/members'
 
 const INVITE_TTL_DAYS = 7
 
@@ -155,41 +153,29 @@ export async function acceptInviteAction(token: string): Promise<void> {
 
   const userId = Number(session.user.id)
 
+  // One transaction: the membership, the invitation marked accepted, and the
+  // removal of the person's untouched starter workspace if they are leaving
+  // one (see joinOrgFromInvitation). The membership insert is idempotent on
+  // (user, org), so following the link twice, or in two tabs at once, ends
+  // with one membership.
+  //
   // Someone who follows an invite link while already a member of that org
-  // (re-clicking an old link, testing the flow as the org's own owner,
-  // whatever the reason) has nothing left to join — but the invitation row
-  // itself still needs to be consumed here, or it stays in Pending Invites
-  // forever with no membership ever created to explain why. Previously this
-  // branch redirected straight to /dashboard without touching the
-  // invitation at all, silently leaving it stuck pending indefinitely.
-  if (await isMember(userId, invite.org_id)) {
-    await acceptInvitation(token)
-    redirect('/dashboard')
-  }
+  // (re-clicking an old link, testing the flow as the org's own owner) has
+  // nothing left to join, but the invitation is still marked accepted so it
+  // does not stay in Pending Invites with no membership to explain it. Their
+  // session and existing workspaces are left as they are.
+  const { joined } = await joinOrgFromInvitation({
+    userId,
+    orgId: invite.org_id,
+    role: invite.role,
+    token,
+    // The default org is never treated as a disposable starter org.
+    previousOrgId: session.orgId != null && session.orgId !== DEFAULT_ORG_ID ? session.orgId : null,
+  })
+  if (!joined) redirect('/dashboard')
 
-  await addMember(userId, invite.org_id, invite.role)
-  await acceptInvitation(token)
-
-  // Clean up the user's empty personal org if it was freshly created (unboarded, no data)
-  const currentOrgId = session.orgId ?? DEFAULT_ORG_ID
-  if (currentOrgId !== invite.org_id && currentOrgId !== DEFAULT_ORG_ID) {
-    const db = getDb()
-    const [hasData] = await db
-      .select({ c: sql<number>`COUNT(*)::int` })
-      .from(tickets)
-      .where(eq(tickets.orgId, currentOrgId))
-    const [currentOrg] = await db
-      .select({ onboardedAt: orgs.onboardedAt })
-      .from(orgs)
-      .where(eq(orgs.id, currentOrgId))
-      .limit(1)
-
-    if (!currentOrg?.onboardedAt && (hasData?.c ?? 0) === 0) {
-      await db.delete(memberships).where(and(eq(memberships.userId, userId), eq(memberships.orgId, currentOrgId)))
-      await db.delete(orgs).where(eq(orgs.id, currentOrgId))
-    }
-  }
-
+  // After the commit, so the membership check behind the session update
+  // (resolveOrgIdForSessionUpdate) sees the new row.
   await unstable_update({ orgId: invite.org_id })
   redirect('/dashboard')
 }
@@ -264,7 +250,9 @@ export async function removeMemberAction(
     return { error: 'Only an owner can remove an admin.' }
   }
 
-  await db.delete(memberships).where(and(eq(memberships.id, membershipId), eq(memberships.orgId, orgId)))
+  // By (user, org) rather than by the submitted membership id, so every row
+  // that grants this person access to the org goes.
+  await removeMember(target.userId, orgId)
 
   refresh()
   return null
