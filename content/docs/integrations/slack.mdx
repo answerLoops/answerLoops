@@ -123,10 +123,14 @@ Self-hosted only — every managed-cloud org already gets real-time delivery thr
 
 **A channel's first poll never backfills history.** The poller seeds its cursor to the newest message already in the channel and tickets nothing on that pass — exactly like Discord's gateway, which never sees anything posted before the bot joined. Only messages posted after the first poll become tickets. This is deliberate: without it, connecting Slack to an active community channel would flood the ticket list with the channel's entire recent history on day one.
 
+**After that, no message is skipped.** Each poll reads every message posted since the channel's saved position, paging through `conversations.history` as many times as it takes, and hands them to answerLoops oldest first. The saved position only moves past a message once answerLoops has taken it, so if the app is briefly unavailable or busy, the poller stops at that message and retries it on the next poll. Resending is safe because a message that already became a ticket is recognised and not ticketed twice. A message answerLoops will never accept, such as one longer than the maximum message size, is skipped so it can't hold up the rest of the channel.
+
+A large backlog (more than about 1,000 messages in one channel since the last poll, for example after the app was down for a while) is read across several polls instead of all at once, so the poller stays within Slack's rate limits. Messages in a backlog are still ticketed in the order they were posted. If Slack asks the poller to slow down, it waits for the time Slack gives before reading that workspace again.
+
 **Why some deployments choose polling over OAuth:**
 - No inbound HTTP from Slack to your servers — the bot only ever calls out to `slack.com`
 - No public webhook URL required, so nothing new to expose past a firewall
-- Narrower security review scope: one outbound API call per poll interval, versus an inbound endpoint that has to verify every request's signature
+- Narrower security review scope: outbound API calls on each poll interval, versus an inbound endpoint that has to verify every request's signature
 - A read-only-scoped token is enough — no OAuth app, no admin authorization flow
 
 ```bash
