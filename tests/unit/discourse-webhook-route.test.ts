@@ -52,8 +52,9 @@ describe('Discourse webhook register route', () => {
     expect(src).toContain('export async function POST')
   })
 
-  it('is auth-gated', () => {
-    expect(src).toContain('requireOrgAccess()')
+  it('is limited to owners and admins', () => {
+    expect(src).toContain("requireOrgAccess(['owner', 'admin'])")
+    expect(src).not.toContain('requireOrgAccess()')
   })
 
   it('calls the Discourse admin web_hooks API via discourseFetch', () => {
