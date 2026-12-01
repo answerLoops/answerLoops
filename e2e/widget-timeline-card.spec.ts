@@ -1,16 +1,15 @@
 import fs from 'fs'
 import postgres from 'postgres'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Frame, type Page } from '@playwright/test'
 import { WIDGET_TOKEN_FILE } from './global-setup'
 import { DEFAULT_ORG_ID } from '../lib/db/schema'
+import { openEmbeddedWidget } from './helpers'
 
 // The timeline card in a real browser, drawn from a saved conversation that
 // holds a show_timeline call and its result: one vertical list at phone and
 // desktop widths, the current stage highlighted with a visible "Now", long
-// labels wrapping, and no sideways scrolling. Loaded with a customer
-// referrer, as an embed is.
-
-const CUSTOMER_SITE = 'https://customer.example/help'
+// labels wrapping, and no sideways scrolling.
+// Loaded inside an iframe on a customer page, as an embed is.
 
 // This file loads the widget from its own client address (the e2e server reads
 // it from cf-connecting-ip), so its page loads count against its own
@@ -63,12 +62,13 @@ async function open(page: Page) {
     `al_chat:${t}`,
     JSON.stringify({ v: 1, savedAt: Date.now(), messages: thread }),
   ])
-  await page.goto(`/widget/${t}`, { referer: CUSTOMER_SITE })
-  await expect(page.getByRole('region', { name: CARD.title })).toBeVisible()
+  const chat = await openEmbeddedWidget(page, t)
+  await expect(chat.getByRole('region', { name: CARD.title })).toBeVisible()
+  return chat
 }
 
-async function checkLayout(page: Page, screenshot: string, { labelWraps }: { labelWraps: boolean }) {
-  const card = page.getByRole('region', { name: CARD.title })
+async function checkLayout(page: Page, chat: Frame, screenshot: string, { labelWraps }: { labelWraps: boolean }) {
+  const card = chat.getByRole('region', { name: CARD.title })
   const items = card.getByRole('listitem')
   await expect(items).toHaveCount(4)
 
@@ -94,7 +94,7 @@ async function checkLayout(page: Page, screenshot: string, { labelWraps }: { lab
   if (labelWraps) expect(labelBox.height).toBeGreaterThan(lineHeight * 1.5)
   expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 0.5)
 
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  expect(await chat.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.screenshot({ path: screenshot })
 }
 
@@ -102,8 +102,8 @@ test.describe('timeline card on a phone', () => {
   test.use({ viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true })
 
   test('is one vertical list with the current stage marked, and fits the screen', async ({ page }) => {
-    await open(page)
-    await checkLayout(page, 'test-results/widget-timeline-375.png', { labelWraps: true })
+    const chat = await open(page)
+    await checkLayout(page, chat, 'test-results/widget-timeline-375.png', { labelWraps: true })
   })
 })
 
@@ -111,7 +111,7 @@ test.describe('timeline card on a desktop', () => {
   test.use({ viewport: { width: 520, height: 760 } })
 
   test('stays one vertical list on a wider window', async ({ page }) => {
-    await open(page)
-    await checkLayout(page, 'test-results/widget-timeline-520.png', { labelWraps: false })
+    const chat = await open(page)
+    await checkLayout(page, chat, 'test-results/widget-timeline-520.png', { labelWraps: false })
   })
 })
