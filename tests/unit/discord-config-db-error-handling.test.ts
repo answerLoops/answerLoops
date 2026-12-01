@@ -34,6 +34,7 @@ const TOP_LEVEL_BOUNDARIES = [
   '\nfunction clearGuildConfigCache(',
   '\nasync function loadOrgConfigForGuild(',
   '\nasync function loadConfig(',
+  '\nasync function startDiscordClient(',
   '\nasync function main(',
 ]
 

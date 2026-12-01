@@ -6,7 +6,7 @@ icon: Globe
 
 This page shows how to run answerLoops on a real domain with HTTPS. When you are done, your team signs in at your own address, the bot runs in the background, and a health check confirms the app can reach its database.
 
-It assumes you have already worked through the [self-host quickstart](/docs/quickstart-self-host) locally. Production is the same app with real secrets, a real domain, and a compose file that does not include a database.
+It assumes you have already worked through the [self-host quickstart](/docs/quickstart-self-host) locally. Production is the same app with real secrets, a real domain, and usually a database you manage outside the compose stack.
 
 ## How the pieces fit
 
@@ -26,7 +26,7 @@ The **app** is the only service that needs to be reachable from the internet. Th
 ## What you need
 
 - A Linux server with Docker (for example Ubuntu 22.04 or newer), or a platform such as Railway.
-- A Postgres database with the `pgvector` extension. The production compose files do not start one, so use a managed Postgres or one you run yourself. See [Prerequisites](/docs/self-hosting/prerequisites).
+- A Postgres database with the `pgvector` extension. The production compose files do not start one on their own, so use a managed Postgres or one you run yourself. See [Prerequisites](/docs/self-hosting/prerequisites). If you ran the installer on the server without a `DATABASE_URL`, it bundled Postgres into the stack instead; that works, but scheduled backups are then yours to set up (see [Upgrading](/docs/self-hosting/upgrading#upgrade) for `pg_dump`).
 - A reverse proxy for HTTPS. Caddy gets certificates automatically; nginx works too. A platform like Railway provides HTTPS for you.
 
 ## Set up the server
@@ -129,7 +129,7 @@ All of these are described in [Environment variables](/docs/self-hosting/environ
 ## The bot must be running
 
 <Callout type="warn">
-  Keep the **bot** service running. It is the worker that picks up queued knowledge-base syncs (Notion, GitHub), retries AI drafts that didn't finish, and re-indexes content after an embedding model change. Without it those jobs never start.
+  Keep the **bot** service running. It is the worker that picks up queued knowledge-base syncs (Notion, GitHub), retries AI drafts that didn't finish, polls Slack, sends website chat lead emails, and re-indexes content after an embedding model change. Without it those jobs never start. It runs them whether or not Discord is connected: with no Discord token it logs that Discord is not configured and keeps working, and it connects to Discord once a connection is saved (see [Discord Bot](/docs/self-hosting/discord-bot#running-without-discord)).
 </Callout>
 
 Every five minutes the bot looks for tickets whose AI draft is still pending and asks the app to retry them through `POST /api/ingest/retry-stuck`. Each ticket is retried at most three times, waiting 5, 10, then 20 minutes after the previous try, and only within 24 hours of arriving. Each retry is claimed with a single conditional database update, so several bot replicas or overlapping sweeps never retry the same ticket twice at once. When the retries run out, the bot hands the ticket to a person (shown as [a failed draft](/docs/product/tickets#when-drafting-fails)) and notifies the workspace. A retry redrafts the answer only; the new-ticket notification, push and email are sent once per ticket.

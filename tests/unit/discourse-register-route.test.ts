@@ -148,6 +148,32 @@ describe('register webhook preconditions', () => {
     expect(discourseFetch).not.toHaveBeenCalled()
   })
 
+  describe('who may register', () => {
+    // Behaves like the real requireOrgAccess for a signed-in user with this role.
+    const signedInAs = (role: 'owner' | 'admin' | 'member') =>
+      requireOrgAccess.mockImplementation(async (allowed?: readonly string[]) =>
+        allowed && !allowed.includes(role)
+          ? { ok: false, error: 'You do not have permission to do that.' }
+          : { ok: true, orgId: 1, userId: 7, role, userName: 'Sam' }
+      )
+
+    it('refuses a member with 403 before reading the saved key or calling Discourse', async () => {
+      signedInAs('member')
+      const res = await POST(request())
+      expect(res.status).toBe(403)
+      expect(await res.json()).toEqual({ error: 'You do not have permission to do that.' })
+      expect(getIntegration).not.toHaveBeenCalled()
+      expect(discourseFetch).not.toHaveBeenCalled()
+    })
+
+    it.each(['owner', 'admin'] as const)('lets an %s register', async (role) => {
+      signedInAs(role)
+      discourseFetch.mockResolvedValueOnce(json({ ...listFixture, web_hooks: [] })).mockResolvedValueOnce(json({ web_hook: { id: 2 } }))
+      expect((await POST(request())).status).toBe(200)
+      expect(requireOrgAccess).toHaveBeenCalledWith(['owner', 'admin'])
+    })
+  })
+
   it('asks for the key and username to be saved first', async () => {
     getIntegration.mockResolvedValue({ ...INTEGRATION, bot_token: null })
     expect((await POST(request())).status).toBe(400)

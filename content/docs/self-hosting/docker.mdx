@@ -6,19 +6,20 @@ icon: Container
 
 This page shows how to run answerLoops with Docker Compose: which compose file to use, what each one starts, and the day-to-day commands for stopping, watching logs, and looking inside the database. When you are done, you will have the app and the bot running and know how to operate them.
 
-It assumes you have cloned the repository and created a `.env` file with real values. See the [self-host quickstart](/docs/quickstart-self-host) if you have not. Docker Compose reads `.env`; it does not generate secrets or register sign-in clients for you.
+It assumes you have cloned the repository and created a `.env` file with real values. The [self-host quickstart](/docs/quickstart-self-host) does both with one command, `npx @answerloops/agent-sdk setup`, and then runs the published-image commands below for you. Docker Compose on its own reads `.env`; it does not generate secrets or register sign-in clients for you.
 
 ## Choose a compose file
 
-The repository ships three compose files. Pick the one that matches what you are doing.
+The repository ships three compose files, plus an overlay that adds a database to the published-image stack. Pick the one that matches what you are doing.
 
 | File | Use it for | Builds | Includes Postgres |
 |---|---|---|---|
 | `docker-compose.yml` | Trying answerLoops locally and development | Source is mounted into the container and runs in dev mode | Yes |
-| `docker-compose.ghcr.yml` | Self-hosting without a build | Pulls a published image | No, you bring your own |
+| `docker-compose.ghcr.yml` | Self-hosting without a build | Pulls a published image | Only with the overlay below |
+| `docker-compose.ghcr.postgres.yml` | Adding a bundled Postgres to `docker-compose.ghcr.yml` | Nothing; used together with it | Yes |
 | `docker-compose.prod.yml` | Self-hosting from source | Builds the production image locally | No, you bring your own |
 
-The published-image and from-source files leave Postgres out on purpose. A database inside the same compose project is convenient for a trial and the wrong default for data you care about. Point `DATABASE_URL` in `.env` at a Postgres you run.
+The installer uses the published-image file. When `DATABASE_URL` is not set it adds the `docker-compose.ghcr.postgres.yml` overlay, which runs `pgvector/pgvector:pg16` with its data in the `answerloops_pgdata` volume and no port published on your machine. When `DATABASE_URL` points at a Postgres you run, the overlay is left out and the stack uses your database. A bundled database is as safe as the backups you take of it; see [Upgrading](/docs/self-hosting/upgrading) for how.
 
 ## What `docker compose up` starts
 
@@ -50,6 +51,14 @@ In this default file the app and bot get their database address from the compose
     docker compose -f docker-compose.ghcr.yml up -d
     ```
 
+    With a bundled database, as the installer sets up when `DATABASE_URL` is not set, pass both files:
+
+    ```bash
+    docker compose -f docker-compose.ghcr.yml -f docker-compose.ghcr.postgres.yml up -d
+    ```
+
+    The overlay needs `POSTGRES_PASSWORD` in `.env`; the installer generates it. Use the same two `-f` flags for every command on that install, including the ones further down this page, or Compose leaves the database out.
+
     This pulls `ghcr.io/answerloops/answerloops:latest` and starts the app and the bot from it. The first run takes as long as the download rather than a build. Images are built for `linux/amd64` and `linux/arm64`, so Apple Silicon runs natively.
 
     `latest` moves when a release is published. To stay on a version you have tested, pin it:
@@ -58,6 +67,8 @@ In this default file the app and bot get their database address from the compose
     ANSWERLOOPS_IMAGE=ghcr.io/answerloops/answerloops:<version> \
       docker compose -f docker-compose.ghcr.yml up -d
     ```
+
+    Compose also reads `ANSWERLOOPS_IMAGE` from `.env`, so adding `ANSWERLOOPS_IMAGE=ghcr.io/answerloops/answerloops:<version>` there keeps the pin for every later command, including re-runs of the installer.
 
     Tags are listed on the [package page](https://github.com/answerLoops/answerLoops/pkgs/container/answerloops). Besides release versions there is a `main` tag built from the tip of the default branch and a `sha-<commit>` tag for an exact commit.
 
@@ -93,10 +104,10 @@ In this default file the app and bot get their database address from the compose
 docker compose down
 ```
 
-For the published-image or from-source stack, add `-f docker-compose.ghcr.yml` or `-f docker-compose.prod.yml`.
+For the published-image or from-source stack, add `-f docker-compose.ghcr.yml` or `-f docker-compose.prod.yml`. With the bundled database, add `-f docker-compose.ghcr.yml -f docker-compose.ghcr.postgres.yml`.
 
 <Warning>
-  Never run `docker compose down -v`. The `-v` flag deletes named volumes, including your Postgres data in the default stack. Your articles, tickets, and workspace settings would be lost, and there is no recovery without a backup.
+  Never run `docker compose down -v`. The `-v` flag deletes named volumes, including your Postgres data in the default stack and in the bundled-database stack. Your articles, tickets, and workspace settings would be lost, and there is no recovery without a backup.
 </Warning>
 
 ## View logs
@@ -111,7 +122,7 @@ docker compose logs bot -f
 docker compose logs postgres -f
 ```
 
-The `postgres` service exists only in the default file. Add `-f <file>` for the other two.
+The `postgres` service exists in the default file and in the bundled-database overlay. Add the matching `-f` flags for the other files.
 
 ## Look inside the database
 
@@ -119,6 +130,13 @@ With the default stack, open a Postgres shell in the container:
 
 ```bash
 docker compose exec postgres psql -U community -d community
+```
+
+With the bundled database from the installer, the user and database have the same name:
+
+```bash
+docker compose -f docker-compose.ghcr.yml -f docker-compose.ghcr.postgres.yml \
+  exec postgres psql -U community -d community
 ```
 
 Some useful commands once you are in:
@@ -148,6 +166,8 @@ The default file creates these volumes:
 | `postgres-data` | All database data | No |
 | `app_node_modules` | The app's installed packages | Yes, they are reinstalled |
 | `bot_node_modules` | The bot's installed packages | Yes, they are reinstalled |
+
+The bundled-database overlay creates one volume, `answerloops_pgdata`, which holds all database data and is not safe to delete. The published-image file fixes the project name to `answerloops`, so the volume keeps the same name across upgrades.
 
 ## Environment variables in Docker
 
