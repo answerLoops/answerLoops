@@ -101,6 +101,14 @@ export default function LandingPage() {
       name: p.name,
       price: (p.priceMonthly / 100).toString(),
       priceCurrency: 'USD',
+      availability: 'https://schema.org/InStock',
+      url: 'https://answerloops.com/pricing',
+      priceSpecification: {
+        '@type': 'UnitPriceSpecification',
+        price: (p.priceMonthly / 100).toString(),
+        priceCurrency: 'USD',
+        billingDuration: 'P1M',
+      },
       description:
         'Monthly subscription with a 14-day trial. AI usage is included up to a limit; connect your own provider to remove it.',
     })),
@@ -108,7 +116,7 @@ export default function LandingPage() {
   return (
     <MarketingPage chat>
       <PageSchema
-        name={PAGE_TITLE}
+        name={PRODUCT_HEADLINE}
         description={metadata.description!}
         path="/"
         mainEntityId={SOFTWARE_ID}
