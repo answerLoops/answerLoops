@@ -59,6 +59,14 @@ describe('pricing page subject', () => {
     expect(page.name).toBe('answerLoops pricing')
     expect(container.querySelector('.marketing-eyebrow')?.textContent).toBe('answerLoops pricing')
   })
+
+  it('names the page topic in its H1, matching the /pricing address', async () => {
+    const { container } = await renderPricing()
+    const headings = container.querySelectorAll('h1')
+    expect(headings).toHaveLength(1)
+    expect(headings[0].textContent).toBe('Plans and pricing for your community and website')
+    expect(metadata.alternates?.canonical).toBe('/pricing')
+  })
 })
 
 describe('pricing page answers', () => {
