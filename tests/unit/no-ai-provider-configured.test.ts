@@ -5,13 +5,39 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 // platform's key. It runs there only with a live subscription and included
 // usage left (metered, see platform-ai-routing.test.ts); with no live
 // subscription it gets NoAIProviderConfiguredError, on every surface,
-// including simulation. Self-hosted deployments always may use the platform
-// key (it is the self-hoster's own .env).
+// including simulation. Self-hosted deployments use the operator-configured
+// default provider and its environment key.
 
-const { getOrgAIConfig, getBillingScope } = vi.hoisted(() => ({
-  getOrgAIConfig: vi.fn(),
-  getBillingScope: vi.fn(),
-}))
+const {
+  getOrgAIConfig,
+  getBillingScope,
+  createOpenAI,
+  createAnthropic,
+  createGoogleGenerativeAI,
+  createGroq,
+  createMistral,
+  loggerWarn,
+} = vi.hoisted(() => {
+  const createFactory = () =>
+    vi.fn((_options: { apiKey: string }) => (modelId: string) => ({ modelId }))
+
+  return {
+    getOrgAIConfig: vi.fn(),
+    getBillingScope: vi.fn(),
+    createOpenAI: createFactory(),
+    createAnthropic: createFactory(),
+    createGoogleGenerativeAI: createFactory(),
+    createGroq: createFactory(),
+    createMistral: createFactory(),
+    loggerWarn: vi.fn(),
+  }
+})
+vi.mock('@/lib/logger', () => ({ logger: { warn: loggerWarn } }))
+vi.mock('@ai-sdk/openai', async (orig) => ({ ...(await orig<typeof import('@ai-sdk/openai')>()), createOpenAI }))
+vi.mock('@ai-sdk/anthropic', () => ({ createAnthropic }))
+vi.mock('@ai-sdk/google', () => ({ createGoogleGenerativeAI }))
+vi.mock('@ai-sdk/groq', () => ({ createGroq }))
+vi.mock('@ai-sdk/mistral', () => ({ createMistral }))
 vi.mock('@/lib/db/queries/ai-config', () => ({ getOrgAIConfig }))
 vi.mock('@/lib/billing/platform-ai-budget', () => ({ getBillingScope, assertBudget: vi.fn() }))
 vi.mock('@/lib/ai/embedding-pin', async (orig) => ({
@@ -24,15 +50,38 @@ async function models() {
   return import('@/lib/ai/models')
 }
 
+const SELF_HOSTED_ENV_VARS = [
+  'DEFAULT_CHAT_PROVIDER',
+  'DEFAULT_CHAT_MODEL',
+  'OPENAI_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'GOOGLE_GENERATIVE_AI_API_KEY',
+  'GROQ_API_KEY',
+  'MISTRAL_API_KEY',
+] as const
+
+function clearTestEnv() {
+  delete process.env.DEPLOYMENT_MODE
+  delete process.env.MOCK_EXTERNALS
+  for (const key of SELF_HOSTED_ENV_VARS) {
+    delete process.env[key]
+  }
+}
+
 beforeEach(() => {
   getOrgAIConfig.mockReset()
   getBillingScope.mockReset().mockResolvedValue(null)
-  delete process.env.DEPLOYMENT_MODE
-  delete process.env.MOCK_EXTERNALS
+  createOpenAI.mockReset()
+  createAnthropic.mockReset()
+  createGoogleGenerativeAI.mockReset()
+  createGroq.mockReset()
+  createMistral.mockReset()
+  loggerWarn.mockReset()
+  clearTestEnv()
 })
 
 afterEach(() => {
-  delete process.env.DEPLOYMENT_MODE
+  clearTestEnv()
 })
 
 describe('chatModel on managed cloud', () => {
@@ -78,8 +127,9 @@ describe('chatModel on managed cloud', () => {
   })
 })
 
-describe('chatModel — self-hosted deployments always allow the platform key', () => {
-  it('falls back to the platform key without throwing when DEPLOYMENT_MODE is unset (self-hosted default)', async () => {
+describe('chatModel — self-hosted OpenAI environment fallback', () => {
+  it('uses the self-hosted OpenAI environment key without billing when DEPLOYMENT_MODE is unset', async () => {
+    process.env.OPENAI_API_KEY = 'self-hosted-openai-test-key'
     getOrgAIConfig.mockResolvedValue(null)
     const { chatModel } = await models()
 
@@ -88,8 +138,162 @@ describe('chatModel — self-hosted deployments always allow the platform key', 
   })
 })
 
+describe('chatModel — self-hosted provider environment configuration', () => {
+  it('throws a clear error when the selected provider has no environment key', async () => {
+    process.env.DEFAULT_CHAT_PROVIDER = 'anthropic'
+    getOrgAIConfig.mockResolvedValue(null)
+    const { chatModel } = await models()
+
+    await expect(chatModel('claude-sonnet-4-6', 42))
+      .rejects.toMatchObject({
+        name: 'NoAIProviderConfiguredError',
+        message: expect.stringContaining('anthropic'),
+      })
+    expect(loggerWarn).toHaveBeenCalledWith(
+      'self-hosted chat provider API key is missing',
+      {
+        module: 'ai/models',
+        orgId: 42,
+        provider: 'anthropic',
+        envVar: 'ANTHROPIC_API_KEY',
+      },
+    )
+    expect(getBillingScope).not.toHaveBeenCalled()
+  })
+
+  it('rejects unsupported self-hosted default providers', async () => {
+    process.env.DEFAULT_CHAT_PROVIDER = 'xai'
+    getOrgAIConfig.mockResolvedValue(null)
+    const { chatModel } = await models()
+
+    await expect(chatModel('grok-3', 42))
+      .rejects.toMatchObject({
+        name: 'NoAIProviderConfiguredError',
+        message: expect.stringContaining('Supported providers'),
+      })
+    expect(loggerWarn).toHaveBeenCalledWith(
+      'unsupported self-hosted chat provider',
+      {
+        module: 'ai/models',
+        orgId: 42,
+        provider: 'xai',
+      },
+    )
+    expect(getBillingScope).not.toHaveBeenCalled()
+  })
+  it.each([
+    ['openai', 'OPENAI_API_KEY', 'gpt-4o'],
+    ['anthropic', 'ANTHROPIC_API_KEY', 'claude-sonnet-4-6'],
+    ['google', 'GOOGLE_GENERATIVE_AI_API_KEY', 'gemini-2.5-flash'],
+    ['groq', 'GROQ_API_KEY', 'llama-3.3-70b-versatile'],
+    ['mistral', 'MISTRAL_API_KEY', 'mistral-large-latest'],
+  ] as const)('uses the %s provider and its environment key', async (provider, keyName, modelId) => {
+    process.env.DEFAULT_CHAT_PROVIDER = provider
+    process.env[keyName] = 'self-hosted-provider-test-key'
+    process.env.DEFAULT_CHAT_MODEL = modelId
+    getOrgAIConfig.mockResolvedValue(null)
+    const { chatModel } = await models()
+
+    const model = await chatModel(modelId, 42)
+
+    expect(model).toHaveProperty('modelId', modelId)
+
+    const providerFactories = {
+      openai: createOpenAI,
+      anthropic: createAnthropic,
+      google: createGoogleGenerativeAI,
+      groq: createGroq,
+      mistral: createMistral,
+    }
+    expect(providerFactories[provider]).toHaveBeenCalledWith({
+      apiKey: 'self-hosted-provider-test-key',
+    })
+    expect(getBillingScope).not.toHaveBeenCalled()
+  })
+})
+
+describe('chatModel — workspace configuration precedence', () => {
+  it('uses the workspace provider, key, and model instead of server defaults', async () => {
+    process.env.DEFAULT_CHAT_PROVIDER = 'anthropic'
+    process.env.ANTHROPIC_API_KEY = 'server-anthropic-key'
+    process.env.DEFAULT_CHAT_MODEL = 'server-default-model'
+    getOrgAIConfig.mockResolvedValue({
+      chat_provider: 'groq',
+      chat_api_key: 'workspace-groq-key',
+      chat_model: 'llama-3.3-70b-versatile',
+      chat_base_url: null,
+    })
+    const { chatModel } = await models()
+
+    const model = await chatModel('caller-model-id', 42)
+
+    expect(model).toHaveProperty('modelId', 'llama-3.3-70b-versatile')
+    expect(getBillingScope).not.toHaveBeenCalled()
+  })
+})
+
+describe('chatModel — self-hosted default model configuration', () => {
+  it('uses DEFAULT_CHAT_MODEL instead of the caller model ID', async () => {
+    process.env.DEFAULT_CHAT_PROVIDER = 'anthropic'
+    process.env.ANTHROPIC_API_KEY = 'self-hosted-anthropic-test-key'
+    process.env.DEFAULT_CHAT_MODEL = 'claude-sonnet-4-6'
+    getOrgAIConfig.mockResolvedValue(null)
+    const { chatModel } = await models()
+
+    const model = await chatModel('caller-model-id', 42)
+
+    expect(model).toHaveProperty('modelId', 'claude-sonnet-4-6')
+    expect(getBillingScope).not.toHaveBeenCalled()
+  })
+  it.each([
+    ['anthropic', 'ANTHROPIC_API_KEY'],
+    ['google', 'GOOGLE_GENERATIVE_AI_API_KEY'],
+    ['groq', 'GROQ_API_KEY'],
+    ['mistral', 'MISTRAL_API_KEY'],
+  ] as const)(
+    'requires DEFAULT_CHAT_MODEL for %s instead of passing the caller OpenAI model',
+    async (provider, keyName) => {
+      process.env.DEFAULT_CHAT_PROVIDER = provider
+      process.env[keyName] = 'self-hosted-provider-test-key'
+      delete process.env.DEFAULT_CHAT_MODEL
+      getOrgAIConfig.mockResolvedValue(null)
+      const { chatModel } = await models()
+
+      await expect(chatModel('gpt-4o', 42)).rejects.toMatchObject({
+        name: 'NoAIProviderConfiguredError',
+        message: expect.stringContaining('DEFAULT_CHAT_MODEL'),
+      })
+
+      expect(getBillingScope).not.toHaveBeenCalled()
+    },
+  )
+})
+describe('chatModel — missing self-hosted default model warning', () => {
+  it('logs a warning when a non-OpenAI provider has no default model', async () => {
+    process.env.DEFAULT_CHAT_PROVIDER = 'anthropic'
+    process.env.ANTHROPIC_API_KEY = 'self-hosted-anthropic-test-key'
+    delete process.env.DEFAULT_CHAT_MODEL
+    getOrgAIConfig.mockResolvedValue(null)
+    const { chatModel } = await models()
+
+    await expect(chatModel('gpt-4o', 42)).rejects.toMatchObject({
+      name: 'NoAIProviderConfiguredError',
+      message: expect.stringContaining('DEFAULT_CHAT_MODEL'),
+    })
+
+    expect(loggerWarn).toHaveBeenCalledWith(
+      'self-hosted chat provider model is missing',
+      {
+        module: 'ai/models',
+        orgId: 42,
+        provider: 'anthropic',
+        envVar: 'DEFAULT_CHAT_MODEL',
+      },
+    )
+  })
+})
 describe('chatModel — no orgId given (no org context at all)', () => {
-  it('falls back to the platform key unconditionally, unaffected by deployment mode', async () => {
+  it('uses the default OpenAI model when no orgId is provided', async () => {
     process.env.DEPLOYMENT_MODE = 'cloud'
     const { chatModel } = await models()
 

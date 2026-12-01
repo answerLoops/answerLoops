@@ -1,16 +1,15 @@
 import fs from 'fs'
 import postgres from 'postgres'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Frame, type Page } from '@playwright/test'
 import { WIDGET_TOKEN_FILE } from './global-setup'
 import { DEFAULT_ORG_ID } from '../lib/db/schema'
+import { openEmbeddedWidget } from './helpers'
 
 // The comparison card in a real browser, drawn from a saved conversation that
 // holds a show_comparison call and its result: stacked on a 375px touch phone
 // with the highlighted option still marked, side by side with a mouse, long
-// titles wrapping, and no sideways scrolling. Loaded with a customer
-// referrer, as an embed is.
-
-const CUSTOMER_SITE = 'https://customer.example/help'
+// titles wrapping, and no sideways scrolling.
+// Loaded inside an iframe on a customer page, as an embed is.
 
 // This file loads the widget from its own client address (the e2e server reads
 // it from cf-connecting-ip), so its page loads count against its own
@@ -59,47 +58,48 @@ async function open(page: Page, options: Option[], highlighted?: number) {
     `al_chat:${t}`,
     JSON.stringify({ v: 1, savedAt: Date.now(), messages: thread }),
   ])
-  await page.goto(`/widget/${t}`, { referer: CUSTOMER_SITE })
-  await expect(page.getByRole('region', { name: card.title })).toBeVisible()
+  const chat = await openEmbeddedWidget(page, t)
+  await expect(chat.getByRole('region', { name: card.title })).toBeVisible()
+  return chat
 }
 
 /** The box of each option, in order. */
-async function optionBoxes(page: Page) {
+async function optionBoxes(chat: Frame) {
   const boxes = []
-  for (const heading of await page.getByRole('heading', { level: 4 }).all()) {
+  for (const heading of await chat.getByRole('heading', { level: 4 }).all()) {
     boxes.push((await heading.locator('xpath=ancestor::li[1]').boundingBox())!)
   }
   return boxes
 }
 
-async function insideCardAndNoSidewaysScroll(page: Page) {
-  const card = (await page.getByRole('region', { name: 'Our plans' }).boundingBox())!
-  for (const box of await optionBoxes(page)) {
+async function insideCardAndNoSidewaysScroll(chat: Frame) {
+  const card = (await chat.getByRole('region', { name: 'Our plans' }).boundingBox())!
+  for (const box of await optionBoxes(chat)) {
     expect(box.x).toBeGreaterThanOrEqual(card.x - 0.5)
     expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width + 0.5)
   }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  expect(await chat.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 }
 
 test.describe('comparison on a touch phone', () => {
   test.use({ viewport: { width: 375, height: 900 }, hasTouch: true, isMobile: true })
 
   test('stacks the options with the highlighted one still marked, and fits the screen', async ({ page }) => {
-    await open(page, [STARTER, PRO, ENTERPRISE], 2)
-    const boxes = await optionBoxes(page)
+    const chat = await open(page, [STARTER, PRO, ENTERPRISE], 2)
+    const boxes = await optionBoxes(chat)
     expect(boxes).toHaveLength(3)
     for (let i = 1; i < boxes.length; i++) {
       expect(Math.abs(boxes[i].x - boxes[0].x)).toBeLessThan(1)
       expect(boxes[i].y).toBeGreaterThan(boxes[i - 1].y + boxes[i - 1].height - 1)
     }
-    const pro = page.getByRole('heading', { name: PRO.title }).locator('xpath=ancestor::li[1]')
+    const pro = chat.getByRole('heading', { name: PRO.title }).locator('xpath=ancestor::li[1]')
     await expect(pro.getByText('Recommended')).toBeVisible()
     const [proBorder, starterBorder] = await Promise.all([
       pro.evaluate((el) => getComputedStyle(el).borderTopColor),
-      page.getByRole('heading', { name: 'Starter' }).locator('xpath=ancestor::li[1]').evaluate((el) => getComputedStyle(el).borderTopColor),
+      chat.getByRole('heading', { name: 'Starter' }).locator('xpath=ancestor::li[1]').evaluate((el) => getComputedStyle(el).borderTopColor),
     ])
     expect(proBorder).not.toBe(starterBorder)
-    await insideCardAndNoSidewaysScroll(page)
+    await insideCardAndNoSidewaysScroll(chat)
     await page.screenshot({ path: 'test-results/widget-comparison-375.png' })
   })
 })
@@ -108,25 +108,25 @@ test.describe('comparison with a mouse', () => {
   test.use({ viewport: { width: 380, height: 760 } })
 
   test('sets two options side by side in the default window, wrapping a long title', async ({ page }) => {
-    await open(page, [STARTER, PRO])
-    const [a, b] = await optionBoxes(page)
+    const chat = await open(page, [STARTER, PRO])
+    const [a, b] = await optionBoxes(chat)
     expect(Math.abs(a.y - b.y)).toBeLessThan(1)
     expect(b.x).toBeGreaterThan(a.x + a.width - 1)
-    const title = page.getByRole('heading', { name: PRO.title })
+    const title = chat.getByRole('heading', { name: PRO.title })
     const lineHeight = await title.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight))
     expect((await title.boundingBox())!.height).toBeGreaterThan(lineHeight * 1.5)
-    await expect(page.getByText('Recommended')).toHaveCount(0)
-    await insideCardAndNoSidewaysScroll(page)
+    await expect(chat.getByText('Recommended')).toHaveCount(0)
+    await insideCardAndNoSidewaysScroll(chat)
     await page.screenshot({ path: 'test-results/widget-comparison-380.png' })
   })
 
   test('sets four options two by two', async ({ page }) => {
-    await open(page, [STARTER, TEAM, PRO, ENTERPRISE], 3)
-    const [a, b, c, d] = await optionBoxes(page)
+    const chat = await open(page, [STARTER, TEAM, PRO, ENTERPRISE], 3)
+    const [a, b, c, d] = await optionBoxes(chat)
     expect(Math.abs(a.y - b.y)).toBeLessThan(1)
     expect(Math.abs(c.y - d.y)).toBeLessThan(1)
     expect(c.y).toBeGreaterThan(a.y + Math.min(a.height, b.height) - 1)
-    await insideCardAndNoSidewaysScroll(page)
+    await insideCardAndNoSidewaysScroll(chat)
     await page.screenshot({ path: 'test-results/widget-comparison-380-four.png' })
   })
 })
@@ -135,10 +135,10 @@ test.describe('comparison with a mouse in a large window', () => {
   test.use({ viewport: { width: 520, height: 760 } })
 
   test('sets three options side by side in one row', async ({ page }) => {
-    await open(page, [STARTER, PRO, ENTERPRISE], 2)
-    const boxes = await optionBoxes(page)
+    const chat = await open(page, [STARTER, PRO, ENTERPRISE], 2)
+    const boxes = await optionBoxes(chat)
     for (let i = 1; i < boxes.length; i++) expect(Math.abs(boxes[i].y - boxes[0].y)).toBeLessThan(1)
-    await insideCardAndNoSidewaysScroll(page)
+    await insideCardAndNoSidewaysScroll(chat)
     await page.screenshot({ path: 'test-results/widget-comparison-520.png' })
   })
 })

@@ -191,10 +191,10 @@ describe('app/(dashboard)/simulation — model picker only offers runnable model
     expect(s).not.toContain("const MODELS = ['gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo', 'claude-sonnet-4-6'")
   })
 
-  it('shows a note when running on the platform default key (no provider configured)', () => {
+  it('shows a note when running on the self-hosted OpenAI default key (no provider configured)', () => {
     const s = readSrc('app/(dashboard)/simulation/simulation-client.tsx')
     expect(s).toMatch(/!configuredProvider/)
-    expect(s).toMatch(/No AI provider connected/i)
+    expect(s).toMatch(/Using the server's default OpenAI key/i)
   })
 })
 

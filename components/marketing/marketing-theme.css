@@ -497,7 +497,7 @@
 }
 .marketing-post-card .marketing-meta {
   color: var(--marketing-link);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 @media (min-width: 640px) {
   .marketing-site .marketing-newsletter {

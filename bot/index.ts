@@ -31,7 +31,8 @@ import { markDiscordDeleted, markThreadDiscordDeleted } from '../lib/db/queries/
 import { DEFAULT_ORG_ID } from '../lib/db/schema'
 import { startSlackPoller, reloadSlackPoller, stopSlackPoller } from '../lib/slack/poller'
 import { getOrgsPendingPurge, hardPurgeOrg } from '../lib/db/queries/orgs'
-import { getStuckPendingTickets } from '../lib/db/queries/tickets'
+import { failExhaustedAIDraftRetries, getStuckPendingTickets, STUCK_DRAFT_THRESHOLD_MINUTES } from '../lib/db/queries/tickets'
+import { notifyDraftFailed } from '../lib/ai/draft-failure'
 import { claimNextKbSyncJob, reclaimStuckKbSyncJobs } from '../lib/db/queries/kb-sync-jobs'
 import { purgeExpiredReviewText } from '../lib/db/queries/kb-review'
 import { purgeExpiredFlagText } from '../lib/db/queries/widget-answer-flags'
@@ -118,8 +119,14 @@ function startOrgPurgeSweep(): void {
 // instead of importing the pipeline in-process, the same reason the Slack
 // poller forwards to /api/ingest rather than calling processCommunityMessage
 // directly (see lib/slack/poller.ts).
+//
+// The same sweep retries a draft whose generation failed, a bounded number
+// of times with a growing wait (MAX_AI_DRAFT_RETRIES and
+// STUCK_DRAFT_THRESHOLD_MINUTES in lib/db/queries/tickets.ts); the route's
+// claim enforces both. Each pass first hands to a person any ticket whose
+// retries are used up but whose draft is still pending, so no ticket stays
+// "AI pending" for good.
 const STUCK_TICKET_SWEEP_INTERVAL_MS = 5 * 60 * 1000
-const STUCK_TICKET_THRESHOLD_MINUTES = 5
 
 function startStuckTicketSweep(): void {
   const targetUrl = process.env.BOT_TARGET_URL ?? 'http://localhost:3000'
@@ -128,9 +135,24 @@ function startStuckTicketSweep(): void {
   const sweep = async () => {
     if (!botSecret) return // retry-stuck route requires BOT_SECRET; nothing to do without it
 
+    try {
+      const exhausted = await failExhaustedAIDraftRetries(STUCK_DRAFT_THRESHOLD_MINUTES)
+      for (const { id, orgId, orgTicketNumber } of exhausted) {
+        logger.warn('stuck ticket sweep: retries used up — handed to a person', { module: MOD, ticketId: id, orgId })
+        try {
+          await notifyDraftFailed(id, orgId, orgTicketNumber)
+        } catch (err) {
+          logger.error('stuck ticket sweep: failed to notify about a failed draft', { module: MOD, ticketId: id, error: err })
+        }
+      }
+    } catch (err) {
+      // Must not stop the retries below; the next pass tries again.
+      logger.error('stuck ticket sweep: failed to hand over exhausted tickets', { module: MOD, error: err })
+    }
+
     let candidates: { id: number; org_id: number }[]
     try {
-      candidates = await getStuckPendingTickets(STUCK_TICKET_THRESHOLD_MINUTES)
+      candidates = await getStuckPendingTickets(STUCK_DRAFT_THRESHOLD_MINUTES)
     } catch (err) {
       logger.error('stuck ticket sweep: failed to list candidates', { module: MOD, error: err })
       return
