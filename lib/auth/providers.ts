@@ -78,6 +78,15 @@ export const PROVIDER_FACTORIES: Record<
         request: (context: { tokens: { access_token?: string }; provider: { userinfo?: { url?: string } } }) =>
           fetchGitHubProfile(context),
       },
+      profile(profile) {
+        if (profile.api_error) return { id: '', email: null, name: null, image: null }
+        return {
+          id: profile.id.toString(),
+          email: profile.email,
+          name: profile.name ?? profile.login,
+          image: profile.avatar_url,
+        }
+      },
     }),
 }
 

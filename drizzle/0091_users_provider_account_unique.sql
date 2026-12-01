@@ -1,25 +1,16 @@
--- Ensure provider-scoped identity uniqueness across OAuth sign-in methods.
---
--- A user's identity under a given provider is uniquely identified by
--- (provider, provider_account_id). To guarantee concurrent requests cannot
--- provision duplicate user accounts for the same provider identity (even if
--- different emails are presented), enforce a unique index.
---
--- Excludes legacy accounts where provider or provider_account_id is NULL so
--- existing pre-migration records remain intact.
-
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT provider, provider_account_id
-    FROM users
-    WHERE provider IS NOT NULL AND provider_account_id IS NOT NULL
-    GROUP BY provider, provider_account_id
-    HAVING COUNT(*) > 1
-  ) THEN
-    RAISE EXCEPTION 'Cannot apply uniqueness constraint: duplicate (provider, provider_account_id) identities exist in users table.';
-  END IF;
-END $$;
+-- Retain each provider identity on its oldest user, preserving every user row.
+WITH ranked_identities AS (
+  SELECT id, row_number() OVER (
+    PARTITION BY provider, provider_account_id
+    ORDER BY created_at::timestamptz, id
+  ) AS identity_rank
+  FROM users
+  WHERE provider IS NOT NULL AND provider_account_id IS NOT NULL
+)
+UPDATE users
+SET provider_account_id = NULL
+FROM ranked_identities
+WHERE users.id = ranked_identities.id AND ranked_identities.identity_rank > 1;
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS users_provider_provider_account_id_unique
   ON users (provider, provider_account_id)

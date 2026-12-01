@@ -3,14 +3,16 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getTableColumns } from 'drizzle-orm'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getTableColumns, sql } from 'drizzle-orm'
 import { provisionUser } from '@/lib/auth/provision'
 import { runMigrations } from '@/lib/db/migrate'
-import { users, orgs, memberships, trialClaims, integrations, discordGuilds } from '@/lib/db/schema'
+import { users, orgs, memberships, trialClaims, subscriptions, integrations, discordGuilds } from '@/lib/db/schema'
+import { verifyAccountIdentity } from '@/lib/auth/identity'
 
-const state = vi.hoisted(() => ({ getDb: vi.fn() }))
-vi.mock('@/lib/db/drizzle', () => state)
+const state = vi.hoisted(() => ({ getDb: vi.fn(), signupAlert: vi.fn(), welcome: vi.fn() }))
+vi.mock('@/lib/db/drizzle', () => ({ getDb: state.getDb }))
+vi.mock('@/lib/email/send', () => ({ sendSignupAlertEmail: state.signupAlert, sendWelcomeEmail: state.welcome }))
 
 const url = process.env.TEST_ACTIVITY_DATABASE_URL
 
@@ -26,6 +28,7 @@ describe.skipIf(!url)('Account provisioning & identity uniqueness on PostgreSQL'
     await admin.unsafe(`CREATE SCHEMA ${schemaName}`)
 
     client = postgres(url!, {
+      max: 10,
       prepare: false,
       onnotice: () => {},
       connection: {
@@ -51,6 +54,12 @@ describe.skipIf(!url)('Account provisioning & identity uniqueness on PostgreSQL'
     await createTable(orgs, 'orgs')
     await createTable(memberships, 'memberships')
     await createTable(trialClaims, 'trial_claims')
+    await createTable(subscriptions, 'subscriptions')
+    await client.unsafe(`
+      CREATE UNIQUE INDEX trial_identity_unique ON trial_claims (identity_key);
+      CREATE UNIQUE INDEX trial_subject_unique ON trial_claims (provider_subject);
+      CREATE UNIQUE INDEX subscription_org_unique ON subscriptions (org_id);
+    `)
 
     // Apply migration 0091 (unique index on provider/provider_account_id).
     const migrationSql = fs.readFileSync('drizzle/0091_users_provider_account_unique.sql', 'utf8')
@@ -72,7 +81,14 @@ describe.skipIf(!url)('Account provisioning & identity uniqueness on PostgreSQL'
   })
 
   beforeEach(async () => {
-    await client.unsafe(`TRUNCATE trial_claims, memberships, orgs, users RESTART IDENTITY CASCADE`)
+    vi.stubEnv('DEPLOYMENT_MODE', 'cloud')
+    state.signupAlert.mockReset().mockResolvedValue(undefined)
+    state.welcome.mockReset().mockResolvedValue(undefined)
+    await client.unsafe(`TRUNCATE subscriptions, trial_claims, memberships, orgs, users RESTART IDENTITY CASCADE`)
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
   })
 
   it('provisions a new Google user and creates their organization and membership', async () => {
@@ -226,10 +242,9 @@ describe.skipIf(!url)('Account provisioning & identity uniqueness on PostgreSQL'
     expect(updatedUser.provider).toBe('google')
     expect(updatedUser.provider_account_id).toBe('goog-legacy-sub')
 
-    // Subsequent sign-in with Google and wrong account ID is rejected.
-    await expect(
-      provisionUser('legacy@domain.com', 'Other User', null, 'google', 'goog-other-sub'),
-    ).rejects.toThrow('Account ID mismatch for existing user email')
+    // A recreated Google account retains the existing workspace.
+    expect(await provisionUser('legacy@domain.com', 'Legacy User', null, 'google', 'goog-other-sub'))
+      .toEqual(result)
   })
 
   it('preserves legacy user where provider is null but providerAccountId is already populated', async () => {
@@ -247,10 +262,8 @@ describe.skipIf(!url)('Account provisioning & identity uniqueness on PostgreSQL'
     const [row] = await client<{ provider: string }[]>`SELECT provider FROM users WHERE id = 20`
     expect(row.provider).toBe('google')
 
-    // Different account ID on same email is rejected.
-    await expect(
-      provisionUser('partial@domain.com', 'Wrong', null, 'google', 'different-sub'),
-    ).rejects.toThrow('Account ID mismatch for existing user email')
+    expect(await provisionUser('partial@domain.com', 'Partial User', null, 'google', 'different-sub'))
+      .toEqual(result)
   })
 
   it('updates a returning GitHub user email when uncontested and rejects when contested', async () => {
@@ -321,7 +334,328 @@ describe.skipIf(!url)('Account provisioning & identity uniqueness on PostgreSQL'
     expect(allUsers.length).toBe(1)
   })
 
-  it('confirms 0091 migration is applied by the normal migration runner (runMigrations)', async () => {
+  async function seedLegacyIdentity(id: number, email: string, subject: string, role = 'owner') {
+    await client`INSERT INTO users (id, email, name, provider, provider_account_id, created_at)
+      VALUES (${id}, ${email}, 'Legacy owner', NULL, ${subject}, '2025-01-01T00:00:00Z')`
+    await client`INSERT INTO orgs (id, name, slug) VALUES (${id}, 'Legacy workspace', ${`legacy-${id}`})`
+    await client`INSERT INTO memberships (user_id, org_id, role) VALUES (${id}, ${id}, ${role})`
+  }
+
+  async function expectGoogleIdentityRefusal(subject: string, email: string) {
+    const before = {
+      users: await client`SELECT * FROM users ORDER BY id`,
+      memberships: await client`SELECT * FROM memberships ORDER BY id`,
+      orgs: await client`SELECT * FROM orgs ORDER BY id`,
+    }
+    const verification = await verifyAccountIdentity({ provider: 'google', providerAccountId: subject, email })
+    const [provisioning] = await Promise.allSettled([
+      provisionUser(email, 'Incoming owner', null, 'google', subject),
+    ])
+    expect(verification).toEqual({ allowed: false, redirectUrl: '/login?error=OAuthAccountNotLinked' })
+    expect(provisioning.status).toBe('rejected')
+    expect(await client`SELECT * FROM users ORDER BY id`).toEqual(before.users)
+    expect(await client`SELECT * FROM memberships ORDER BY id`).toEqual(before.memberships)
+    expect(await client`SELECT * FROM orgs ORDER BY id`).toEqual(before.orgs)
+    expect(state.signupAlert).not.toHaveBeenCalled()
+    expect(state.welcome).not.toHaveBeenCalled()
+  }
+
+  describe('legacy Google identity ownership', () => {
+    const subject = '<shared-provider-subject>'
+
+    it('refuses a legacy subject when the verified email belongs to another Google account', async () => {
+      await seedLegacyIdentity(101, 'legacy-owner@example.com', subject, 'admin')
+      await provisionUser('existing-google@example.com', 'Existing Google', null, 'google', '<other-provider-subject>')
+      await expectGoogleIdentityRefusal(subject, 'existing-google@example.com')
+    })
+
+    it('refuses a legacy subject with a new email without creating another account or workspace', async () => {
+      await seedLegacyIdentity(101, 'legacy-owner@example.com', subject, 'admin')
+      await expectGoogleIdentityRefusal(subject, 'new-google@example.com')
+    })
+
+    it('refuses an explicit Google identity also recorded on a different legacy user', async () => {
+      await provisionUser('explicit-google@example.com', 'Explicit Google', null, 'google', subject)
+      await seedLegacyIdentity(101, 'legacy-owner@example.com', subject, 'admin')
+      await expectGoogleIdentityRefusal(subject, 'explicit-google@example.com')
+    })
+
+    it('refuses ambiguous ownership across multiple legacy users', async () => {
+      await seedLegacyIdentity(101, 'legacy-one@example.com', subject, 'owner')
+      await seedLegacyIdentity(102, 'legacy-two@example.com', subject, 'admin')
+      await expectGoogleIdentityRefusal(subject, 'legacy-one@example.com')
+    })
+
+    it('converts the matching legacy user while preserving their workspace and membership role', async () => {
+      await seedLegacyIdentity(101, 'legacy-owner@example.com', subject, 'admin')
+      const membershipsBefore = await client`SELECT * FROM memberships ORDER BY id`
+      const orgsBefore = await client`SELECT * FROM orgs ORDER BY id`
+      expect(await verifyAccountIdentity({ provider: 'google', providerAccountId: subject, email: 'legacy-owner@example.com' }))
+        .toEqual({ allowed: true })
+      expect(await provisionUser('legacy-owner@example.com', 'Legacy owner', null, 'google', subject))
+        .toEqual({ userId: 101, orgId: 101 })
+      const [user] = await client`SELECT id, email, name, provider, provider_account_id FROM users`
+      expect(user).toEqual({ id: 101, email: 'legacy-owner@example.com', name: 'Legacy owner', provider: 'google', provider_account_id: subject })
+      expect(await client`SELECT * FROM memberships ORDER BY id`).toEqual(membershipsBefore)
+      expect(await client`SELECT * FROM orgs ORDER BY id`).toEqual(orgsBefore)
+      expect(state.welcome).not.toHaveBeenCalled()
+    })
+
+    it('keeps GitHub isolated from a legacy Google user with the same raw subject', async () => {
+      await seedLegacyIdentity(101, 'legacy-owner@example.com', subject, 'admin')
+      const [legacyBefore] = await client`SELECT * FROM users WHERE id = 101`
+      const membershipsBefore = await client`SELECT * FROM memberships WHERE user_id = 101`
+      expect(await verifyAccountIdentity({ provider: 'github', providerAccountId: subject, email: 'github-owner@example.com' }))
+        .toEqual({ allowed: true })
+      const github = await provisionUser('github-owner@example.com', 'GitHub owner', null, 'github', subject)
+      expect(github.userId).not.toBe(101)
+      expect(github.orgId).not.toBe(101)
+      const [githubUser] = await client`SELECT provider, provider_account_id FROM users WHERE id = ${github.userId}`
+      expect(githubUser).toEqual({ provider: 'github', provider_account_id: subject })
+      expect(await client`SELECT * FROM users WHERE id = 101`).toEqual([legacyBefore])
+      expect(await client`SELECT * FROM memberships WHERE user_id = 101`).toEqual(membershipsBefore)
+      expect(await client`SELECT * FROM users`).toHaveLength(2)
+    })
+  })
+
+  it('relinks a recreated Google account while retaining every membership and role', async () => {
+    const original = await provisionUser('recreated@example.com', 'Original', null, 'google', 'old-sub')
+    await client`INSERT INTO orgs (id, name, slug) VALUES (50, 'Team', 'team')`
+    await client`INSERT INTO memberships (user_id, org_id, role) VALUES (${original.userId}, 50, 'member')`
+    const before = await client`SELECT * FROM memberships ORDER BY id`
+    expect(await verifyAccountIdentity({ provider: 'google', providerAccountId: 'new-sub', email: 'recreated@example.com' }))
+      .toEqual({ allowed: true })
+    expect(await provisionUser('recreated@example.com', 'Original', null, 'google', 'new-sub')).toEqual(original)
+    expect(await client`SELECT * FROM memberships ORDER BY id`).toEqual(before)
+    const [user] = await client`SELECT provider_account_id FROM users WHERE id = ${original.userId}`
+    expect(user.provider_account_id).toBe('new-sub')
+  })
+
+  it.each([false, true])('rejects conflicting Google subject ownership (missing email: %s)', async (missingEmail) => {
+    const first = await provisionUser('first@example.com', null, null, 'google', 'first-sub')
+    const second = await provisionUser('second@example.com', null, null, 'google', 'second-sub')
+    if (missingEmail) await client`UPDATE users SET email = NULL WHERE id = ${second.userId}`
+    const before = await client`SELECT * FROM users ORDER BY id`
+    expect(await verifyAccountIdentity({ provider: 'google', providerAccountId: 'second-sub', email: 'first@example.com' }))
+      .toEqual({ allowed: false, redirectUrl: '/login?error=OAuthAccountNotLinked' })
+    await expect(provisionUser('first@example.com', null, null, 'google', 'second-sub'))
+      .rejects.toThrow('Email belongs to another user account')
+    expect(await client`SELECT * FROM users ORDER BY id`).toEqual(before)
+    expect((await client`SELECT * FROM memberships WHERE user_id = ${first.userId}`)).toHaveLength(1)
+  })
+
+  it('rejects different GitHub identities using the same address', async () => {
+    const original = await provisionUser('github@example.com', null, null, 'github', 'original-id')
+    await expect(provisionUser('github@example.com', null, null, 'github', 'replacement-id'))
+      .rejects.toThrow('Account ID mismatch')
+    expect(await provisionUser('github@example.com', null, null, 'github', 'original-id')).toEqual(original)
+  })
+
+  it('rejects one of two conflicting Google relinks that observed the same stored identity', async () => {
+    const original = await provisionUser('relink-race@example.com', null, null, 'google', 'original-sub')
+    let release!: () => void
+    let locked!: () => void
+    const hold = new Promise<void>((resolve) => { release = resolve })
+    const ready = new Promise<void>((resolve) => { locked = resolve })
+    const blocker = client.begin(async (tx) => {
+      await tx`SELECT id FROM users WHERE id = ${original.userId} FOR UPDATE`
+      locked()
+      await hold
+    })
+    await ready
+    const attempts = Promise.allSettled(['replacement-a', 'replacement-b'].map((subject) =>
+      provisionUser('relink-race@example.com', null, null, 'google', subject)))
+    try {
+      const deadline = Date.now() + 4_000
+      let waiting = 0
+      while (Date.now() < deadline) {
+        const [activity] = await admin`SELECT count(*)::int AS count FROM pg_stat_activity
+          WHERE application_name = ${schemaName} AND wait_event_type = 'Lock' AND query ILIKE 'update "users"%'
+        `
+        waiting = activity.count
+        if (waiting === 2) break
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
+      expect(waiting).toBe(2)
+    } finally {
+      release()
+      await blocker
+    }
+    const results = await attempts
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    const rejected = results.filter((result) => result.status === 'rejected')
+    expect(rejected).toHaveLength(1)
+    expect(rejected[0].reason).toHaveProperty('message', 'Account ID mismatch for existing user email')
+    expect(await client`SELECT * FROM memberships WHERE user_id = ${original.userId}`).toHaveLength(1)
+    const [stored] = await client`SELECT provider_account_id FROM users WHERE id = ${original.userId}`
+    expect(['replacement-a', 'replacement-b']).toContain(stored.provider_account_id)
+  }, 10_000)
+
+  it.each([false, true])('rechecks a returning identity after a recreated Google sign-in commits (email changed: %s)', async (changedEmail) => {
+    const original = await provisionUser('current@example.com', 'Original', null, 'google', 'original-sub')
+    let release!: () => void
+    let locked!: () => void
+    const hold = new Promise<void>((resolve) => { release = resolve })
+    const ready = new Promise<void>((resolve) => { locked = resolve })
+    const recreated = db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM users WHERE id = ${original.userId} FOR UPDATE`)
+      locked()
+      await hold
+      state.getDb.mockReturnValueOnce(tx)
+      return provisionUser('current@example.com', 'Recreated', null, 'google', 'recreated-sub')
+    })
+    await ready
+    const returning = Promise.allSettled([
+      provisionUser(changedEmail ? 'renamed@example.com' : 'current@example.com', 'Returning', null, 'google', 'original-sub'),
+    ])
+    try {
+      const deadline = Date.now() + 4_000
+      let waiting = 0
+      while (Date.now() < deadline) {
+        const [activity] = await admin`SELECT count(*)::int AS count FROM pg_stat_activity
+          WHERE application_name = ${schemaName} AND wait_event_type = 'Lock' AND query ILIKE 'update "users"%'
+        `
+        waiting = activity.count
+        if (waiting === 1) break
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
+      expect(waiting).toBe(1)
+    } finally {
+      release()
+    }
+    expect(await recreated).toEqual(original)
+    const [outcome] = await returning
+    expect(outcome.status).toBe('rejected')
+    if (outcome.status === 'rejected') expect(outcome.reason).toHaveProperty('message', 'Account identity changed during sign-in')
+    const [stored] = await client`SELECT email, name, provider_account_id FROM users WHERE id = ${original.userId}`
+    expect(stored).toEqual({ email: 'current@example.com', name: 'Recreated', provider_account_id: 'recreated-sub' })
+    expect(await client`SELECT * FROM memberships WHERE user_id = ${original.userId}`).toHaveLength(1)
+    expect(state.welcome).not.toHaveBeenCalled()
+  }, 10_000)
+
+  it('preserves separate historical accounts through duplicate cleanup and subsequent sign-ins', async () => {
+    await client.unsafe('DROP INDEX users_provider_provider_account_id_unique')
+    try {
+      await client.unsafe(`
+        INSERT INTO users (id, email, name, provider, provider_account_id, created_at)
+        VALUES (101, 'old-address@example.com', 'Oldest', 'google', 'historical-sub', '2025-01-01T00:00:00Z'),
+               (102, 'renamed-address@example.com', 'Later', 'google', 'historical-sub', '2025-02-01T00:00:00Z');
+        INSERT INTO orgs (id, name, slug) VALUES (101, 'Old workspace', 'historical-old'), (102, 'Later workspace', 'historical-later');
+        INSERT INTO memberships (user_id, org_id, role) VALUES (101, 101, 'owner'), (102, 102, 'admin');
+      `)
+    } finally {
+      for (const statement of fs.readFileSync('drizzle/0092_users_provider_account_unique.sql', 'utf8').split('--> statement-breakpoint')) {
+        if (statement.trim()) await client.unsafe(statement)
+      }
+    }
+    expect(await client`SELECT id, provider_account_id FROM users ORDER BY id`).toEqual([
+      { id: 101, provider_account_id: 'historical-sub' }, { id: 102, provider_account_id: null },
+    ])
+    const membershipsBefore = await client`SELECT * FROM memberships ORDER BY id`
+    expect(await verifyAccountIdentity({ provider: 'google', providerAccountId: 'historical-sub', email: 'old-address@example.com' }))
+      .toEqual({ allowed: true })
+    expect(await provisionUser('old-address@example.com', 'Oldest', null, 'google', 'historical-sub'))
+      .toEqual({ userId: 101, orgId: 101 })
+    const beforeAmbiguous = await client`SELECT * FROM users ORDER BY id`
+    expect(await verifyAccountIdentity({ provider: 'google', providerAccountId: 'historical-sub', email: 'renamed-address@example.com' }))
+      .toEqual({ allowed: false, redirectUrl: '/login?error=OAuthAccountNotLinked' })
+    await expect(provisionUser('renamed-address@example.com', 'Later', null, 'google', 'historical-sub'))
+      .rejects.toThrow('Email belongs to another user account')
+    await expect(provisionUser('renamed-address@example.com', 'Later', null, 'github', 'github-sub'))
+      .rejects.toThrow('Email collision: account was created with google')
+    expect(await client`SELECT * FROM users ORDER BY id`).toEqual(beforeAmbiguous)
+    expect(await provisionUser('renamed-address@example.com', 'Later', null, 'google', 'recreated-later-sub'))
+      .toEqual({ userId: 102, orgId: 102 })
+    expect(await client`SELECT * FROM memberships ORDER BY id`).toEqual(membershipsBefore)
+    expect(await client`SELECT id, provider_account_id FROM users ORDER BY id`).toEqual([
+      { id: 101, provider_account_id: 'historical-sub' }, { id: 102, provider_account_id: 'recreated-later-sub' },
+    ])
+  })
+
+  it('completes more simultaneous owner sign-ins than the ten-connection pool without duplicate mail or trials', async () => {
+    const owners = await Promise.all(Array.from({ length: 15 }, (_, i) =>
+      provisionUser(`owner${i}@example.com`, null, null, 'google', `owner-sub-${i}`)))
+    await client`UPDATE users SET terms_accepted_at = now()`
+    const results = await Promise.all(owners.flatMap((owner, i) => [0, 1].map(() =>
+      provisionUser(`owner${i}@example.com`, null, null, 'google', `owner-sub-${i}`)
+        .then((result) => { expect(result).toEqual(owner); return result }))))
+    expect(results).toHaveLength(30)
+    expect(await client`SELECT * FROM subscriptions`).toHaveLength(15)
+    expect(await client`SELECT * FROM trial_claims`).toHaveLength(15)
+    expect(state.signupAlert).toHaveBeenCalledTimes(15)
+    expect(state.welcome).toHaveBeenCalledTimes(15)
+    const [locks] = await client`SELECT count(*)::int AS count FROM pg_locks WHERE locktype = 'advisory' AND classid = 8455
+      AND pid IN (SELECT pid FROM pg_stat_activity WHERE application_name = ${schemaName})`
+    expect(locks.count).toBe(0)
+  }, 20_000)
+
+  it('sends welcome mail only after the workspace lock and trial transaction have committed', async () => {
+    const owner = await provisionUser('committed@example.com', null, null, 'google', 'committed-sub')
+    await client`UPDATE users SET terms_accepted_at = now()`
+    let observedLocks: number | undefined
+    let observedSubscriptions: number | undefined
+    state.welcome.mockImplementation(async () => {
+      const [locks] = await client`SELECT count(*)::int AS count FROM pg_locks WHERE locktype = 'advisory' AND classid IN (8455, 8452)
+        AND pid IN (SELECT pid FROM pg_stat_activity WHERE application_name = ${schemaName})`
+      observedLocks = locks.count
+      observedSubscriptions = (await client`SELECT * FROM subscriptions WHERE org_id = ${owner.orgId}`).length
+    })
+    expect(await provisionUser('committed@example.com', null, null, 'google', 'committed-sub')).toEqual(owner)
+    expect(state.welcome).toHaveBeenCalledOnce()
+    expect(observedLocks).toBe(0)
+    expect(observedSubscriptions).toBe(1)
+  })
+
+  it('preserves committed provisioning and retries a failed post-commit trial on the next sign-in', async () => {
+    const owner = await provisionUser('retry@example.com', null, null, 'google', 'retry-sub')
+    await client`UPDATE users SET terms_accepted_at = now()`
+    await client.unsafe(`CREATE FUNCTION refuse_trial() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test trial unavailable'; END $$;
+      CREATE TRIGGER refuse_trial BEFORE INSERT ON subscriptions FOR EACH ROW EXECUTE FUNCTION refuse_trial();`)
+    try {
+      expect(await provisionUser('retry@example.com', null, null, 'google', 'retry-sub')).toEqual(owner)
+      expect(await client`SELECT * FROM trial_claims`).toHaveLength(0)
+      expect(await client`SELECT * FROM memberships WHERE user_id = ${owner.userId}`).toHaveLength(1)
+      expect(state.welcome).not.toHaveBeenCalled()
+    } finally {
+      await client.unsafe('DROP TRIGGER refuse_trial ON subscriptions; DROP FUNCTION refuse_trial();')
+    }
+    expect(await provisionUser('retry@example.com', null, null, 'google', 'retry-sub')).toEqual(owner)
+    expect(await client`SELECT * FROM trial_claims`).toHaveLength(1)
+    expect(state.welcome).toHaveBeenCalledOnce()
+  })
+
+  it('does not initialize trials for members, users without terms, or workspaces with paid or trial subscriptions', async () => {
+    for (const [i, status] of ['active', 'trialing', 'member', 'no-terms'].entries()) {
+      const owner = await provisionUser(`excluded${i}@example.com`, null, null, 'google', `excluded-${i}`)
+      if (status !== 'no-terms') await client`UPDATE users SET terms_accepted_at = now() WHERE id = ${owner.userId}`
+      if (status === 'member') await client`UPDATE memberships SET role = 'member' WHERE user_id = ${owner.userId}`
+      if (status === 'active' || status === 'trialing') {
+        await client`INSERT INTO subscriptions (org_id, status, plan_id) VALUES (${owner.orgId}, ${status}, 'enterprise')`
+      }
+      expect(await provisionUser(`excluded${i}@example.com`, null, null, 'google', `excluded-${i}`)).toEqual(owner)
+    }
+    expect(await client`SELECT * FROM trial_claims`).toHaveLength(0)
+    expect(state.welcome).not.toHaveBeenCalled()
+    expect(state.signupAlert).not.toHaveBeenCalled()
+  })
+
+  it('starts no trial when workspace provisioning rolls back', async () => {
+    const original = await provisionUser('rollback@example.com', null, null, 'google', 'rollback-sub')
+    await client`UPDATE users SET terms_accepted_at = now()`
+    await client`DELETE FROM memberships WHERE user_id = ${original.userId}`
+    await client.unsafe(`CREATE FUNCTION refuse_membership() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test membership unavailable'; END $$;
+      CREATE TRIGGER refuse_membership BEFORE INSERT ON memberships FOR EACH ROW EXECUTE FUNCTION refuse_membership();`)
+    try {
+      await expect(provisionUser('rollback@example.com', null, null, 'google', 'rollback-sub')).rejects.toThrow()
+      expect(await client`SELECT * FROM orgs`).toHaveLength(1)
+      expect(await client`SELECT * FROM trial_claims`).toHaveLength(0)
+      expect(state.welcome).not.toHaveBeenCalled()
+    } finally {
+      await client.unsafe('DROP TRIGGER refuse_membership ON memberships; DROP FUNCTION refuse_membership();')
+    }
+  })
+
+  it('confirms 0092 migration is applied by the normal migration runner (runMigrations)', async () => {
     const migrationSchema = `mig_test_${randomUUID().replaceAll('-', '')}`
     await admin.unsafe(`CREATE SCHEMA ${migrationSchema}`)
 

@@ -128,7 +128,7 @@ describe('fetchGitHubProfile (identity retrieval and error handling)', () => {
     expect(profile?.api_error).toBeUndefined()
   })
 
-  it('safely ignores invalid email record entries with missing or wrong types', async () => {
+  it('rejects invalid email record entries with missing or wrong types', async () => {
     const customFetch = mockFetch(
       { ok: true, data: { id: 7777, login: 'types', name: null, email: null, avatar_url: '' } },
       {
@@ -146,8 +146,9 @@ describe('fetchGitHubProfile (identity retrieval and error handling)', () => {
 
     const profile = await fetchGitHubProfile(context, customFetch)
     expect(profile).not.toBeNull()
-    expect(profile?.email).toBe('real@example.com')
-    expect(profile?.email_verified).toBe(true)
+    expect(profile?.email).toBeNull()
+    expect(profile?.email_verified).toBe(false)
+    expect(profile?.api_error).toBe(true)
   })
 
   it('marks email_verified as false when all GitHub emails are genuinely unverified', async () => {
@@ -253,12 +254,12 @@ describe('fetchGitHubProfile (identity retrieval and error handling)', () => {
     loggerErrorSpy.mockRestore()
   })
 
-  it('returns null and logs error when /user request fails without fabricating profile', async () => {
+  it('returns a failure without an identity when /user request fails', async () => {
     const loggerErrorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
     const customFetch = mockFetch({ ok: false, status: 500 })
 
     const profile = await fetchGitHubProfile(context, customFetch)
-    expect(profile).toBeNull()
+    expect(profile).toEqual({ api_error: true, email: null, email_verified: false })
     expect(loggerErrorSpy).toHaveBeenCalledWith(
       'GitHub user profile request returned non-OK status',
       expect.objectContaining({
@@ -270,13 +271,25 @@ describe('fetchGitHubProfile (identity retrieval and error handling)', () => {
     loggerErrorSpy.mockRestore()
   })
 
-  it('returns null when tokens.access_token is missing', async () => {
+  it('returns a failure when tokens.access_token is missing', async () => {
     const emptyContext: GitHubUserinfoContext = {
       tokens: { access_token: undefined },
       provider: { userinfo: { url: 'https://api.github.com/user' } },
     }
     const profile = await fetchGitHubProfile(emptyContext, mockFetch({ ok: true, data: {} }))
-    expect(profile).toBeNull()
+    expect(profile).toEqual({ api_error: true, email: null, email_verified: false })
+  })
+
+  it('bounds both requests and does not log upstream exception details', async () => {
+    const loggerErrorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const customFetch = vi.fn<typeof fetch>(async (_url, init) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal)
+      throw new Error('<mock-access-token>')
+    })
+    const profile = await fetchGitHubProfile(context, customFetch)
+    expect(profile.api_error).toBe(true)
+    expect(JSON.stringify(loggerErrorSpy.mock.calls)).not.toContain('<mock-access-token>')
+    loggerErrorSpy.mockRestore()
   })
 })
 
@@ -394,6 +407,12 @@ describe('isAllowedSignIn (provider configuration & email verification policy)',
   })
 
   it('refuses sign-in when account or providerAccountId is missing', () => {
+    expect(isAllowedSignIn({
+      user: { email: 'user@example.com' },
+      account: { provider: 'github' },
+      profile: { email_verified: true },
+      env: configuredEnv,
+    })).toBe(false)
     expect(
       isAllowedSignIn({
         user: { email: 'user@example.com' },

@@ -52,7 +52,7 @@ describe('sign-in guards in auth.ts', () => {
     expect(
       isAllowedSignIn({
         user: { email: 'user@example.com' },
-        account: { provider: 'google' },
+        account: { provider: 'google', providerAccountId: 'google-subject' },
         profile: { email_verified: false },
         env: { AUTH_GOOGLE_ID: 'id', AUTH_GOOGLE_SECRET: 'secret' },
       }),
@@ -60,7 +60,7 @@ describe('sign-in guards in auth.ts', () => {
     expect(
       isAllowedSignIn({
         user: { email: 'user@example.com' },
-        account: { provider: 'github' },
+        account: { provider: 'github', providerAccountId: 'github-subject' },
         profile: { email_verified: false },
         env: { AUTH_GITHUB_ID: 'id', AUTH_GITHUB_SECRET: 'secret' },
       }),

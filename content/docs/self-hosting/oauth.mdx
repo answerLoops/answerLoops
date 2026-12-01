@@ -10,7 +10,7 @@ answerLoops signs your team in with Google or GitHub. This page walks you throug
   Discord and Slack connections inside the product are for linking community channels, and the GitHub App integration in Settings connects repositories for documentation sync and issue tracking. Sign-in uses its own Google or GitHub OAuth credentials configured in your environment.
 </Callout>
 
-The sign-in page only offers a method whose credentials are set. If neither provider is configured, it shows a notice that sign-in is not set up, instead of a button.
+The sign-in page only offers a method when both its client ID and client secret are set. Configure Google, GitHub, or both. If neither provider is fully configured, it shows a notice that sign-in is not set up, instead of a button. The same methods appear on the trial screen and the returning visitor's **Welcome back** screen.
 
 ## Create the Google client
 
@@ -79,6 +79,10 @@ Restart the app after changing `.env`. When configured, the sign-in page display
 Restart the app after changing `.env`. When configured, the sign-in page displays the **Sign in with GitHub** button.
 
 ## How sign-in works
+
+Google sign-in requires a verified email. GitHub sign-in requires a verified primary email; a verified secondary email does not qualify. Use the method that originally created your account. If that method is no longer available on your deployment, contact its administrator.
+
+If your Google Workspace administrator recreates your Google account with the same verified email address, signing in with Google keeps your existing answerLoops account and workspace.
 
 <Mermaid
   caption="The sign-in redirect: you start on answerLoops, approve on your provider, and the provider sends you back to your callback address."

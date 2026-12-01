@@ -1,4 +1,3 @@
-import type { GitHubProfile } from 'next-auth/providers/github'
 import { logger } from '@/lib/logger'
 
 export interface GitHubUserinfoContext {
@@ -6,9 +5,22 @@ export interface GitHubUserinfoContext {
   provider: { userinfo?: { url?: string } }
 }
 
-export type GitHubResolvedProfile = GitHubProfile & {
-  email_verified?: boolean
-  api_error?: boolean
+export type GitHubResolvedProfile = {
+  id: number
+  login: string
+  name: string | null
+  avatar_url: string | null
+  email: string | null
+  email_verified: boolean
+  api_error?: false
+} | {
+  api_error: true
+  id?: never
+  login?: never
+  name?: never
+  avatar_url?: never
+  email: null
+  email_verified: false
 }
 
 interface GitHubEmailRecord {
@@ -22,24 +34,23 @@ function isValidEmailRecord(item: unknown): item is GitHubEmailRecord {
   const rec = item as Record<string, unknown>
   return (
     typeof rec.email === 'string' &&
-    rec.email.trim().length > 0 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rec.email.trim()) &&
     typeof rec.primary === 'boolean' &&
     typeof rec.verified === 'boolean'
   )
 }
 
-/**
- * Retrieves the GitHub profile and resolves the user's verified primary email.
- *
- * Queries /user/emails to ensure only an explicitly verified primary email
- * address is accepted as the sign-in identity.
- */
+function apiFailure(): GitHubResolvedProfile {
+  return { api_error: true, email: null, email_verified: false }
+}
+
+/** Retrieves the GitHub profile and its verified primary email. */
 export async function fetchGitHubProfile(
   context: GitHubUserinfoContext,
   customFetch: typeof fetch = fetch,
-): Promise<GitHubResolvedProfile | null> {
+): Promise<GitHubResolvedProfile> {
   const { tokens, provider } = context
-  if (!tokens?.access_token) return null
+  if (!tokens?.access_token) return apiFailure()
 
   const headers = {
     Authorization: `Bearer ${tokens.access_token}`,
@@ -47,122 +58,65 @@ export async function fetchGitHubProfile(
     Accept: 'application/vnd.github+json',
   }
 
-  const profileUrl = provider.userinfo?.url ?? 'https://api.github.com/user'
-  let profileRes: Response | null = null
-  try {
-    profileRes = await customFetch(profileUrl, { headers })
-  } catch (err) {
-    logger.error('GitHub user profile request threw network error', {
-      module: 'auth/github',
-      endpoint: '/user',
-      error: err instanceof Error ? err.message : String(err),
-    })
-    return null
-  }
-
-  if (!profileRes?.ok) {
-    logger.error('GitHub user profile request returned non-OK status', {
-      module: 'auth/github',
-      endpoint: '/user',
-      status: profileRes?.status,
-    })
-    return null
-  }
-
-  let rawProfile: unknown = null
-  try {
-    rawProfile = await profileRes.json()
-  } catch (err) {
-    logger.error('GitHub user profile response was malformed JSON', {
-      module: 'auth/github',
-      endpoint: '/user',
-      error: err instanceof Error ? err.message : String(err),
-    })
-    return null
-  }
-
-  if (!rawProfile || typeof rawProfile !== 'object') {
-    logger.error('GitHub user profile was not an object', {
-      module: 'auth/github',
-      endpoint: '/user',
-    })
-    return null
-  }
-
-  const profile = rawProfile as GitHubResolvedProfile
-
-  let emailsRes: Response | null = null
-  try {
-    emailsRes = await customFetch('https://api.github.com/user/emails', { headers })
-  } catch (err) {
-    logger.error('GitHub user emails request threw network error', {
-      module: 'auth/github',
-      endpoint: '/user/emails',
-      error: err instanceof Error ? err.message : String(err),
-    })
-    profile.email_verified = false
-    profile.api_error = true
-    return profile
-  }
-
-  if (!emailsRes?.ok) {
-    logger.error('GitHub user emails request returned non-OK status', {
-      module: 'auth/github',
-      endpoint: '/user/emails',
-      status: emailsRes?.status,
-    })
-    profile.email_verified = false
-    profile.api_error = true
-    return profile
-  }
-
-  let rawEmails: unknown = null
-  try {
-    rawEmails = await emailsRes.json()
-  } catch (err) {
-    logger.error('GitHub user emails response was malformed JSON', {
-      module: 'auth/github',
-      endpoint: '/user/emails',
-      error: err instanceof Error ? err.message : String(err),
-    })
-    profile.email_verified = false
-    profile.api_error = true
-    return profile
-  }
-
-  if (!Array.isArray(rawEmails)) {
-    logger.error('GitHub user emails response was not an array', {
-      module: 'auth/github',
-      endpoint: '/user/emails',
-    })
-    profile.email_verified = false
-    profile.api_error = true
-    return profile
-  }
-
-  const validEmails: GitHubEmailRecord[] = []
-  for (const item of rawEmails) {
-    if (isValidEmailRecord(item)) {
-      validEmails.push({
-        email: item.email.trim().toLowerCase(),
-        primary: item.primary,
-        verified: item.verified,
+  async function request(url: string, endpoint: string, label: string): Promise<unknown> {
+    let response: Response
+    try {
+      response = await customFetch(url, { headers, signal: AbortSignal.timeout(10_000) })
+    } catch {
+      logger.error(`GitHub ${label} request threw network error`, { module: 'auth/github', endpoint })
+      return undefined
+    }
+    if (!response.ok) {
+      logger.error(`GitHub ${label} request returned non-OK status`, {
+        module: 'auth/github', endpoint, status: response.status,
       })
+      return undefined
+    }
+    try {
+      return await response.json()
+    } catch {
+      logger.error(`GitHub ${label} response was malformed JSON`, { module: 'auth/github', endpoint })
+      return undefined
     }
   }
 
-  // The primary email is the canonical identity on GitHub.
-  const primaryEmail = validEmails.find((e) => e.primary)
-  if (primaryEmail && primaryEmail.verified) {
-    profile.email = primaryEmail.email
-    profile.email_verified = true
-  } else if (primaryEmail) {
-    profile.email = primaryEmail.email
-    profile.email_verified = false
-  } else {
-    profile.email = null
-    profile.email_verified = false
+  const rawProfile = await request(provider.userinfo?.url ?? 'https://api.github.com/user', '/user', 'user profile')
+  if (!rawProfile || typeof rawProfile !== 'object' || Array.isArray(rawProfile)) {
+    if (rawProfile !== undefined) {
+      logger.error('GitHub user profile response was invalid', { module: 'auth/github', endpoint: '/user' })
+    }
+    return apiFailure()
+  }
+  const profile = rawProfile as Record<string, unknown>
+  if (
+    typeof profile.id !== 'number' || !Number.isSafeInteger(profile.id) || profile.id <= 0 ||
+    typeof profile.login !== 'string' || !profile.login.trim() ||
+    (profile.name != null && typeof profile.name !== 'string') ||
+    (profile.avatar_url != null && typeof profile.avatar_url !== 'string')
+  ) {
+    logger.error('GitHub user profile response was invalid', { module: 'auth/github', endpoint: '/user' })
+    return apiFailure()
   }
 
-  return profile
+  const rawEmails = await request('https://api.github.com/user/emails', '/user/emails', 'user emails')
+  if (!Array.isArray(rawEmails)) {
+    if (rawEmails !== undefined) {
+      logger.error('GitHub user emails response was not an array', { module: 'auth/github', endpoint: '/user/emails' })
+    }
+    return apiFailure()
+  }
+  if (!rawEmails.every(isValidEmailRecord) || rawEmails.filter((e) => e.primary).length > 1) {
+    logger.error('GitHub user emails response was invalid', { module: 'auth/github', endpoint: '/user/emails' })
+    return apiFailure()
+  }
+
+  const primaryEmail = rawEmails.find((e) => e.primary)
+  return {
+    id: profile.id,
+    login: profile.login,
+    name: typeof profile.name === 'string' ? profile.name : null,
+    avatar_url: typeof profile.avatar_url === 'string' ? profile.avatar_url : null,
+    email: primaryEmail?.email.trim().toLowerCase() ?? null,
+    email_verified: primaryEmail?.verified === true,
+  }
 }

@@ -1,7 +1,8 @@
-import { and, eq, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, eq, isNull, ne, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/drizzle'
 import { users, memberships, orgs } from '@/lib/db/schema'
 import { beginTrial } from '@/lib/auth/signup'
+import { hasLegacyGoogleIdentityConflict } from '@/lib/auth/identity'
 import { DEFAULT_WIDGET_LEAD_CAPTURE_MODE } from '@/lib/widget/lead-capture'
 
 function pgErrorCode(err: unknown): string | undefined {
@@ -46,10 +47,13 @@ export async function provisionUser(
   let resolvedUser: { id: number; termsAcceptedAt: Date | null } | null = null
 
   if (userByAccount) {
+    if (provider === 'google' && await hasLegacyGoogleIdentityConflict(db, trimmedAccountId, userByAccount.id)) {
+      throw new Error('Account identity conflicts with an existing user')
+    }
     // Returning user with matching provider and account ID.
     // If primary verified email changed, verify the new email is not claimed by another user before updating.
     let emailToUpdate: string | undefined = undefined
-    if (userByAccount.email && userByAccount.email.toLowerCase() !== normalizedEmail) {
+    if (userByAccount.email?.toLowerCase() !== normalizedEmail) {
       const [emailCollision] = await db
         .select({ id: users.id })
         .from(users)
@@ -66,7 +70,7 @@ export async function provisionUser(
       emailToUpdate = normalizedEmail
     }
 
-    await db
+    const [updatedUser] = await db
       .update(users)
       .set({
         name: name ?? undefined,
@@ -74,9 +78,16 @@ export async function provisionUser(
         lastLoginAt: signedInAt,
         ...(emailToUpdate ? { email: emailToUpdate } : {}),
       })
-      .where(eq(users.id, userByAccount.id))
+      .where(and(
+        eq(users.id, userByAccount.id),
+        eq(users.provider, provider),
+        eq(users.providerAccountId, trimmedAccountId),
+        userByAccount.email === null ? isNull(users.email) : eq(users.email, userByAccount.email),
+      ))
+      .returning({ id: users.id, termsAcceptedAt: users.termsAcceptedAt })
 
-    resolvedUser = { id: userByAccount.id, termsAcceptedAt: userByAccount.termsAcceptedAt }
+    if (!updatedUser) throw new Error('Account identity changed during sign-in')
+    resolvedUser = updatedUser
   } else {
     // Account ID not matched. Check existing email to prevent cross-provider collisions and preserve legacy accounts.
     const [userByEmail] = await db
@@ -91,21 +102,22 @@ export async function provisionUser(
       .where(sql`lower(${users.email}) = ${normalizedEmail}`)
       .limit(1)
 
+    if (provider === 'google' && await hasLegacyGoogleIdentityConflict(db, trimmedAccountId, userByEmail?.id ?? null)) {
+      throw new Error('Account identity conflicts with an existing user')
+    }
+
     if (userByEmail) {
       const existingProvider = userByEmail.provider ?? 'google'
       if (existingProvider !== provider) {
         throw new Error(`Email collision: account was created with ${existingProvider}`)
       }
 
-      // Legacy Google user where providerAccountId is null OR already matches trimmedAccountId.
-      if (
-        provider === 'google' &&
-        (!userByEmail.providerAccountId || userByEmail.providerAccountId === trimmedAccountId)
-      ) {
+      // Google may recreate an account with the same verified address and a new ID.
+      if (provider === 'google' || userByEmail.providerAccountId === trimmedAccountId) {
         const [updatedUser] = await db
           .update(users)
           .set({
-            provider: 'google',
+            provider,
             providerAccountId: trimmedAccountId,
             lastLoginAt: signedInAt,
             name: name ?? undefined,
@@ -115,7 +127,11 @@ export async function provisionUser(
           .where(
             and(
               eq(users.id, userByEmail.id),
-              or(isNull(users.providerAccountId), eq(users.providerAccountId, trimmedAccountId)),
+              sql`lower(${users.email}) = ${normalizedEmail}`,
+              userByEmail.provider === null ? isNull(users.provider) : eq(users.provider, userByEmail.provider),
+              userByEmail.providerAccountId === null
+                ? isNull(users.providerAccountId)
+                : eq(users.providerAccountId, userByEmail.providerAccountId),
             ),
           )
           .returning({ id: users.id, termsAcceptedAt: users.termsAcceptedAt })
@@ -127,6 +143,7 @@ export async function provisionUser(
           const [reloadedUser] = await db
             .select({
               id: users.id,
+              email: users.email,
               provider: users.provider,
               providerAccountId: users.providerAccountId,
               termsAcceptedAt: users.termsAcceptedAt,
@@ -137,7 +154,8 @@ export async function provisionUser(
 
           if (
             reloadedUser &&
-            (reloadedUser.provider ?? 'google') === 'google' &&
+            reloadedUser.email?.toLowerCase() === normalizedEmail &&
+            (reloadedUser.provider ?? 'google') === provider &&
             reloadedUser.providerAccountId === trimmedAccountId
           ) {
             resolvedUser = { id: reloadedUser.id, termsAcceptedAt: reloadedUser.termsAcceptedAt }
@@ -185,8 +203,11 @@ export async function provisionUser(
           .limit(1)
 
         if (winner) {
+          if (provider === 'google' && await hasLegacyGoogleIdentityConflict(db, trimmedAccountId, winner.id)) {
+            throw new Error('Account identity conflicts with an existing user', { cause: insertError })
+          }
           // Verify email ownership.
-          if (winner.email && winner.email.toLowerCase() !== normalizedEmail) {
+          if (winner.email?.toLowerCase() !== normalizedEmail) {
             const [emailCollision] = await db
               .select({ id: users.id })
               .from(users)
@@ -201,14 +222,20 @@ export async function provisionUser(
             if (emailCollision) {
               throw new Error('Email belongs to another user account', { cause: insertError })
             }
-
-            await db
-              .update(users)
-              .set({ email: normalizedEmail, lastLoginAt: signedInAt })
-              .where(eq(users.id, winner.id))
           }
 
-          resolvedUser = { id: winner.id, termsAcceptedAt: winner.termsAcceptedAt }
+          const [updatedWinner] = await db
+            .update(users)
+            .set({ email: normalizedEmail, lastLoginAt: signedInAt })
+            .where(and(
+              eq(users.id, winner.id),
+              eq(users.provider, provider),
+              eq(users.providerAccountId, trimmedAccountId),
+              winner.email === null ? isNull(users.email) : eq(users.email, winner.email),
+            ))
+            .returning({ id: users.id, termsAcceptedAt: users.termsAcceptedAt })
+          if (!updatedWinner) throw new Error('Account identity changed during sign-in', { cause: insertError })
+          resolvedUser = updatedWinner
         } else {
           // 2. Winner was NOT this provider identity. Check if email was taken by another account.
           const [conflictingUser] = await db
@@ -237,7 +264,7 @@ export async function provisionUser(
   const user = resolvedUser!
 
   // 3. Resolve or create workspace in a transaction serialized per user
-  return await db.transaction(async (tx) => {
+  const provisioned = await db.transaction(async (tx) => {
     // Advisory xact lock serializes workspace creation for this user id so concurrent sign-ins
     // cannot race between checking existing membership and creating a workspace.
     await tx.execute(sql`SELECT pg_advisory_xact_lock(8455, ${user.id})`)
@@ -249,16 +276,8 @@ export async function provisionUser(
       .limit(1)
 
     if (existing) {
-      if (existing.role === 'owner' && user.termsAcceptedAt) {
-        await beginTrial({
-          userId: user.id,
-          orgId: existing.orgId,
-          email: normalizedEmail,
-          name,
-          providerAccountId: trimmedAccountId,
-        })
-      }
-      return { userId: user.id, orgId: existing.orgId }
+      const needsTrial = existing.role === 'owner' && user.termsAcceptedAt !== null
+      return { userId: user.id, orgId: existing.orgId, needsTrial }
     }
 
     // New user: create a fresh org workspace.
@@ -276,6 +295,17 @@ export async function provisionUser(
       .values({ userId: user.id, orgId: newOrg.id, role: 'owner' })
       .onConflictDoNothing()
 
-    return { userId: user.id, orgId: newOrg.id }
+    return { userId: user.id, orgId: newOrg.id, needsTrial: false }
   })
+
+  if (provisioned.needsTrial) {
+    await beginTrial({
+      userId: user.id,
+      orgId: provisioned.orgId,
+      email: normalizedEmail,
+      name,
+      providerAccountId: trimmedAccountId,
+    })
+  }
+  return { userId: provisioned.userId, orgId: provisioned.orgId }
 }

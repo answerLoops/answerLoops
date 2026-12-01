@@ -16,23 +16,24 @@ export interface SignInValidationParams {
 export function isAllowedSignIn(params: SignInValidationParams): boolean | string {
   const { user, account, profile, env = process.env } = params
   if (!account) return false
-  if (account.providerAccountId !== undefined && !account.providerAccountId?.trim()) return false
 
   // The provider must be configured on this deployment.
   if (!parseSignInProvider(account.provider, env)) return false
 
   // Distinguish upstream provider API failure from unverified email.
   // Inspected before user.email check because API failures yield profile with email: null.
-  if (profile?.api_error) {
+  if (account.provider === 'github' && profile?.api_error) {
     return '/login?error=GitHubApiError'
   }
 
-  if (!user?.email?.trim()) return false
+  if (!account.providerAccountId?.trim()) return false
 
   // Enforce verified email on every accepted provider.
   if (profile?.email_verified !== true) {
     return '/login?error=EmailNotVerified'
   }
+
+  if (!user?.email?.trim()) return false
 
   return true
 }

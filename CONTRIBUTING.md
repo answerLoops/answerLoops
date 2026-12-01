@@ -162,11 +162,12 @@ curl http://localhost:3000/api/health
 # {"ok":true}
 ```
 
-Then open <http://localhost:3000/login> and click the Google button. It says
-"Sign up with Google" the first time and "Sign in with Google" after that.
+Then open <http://localhost:3000/login> and select **Sign in with Google** or
+**Sign in with GitHub**, depending on which method you configured.
 Finish the onboarding. If the page says "Sign-in is not set up on this
-deployment", `AUTH_GOOGLE_ID` or `AUTH_GOOGLE_SECRET` is missing from `.env`.
-Add them and restart. For anything else, see
+deployment", neither provider has a complete credential pair in `.env`.
+Set both `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`, or both `AUTH_GITHUB_ID`
+and `AUTH_GITHUB_SECRET`, then restart. For anything else, see
 [Troubleshooting](https://answerloops.com/docs/self-hosting/troubleshooting).
 
 ### Expected behavior

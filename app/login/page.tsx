@@ -65,13 +65,15 @@ export default async function LoginPage({ searchParams }: Props) {
     const resume = codeParam ? `/checkout?${codeParam}` : '/dashboard'
     redirect(resume)
   }
-  const errorMessage = error
-    ? ERROR_MESSAGES[error] ?? ERROR_MESSAGES.Default
-    : null
+  const providers = configuredSignInProviders()
+  const requiredProvider = error === 'GoogleAccountExists'
+    ? 'google'
+    : error === 'GitHubAccountExists' ? 'github' : null
+  const errorMessage = requiredProvider && !providers.some(({ id }) => id === requiredProvider)
+    ? 'Your account uses a sign-in method that is not available on this deployment. Contact your deployment administrator for help.'
+    : error ? ERROR_MESSAGES[error] ?? ERROR_MESSAGES.Default : null
   // Set by the dashboard's idle timer (components/auth/idle-sign-out.tsx).
   const idleSignOut = !errorMessage && signedOut === 'idle'
-
-  const providers = configuredSignInProviders()
 
   // A browser that has signed in here before gets a plain sign-in screen
   // instead of the trial pitch: someone whose session expired has an account

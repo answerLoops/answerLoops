@@ -18,6 +18,9 @@ const { usersStore } = vi.hoisted(() => ({
 }))
 
 const fakeDb = drizzle(async (sql: string, params: unknown[]) => {
+  if (sql.includes('"users"."provider" is null') && sql.includes('provider_account_id')) {
+    return { rows: usersStore.rows.filter((u) => u.provider === null && u.providerAccountId === params[0] && u.id !== params[1]).map((u) => [u.id]) }
+  }
   // 1. Account lookup: where provider = $1 and provider_account_id = $2
   if (sql.includes('provider_account_id') && sql.includes('"users"."provider" = $1')) {
     const provider = params[0] as string
@@ -67,6 +70,15 @@ describe('verifyAccountIdentity — Provider-scoped identity & cross-provider pr
       email: 'newuser@example.com',
     })
     expect(result.allowed).toBe(true)
+  })
+
+  it('refuses a Google subject held by a different legacy user', async () => {
+    usersStore.rows.push(
+      { id: 1, email: 'legacy@example.com', provider: null, providerAccountId: 'legacy-sub' },
+      { id: 2, email: 'current@example.com', provider: 'google', providerAccountId: 'current-sub' },
+    )
+    expect(await verifyAccountIdentity({ provider: 'google', providerAccountId: 'legacy-sub', email: 'current@example.com' }))
+      .toEqual({ allowed: false, redirectUrl: '/login?error=OAuthAccountNotLinked' })
   })
 
   it('allows a returning GitHub user matching on (provider, providerAccountId)', async () => {
@@ -235,10 +247,22 @@ describe('verifyAccountIdentity — Provider-scoped identity & cross-provider pr
       providerAccountId: 'different-google-sub',
       email: 'partial@company.com',
     })
-    expect(mismatchResult.allowed).toBe(false)
-    if (!mismatchResult.allowed) {
-      expect(mismatchResult.redirectUrl).toBe('/login?error=OAuthAccountNotLinked')
-    }
+    expect(mismatchResult.allowed).toBe(true)
+  })
+
+  it('allows a recreated Google identity for an existing Google address', async () => {
+    usersStore.rows.push({ id: 7, email: 'workspace@example.com', provider: 'google', providerAccountId: 'old-sub' })
+    expect(await verifyAccountIdentity({ provider: 'google', providerAccountId: 'new-sub', email: 'WORKSPACE@example.com' }))
+      .toEqual({ allowed: true })
+  })
+
+  it('refuses a Google identity whose verified address resolves to another account', async () => {
+    usersStore.rows.push(
+      { id: 7, email: 'workspace@example.com', provider: 'google', providerAccountId: 'old-sub' },
+      { id: 8, email: 'other@example.com', provider: 'google', providerAccountId: 'new-sub' },
+    )
+    expect(await verifyAccountIdentity({ provider: 'google', providerAccountId: 'new-sub', email: 'workspace@example.com' }))
+      .toEqual({ allowed: false, redirectUrl: '/login?error=OAuthAccountNotLinked' })
   })
 
   it('refuses sign-in when providerAccountId is missing or whitespace', async () => {

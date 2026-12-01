@@ -84,7 +84,7 @@ Before going live, confirm these in your production `.env`:
 - [ ] `AUTH_SECRET` is a new random value of at least 32 characters (`openssl rand -hex 32`), not the one from development
 - [ ] `ENCRYPTION_KEY` is a new random value, not the one from development
 - [ ] `DATABASE_URL` points at your production database (plus `DIRECT_DATABASE_URL` if that connection goes through a pooler)
-- [ ] The Google redirect URI is `https://<your-domain>/api/auth/callback/google` (see [OAuth setup](/docs/self-hosting/oauth))
+- [ ] Each configured sign-in method has the matching callback URL: `https://<your-domain>/api/auth/callback/google` for Google or `https://<your-domain>/api/auth/callback/github` for GitHub (see [OAuth setup](/docs/self-hosting/oauth))
 - [ ] `OPENAI_API_KEY` is set, or every workspace saves its own key in Settings
 - [ ] `BOT_SECRET` is set, and `BOT_TARGET_URL` points at the app as the bot sees it
 - [ ] `TRUST_PROXY_HOPS` matches the number of proxies in front of the app (the default `1` fits a single proxy)

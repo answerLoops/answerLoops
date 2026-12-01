@@ -6,7 +6,7 @@ icon: ListChecks
 
 This page lists everything to have ready before you start the [self-host quickstart](/docs/quickstart-self-host). Nothing here takes long to get. Gathering it first saves you from bouncing between provider dashboards halfway through setup, which is the most common reason a first install stalls.
 
-When you are done, you will have the tools installed, a Google sign-in client, an AI provider key, and two generated secrets.
+When you are done, you will have the tools installed, Google or GitHub sign-in credentials, an AI provider key, and two generated secrets.
 
 ## Tools and services you need
 
@@ -26,7 +26,7 @@ When you are done, you will have the tools installed, a Google sign-in client, a
 
 | Service | What it is for | Cost |
 |---|---|---|
-| Google | Signing in. You create a Google OAuth client, as shown in [OAuth setup](/docs/self-hosting/oauth) | Free |
+| Google or GitHub | Signing in. Create a Google OAuth client or GitHub OAuth App, as shown in [OAuth setup](/docs/self-hosting/oauth) | Free |
 | OpenAI (or another AI provider) | Drafting answers and indexing your knowledge base | Pay per use |
 
 An OpenAI key is the simplest start: it covers both answering and knowledge-base indexing, and it is the only provider answerLoops reads from the server environment. Other providers are set per workspace in the dashboard. See [AI model settings](/docs/product/ai-config#self-hosted-installs).
@@ -59,6 +59,6 @@ Run it twice: one value for `AUTH_SECRET` and a different one for `ENCRYPTION_KE
 
 <Cards>
   <Card icon="Terminal" title="Self-host quickstart" href="/docs/quickstart-self-host">Install and start answerLoops on one machine.</Card>
-  <Card icon="KeyRound" title="OAuth setup" href="/docs/self-hosting/oauth">Create the Google sign-in client.</Card>
+  <Card icon="KeyRound" title="OAuth setup" href="/docs/self-hosting/oauth">Create Google or GitHub sign-in credentials.</Card>
   <Card icon="Settings" title="Environment variables" href="/docs/self-hosting/environment-variables">See the settings you will fill in.</Card>
 </Cards>
