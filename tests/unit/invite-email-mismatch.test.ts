@@ -30,11 +30,10 @@ describe('lib/actions/invitations.ts — acceptInviteAction blocks a mismatched 
 
   it('compares session.user.email against invite.email case-insensitively before any acceptance logic', () => {
     const checkIdx = src.indexOf("session.user.email?.toLowerCase() !== invite.email.toLowerCase()")
-    const isMemberIdx = src.indexOf('if (await isMember(userId, invite.org_id))')
-    const addMemberIdx = src.indexOf('await addMember(userId, invite.org_id, invite.role)')
+    const joinIdx = src.indexOf('await joinOrgFromInvitation(')
     expect(checkIdx).toBeGreaterThan(-1)
-    expect(checkIdx).toBeLessThan(isMemberIdx)
-    expect(checkIdx).toBeLessThan(addMemberIdx)
+    expect(joinIdx).toBeGreaterThan(-1)
+    expect(checkIdx).toBeLessThan(joinIdx)
   })
 
   it('redirects to the email_mismatch error with the invited email, never silently proceeding', () => {
@@ -76,16 +75,14 @@ describe('lib/actions/auth.ts — logoutAndReturnTo', () => {
 
 const {
   redirect: redirect2,
-  acceptInvitation: acceptInvitation2,
-  addMember: addMember2,
+  joinOrgFromInvitation: joinOrgFromInvitation2,
   isMember: isMember2,
   getInvitationByToken: getInvitationByToken2,
   auth: auth2,
   unstable_update: unstableUpdate2,
 } = vi.hoisted(() => ({
   redirect: vi.fn((url: string) => { throw new Error(`NEXT_REDIRECT:${url}`) }),
-  acceptInvitation: vi.fn(async () => undefined),
-  addMember: vi.fn(async () => undefined),
+  joinOrgFromInvitation: vi.fn(async () => ({ joined: true, removedOrgId: null })),
   isMember: vi.fn(async () => false),
   getInvitationByToken: vi.fn(async () => ({
     id: 1,
@@ -108,15 +105,17 @@ vi.mock('@/auth', () => ({ auth: auth2, unstable_update: unstableUpdate2 }))
 vi.mock('@/lib/db/queries/invitations', () => ({
   createInvitation: vi.fn(),
   getInvitationByToken: getInvitationByToken2,
-  acceptInvitation: acceptInvitation2,
   revokeInvitation: vi.fn(),
 }))
-vi.mock('@/lib/db/queries/members', () => ({ addMember: addMember2, isMember: isMember2 }))
+vi.mock('@/lib/db/queries/members', () => ({
+  joinOrgFromInvitation: joinOrgFromInvitation2,
+  isMember: isMember2,
+  removeMember: vi.fn(),
+}))
 
 describe('acceptInviteAction — behavioral: mismatched email is rejected before any DB write', () => {
   const redirect = redirect2
-  const acceptInvitation = acceptInvitation2
-  const addMember = addMember2
+  const joinOrgFromInvitation = joinOrgFromInvitation2
   const isMember = isMember2
   const auth = auth2
 
@@ -127,15 +126,14 @@ describe('acceptInviteAction — behavioral: mismatched email is rejected before
     auth.mockResolvedValue({ user: { id: '5', email: 'someone-else@example.com' }, orgId: 1 })
   })
 
-  it('redirects to email_mismatch and never calls acceptInvitation or addMember', async () => {
+  it('redirects to email_mismatch and never joins the org or consumes the invitation', async () => {
     const { acceptInviteAction } = await import('@/lib/actions/invitations')
 
     await expect(acceptInviteAction('tok')).rejects.toThrow(
       'NEXT_REDIRECT:/invite/tok?error=email_mismatch&email=invitee%40example.com'
     )
 
-    expect(acceptInvitation).not.toHaveBeenCalled()
-    expect(addMember).not.toHaveBeenCalled()
+    expect(joinOrgFromInvitation).not.toHaveBeenCalled()
   })
 
   it('proceeds normally when the signed-in email matches, case-insensitively', async () => {
@@ -144,7 +142,6 @@ describe('acceptInviteAction — behavioral: mismatched email is rejected before
 
     await expect(acceptInviteAction('tok')).rejects.toThrow('NEXT_REDIRECT:/dashboard')
 
-    expect(acceptInvitation).toHaveBeenCalledWith('tok')
-    expect(addMember).toHaveBeenCalled()
+    expect(joinOrgFromInvitation).toHaveBeenCalledWith(expect.objectContaining({ userId: 5, orgId: 1, token: 'tok' }))
   })
 })

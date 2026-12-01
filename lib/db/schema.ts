@@ -181,13 +181,24 @@ export const trialClaims = pgTable('trial_claims', {
   endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
 })
 
-export const memberships = pgTable('memberships', {
-  id: serial('id').primaryKey(),
-  userId: integer('user_id').notNull().references(() => users.id),
-  orgId: integer('org_id').notNull().references(() => orgs.id),
-  role: text('role').notNull().default('owner'),
-  createdAt: text('created_at').notNull().default(now),
-})
+// Each user has at most one membership per org: the unique index is what makes
+// joining an org idempotent (see addMember) and lets removal key on
+// (user_id, org_id). Its leading column also serves lookups by user_id.
+// See drizzle/0096_membership_uniqueness.sql.
+export const memberships = pgTable(
+  'memberships',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id').notNull().references(() => users.id),
+    orgId: integer('org_id').notNull().references(() => orgs.id),
+    role: text('role').notNull().default('owner'),
+    createdAt: text('created_at').notNull().default(now),
+  },
+  (t) => [
+    uniqueIndex('memberships_user_org_unique').on(t.userId, t.orgId),
+    index('idx_memberships_org_id').on(t.orgId),
+  ]
+)
 
 // org_id NULL rows are the global defaults; a row with an org_id is that
 // workspace's own target for the priority and takes precedence.
