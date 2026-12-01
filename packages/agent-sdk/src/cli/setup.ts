@@ -5,11 +5,14 @@ import { ensureRepo } from "./repo.js";
 import { ensureEnv } from "./env.js";
 import { waitForHealth } from "./health.js";
 import { installSkills } from "./skills.js";
+import { composeCommand, composeFileArgs } from "./compose.js";
 import { fail, log, run } from "./util.js";
 
 export interface SetupOptions {
   targetDir: string;
   withSkills: boolean;
+  /** Require DATABASE_URL instead of bundling a Postgres database. */
+  externalDb?: boolean;
 }
 
 /** Bootstraps a self-hosted answerLoops instance via the published image. */
@@ -17,16 +20,21 @@ export async function runSetup(opts: SetupOptions): Promise<void> {
   await checkPrereqs();
 
   const repoDir = await ensureRepo(opts.targetDir);
-  ensureEnv(repoDir);
+  const { dbMode } = ensureEnv(repoDir, { externalDb: opts.externalDb });
 
-  log("Starting the stack (docker compose -f docker-compose.ghcr.yml up -d)...");
-  const code = await run("docker", ["compose", "-f", "docker-compose.ghcr.yml", "up", "-d"], {
+  log(`Starting the stack (${composeCommand(dbMode, "up -d")})...`);
+  const code = await run("docker", ["compose", ...composeFileArgs(dbMode), "up", "-d"], {
     cwd: repoDir,
   });
   if (code !== 0) fail(`docker compose up failed (exit ${code})`);
+  log(`Run later compose commands for this install as: ${composeCommand(dbMode, "<command>")}`);
 
   const authUrl = readAuthUrl(repoDir) ?? "http://localhost:3000";
-  await waitForHealth(`${authUrl.replace(/\/+$/, "")}/api/health`);
+  await waitForHealth(
+    `${authUrl.replace(/\/+$/, "")}/api/health`,
+    undefined,
+    composeCommand(dbMode, "logs app -f"),
+  );
 
   if (opts.withSkills) {
     await installSkills(["answerloops-setup", "answerloops-operate"]);

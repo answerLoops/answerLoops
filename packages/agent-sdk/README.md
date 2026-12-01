@@ -12,10 +12,18 @@ npx @answerloops/agent-sdk setup
 
 Clones the repo if needed, checks Docker + git are present, generates
 `AUTH_SECRET`/`ENCRYPTION_KEY`, starts the published image via Docker
-Compose, and polls `/api/health` until it's actually up. It never invents a
-real credential — if `DATABASE_URL`, `AUTH_URL`, or the Google OAuth pair are
-missing, it tells you exactly what to add to `.env` and exits, rather than
-guessing.
+Compose, and polls `/api/health` until it's actually up.
+
+If `DATABASE_URL` is set (in `.env` or your shell), it uses that database.
+If not, it runs a bundled Postgres alongside the app: it generates
+`POSTGRES_PASSWORD`, points `DATABASE_URL` at the bundled database, and
+records `ANSWERLOOPS_BUNDLED_DB=true` in `.env` so re-runs and upgrades keep
+the same database. Pass `--external-db` to never bundle one. Generated values
+go to `.env` and are never printed.
+
+It never invents a real credential — if `AUTH_URL` or the Google OAuth pair
+are missing, it tells you exactly what to add to `.env` and exits, rather
+than guessing. Re-run the same command to upgrade.
 
 Already have a workspace (hosted or self-hosted) and just want an agent
 connected to it? Install the Claude Code skills instead:

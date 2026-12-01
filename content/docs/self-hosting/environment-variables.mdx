@@ -4,7 +4,7 @@ description: The settings a self-hosted answerLoops needs to start, and where to
 icon: Settings
 ---
 
-A self-hosted answerLoops is configured through a `.env` file. Copy `.env.example` to `.env`, fill in the settings below, and restart. Docker Compose reads `.env` and passes it to the containers. When you are done, the app starts and you can sign in.
+A self-hosted answerLoops is configured through a `.env` file. The [installer](/docs/quickstart-self-host) creates it, generates the secrets, and tells you what else to add. For a manual setup, copy `.env.example` to `.env`, fill in the settings below, and restart. Docker Compose reads `.env` and passes it to the containers. When you are done, the app starts and you can sign in.
 
 ## Minimum to boot
 
@@ -12,7 +12,7 @@ This is the shortest working configuration. Everything else is optional and can 
 
 | Variable | Why you need it |
 |---|---|
-| `DATABASE_URL` | Where your data lives |
+| `DATABASE_URL` | Where your data lives. Leave it unset and the installer fills it in for a bundled Postgres |
 | `AUTH_URL` | The public address of your instance |
 | `AUTH_SECRET` | Random secret for sign-in sessions, at least 32 characters (production refuses to start without one) |
 | `ENCRYPTION_KEY` | Random secret that protects saved API keys and tokens (required in production) |
@@ -20,7 +20,9 @@ This is the shortest working configuration. Everything else is optional and can 
 | `OPENAI_API_KEY` | Answers and knowledge-base search, unless each workspace saves its own key in Settings |
 | `BOT_SECRET` | Lets the bot service run background jobs such as knowledge-base syncs and, on the hosted service, trial-ending reminder emails |
 
-Generate each secret with `openssl rand -hex 32`.
+Generate each secret with `openssl rand -hex 32`, unless the installer already did.
+
+With a bundled database the installer also writes `POSTGRES_PASSWORD` (the database password, which must never change) and `ANSWERLOOPS_BUNDLED_DB=true` (which keeps later runs on the bundled database).
 
 <Callout type="info">
   answerLoops uses **Auth.js v5**, so the names are `AUTH_URL` and `AUTH_SECRET`, not the older `NEXTAUTH_` names from v4 guides.

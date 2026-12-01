@@ -8,6 +8,14 @@ name: answerloops
 # Requires a .env file with, at minimum, DATABASE_URL pointing at a Postgres
 # instance. See content/docs/self-hosting for the full variable list.
 #
+# No Postgres of your own? Add the bundled-database overlay, which is what
+# `npx @answerloops/agent-sdk setup` does when DATABASE_URL is not set:
+#
+#   docker compose -f docker-compose.ghcr.yml -f docker-compose.ghcr.postgres.yml up -d
+#
+# The top-level name below keeps volume names (answerloops_pgdata) stable
+# across upgrades; do not change it on an existing install.
+#
 # Pin a version rather than tracking latest for anything you care about staying
 # up:
 #
@@ -50,7 +58,8 @@ services:
     depends_on:
       - app
     # The image's HEALTHCHECK probes :3000/api/health, and the bot serves no
-    # HTTP at all, so that probe would fail forever here. Its liveness is the
-    # Discord gateway connection and the Slack poller, both visible in logs.
+    # HTTP at all, so that probe would fail forever here. Its liveness is its
+    # background jobs, the Slack poller and (when configured) the Discord
+    # gateway connection, all visible in logs. It runs without Discord too.
     healthcheck:
       disable: true

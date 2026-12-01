@@ -24,6 +24,7 @@ import {
   type IncomingReaction,
 } from './handlers'
 import { registerSlashCommands, handleAsk, handleSummarize, SLASH_NOT_CONNECTED_MESSAGE } from './slash'
+import { createDiscordConnection } from './discord-connection'
 import { logger } from '../lib/logger'
 import { getIntegration, listActiveSlackIntegrations, parseChannelIds, saveGuildChannelMap } from '../lib/db/queries/integrations'
 import { getDiscordGuildByGuildId, parseDiscordGuildChannelIds } from '../lib/db/queries/discord-guilds'
@@ -658,6 +659,8 @@ async function loadOrgConfigForGuild(guildId: string): Promise<{ config: BotConf
 async function loadConfig(): Promise<{
   discordToken: string
   config: BotConfig
+  /** True when the database read failed and these values are the environment fallback. */
+  dbLookupFailed: boolean
 }> {
   const targetUrl = process.env.BOT_TARGET_URL ?? 'http://localhost:3000'
   let dbIntegration: Awaited<ReturnType<typeof getIntegration>> = null
@@ -694,110 +697,23 @@ async function loadConfig(): Promise<{
   return {
     discordToken,
     config: { targetUrl, botSecret, channelIds },
+    dbLookupFailed,
   }
 }
 
-async function main() {
-  const initial = await loadConfig()
-
-  if (!initial.discordToken) {
-    logger.error('No Discord token found — set it in Settings → Integrations or DISCORD_TOKEN env var', { module: MOD })
-    process.exit(1)
-  }
-
+/**
+ * Builds the Discord client, wires every gateway handler and logs in. Called by
+ * the Discord connection (bot/discord-connection.ts) only once a token exists,
+ * so nothing here runs, and no client exists, on an install without Discord.
+ * Rejects if the login fails, after tearing the half-built client down.
+ */
+async function startDiscordClient(token: string, live: { config: BotConfig }): Promise<Client> {
   if (!process.env.DISCORD_APPLICATION_ID) {
     logger.warn('DISCORD_APPLICATION_ID not set — slash commands will not be registered', { module: MOD })
   }
 
-  if (initial.config.channelIds.length === 0) {
+  if (live.config.channelIds.length === 0) {
     logger.warn('No channel IDs configured — bot will not forward any messages. Set them in Settings → Integrations.', { module: MOD })
-  }
-
-  // Mutable ref — event handlers read from this on every invocation so
-  // config changes (channels, thresholds, bot secret) apply without restart.
-  // The Discord token cannot be hot-swapped (already logged in); a token
-  // change requires a bot restart.
-  const live = {
-    config: initial.config,
-  }
-
-  // client is declared below — capture via closure after it's assigned
-  let clientRef: Client | null = null
-
-  async function reloadConfig() {
-    const fresh = await loadConfig().catch(() => null)
-    if (!fresh) return
-    const prev = live.config.channelIds.join(',')
-    const next = fresh.config.channelIds.join(',')
-    live.config = fresh.config
-    // Invalidate per-guild cache so new channel/secret values are used immediately.
-    clearGuildConfigCache()
-    if (prev !== next) {
-      logger.info('config reloaded — channel list changed', {
-        module: MOD,
-        channelCount: fresh.config.channelIds.length,
-      })
-    }
-  }
-
-  async function refreshGuildMap() {
-    if (!clientRef?.isReady()) return
-    const guildMap = buildGuildChannelMap(
-      clientRef.guilds.cache as unknown as Map<string, { channels: { cache: Map<string, unknown> } }>
-    )
-    await saveGuildChannelMap(DEFAULT_ORG_ID, guildMap).catch(() => null)
-  }
-
-  // Self-hosted deployments poll every org unconditionally — we can't tell
-  // from our side whether a given self-hoster actually has their own Events
-  // API subscription live, so polling stays a safe universal fallback there
-  // (see the docs' reasoning on public-URL constraints). On cloud, every org
-  // already gets real-time delivery via the Events API webhook
-  // (app/api/slack/events, handled by the app service directly) — polling
-  // only runs for orgs with the 'slack_force_polling' flag set in
-  // org_feature_flags, a manual per-contract override (set internally, never
-  // self-serve) for enterprise Slack admins who require an outbound-only
-  // integration regardless of who hosts the webhook receiver.
-  async function loadSlackOrgIds(): Promise<number[]> {
-    try {
-      const all = await listActiveSlackIntegrations()
-      const allOrgIds = all.map((i) => i.org_id)
-      if (getDeploymentMode() === 'self-hosted') return allOrgIds
-      const flagged = await getOrgIdsWithFlag(allOrgIds, 'slack_force_polling')
-      return allOrgIds.filter((id) => flagged.has(id))
-    } catch {
-      return []
-    }
-  }
-
-  const kbSyncSweep = startKbSyncSweep()
-
-  // Replace polling with Postgres LISTEN/NOTIFY — fires instantly when the
-  // integrations table is written from the settings UI, or a kb_sync_jobs
-  // row is enqueued/requeued.
-  // Do NOT call refreshGuildMap() from the config_changed handler:
-  // saveGuildChannelMap() writes to integrations, which fires config_changed
-  // again → infinite loop. Guild map updates happen only on ClientReady and
-  // GuildCreate.
-  const stopListening = watchNotifications({
-    config_changed: async () => {
-      await reloadConfig()
-      // loadSlackOrgIds already returns the mode/flag-aware list — always
-      // safe to reload regardless of deployment mode.
-      const orgIds = await loadSlackOrgIds()
-      reloadSlackPoller(orgIds)
-    },
-    kb_sync_job_queued: () => { kbSyncSweep.trigger() },
-  })
-
-  // Graceful shutdown
-  for (const sig of ['SIGINT', 'SIGTERM']) {
-    process.once(sig, async () => {
-      stopSlackPoller()
-      kbSyncSweep.stop()
-      await stopListening()
-      process.exit(0)
-    })
   }
 
   const client = new Client({
@@ -811,7 +727,6 @@ async function main() {
     // via the REST API), so we must opt into partials to receive those events.
     partials: [Partials.Message, Partials.Reaction],
   })
-  clientRef = client
 
   // The client can go silently deaf to gateway events (a zombie WebSocket
   // connection, a shard dropped without a clean disconnect) while `client`
@@ -849,7 +764,7 @@ async function main() {
     const applicationId = process.env.DISCORD_APPLICATION_ID
     if (applicationId) {
       await registerSlashCommands(
-        initial.discordToken,
+        token,
         applicationId,
         process.env.DISCORD_GUILD_ID
       )
@@ -1020,6 +935,131 @@ async function main() {
     }
   })
 
+  // Keeps the guild→channel map current when the bot joins or leaves a server.
+  // Never called from the config_changed handler: saveGuildChannelMap() writes
+  // to integrations, which fires config_changed again → infinite loop.
+  async function refreshGuildMap() {
+    if (!client.isReady()) return
+    const guildMap = buildGuildChannelMap(
+      client.guilds.cache as unknown as Map<string, { channels: { cache: Map<string, unknown> } }>
+    )
+    await saveGuildChannelMap(DEFAULT_ORG_ID, guildMap).catch(() => null)
+  }
+
+  try {
+    await client.login(token)
+  } catch (err) {
+    await client.destroy().catch(() => {})
+    throw err
+  }
+  return client
+}
+
+// How long to wait before reading the config again after the database read
+// failed, so a Discord connection saved in Settings is still picked up when the
+// database was briefly unreachable at startup (no notification would follow).
+const CONFIG_RETRY_DELAY_MS = 60 * 1000
+
+async function main() {
+  const initial = await loadConfig()
+
+  // Mutable ref — event handlers read from this on every invocation so
+  // config changes (channels, thresholds, bot secret) apply without restart.
+  const live = {
+    config: initial.config,
+  }
+
+  // Discord is optional. Without a token the process still runs every
+  // background job below and connects once a token is saved: a Discord
+  // connection saved in Settings fires config_changed, and reloadConfig hands
+  // the new token to apply(). A token that changes after a successful login
+  // still needs a bot restart (see bot/discord-connection.ts).
+  const discord = createDiscordConnection({
+    connect: (token) => startDiscordClient(token, live),
+    log: logger,
+  })
+
+  let configRetry: ReturnType<typeof setTimeout> | null = null
+  function scheduleConfigRetry() {
+    if (configRetry) return
+    configRetry = setTimeout(() => {
+      configRetry = null
+      reloadConfig().catch(() => {})
+    }, CONFIG_RETRY_DELAY_MS)
+  }
+
+  async function reloadConfig() {
+    const fresh = await loadConfig().catch(() => null)
+    if (!fresh) return
+    const prev = live.config.channelIds.join(',')
+    const next = fresh.config.channelIds.join(',')
+    live.config = fresh.config
+    // Invalidate per-guild cache so new channel/secret values are used immediately.
+    clearGuildConfigCache()
+    if (prev !== next) {
+      logger.info('config reloaded — channel list changed', {
+        module: MOD,
+        channelCount: fresh.config.channelIds.length,
+      })
+    }
+    discord.apply(fresh.discordToken, { authoritative: !fresh.dbLookupFailed })
+    if (fresh.dbLookupFailed) scheduleConfigRetry()
+  }
+
+  // Self-hosted deployments poll every org unconditionally — we can't tell
+  // from our side whether a given self-hoster actually has their own Events
+  // API subscription live, so polling stays a safe universal fallback there
+  // (see the docs' reasoning on public-URL constraints). On cloud, every org
+  // already gets real-time delivery via the Events API webhook
+  // (app/api/slack/events, handled by the app service directly) — polling
+  // only runs for orgs with the 'slack_force_polling' flag set in
+  // org_feature_flags, a manual per-contract override (set internally, never
+  // self-serve) for enterprise Slack admins who require an outbound-only
+  // integration regardless of who hosts the webhook receiver.
+  async function loadSlackOrgIds(): Promise<number[]> {
+    try {
+      const all = await listActiveSlackIntegrations()
+      const allOrgIds = all.map((i) => i.org_id)
+      if (getDeploymentMode() === 'self-hosted') return allOrgIds
+      const flagged = await getOrgIdsWithFlag(allOrgIds, 'slack_force_polling')
+      return allOrgIds.filter((id) => flagged.has(id))
+    } catch {
+      return []
+    }
+  }
+
+  const kbSyncSweep = startKbSyncSweep()
+
+  // Replace polling with Postgres LISTEN/NOTIFY — fires instantly when the
+  // integrations table is written from the settings UI, or a kb_sync_jobs
+  // row is enqueued/requeued.
+  // Do NOT refresh the guild map from the config_changed handler:
+  // saveGuildChannelMap() writes to integrations, which fires config_changed
+  // again → infinite loop. Guild map updates happen only on ClientReady,
+  // GuildCreate and GuildDelete (see startDiscordClient).
+  const stopListening = watchNotifications({
+    config_changed: async () => {
+      await reloadConfig()
+      // loadSlackOrgIds already returns the mode/flag-aware list — always
+      // safe to reload regardless of deployment mode.
+      const orgIds = await loadSlackOrgIds()
+      reloadSlackPoller(orgIds)
+    },
+    kb_sync_job_queued: () => { kbSyncSweep.trigger() },
+  })
+
+  // Graceful shutdown
+  for (const sig of ['SIGINT', 'SIGTERM']) {
+    process.once(sig, async () => {
+      stopSlackPoller()
+      kbSyncSweep.stop()
+      if (configRetry) clearTimeout(configRetry)
+      await discord.stop()
+      await stopListening()
+      process.exit(0)
+    })
+  }
+
   // loadSlackOrgIds returns the mode/flag-aware org list — every org on
   // self-hosted, and only orgs with the slack_force_polling flag on cloud
   // (see its definition above). Always safe to start; the list is just
@@ -1040,7 +1080,11 @@ async function main() {
   startTrialReminderSweep()
   startWidgetLeadSweep()
 
-  client.login(initial.discordToken)
+  // Last, so every job above is already running whatever happens with
+  // Discord: no token logs once and stays off Discord, and a failed login is
+  // logged and retried in the background without stopping the process.
+  discord.apply(initial.discordToken)
+  if (initial.dbLookupFailed) scheduleConfigRetry()
 }
 
 main().catch((err) => {
