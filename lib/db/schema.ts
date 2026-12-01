@@ -262,6 +262,15 @@ export const tickets = pgTable(
     // predate the column, and whenever the status moves off needs_human.
     aiDraftSkipReason: text('ai_draft_skip_reason'),
     aiDraftPostedAt: text('ai_draft_posted_at'),
+    // How many times the stuck-ticket sweep has retried this ticket's draft
+    // (the ingest-time run is not counted), and when it last claimed it.
+    // Retries stop at MAX_AI_DRAFT_RETRIES (lib/db/queries/tickets.ts), each
+    // one waiting longer than the last; see drizzle/0097_ai_draft_retry_limit.sql.
+    aiDraftAttempts: integer('ai_draft_attempts').notNull().default(0),
+    aiDraftLastAttemptAt: timestamp('ai_draft_last_attempt_at', { withTimezone: true }),
+    // When the new-ticket notification, push and email went out. Set once by
+    // a conditional update, so a retried draft never announces the ticket again.
+    newTicketNotifiedAt: timestamp('new_ticket_notified_at', { withTimezone: true }),
     priority: text('priority').notNull().default('medium'),
     status: text('status').notNull().default('open'),
     resolutionNotes: text('resolution_notes'),
