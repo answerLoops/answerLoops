@@ -17,16 +17,20 @@ import { ORDERED_PLANS } from '@/lib/billing/plans'
 import { isCustomPriced } from '@/lib/marketing/pricing'
 import { INCLUDED_AI_SUMMARY, TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
 import { marketingSiteEnabled } from '@/lib/site'
-import { ORGANIZATION_ID, PRODUCT_HEADLINE, PRODUCT_TAGLINE } from '@/lib/site-identity'
+import {
+  ORGANIZATION_ID,
+  PRODUCT_DESCRIPTION,
+  PRODUCT_HEADLINE,
+  PRODUCT_TAGLINE,
+  SOFTWARE_ID,
+} from '@/lib/site-identity'
 import { ArrowRight, MessageCircle, Terminal, Users, GraduationCap, Headphones, Palette, MessagesSquare } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
-const SOFTWARE_ID = 'https://answerloops.com/#software'
 const PAGE_TITLE = 'answerLoops: AI answers for your community, from your own docs'
 // Names the product and what it does, so the title, description and schema
 // describe one subject. The H1 and the visible tagline carry the positioning.
-const PAGE_DESCRIPTION =
-  'answerLoops answers questions in your community channels and on your website from your own knowledge base. Every draft is checked against its sources, and you choose which channels reply automatically.'
+const PAGE_DESCRIPTION = PRODUCT_DESCRIPTION
 export const metadata: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
