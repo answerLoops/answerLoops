@@ -14,6 +14,8 @@ import { getTicketById } from '@/lib/db/queries/tickets'
 import { requireOrgAccess } from '@/lib/auth/org'
 import { sendTicketResolvedEmail } from '@/lib/email/send'
 import { logger } from '@/lib/logger'
+import { firstAnswerPrompt } from '@/lib/self-host-prompts/server'
+import type { PromptMoment } from '@/lib/self-host-prompts/moments'
 
 // Single per-platform dispatch for every reply this file sends — the manual
 // staff reply box, and both the approve/edit draft actions. Previously each
@@ -162,7 +164,7 @@ async function keepPostedAnswer(ticketId: number, text: string, postedMessageId:
 export async function updateAIDraftAction(
   _prevState: unknown,
   formData: FormData
-): Promise<{ error?: string } | null> {
+): Promise<{ error?: string; prompt?: PromptMoment } | null> {
   const parsed = UpdateDraftSchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) return { error: 'Invalid input' }
 
@@ -174,6 +176,9 @@ export async function updateAIDraftAction(
   if (!ticket) return { error: 'Ticket not found' }
 
   let notPosted: string | null = null
+  // Set when this approval posted the org's first approved AI answer and the
+  // person may be asked to star the repository (self-hosted installs only).
+  let prompt: PromptMoment | null = null
   if (action === 'approve') {
     await updateTicketAIDraftStatus(ticketId, 'approved')
     // Post the approved draft to every platform, not just GitHub — this was
@@ -188,6 +193,9 @@ export async function updateAIDraftAction(
       })
       await keepPostedAnswer(ticketId, ticket.ai_draft, postedMessageId)
       notPosted = notPostedMessage(ticket.source_platform, postedMessageId)
+      if (postedMessageId && !notPosted) {
+        prompt = await firstAnswerPrompt({ userId: access.userId, orgId, role: access.role })
+      }
     }
   } else if (action === 'override') {
     await updateTicketAIDraftStatus(ticketId, 'overridden')
@@ -209,5 +217,6 @@ export async function updateAIDraftAction(
   }
 
   refresh()
-  return notPosted ? { error: notPosted } : null
+  if (notPosted) return { error: notPosted }
+  return prompt ? { prompt } : null
 }
