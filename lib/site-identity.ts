@@ -7,9 +7,13 @@ export const SOFTWARE_ID = 'https://answerloops.com/#software'
 
 export const PRODUCT_HEADLINE = 'Make Your Community More Valuable to Members'
 export const PRODUCT_TAGLINE = 'Turn your existing knowledge into trusted answers that keep members engaged.'
-/** What answerLoops is, in one place: the home page description and the product's schema description. */
+/**
+ * What answerLoops is, in one place: the home page description and the
+ * product's schema description. Kept under 170 characters so search results
+ * show it whole.
+ */
 export const PRODUCT_DESCRIPTION =
-  'answerLoops answers questions in your community channels and on your website from your own knowledge base. Every draft is checked against its sources, and you choose which channels reply automatically.'
+  'answerLoops answers questions in your community and on your website from your own knowledge base, and checks every draft against its sources.'
 
 /**
  * The canonical public identity graph shared by every crawlable route.

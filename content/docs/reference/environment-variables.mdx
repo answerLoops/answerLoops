@@ -86,14 +86,20 @@ Optional, and mainly for self-hosted instances. Each sets one of the website wid
 
 ## AI providers
 
-### Platform default
+### Self-hosted chat defaults
 
 | Variable | Description |
 |---|---|
-| `OPENAI_API_KEY` | **Required for AI features unless every workspace brings its own key.** The platform-wide OpenAI key, used for AI answers, draft replies and embeddings for any workspace that has not saved its own provider key |
+| `DEFAULT_CHAT_PROVIDER` | Optional. Server-wide default chat provider: `openai` (default), `anthropic`, `google`, `groq` or `mistral` |
+| `DEFAULT_CHAT_MODEL` | Required for server-wide providers other than `openai`. Optional for `openai`; when unset, the model requested by the application is used |
+| `OPENAI_API_KEY` | API key for the OpenAI server-wide chat default. Also remains the server fallback for embeddings |
+| `ANTHROPIC_API_KEY` | Optional Anthropic API key for server-wide chat |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | Optional Google Gemini API key for server-wide chat |
+| `GROQ_API_KEY` | Optional Groq API key for server-wide chat |
+| `MISTRAL_API_KEY` | Optional Mistral API key for server-wide chat |
 
 <Callout type="info">
-  Anthropic, Google Gemini, Groq, Mistral, xAI and OpenAI-compatible endpoints are configured per workspace in **Settings → AI Model**, where each workspace saves its own key. They are not read from environment variables, so `ANTHROPIC_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY` and `MISTRAL_API_KEY` have no effect; support for them is coming soon. Embeddings must produce 1536-dimension vectors.
+  The selected provider must have its corresponding environment API key configured. These server-wide chat defaults are used only when a workspace has not configured its own provider and key. Workspace settings in **Settings → AI Model** take precedence. xAI and OpenAI-compatible providers remain configurable per workspace. Embeddings continue to use the existing OpenAI configuration and must produce 1536-dimension vectors.
 </Callout>
 
 ### Widget chat runtime

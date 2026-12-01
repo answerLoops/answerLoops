@@ -17,7 +17,7 @@ This is the shortest working configuration. Everything else is optional and can 
 | `AUTH_SECRET` | Random secret for sign-in sessions, at least 32 characters (production refuses to start without one) |
 | `ENCRYPTION_KEY` | Random secret that protects saved API keys and tokens (required in production) |
 | `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` | Google sign-in, the only way to sign in |
-| `OPENAI_API_KEY` | Answers and knowledge-base search, unless each workspace saves its own key in Settings |
+| `DEFAULT_CHAT_PROVIDER` and its matching API key | Optional server-wide chat configuration. Defaults to OpenAI; workspace AI settings take precedence. Configure `OPENAI_API_KEY` separately for knowledge-base embeddings. |
 | `BOT_SECRET` | Lets the bot service run background jobs such as knowledge-base syncs and, on the hosted service, trial-ending reminder emails |
 
 Generate each secret with `openssl rand -hex 32`, unless the installer already did.

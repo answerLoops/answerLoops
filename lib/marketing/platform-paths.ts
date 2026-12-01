@@ -35,6 +35,8 @@ export const PLATFORM_PATHS = [
   '/settings',
   '/billing',
   '/faq',
+  // The self-hosted prompts' tracked links (/go/star, /go/feedback); see app/go/[target].
+  '/go',
 ] as const
 
 const startsWithPath = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`)

@@ -66,12 +66,46 @@ describe('home page structured data', () => {
     const faq = nodeOfType(graphNodes(container), 'FAQPage')
     const questions = (faq.mainEntity as Array<{ name: string; acceptedAnswer: { text: string } }>)
 
+    // Each visible answer, its paragraphs read in order as one text.
+    const shown = [...container.querySelectorAll('#faq details')].map((item) => ({
+      question: item.querySelector('summary')?.textContent ?? '',
+      answer: [...item.querySelectorAll('p')].map((p) => p.textContent).join(' '),
+    }))
+
     expect(questions.length).toBeGreaterThan(0)
-    const visible = container.querySelector('#faq')?.textContent ?? ''
-    for (const question of questions) {
-      expect(visible).toContain(question.name)
-      expect(visible).toContain(question.acceptedAnswer.text)
+    expect(questions.map((q) => ({ question: q.name, answer: q.acceptedAnswer.text }))).toEqual(shown)
+  })
+})
+
+describe('home page copy', () => {
+  it('splits the AI provider answer into short paragraphs that open with a direct answer', () => {
+    const { container } = render(<LandingPage />)
+    const item = [...container.querySelectorAll('#faq details')].find(
+      (d) => d.querySelector('summary')?.textContent === 'Do I need an AI provider account?',
+    )
+    const paragraphs = [...(item?.querySelectorAll('p') ?? [])].map((p) => p.textContent ?? '')
+
+    expect(paragraphs.length).toBeGreaterThan(1)
+    expect(paragraphs[0]).toMatch(/^No\. /)
+    for (const paragraph of paragraphs) {
+      expect(paragraph.split(/\s+/).length, paragraph).toBeLessThan(60)
     }
+  })
+
+  it('says the trial note once in the body, leaving the hero and closing call to action to carry it', () => {
+    const { container } = render(<LandingPage />)
+    const note = 'No card required. Every feature is free for 14 days, with no obligation.'
+    const midCta = container.querySelector('.mid-cta')?.textContent ?? ''
+    expect(midCta).not.toContain(note)
+    expect(midCta).toContain('review the first drafts before anything is sent')
+  })
+
+  it('keeps the meta description within 170 characters', async () => {
+    const { metadata } = await import('@/app/page')
+    const description = String(metadata.description)
+    expect(description.length).toBeGreaterThanOrEqual(50)
+    expect(description.length).toBeLessThanOrEqual(170)
+    expect(metadata.openGraph?.description).toBe(description)
   })
 })
 
