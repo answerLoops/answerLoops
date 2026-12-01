@@ -7,10 +7,10 @@ import { logger } from '@/lib/logger'
 describe('auth.ts — Provider registration', () => {
   it('registers both Google and GitHub when both are configured', () => {
     const env = {
-      AUTH_GOOGLE_ID: 'google-id',
-      AUTH_GOOGLE_SECRET: 'google-secret',
-      AUTH_GITHUB_ID: 'github-id',
-      AUTH_GITHUB_SECRET: 'github-secret',
+      AUTH_GOOGLE_ID: '<google-client-id>',
+      AUTH_GOOGLE_SECRET: '<google-client-secret>',
+      AUTH_GITHUB_ID: '<github-client-id>',
+      AUTH_GITHUB_SECRET: '<github-client-secret>',
     }
     const providers = getRegisteredProviders(env)
     const ids = providers.map((p) => (typeof p === 'function' ? p().id : p.id))
@@ -21,8 +21,8 @@ describe('auth.ts — Provider registration', () => {
 
   it('registers only Google when only Google credentials are configured', () => {
     const env = {
-      AUTH_GOOGLE_ID: 'google-id',
-      AUTH_GOOGLE_SECRET: 'google-secret',
+      AUTH_GOOGLE_ID: '<google-client-id>',
+      AUTH_GOOGLE_SECRET: '<google-client-secret>',
       AUTH_GITHUB_ID: '',
       AUTH_GITHUB_SECRET: '',
     }
@@ -35,8 +35,8 @@ describe('auth.ts — Provider registration', () => {
     const env = {
       AUTH_GOOGLE_ID: '',
       AUTH_GOOGLE_SECRET: '',
-      AUTH_GITHUB_ID: 'github-id',
-      AUTH_GITHUB_SECRET: 'github-secret',
+      AUTH_GITHUB_ID: '<github-client-id>',
+      AUTH_GITHUB_SECRET: '<github-client-secret>',
     }
     const providers = getRegisteredProviders(env)
     const ids = providers.map((p) => (typeof p === 'function' ? p().id : p.id))
@@ -280,25 +280,35 @@ describe('fetchGitHubProfile (identity retrieval and error handling)', () => {
     expect(profile).toEqual({ api_error: true, email: null, email_verified: false })
   })
 
-  it('bounds both requests and does not log upstream exception details', async () => {
+  it.each(['/user', '/user/emails'])('bounds %s requests and omits exception details from logs', async (endpoint) => {
     const loggerErrorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
-    const customFetch = vi.fn<typeof fetch>(async (_url, init) => {
-      expect(init?.signal).toBeInstanceOf(AbortSignal)
+    const customFetch = vi.fn<typeof fetch>(async (_url) => {
+      if (new URL(String(_url)).pathname !== endpoint) {
+        return Response.json({ id: 1234, login: 'octocat', name: null, avatar_url: null })
+      }
       throw new Error('<mock-access-token>')
     })
-    const profile = await fetchGitHubProfile(context, customFetch)
-    expect(profile.api_error).toBe(true)
-    expect(JSON.stringify(loggerErrorSpy.mock.calls)).not.toContain('<mock-access-token>')
-    loggerErrorSpy.mockRestore()
+    try {
+      const profile = await fetchGitHubProfile(context, customFetch)
+      expect(profile.api_error).toBe(true)
+      expect(customFetch).toHaveBeenCalledTimes(endpoint === '/user' ? 1 : 2)
+      expect(String(customFetch.mock.lastCall?.[0])).toBe(`https://api.github.com${endpoint}`)
+      for (const [, init] of customFetch.mock.calls) {
+        expect(init?.signal).toBeInstanceOf(AbortSignal)
+      }
+      expect(JSON.stringify(loggerErrorSpy.mock.calls)).not.toContain('<mock-access-token>')
+    } finally {
+      loggerErrorSpy.mockRestore()
+    }
   })
 })
 
 describe('isAllowedSignIn (provider configuration & email verification policy)', () => {
   const configuredEnv = {
-    AUTH_GOOGLE_ID: 'google-id',
-    AUTH_GOOGLE_SECRET: 'google-secret',
-    AUTH_GITHUB_ID: 'github-id',
-    AUTH_GITHUB_SECRET: 'github-secret',
+    AUTH_GOOGLE_ID: '<google-client-id>',
+    AUTH_GOOGLE_SECRET: '<google-client-secret>',
+    AUTH_GITHUB_ID: '<github-client-id>',
+    AUTH_GITHUB_SECRET: '<github-client-secret>',
   }
 
   it.each(['google', 'github'] as const)(
@@ -362,8 +372,8 @@ describe('isAllowedSignIn (provider configuration & email verification policy)',
 
   it('refuses a provider that is not configured', () => {
     const googleOnlyEnv = {
-      AUTH_GOOGLE_ID: 'google-id',
-      AUTH_GOOGLE_SECRET: 'google-secret',
+      AUTH_GOOGLE_ID: '<google-client-id>',
+      AUTH_GOOGLE_SECRET: '<google-client-secret>',
       AUTH_GITHUB_ID: '',
       AUTH_GITHUB_SECRET: '',
     }

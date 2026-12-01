@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { configuredSignInProviders, parseSignInProvider } from '@/lib/auth/providers'
 
-const google = { AUTH_GOOGLE_ID: 'google-id', AUTH_GOOGLE_SECRET: 'google-secret' }
-const github = { AUTH_GITHUB_ID: 'github-id', AUTH_GITHUB_SECRET: 'github-secret' }
+const google = { AUTH_GOOGLE_ID: '<google-client-id>', AUTH_GOOGLE_SECRET: '<google-client-secret>' }
+const github = { AUTH_GITHUB_ID: '<github-client-id>', AUTH_GITHUB_SECRET: '<github-client-secret>' }
 const both = { ...google, ...github }
 
 describe('configuredSignInProviders', () => {
@@ -13,18 +13,18 @@ describe('configuredSignInProviders', () => {
       { id: 'google', label: 'Google' },
       { id: 'github', label: 'GitHub' },
     ])
-    expect(configuredSignInProviders({ AUTH_GOOGLE_ID: 'id' })).toEqual([])
-    expect(configuredSignInProviders({ AUTH_GOOGLE_SECRET: 'secret' })).toEqual([])
-    expect(configuredSignInProviders({ AUTH_GITHUB_ID: 'id' })).toEqual([])
-    expect(configuredSignInProviders({ AUTH_GITHUB_SECRET: 'secret' })).toEqual([])
+    expect(configuredSignInProviders({ AUTH_GOOGLE_ID: '<google-client-id>' })).toEqual([])
+    expect(configuredSignInProviders({ AUTH_GOOGLE_SECRET: '<google-client-secret>' })).toEqual([])
+    expect(configuredSignInProviders({ AUTH_GITHUB_ID: '<github-client-id>' })).toEqual([])
+    expect(configuredSignInProviders({ AUTH_GITHUB_SECRET: '<github-client-secret>' })).toEqual([])
     expect(configuredSignInProviders({})).toEqual([])
   })
 
   it('treats empty or whitespace-only values as not configured', () => {
-    expect(configuredSignInProviders({ AUTH_GOOGLE_ID: '', AUTH_GOOGLE_SECRET: 'secret' })).toEqual([])
-    expect(configuredSignInProviders({ AUTH_GOOGLE_ID: '  ', AUTH_GOOGLE_SECRET: 'secret' })).toEqual([])
-    expect(configuredSignInProviders({ AUTH_GITHUB_ID: '', AUTH_GITHUB_SECRET: 'secret' })).toEqual([])
-    expect(configuredSignInProviders({ AUTH_GITHUB_ID: '  ', AUTH_GITHUB_SECRET: 'secret' })).toEqual([])
+    expect(configuredSignInProviders({ AUTH_GOOGLE_ID: '', AUTH_GOOGLE_SECRET: '<google-client-secret>' })).toEqual([])
+    expect(configuredSignInProviders({ AUTH_GOOGLE_ID: '  ', AUTH_GOOGLE_SECRET: '<google-client-secret>' })).toEqual([])
+    expect(configuredSignInProviders({ AUTH_GITHUB_ID: '', AUTH_GITHUB_SECRET: '<github-client-secret>' })).toEqual([])
+    expect(configuredSignInProviders({ AUTH_GITHUB_ID: '  ', AUTH_GITHUB_SECRET: '<github-client-secret>' })).toEqual([])
   })
 
   it('preserves provider ordering (Google first, GitHub second)', () => {

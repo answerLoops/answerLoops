@@ -19,16 +19,7 @@ export async function hasLegacyGoogleIdentityConflict(
   return !!otherOwner
 }
 
-/**
- * Validates that an incoming OAuth sign-in matches an existing identity or can
- * safely provision a new one.
- *
- * Enforces provider-scoped identity:
- * - A GitHub account is identified strictly by (provider: 'github', providerAccountId).
- * - A GitHub sign-in never claims an account created with Google.
- * - A Google sign-in never claims an account created with GitHub.
- * - Legacy Google accounts (where provider or providerAccountId is null) are preserved.
- */
+/** Resolves provider identities while preserving legacy Google accounts. */
 export async function verifyAccountIdentity(params: {
   provider: string
   providerAccountId: string | null | undefined
@@ -54,7 +45,7 @@ export async function verifyAccountIdentity(params: {
   const trimmedAccountId = providerAccountId.trim()
   const db = getDb()
 
-  // 1. Look up by stable provider-scoped account identity.
+  // Look up by stable provider-scoped account identity.
   const [userByAccount] = await db
     .select({ id: users.id, email: users.email, provider: users.provider, providerAccountId: users.providerAccountId })
     .from(users)
@@ -85,7 +76,7 @@ export async function verifyAccountIdentity(params: {
     return { allowed: true }
   }
 
-  // 2. Account ID did not match. Check if an account already exists with this email.
+  // Account ID did not match. Check if an account already exists with this email.
   const [userByEmail] = await db
     .select({ id: users.id, provider: users.provider, providerAccountId: users.providerAccountId })
     .from(users)
@@ -131,6 +122,5 @@ export async function verifyAccountIdentity(params: {
     }
   }
 
-  // 3. New user identity.
   return { allowed: true }
 }

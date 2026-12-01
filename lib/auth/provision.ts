@@ -31,7 +31,7 @@ export async function provisionUser(
   const normalizedEmail = email.trim().toLowerCase()
   const trimmedAccountId = providerAccountId.trim()
 
-  // 1. Resolve returning user strictly by provider-scoped account identity.
+  // Resolve returning user strictly by provider-scoped account identity.
   const [userByAccount] = await db
     .select({
       id: users.id,
@@ -189,7 +189,7 @@ export async function provisionUser(
           throw insertError
         }
 
-        // 1. Re-resolve strictly by provider-scoped identity (winner of concurrent insert).
+        // Re-resolve the concurrent insert's winner by provider-scoped identity.
         const [winner] = await db
           .select({
             id: users.id,
@@ -237,7 +237,7 @@ export async function provisionUser(
           if (!updatedWinner) throw new Error('Account identity changed during sign-in', { cause: insertError })
           resolvedUser = updatedWinner
         } else {
-          // 2. Winner was NOT this provider identity. Check if email was taken by another account.
+          // Check whether another account claimed the email.
           const [conflictingUser] = await db
             .select({
               id: users.id,
@@ -263,7 +263,7 @@ export async function provisionUser(
 
   const user = resolvedUser!
 
-  // 3. Resolve or create workspace in a transaction serialized per user
+  // Resolve or create workspace in a transaction serialized per user.
   const provisioned = await db.transaction(async (tx) => {
     // Advisory xact lock serializes workspace creation for this user id so concurrent sign-ins
     // cannot race between checking existing membership and creating a workspace.

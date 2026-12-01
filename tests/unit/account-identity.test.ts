@@ -21,7 +21,7 @@ const fakeDb = drizzle(async (sql: string, params: unknown[]) => {
   if (sql.includes('"users"."provider" is null') && sql.includes('provider_account_id')) {
     return { rows: usersStore.rows.filter((u) => u.provider === null && u.providerAccountId === params[0] && u.id !== params[1]).map((u) => [u.id]) }
   }
-  // 1. Account lookup: where provider = $1 and provider_account_id = $2
+  // Account lookup: where provider = $1 and provider_account_id = $2
   if (sql.includes('provider_account_id') && sql.includes('"users"."provider" = $1')) {
     const provider = params[0] as string
     const providerAccountId = params[1] as string
@@ -33,7 +33,7 @@ const fakeDb = drizzle(async (sql: string, params: unknown[]) => {
     }
   }
 
-  // 2. Email collision check for returning user: where lower(email) = $1 and id != $2
+  // Email collision check for returning user: where lower(email) = $1 and id != $2
   if (sql.toLowerCase().includes('email') && sql.includes('"users"."id" != $2')) {
     const email = params[0] as string
     const id = params[1] as number
@@ -43,7 +43,7 @@ const fakeDb = drizzle(async (sql: string, params: unknown[]) => {
     return { rows: found.map((u) => [u.id]) }
   }
 
-  // 3. Email lookup: where lower(email) = $1
+  // Email lookup: where lower(email) = $1
   if (sql.toLowerCase().includes('email')) {
     const email = params[0] as string
     const found = usersStore.rows.filter((u) => u.email?.toLowerCase() === email.toLowerCase())

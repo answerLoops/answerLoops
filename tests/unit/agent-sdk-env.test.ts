@@ -29,8 +29,8 @@ describe('Agent SDK — ensureEnv OAuth credentials validation', () => {
     const envContent = [
       'DATABASE_URL=postgresql://user:pass@localhost:5432/db',
       'AUTH_URL=http://localhost:3000',
-      'AUTH_GOOGLE_ID=google-client-id',
-      'AUTH_GOOGLE_SECRET=google-client-secret',
+      'AUTH_GOOGLE_ID=<google-client-id>',
+      'AUTH_GOOGLE_SECRET=<google-client-secret>',
     ].join('\n')
 
     fs.writeFileSync(path.join(tmpDir, '.env'), envContent)
@@ -46,8 +46,8 @@ describe('Agent SDK — ensureEnv OAuth credentials validation', () => {
     const envContent = [
       'DATABASE_URL=postgresql://user:pass@localhost:5432/db',
       'AUTH_URL=http://localhost:3000',
-      'AUTH_GITHUB_ID=github-client-id',
-      'AUTH_GITHUB_SECRET=github-client-secret',
+      'AUTH_GITHUB_ID=<github-client-id>',
+      'AUTH_GITHUB_SECRET=<github-client-secret>',
     ].join('\n')
 
     fs.writeFileSync(path.join(tmpDir, '.env'), envContent)
@@ -58,10 +58,10 @@ describe('Agent SDK — ensureEnv OAuth credentials validation', () => {
     const envContent = [
       'DATABASE_URL=postgresql://user:pass@localhost:5432/db',
       'AUTH_URL=http://localhost:3000',
-      'AUTH_GOOGLE_ID=google-client-id',
-      'AUTH_GOOGLE_SECRET=google-client-secret',
-      'AUTH_GITHUB_ID=github-client-id',
-      'AUTH_GITHUB_SECRET=github-client-secret',
+      'AUTH_GOOGLE_ID=<google-client-id>',
+      'AUTH_GOOGLE_SECRET=<google-client-secret>',
+      'AUTH_GITHUB_ID=<github-client-id>',
+      'AUTH_GITHUB_SECRET=<github-client-secret>',
     ].join('\n')
 
     fs.writeFileSync(path.join(tmpDir, '.env'), envContent)
@@ -87,7 +87,7 @@ describe('Agent SDK — ensureEnv OAuth credentials validation', () => {
     const envContent = [
       'DATABASE_URL=postgresql://user:pass@localhost:5432/db',
       'AUTH_URL=http://localhost:3000',
-      'AUTH_GOOGLE_ID=google-client-id',
+      'AUTH_GOOGLE_ID=<google-client-id>',
       // missing AUTH_GOOGLE_SECRET
     ].join('\n')
 
@@ -104,7 +104,7 @@ describe('Agent SDK — ensureEnv OAuth credentials validation', () => {
     const envContent = [
       'DATABASE_URL=postgresql://user:pass@localhost:5432/db',
       'AUTH_URL=http://localhost:3000',
-      'AUTH_GITHUB_SECRET=github-client-secret',
+      'AUTH_GITHUB_SECRET=<github-client-secret>',
       // missing AUTH_GITHUB_ID
     ].join('\n')
 
@@ -121,8 +121,8 @@ describe('Agent SDK — ensureEnv OAuth credentials validation', () => {
     const envContent = [
       'DATABASE_URL=postgresql://user:pass@localhost:5432/db',
       'AUTH_URL=http://localhost:3000',
-      'AUTH_GOOGLE_ID=google-client-id',
-      'AUTH_GITHUB_SECRET=github-client-secret',
+      'AUTH_GOOGLE_ID=<google-client-id>',
+      'AUTH_GITHUB_SECRET=<github-client-secret>',
     ].join('\n')
 
     fs.writeFileSync(path.join(tmpDir, '.env'), envContent)
@@ -136,8 +136,8 @@ describe('Agent SDK — ensureEnv OAuth credentials validation', () => {
 
   it('rejects configuration missing DATABASE_URL or AUTH_URL even if OAuth is present', () => {
     const envContent = [
-      'AUTH_GITHUB_ID=github-client-id',
-      'AUTH_GITHUB_SECRET=github-client-secret',
+      'AUTH_GITHUB_ID=<github-client-id>',
+      'AUTH_GITHUB_SECRET=<github-client-secret>',
     ].join('\n')
 
     fs.writeFileSync(path.join(tmpDir, '.env'), envContent)
@@ -177,8 +177,8 @@ describe('Agent SDK — ensureEnv OAuth credentials validation', () => {
     fs.writeFileSync(path.join(tmpDir, '.env'), envContent)
     process.env.DATABASE_URL = 'postgresql://user:pass@localhost:5432/db'
     process.env.AUTH_URL = 'http://localhost:3000'
-    process.env.AUTH_GITHUB_ID = 'github-client-id'
-    process.env.AUTH_GITHUB_SECRET = 'github-client-secret'
+    process.env.AUTH_GITHUB_ID = '<github-client-id>'
+    process.env.AUTH_GITHUB_SECRET = '<github-client-secret>'
 
     expect(() => ensureEnv(tmpDir)).not.toThrow()
   })

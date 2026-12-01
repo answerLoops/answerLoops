@@ -219,6 +219,85 @@ describe.skipIf(!url)('Provider identity migration on PostgreSQL', () => {
       .rejects.toMatchObject({ code: '23505' })
   })
 
+  it('keeps concurrent writers waiting until duplicate cleanup and index installation commit', async () => {
+    await seedUser(1, 'shared-subject')
+    await seedUser(2, 'shared-subject')
+    await client.unsafe(`
+      CREATE FUNCTION pause_identity_cleanup() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        PERFORM pg_advisory_xact_lock(7450098, hashtext('${schemaName}'));
+        RETURN NEW;
+      END $$;
+      CREATE TRIGGER pause_identity_cleanup BEFORE UPDATE ON users
+        FOR EACH ROW EXECUTE FUNCTION pause_identity_cleanup();
+    `)
+    const writer = postgres(url!, {
+      max: 1,
+      prepare: false,
+      onnotice: () => {},
+      connect_timeout: 5,
+      connection: {
+        search_path: `${schemaName},pg_catalog`,
+        application_name: `${schemaName}_writer`,
+        statement_timeout: 5_000,
+        lock_timeout: 3_000,
+      },
+    })
+    await admin`SELECT pg_advisory_lock(7450098, hashtext(${schemaName}))`
+    const migration = client.begin(async (tx) => {
+      for (const statement of migrationSql.split('--> statement-breakpoint').filter((part) => part.trim())) {
+        await tx.unsafe(statement)
+      }
+    }).then(() => ({ status: 'fulfilled' as const }), (reason: unknown) => ({ status: 'rejected' as const, reason }))
+    let writing: Promise<PromiseSettledResult<unknown>> | undefined
+    let writerSettled = false
+    let writerBlocked = false
+    try {
+      await vi.waitFor(async () => {
+        const [lock] = await admin`
+          SELECT count(*)::int AS count FROM pg_locks
+          WHERE locktype = 'advisory' AND classid = 7450098
+            AND objid = (hashtext(${schemaName})::bigint & 4294967295) AND NOT granted
+        `
+        expect(lock.count).toBe(1)
+      }, { timeout: 1_500, interval: 10 })
+      writing = writer`
+        INSERT INTO users (id, email, provider, provider_account_id)
+        VALUES (3, 'person3@example.com', 'google', 'shared-subject')
+      `.then(
+        (value) => { writerSettled = true; return { status: 'fulfilled' as const, value } },
+        (reason: unknown) => { writerSettled = true; return { status: 'rejected' as const, reason } },
+      )
+      await vi.waitFor(async () => {
+        const [lock] = await admin`
+          SELECT count(*)::int AS count FROM pg_locks l
+          JOIN pg_stat_activity a ON a.pid = l.pid
+          WHERE a.application_name = ${`${schemaName}_writer`}
+            AND l.locktype = 'relation' AND l.mode = 'RowExclusiveLock' AND NOT l.granted
+        `
+        writerBlocked = lock.count === 1
+        expect(writerBlocked || writerSettled).toBe(true)
+      }, { timeout: 1_500, interval: 10 })
+    } finally {
+      try {
+        await admin`SELECT pg_advisory_unlock(7450098, hashtext(${schemaName}))`
+      } finally {
+        try {
+          await Promise.all([migration, writing])
+        } finally {
+          await writer.end({ timeout: 5 })
+        }
+      }
+    }
+    expect(writerBlocked).toBe(true)
+    expect(await migration).toEqual({ status: 'fulfilled' })
+    expect(await writing).toMatchObject({ status: 'rejected', reason: { code: '23505' } })
+    expect(await identities()).toEqual([
+      { id: 1, provider_account_id: 'shared-subject' },
+      { id: 2, provider_account_id: null },
+    ])
+  }, 15_000)
+
   it('upgrades historical duplicates through the application runner and skips its recorded migration on restart', async () => {
     await seedUser(1, 'shared-subject')
     await seedUser(2, 'shared-subject')

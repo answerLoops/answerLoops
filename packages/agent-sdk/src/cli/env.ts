@@ -39,7 +39,7 @@ function genSecret(): string {
  * Ensures repoDir/.env exists with AUTH_SECRET/ENCRYPTION_KEY set (generated
  * here if absent — these are pure-random, safe to generate, unlike anything
  * that identifies an external account). Never invents DATABASE_URL, AUTH_URL,
- * or the Google OAuth pair: those come from the user, checked against both
+ * or OAuth provider credentials: those come from the user, checked against both
  * the existing .env and the calling process's own environment (so a value
  * already exported by whoever is driving this — a human or an agent that
  * collected it in conversation — is picked up without re-prompting).

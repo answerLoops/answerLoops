@@ -54,7 +54,7 @@ describe('sign-in guards in auth.ts', () => {
         user: { email: 'user@example.com' },
         account: { provider: 'google', providerAccountId: 'google-subject' },
         profile: { email_verified: false },
-        env: { AUTH_GOOGLE_ID: 'id', AUTH_GOOGLE_SECRET: 'secret' },
+        env: { AUTH_GOOGLE_ID: '<google-client-id>', AUTH_GOOGLE_SECRET: '<google-client-secret>' },
       }),
     ).toBe('/login?error=EmailNotVerified')
     expect(
@@ -62,7 +62,7 @@ describe('sign-in guards in auth.ts', () => {
         user: { email: 'user@example.com' },
         account: { provider: 'github', providerAccountId: 'github-subject' },
         profile: { email_verified: false },
-        env: { AUTH_GITHUB_ID: 'id', AUTH_GITHUB_SECRET: 'secret' },
+        env: { AUTH_GITHUB_ID: '<github-client-id>', AUTH_GITHUB_SECRET: '<github-client-secret>' },
       }),
     ).toBe('/login?error=EmailNotVerified')
   })

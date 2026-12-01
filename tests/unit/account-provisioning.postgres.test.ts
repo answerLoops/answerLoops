@@ -72,11 +72,9 @@ describe.skipIf(!url)('Account provisioning & identity uniqueness on PostgreSQL'
 
   afterAll(async () => {
     try {
-      await admin.unsafe(`DROP SCHEMA IF EXISTS ${schemaName} CASCADE`)
-      await client?.end()
-      await admin?.end()
-    } catch {
-      // ignore cleanup errors
+      await admin?.unsafe(`DROP SCHEMA IF EXISTS ${schemaName} CASCADE`)
+    } finally {
+      await Promise.all([client?.end({ timeout: 5 }), admin?.end({ timeout: 5 })])
     }
   })
 
@@ -153,7 +151,7 @@ describe.skipIf(!url)('Account provisioning & identity uniqueness on PostgreSQL'
     expect(Number(allOrgs[0].count)).toBe(Number(allUsers[0].count))
   })
 
-  it('safely handles concurrent provisioning of the same GitHub identity with DIFFERENT verified emails', async () => {
+  it('safely handles concurrent provisioning of the same GitHub identity with different verified emails', async () => {
     // Both requests have identical providerAccountId 'gh-concurrent', but different emails.
     // Database unique index on (provider, provider_account_id) ensures only one user row is created.
     const results = await Promise.all([
@@ -191,7 +189,7 @@ describe.skipIf(!url)('Account provisioning & identity uniqueness on PostgreSQL'
   })
 
   it('rejects cross-provider email collisions without mutating existing user or workspace', async () => {
-    // 1. Google user exists.
+    // Google user exists.
     const googleRes = await provisionUser('shared@company.com', 'Alice Google', null, 'google', 'goog-alice')
     expect(googleRes.userId).toBe(1)
 
@@ -200,7 +198,7 @@ describe.skipIf(!url)('Account provisioning & identity uniqueness on PostgreSQL'
     const [orgCountBefore] = await client<{ c: string }[]>`SELECT count(*) as c FROM orgs`
     const [membershipCountBefore] = await client<{ c: string }[]>`SELECT count(*) as c FROM memberships`
 
-    // 2. Attempt to sign in with GitHub using the same email.
+    // Attempt to sign in with GitHub using the same email.
     await expect(
       provisionUser('shared@company.com', 'Alice GitHub', null, 'github', 'gh-alice'),
     ).rejects.toThrow('Email collision: account was created with google')
@@ -267,21 +265,21 @@ describe.skipIf(!url)('Account provisioning & identity uniqueness on PostgreSQL'
   })
 
   it('updates a returning GitHub user email when uncontested and rejects when contested', async () => {
-    // 1. Initial provisioning.
+    // Initial provisioning.
     const initial = await provisionUser('bob.initial@github.com', 'Bob', null, 'github', 'gh-bob')
     expect(initial.userId).toBe(1)
 
-    // 2. Bob changes email on GitHub to an uncontested email.
+    // Bob changes email on GitHub to an uncontested email.
     const returning = await provisionUser('bob.new@github.com', 'Bob', null, 'github', 'gh-bob')
     expect(returning.userId).toBe(1)
 
     const [bobRow] = await client<{ email: string }[]>`SELECT email FROM users WHERE id = 1`
     expect(bobRow.email).toBe('bob.new@github.com')
 
-    // 3. Another user creates an account.
+    // Another user creates an account.
     await provisionUser('taken@company.com', 'Charlie', null, 'google', 'goog-charlie')
 
-    // 4. Bob changes email on GitHub to 'taken@company.com'.
+    // Bob changes email on GitHub to 'taken@company.com'.
     await expect(
       provisionUser('taken@company.com', 'Bob', null, 'github', 'gh-bob'),
     ).rejects.toThrow('Email belongs to another user account')
@@ -669,63 +667,67 @@ describe.skipIf(!url)('Account provisioning & identity uniqueness on PostgreSQL'
     })
     const migDb = drizzle(migClient)
 
-    // Pre-create users table in migration schema so 0098 can apply
-    const createTableInMig = async (table: any, name: string) => {
-      const columns = Object.values(getTableColumns(table)).map((c: any) =>
-        c.name === 'id' ? 'id serial primary key' : `"${c.name}" ${c.getSQLType()}`
-      )
-      await migClient.unsafe(`CREATE TABLE ${name} (${columns.join(', ')})`)
-    }
-    await createTableInMig(users, 'users')
-    await migClient.unsafe(`ALTER TABLE users ADD CONSTRAINT users_email_unique UNIQUE (email)`)
-    await createTableInMig(orgs, 'orgs')
-    await createTableInMig(memberships, 'memberships')
-    await createTableInMig(integrations, 'integrations')
-    await createTableInMig(discordGuilds, 'discord_guilds')
-    await migClient.unsafe(`
-      CREATE TABLE IF NOT EXISTS invitations (id serial primary key, org_id integer, accepted_at timestamptz);
-      CREATE TABLE IF NOT EXISTS tickets (id serial primary key, org_id integer);
-      CREATE TABLE IF NOT EXISTS notifications (id serial primary key, org_id integer);
-      CREATE TABLE IF NOT EXISTS kb_sync_jobs (id serial primary key, status text);
-    `)
+    try {
+      // Pre-create users table in migration schema so 0098 can apply
+      const createTableInMig = async (table: any, name: string) => {
+        const columns = Object.values(getTableColumns(table)).map((c: any) =>
+          c.name === 'id' ? 'id serial primary key' : `"${c.name}" ${c.getSQLType()}`
+        )
+        await migClient.unsafe(`CREATE TABLE ${name} (${columns.join(', ')})`)
+      }
+      await createTableInMig(users, 'users')
+      await migClient.unsafe(`ALTER TABLE users ADD CONSTRAINT users_email_unique UNIQUE (email)`)
+      await createTableInMig(orgs, 'orgs')
+      await createTableInMig(memberships, 'memberships')
+      await createTableInMig(integrations, 'integrations')
+      await createTableInMig(discordGuilds, 'discord_guilds')
+      await migClient.unsafe(`
+        CREATE TABLE IF NOT EXISTS invitations (id serial primary key, org_id integer, accepted_at timestamptz);
+        CREATE TABLE IF NOT EXISTS tickets (id serial primary key, org_id integer);
+        CREATE TABLE IF NOT EXISTS notifications (id serial primary key, org_id integer);
+        CREATE TABLE IF NOT EXISTS kb_sync_jobs (id serial primary key, status text);
+      `)
 
-    // Pre-seed the other migrations so runMigrations executes only 0098.
-    await migClient.unsafe(`
-      CREATE TABLE IF NOT EXISTS __custom_migrations (
-        filename TEXT PRIMARY KEY,
-        applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      );
-    `)
-    const migrationsDir = path.resolve(process.cwd(), 'drizzle')
-    const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort()
-    for (const f of files) {
-      if (f !== '0098_users_provider_account_unique.sql') {
-        await migClient.unsafe(`INSERT INTO __custom_migrations (filename) VALUES ('${f}') ON CONFLICT DO NOTHING;`)
+      // Pre-seed the other migrations so runMigrations executes only 0098.
+      await migClient.unsafe(`
+        CREATE TABLE IF NOT EXISTS __custom_migrations (
+          filename TEXT PRIMARY KEY,
+          applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+      `)
+      const migrationsDir = path.resolve(process.cwd(), 'drizzle')
+      const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort()
+      for (const f of files) {
+        if (f !== '0098_users_provider_account_unique.sql') {
+          await migClient.unsafe(`INSERT INTO __custom_migrations (filename) VALUES ('${f}') ON CONFLICT DO NOTHING;`)
+        }
+      }
+
+      // Run the normal application migration runner with migDb
+      state.getDb.mockReturnValue(migDb)
+      await runMigrations()
+
+      // Verify 0098 is recorded in __custom_migrations
+      const [rec] = await migClient<{ filename: string }[]>`
+        SELECT filename FROM __custom_migrations WHERE filename = '0098_users_provider_account_unique.sql'
+      `
+      expect(rec).toBeDefined()
+      expect(rec.filename).toBe('0098_users_provider_account_unique.sql')
+
+      // Verify the unique index actually exists in PostgreSQL catalog
+      const [idx] = await migClient<{ indexname: string }[]>`
+        SELECT indexname FROM pg_indexes
+        WHERE schemaname = ${migrationSchema} AND tablename = 'users' AND indexname = 'users_provider_provider_account_id_unique'
+      `
+      expect(idx).toBeDefined()
+      expect(idx.indexname).toBe('users_provider_provider_account_id_unique')
+    } finally {
+      state.getDb.mockReturnValue(db)
+      try {
+        await admin.unsafe(`DROP SCHEMA IF EXISTS ${migrationSchema} CASCADE`)
+      } finally {
+        await migClient.end({ timeout: 5 })
       }
     }
-
-    // Run the normal application migration runner with migDb
-    state.getDb.mockReturnValue(migDb)
-    await runMigrations()
-
-    // Verify 0098 is recorded in __custom_migrations
-    const [rec] = await migClient<{ filename: string }[]>`
-      SELECT filename FROM __custom_migrations WHERE filename = '0098_users_provider_account_unique.sql'
-    `
-    expect(rec).toBeDefined()
-    expect(rec.filename).toBe('0098_users_provider_account_unique.sql')
-
-    // Verify the unique index actually exists in PostgreSQL catalog
-    const [idx] = await migClient<{ indexname: string }[]>`
-      SELECT indexname FROM pg_indexes
-      WHERE schemaname = ${migrationSchema} AND tablename = 'users' AND indexname = 'users_provider_provider_account_id_unique'
-    `
-    expect(idx).toBeDefined()
-    expect(idx.indexname).toBe('users_provider_provider_account_id_unique')
-
-    // Restore state.getDb
-    state.getDb.mockReturnValue(db)
-    await admin.unsafe(`DROP SCHEMA IF EXISTS ${migrationSchema} CASCADE`)
-    await migClient.end()
   })
 })

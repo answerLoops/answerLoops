@@ -18,10 +18,10 @@ beforeEach(() => {
   signIn.mockReset().mockResolvedValue(undefined)
   redirect.mockClear()
   currentReferer = 'http://localhost:3000/login?plan=standard&interval=annual&code=SOMECODE'
-  vi.stubEnv('AUTH_GOOGLE_ID', 'google-id')
-  vi.stubEnv('AUTH_GOOGLE_SECRET', 'google-secret')
-  vi.stubEnv('AUTH_GITHUB_ID', 'github-id')
-  vi.stubEnv('AUTH_GITHUB_SECRET', 'github-secret')
+  vi.stubEnv('AUTH_GOOGLE_ID', '<google-client-id>')
+  vi.stubEnv('AUTH_GOOGLE_SECRET', '<google-client-secret>')
+  vi.stubEnv('AUTH_GITHUB_ID', '<github-client-id>')
+  vi.stubEnv('AUTH_GITHUB_SECRET', '<github-client-secret>')
 })
 
 describe('loginWithProvider', () => {
