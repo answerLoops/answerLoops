@@ -99,6 +99,9 @@ export const orgs = pgTable('orgs', {
   // The chat window's size (migration 0094): NULL means small (the default);
   // only 'medium' and 'large' are stored.
   widgetWindowSize: text('widget_window_size'),
+  // Which bottom corner the bubble sits in (migration 0099): NULL means right
+  // (the default); only 'left' is stored.
+  widgetBubbleSide: text('widget_bubble_side'),
   // When this workspace was last emailed about new website chat leads; limits
   // it to one email per window. See lib/widget/lead-notifications.ts.
   widgetLeadsEmailedAt: timestamp('widget_leads_emailed_at', { withTimezone: true }),
