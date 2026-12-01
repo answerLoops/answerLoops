@@ -18,6 +18,10 @@ export const PRODUCT_DESCRIPTION =
  * the canonical site, repository, documentation, logo, and support contact.
  * Additional social profiles belong here only once they are official and
  * maintained by the project.
+ *
+ * It describes only site-wide entities. Each page describes itself through
+ * PageSchema, so the docs are reached here through the support contact's URL
+ * rather than a second, separately named node for the docs page.
  */
 export const siteIdentityJsonLd = {
   '@context': 'https://schema.org',
@@ -47,14 +51,6 @@ export const siteIdentityJsonLd = {
       name: 'answerLoops',
       url: 'https://answerloops.com',
       publisher: { '@id': ORGANIZATION_ID },
-    },
-    {
-      '@type': 'WebPage',
-      '@id': 'https://answerloops.com/docs',
-      name: 'answerLoops Documentation',
-      url: 'https://answerloops.com/docs',
-      isPartOf: { '@id': WEBSITE_ID },
-      about: { '@id': ORGANIZATION_ID },
     },
   ],
 } as const
