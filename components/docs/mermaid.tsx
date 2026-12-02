@@ -23,7 +23,7 @@ async function loadMermaid() {
         primaryColor: '#eef7f7',
         primaryTextColor: '#082e50',
         primaryBorderColor: '#168fa3',
-        lineColor: '#315e81',
+        lineColor: '#527c9d',
         secondaryColor: '#f5f7fa',
         tertiaryColor: '#ffffff',
         noteBkgColor: '#faf4e8',
@@ -72,7 +72,7 @@ export function Mermaid({ chart, caption }: { chart: string; caption: string }) 
           <div
             role="img"
             aria-label={caption}
-            className="docs-mermaid flex justify-center [&>svg]:h-auto [&>svg]:max-w-full"
+            className="docs-mermaid [&>svg]:mx-auto [&>svg]:h-auto [&>svg]:max-w-full"
             dangerouslySetInnerHTML={{ __html: svg }}
           />
         ) : (
