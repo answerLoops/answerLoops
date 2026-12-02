@@ -176,7 +176,17 @@
 }
 .marketing-cta .marketing-text-link {
   color: #c7e2e7;
-  margin-top: 0.75rem;
+}
+/* The action column stacks the button, the optional trial note and the
+   pricing link with even gaps, so it lines up whether or not the note shows. */
+.marketing-cta .marketing-container > div:last-child {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+.marketing-cta .marketing-container > div:last-child > .marketing-note {
+  margin-top: 0;
 }
 .marketing-faq {
   margin-top: 2rem;
@@ -1838,6 +1848,10 @@
 .home-hero-stacked .marketing-note {
   margin-inline: auto;
 }
+/* The benefit phrase in the home heading, in the wordmark's teal. */
+.home-heading-accent {
+  color: #0d7889;
+}
 
 .loop-overview {
   --loop-gap: 1.75rem;
@@ -2125,7 +2139,8 @@
   box-shadow: 0 6px 16px rgb(22 143 163 / 0.18);
 }
 .loop-return[data-state='active'] > span {
-  background: var(--loop-teal);
+  /* The wordmark teal, darker than the loop line, so white text reaches 4.5:1. */
+  background: #0d7889;
   color: #fff;
   box-shadow: 0 8px 20px rgb(22 143 163 / 0.28);
 }
@@ -2339,6 +2354,14 @@
   .loop-example {
     margin-top: 0.55rem;
   }
+}
+/* Highlights only fade while the walk-through plays. Paused, the diagram
+   settles at once, so it never shows a half-faded card or label. */
+.loop-overview:not([data-playing]) .loop-step,
+.loop-overview:not([data-playing]) .loop-example,
+.loop-overview:not([data-playing]) .loop-return::before,
+.loop-overview:not([data-playing]) .loop-return > span {
+  transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .loop-step,

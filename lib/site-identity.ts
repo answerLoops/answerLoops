@@ -7,11 +7,10 @@ export const SOFTWARE_ID = 'https://answerloops.com/#software'
 
 export const PRODUCT_HEADLINE = 'Make Your Community More Valuable to Members'
 /**
- * The home page H1. It names the product, so the heading, the title and the
- * structured data all describe the same subject. PRODUCT_HEADLINE stays the
- * slogan for places that already show the name beside it.
+ * The line under the home page H1. It is the tagline with the product named
+ * first, so the hero says what answerLoops is right under the headline.
  */
-export const HOME_HEADING = 'answerLoops makes your community more valuable to members'
+export const HOME_INTRO = 'answerLoops turns your existing knowledge into trusted answers that keep members engaged.'
 export const PRODUCT_TAGLINE = 'Turn your existing knowledge into trusted answers that keep members engaged.'
 /**
  * What answerLoops is, in one place: the home page description and the

@@ -37,7 +37,7 @@
 }
 .marketing-home-hero::before { content: none; }
 .marketing-home-hero h1,
-.marketing-home-hero h1 em { color: var(--marketing-navy); font-weight: 500; }
+.marketing-home-hero h1 em { color: var(--marketing-navy); font-weight: 600; }
 .marketing-home-hero .marketing-intro,
 .marketing-home-hero .marketing-note,
 .marketing-home-hero .marketing-eyebrow,
