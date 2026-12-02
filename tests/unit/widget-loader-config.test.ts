@@ -226,7 +226,7 @@ describe('widget.js: applying display settings', () => {
   })
 
   it('builds the bubble shadows from the served color, at the same strengths', async () => {
-    const w = run(TOKEN, reply({ token: TOKEN, display: { windowSize: 'small', bubbleColor: '#ffd60a', bubbleIconColor: '#111827' } }))
+    const w = run(TOKEN, reply({ token: TOKEN, display: { windowSize: 'small', bubbleSide: 'right', bubbleColor: '#ffd60a', bubbleIconColor: '#111827' } }))
     await vi.waitFor(() => expect(w.panel()).toBeDefined())
     // The DOM may serialise .4 as 0.4; the strengths are what matter.
     expect(w.css()).toMatch(/box-shadow:0 4px 16px rgba\(255,214,10,0?\.4\)/)
@@ -235,16 +235,16 @@ describe('widget.js: applying display settings', () => {
   })
 
   it('draws the bubble icon in the served icon color, and white when none is served', async () => {
-    const dark = run(TOKEN, reply({ token: TOKEN, display: { windowSize: 'small', bubbleColor: '#ffd60a', bubbleIconColor: '#111827' } }))
+    const dark = run(TOKEN, reply({ token: TOKEN, display: { windowSize: 'small', bubbleSide: 'right', bubbleColor: '#ffd60a', bubbleIconColor: '#111827' } }))
     await vi.waitFor(() => expect(dark.panel()).toBeDefined())
     expect(dark.bubble()?.children.find((c) => c.tag === 'svg')?.attrs.fill).toBe('#111827')
-    const plain = run(TOKEN, reply({ token: TOKEN, display: { windowSize: 'small', bubbleColor: '#aa00ff' } }))
+    const plain = run(TOKEN, reply({ token: TOKEN, display: { windowSize: 'small', bubbleSide: 'right', bubbleColor: '#aa00ff' } }))
     await vi.waitFor(() => expect(plain.panel()).toBeDefined())
     expect(plain.bubble()?.children.find((c) => c.tag === 'svg')?.attrs.fill).toBe('#ffffff')
   })
 
   it('ignores an icon color that is not a plain #rrggbb', async () => {
-    const w = run(TOKEN, reply({ token: TOKEN, display: { windowSize: 'small', bubbleColor: '#aa00ff', bubbleIconColor: '"><script>x</script>' } }))
+    const w = run(TOKEN, reply({ token: TOKEN, display: { windowSize: 'small', bubbleSide: 'right', bubbleColor: '#aa00ff', bubbleIconColor: '"><script>x</script>' } }))
     await vi.waitFor(() => expect(w.panel()).toBeDefined())
     const svgs = w.bubble()?.children.filter((c) => c.tag === 'svg') ?? []
     expect(svgs).toHaveLength(1)
@@ -253,7 +253,7 @@ describe('widget.js: applying display settings', () => {
   })
 
   it('shows a keyboard focus ring that reads on any brand color', async () => {
-    const w = run(TOKEN, reply({ token: TOKEN, display: { windowSize: 'small', bubbleColor: '#ffd60a' } }))
+    const w = run(TOKEN, reply({ token: TOKEN, display: { windowSize: 'small', bubbleSide: 'right', bubbleColor: '#ffd60a' } }))
     await vi.waitFor(() => expect(w.panel()).toBeDefined())
     expect(w.css()).toContain('#cp-widget-bubble:focus-visible{outline:none;box-shadow:0 0 0 3px #ffffff,0 0 0 6px #111827;}')
   })
@@ -261,7 +261,7 @@ describe('widget.js: applying display settings', () => {
   it('never lets a hostile color reach the stylesheet', async () => {
     const w = run(
       TOKEN,
-      reply({ token: TOKEN, display: { windowSize: 'small', bubbleColor: 'red;}body{display:none' } })
+      reply({ token: TOKEN, display: { windowSize: 'small', bubbleSide: 'right', bubbleColor: 'red;}body{display:none' } })
     )
     await vi.waitFor(() => expect(w.panel()).toBeDefined())
     expect(w.css()).not.toContain('display:none')
@@ -281,5 +281,40 @@ describe('widget.js: applying display settings', () => {
     await vi.waitFor(() => expect(w.panel()).toBeDefined())
     expect(w.css()).toContain('max-width:calc(100vw - 48px)')
     expect(w.css()).toContain('max-height:calc(100vh - 112px)')
+  })
+})
+
+describe('widget.js: the bubble side', () => {
+  it('puts the bubble and window in the bottom right when nothing is chosen', async () => {
+    const w = run(TOKEN, reply({ token: TOKEN, display: {} }))
+    await vi.waitFor(() => expect(w.panel()).toBeDefined())
+    expect(w.css()).toContain('#cp-widget-bubble{position:fixed;bottom:24px;right:24px;')
+    expect(w.css()).toMatch(/#cp-widget-panel\{position:fixed;bottom:\d+px;right:24px;/)
+    expect(w.css()).toContain('transform-origin:bottom right;')
+    expect(w.css()).not.toMatch(/bottom:\d+px;left:24px/)
+  })
+
+  it('moves both to the bottom left, growing from that corner, when the server says left', async () => {
+    const w = run(TOKEN, reply({ token: TOKEN, display: { bubbleSide: 'left' } }))
+    await vi.waitFor(() => expect(w.panel()).toBeDefined())
+    expect(w.css()).toContain('#cp-widget-bubble{position:fixed;bottom:24px;left:24px;')
+    expect(w.css()).toMatch(/#cp-widget-panel\{position:fixed;bottom:\d+px;left:24px;/)
+    expect(w.css()).toContain('transform-origin:bottom left;')
+  })
+
+  it('keeps the close button in the top right corner on a phone, whichever side was chosen', async () => {
+    const w = run(TOKEN, reply({ token: TOKEN, display: { bubbleSide: 'left' } }))
+    await vi.waitFor(() => expect(w.panel()).toBeDefined())
+    // left:auto undoes the closed bubble's left:24px, so right:8px takes effect.
+    expect(w.css()).toContain('#cp-widget-bubble[aria-expanded="true"]{top:8px;right:8px;bottom:auto;left:auto;')
+  })
+
+  it('stays on the right for any other value, so nothing unexpected reaches the stylesheet', async () => {
+    for (const bubbleSide of ['center', 'LEFT', 'constructor', '__proto__', 'left;}body{display:none', 3]) {
+      const w = run(TOKEN, reply({ token: TOKEN, display: { bubbleSide } }))
+      await vi.waitFor(() => expect(w.panel()).toBeDefined())
+      expect(w.css(), String(bubbleSide)).toContain('#cp-widget-bubble{position:fixed;bottom:24px;right:24px;')
+      expect(w.css()).not.toContain('body{display:none')
+    }
   })
 })

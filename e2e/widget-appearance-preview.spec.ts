@@ -62,6 +62,13 @@ test.describe('appearance preview on a wide screen', () => {
     await page.locator('label', { has: page.getByRole('radio', { name: /^Small/ }) }).click()
     expect(Math.round((await panel(page).boundingBox())!.width)).toBe(380)
 
+    // Choosing a side moves the preview to it, without saving.
+    await page.locator('label', { has: page.getByRole('radio', { name: /^Bottom left/ }) }).click()
+    await expect(panel(page)).toHaveAttribute('data-bubble-side', 'left')
+    await expect(page.getByTestId('widget-preview-bubble')).toHaveAttribute('data-bubble-side', 'left')
+    await page.locator('label', { has: page.getByRole('radio', { name: /^Bottom right/ }) }).click()
+    await expect(panel(page)).toHaveAttribute('data-bubble-side', 'right')
+
     await page.getByRole('button', { name: 'Conversation' }).click()
     await expect(panel(page).getByText('How do I add the chat to my website?')).toBeVisible()
     // With no brand color the preview uses the answerLoops blue a visitor sees, not the dashboard theme.
