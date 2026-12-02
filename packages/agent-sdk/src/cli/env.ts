@@ -4,15 +4,26 @@ import { join } from "node:path";
 import { BUNDLED_DB_COMPOSE_FILE, bundledVolumeName, type DbMode } from "./compose.js";
 import { log, fail } from "./util.js";
 
-const REQUIRED_VARS = ["DATABASE_URL", "AUTH_URL", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET"] as const;
+const BASE_REQUIRED_VARS = ["DATABASE_URL", "AUTH_URL"] as const;
 
-const HOW_TO_GET: Record<(typeof REQUIRED_VARS)[number], string> = {
+/** Sign-in needs at least one complete pair; see ensureEnv. */
+const OAUTH_PROVIDER_VARS = [
+  "AUTH_GOOGLE_ID",
+  "AUTH_GOOGLE_SECRET",
+  "AUTH_GITHUB_ID",
+  "AUTH_GITHUB_SECRET",
+] as const;
+
+const HOW_TO_GET: Record<string, string> = {
   DATABASE_URL:
     "a Postgres connection string you run and control, e.g. postgresql://user:pass@host:5432/db",
   AUTH_URL: "the public URL this instance will be reachable at, e.g. http://localhost:3000",
   AUTH_GOOGLE_ID:
     "a Google OAuth client ID — console.cloud.google.com, register callback {AUTH_URL}/api/auth/callback/google",
   AUTH_GOOGLE_SECRET: "the matching Google OAuth client secret from the same client",
+  AUTH_GITHUB_ID:
+    "a GitHub OAuth app client ID — github.com/settings/developers, register callback {AUTH_URL}/api/auth/callback/github",
+  AUTH_GITHUB_SECRET: "the matching GitHub OAuth app client secret from the same app",
 };
 
 /** Generated here when absent: pure randomness, nothing that identifies an external account. */
@@ -110,12 +121,13 @@ function genSecret(): string {
  * - `externalDb`: never bundle; a missing DATABASE_URL is reported like any
  *   other missing value.
  *
- * Never invents AUTH_URL or the Google OAuth pair: those come from the user,
- * checked against both the existing .env and the calling process's own
- * environment (so a value already exported by whoever is driving this — a
- * human or an agent that collected it in conversation — is picked up without
- * re-prompting). Compose hands the containers only what is in .env, so a value
- * found only in the environment is saved to .env as well.
+ * Never invents AUTH_URL or OAuth provider credentials (at least one complete
+ * Google or GitHub pair is required): those come from the user, checked
+ * against both the existing .env and the calling process's own environment
+ * (so a value already exported by whoever is driving this — a human or an
+ * agent that collected it in conversation — is picked up without
+ * re-prompting). Compose hands the containers only what is in .env, so a
+ * value found only in the environment is saved to .env as well.
  *
  * Generated values are written to .env and never printed.
  */
@@ -164,9 +176,9 @@ export function ensureEnv(repoDir: string, opts: EnsureEnvOptions = {}): EnsureE
 
   // Values exported in the environment but missing from .env would pass the
   // check below yet never reach the containers, which read only .env.
-  for (const key of [...GENERATED_SECRETS, ...REQUIRED_VARS]) {
-    if (!existing[key] && !updates.has(key) && process.env[key]) {
-      updates.set(key, process.env[key]!);
+  for (const key of [...GENERATED_SECRETS, ...BASE_REQUIRED_VARS, ...OAUTH_PROVIDER_VARS]) {
+    if (!existing[key] && !updates.has(key) && process.env[key]?.trim()) {
+      updates.set(key, process.env[key]!.trim());
       log(`✓ saved ${key} from your environment to ${envPath}`);
     }
   }
@@ -183,12 +195,39 @@ export function ensureEnv(repoDir: string, opts: EnsureEnvOptions = {}): EnsureE
     log("✓ using the database in DATABASE_URL");
   }
 
-  const missing = REQUIRED_VARS.filter((v) => !current(v));
-  if (missing.length > 0) {
+  const has = (key: string): boolean => Boolean(current(key)?.trim());
+  const missingBase = BASE_REQUIRED_VARS.filter((v) => !has(v));
+
+  const hasGoogleId = has("AUTH_GOOGLE_ID");
+  const hasGoogleSecret = has("AUTH_GOOGLE_SECRET");
+  const hasGoogle = hasGoogleId && hasGoogleSecret;
+
+  const hasGithubId = has("AUTH_GITHUB_ID");
+  const hasGithubSecret = has("AUTH_GITHUB_SECRET");
+  const hasGithub = hasGithubId && hasGithubSecret;
+
+  const hasAtLeastOneProvider = hasGoogle || hasGithub;
+
+  if (missingBase.length > 0 || !hasAtLeastOneProvider) {
     console.error(`Missing required configuration in ${envPath}:`);
-    for (const v of missing) console.error(`  ${v} — ${HOW_TO_GET[v]}`);
-    if (missing.includes("DATABASE_URL") && opts.externalDb) {
+    for (const v of missingBase) {
+      console.error(`  ${v} — ${HOW_TO_GET[v]}`);
+    }
+    if (missingBase.includes("DATABASE_URL") && opts.externalDb) {
       console.error("  (Or run setup without --external-db to use a bundled Postgres database.)");
+    }
+    if (!hasAtLeastOneProvider) {
+      console.error(
+        `  At least one complete OAuth provider pair is required (Google or GitHub):`,
+      );
+      if (!hasGoogle) {
+        if (!hasGoogleId) console.error(`    AUTH_GOOGLE_ID — ${HOW_TO_GET.AUTH_GOOGLE_ID}`);
+        if (!hasGoogleSecret) console.error(`    AUTH_GOOGLE_SECRET — ${HOW_TO_GET.AUTH_GOOGLE_SECRET}`);
+      }
+      if (!hasGithub) {
+        if (!hasGithubId) console.error(`    AUTH_GITHUB_ID — ${HOW_TO_GET.AUTH_GITHUB_ID}`);
+        if (!hasGithubSecret) console.error(`    AUTH_GITHUB_SECRET — ${HOW_TO_GET.AUTH_GITHUB_SECRET}`);
+      }
     }
     console.error(
       `\nAdd these to ${envPath} (or export them before running this command), then re-run.`,

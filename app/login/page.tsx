@@ -28,12 +28,18 @@ const ERROR_MESSAGES: Record<string, string> = {
   OAuthSignin: 'Could not start sign-in. Try again.',
   OAuthCallback: 'Sign-in was cancelled or failed. Try again.',
   OAuthCreateAccount: 'Could not create account. Try again.',
-  OAuthAccountNotLinked: 'This email is already linked to another provider.',
+  OAuthAccountNotLinked: 'This email is already linked to another account.',
   Callback: 'Sign-in callback failed. Try again.',
   AccessDenied:
     'We could not sign you in with this account. Try again or contact hello@answerloops.com for help.',
   EmailNotVerified:
-    'Your Google account has not verified this email address yet. Verify it with Google, then try again.',
+    'Your account has not verified this email address yet. Verify it with your sign-in provider, then try again.',
+  GoogleAccountExists:
+    'An account with this email was created with Google. Please sign in with Google.',
+  GitHubAccountExists:
+    'An account with this email was created with GitHub. Please sign in with GitHub.',
+  GitHubApiError:
+    'GitHub could not be reached to verify your account. Try again later.',
   Default: 'Something went wrong. Try again.',
 }
 
@@ -59,13 +65,15 @@ export default async function LoginPage({ searchParams }: Props) {
     const resume = codeParam ? `/checkout?${codeParam}` : '/dashboard'
     redirect(resume)
   }
-  const errorMessage = error
-    ? ERROR_MESSAGES[error] ?? ERROR_MESSAGES.Default
-    : null
+  const providers = configuredSignInProviders()
+  const requiredProvider = error === 'GoogleAccountExists'
+    ? 'google'
+    : error === 'GitHubAccountExists' ? 'github' : null
+  const errorMessage = requiredProvider && !providers.some(({ id }) => id === requiredProvider)
+    ? 'Your account uses a sign-in method that is not available on this deployment. Contact your deployment administrator for help.'
+    : error ? ERROR_MESSAGES[error] ?? ERROR_MESSAGES.Default : null
   // Set by the dashboard's idle timer (components/auth/idle-sign-out.tsx).
   const idleSignOut = !errorMessage && signedOut === 'idle'
-
-  const providers = configuredSignInProviders()
 
   // A browser that has signed in here before gets a plain sign-in screen
   // instead of the trial pitch: someone whose session expired has an account
