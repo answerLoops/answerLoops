@@ -26,8 +26,8 @@ through anything it reports missing.
 Does not: create OAuth apps, generate AI provider keys, or invent any secret
 value. `AUTH_SECRET`, `ENCRYPTION_KEY`, and the bundled database's
 `POSTGRES_PASSWORD` are safe to generate — the CLI does this itself with real
-randomness. Everything else in `.env` (`AUTH_URL`, `AUTH_GOOGLE_ID`,
-`AUTH_GOOGLE_SECRET`, and `DATABASE_URL` when the user brings their own
+randomness. Everything else in `.env` (`AUTH_URL`, the Google or GitHub
+OAuth client ID and secret, and `DATABASE_URL` when the user brings their own
 Postgres) comes from you, a real value obtained from an external provider's
 dashboard.
 Never write a placeholder that looks like a real key (no `sk-xxxx...`, no
@@ -48,8 +48,9 @@ database (the `DATABASE_URL` the user gave, or a bundled Postgres when there
 is none — it logs which), and either:
 
 - starts the stack and polls until `/api/health` responds — success, or
-- exits with a clear list of missing required config (`AUTH_URL`,
-  `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, plus `DATABASE_URL` only under
+- exits with a clear list of missing required config (`AUTH_URL`, at least
+  one complete OAuth provider pair — `AUTH_GOOGLE_ID`/`AUTH_GOOGLE_SECRET` or
+  `AUTH_GITHUB_ID`/`AUTH_GITHUB_SECRET` — plus `DATABASE_URL` only under
   `--external-db`) and exactly what each one is.
 
 Before the first run, ask whether the user wants to bring their own Postgres.
@@ -70,10 +71,12 @@ For each variable the CLI names:
   without `--external-db` to use the bundled database.
 - `AUTH_URL` — the public URL they'll reach the instance at
   (`http://localhost:3000` for local, or their real domain).
-- `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` — login is Google OAuth only. Tell
-  the user to create an OAuth client in Google Cloud Console and register
-  the callback URL `{AUTH_URL}/api/auth/callback/google`. Wait for them to
-  paste the real client ID and secret — do not proceed with a placeholder.
+- `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` or `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` —
+  login supports Google and GitHub OAuth. The user must provide at least one
+  complete pair:
+  - Google: create an OAuth client in Google Cloud Console and register callback `{AUTH_URL}/api/auth/callback/google`.
+  - GitHub: create an OAuth app in GitHub Developer Settings and register callback `{AUTH_URL}/api/auth/callback/github`.
+  Wait for them to paste the real client ID and secret — do not proceed with a placeholder.
 
 Add each real value to the `.env` the CLI created (in the cloned repo
 directory), then re-run `npx @answerloops/agent-sdk setup` from that
@@ -104,7 +107,7 @@ port already in use on 3000.
 ### 4. Hand off
 
 Once healthy, tell the user their instance is live at `{AUTH_URL}`, sign in
-with Google, and complete the in-app onboarding. If they also want their
+with Google or GitHub, and complete the in-app onboarding. If they also want their
 agent to use the running instance via MCP, either run
 `npx @answerloops/agent-sdk skills answerloops-operate` or point them at
 `skills/operate`.

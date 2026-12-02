@@ -91,7 +91,9 @@ beforeEach(() => {
   repoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'answerloops-cli-'))
   repoDirForSetup = repoDir
   output = []
-  for (const key of [...MANAGED_KEYS, 'DIRECT_DATABASE_URL', 'COMPOSE_PROJECT_NAME']) vi.stubEnv(key, undefined)
+  for (const key of [...MANAGED_KEYS, 'AUTH_GITHUB_ID', 'AUTH_GITHUB_SECRET', 'DIRECT_DATABASE_URL', 'COMPOSE_PROJECT_NAME']) {
+    vi.stubEnv(key, undefined)
+  }
   const capture = (...args: unknown[]) => {
     output.push(args.map(String).join(' '))
   }
@@ -242,6 +244,54 @@ describe('ensureEnv: bundled Postgres (DATABASE_URL not set)', () => {
 
     expect(output.join('\n')).toMatch(/docker-compose\.ghcr\.postgres\.yml is missing/)
     expect(fs.readFileSync(path.join(repoDir, '.env'), 'utf8')).toBe(before)
+  })
+})
+
+describe('ensureEnv: GitHub sign-in with the bundled database', () => {
+  const GITHUB_VALUES = [
+    'AUTH_URL=http://localhost:3999',
+    'AUTH_GITHUB_ID=<your-github-oauth-client-id>',
+    'AUTH_GITHUB_SECRET=<your-github-oauth-client-secret>',
+  ]
+
+  it('accepts a GitHub pair without Google and still bundles the database', () => {
+    addOverlay()
+    writeEnv(GITHUB_VALUES)
+
+    const { dbMode } = ensureEnv(repoDir)
+
+    expect(dbMode).toBe('bundled')
+    expect(readEnv().ANSWERLOOPS_BUNDLED_DB).toBe('true')
+    expect(output.join('\n')).not.toMatch(/Missing required configuration/)
+  })
+
+  it('saves a GitHub pair exported in the environment to .env so the containers receive it', () => {
+    addOverlay()
+    writeEnv(['AUTH_URL=http://localhost:3999', 'AUTH_GITHUB_ID=', 'AUTH_GITHUB_SECRET='])
+    vi.stubEnv('AUTH_GITHUB_ID', '<your-github-oauth-client-id>')
+    vi.stubEnv('AUTH_GITHUB_SECRET', '<your-github-oauth-client-secret>')
+
+    ensureEnv(repoDir)
+
+    const env = readEnv()
+    expect(env.AUTH_GITHUB_ID).toBe('<your-github-oauth-client-id>')
+    expect(env.AUTH_GITHUB_SECRET).toBe('<your-github-oauth-client-secret>')
+    expect(keyCount('AUTH_GITHUB_ID')).toBe(1)
+    expect(keyCount('AUTH_GITHUB_SECRET')).toBe(1)
+  })
+
+  it('lists both provider pairs when neither is complete, after writing the generated values', () => {
+    addOverlay()
+    writeEnv(['AUTH_URL=http://localhost:3999', 'AUTH_GITHUB_ID=<your-github-oauth-client-id>'])
+
+    expectExit(() => ensureEnv(repoDir))
+
+    const text = output.join('\n')
+    expect(text).toMatch(/At least one complete OAuth provider pair is required/)
+    expect(text).toMatch(/AUTH_GOOGLE_ID/)
+    expect(text).toMatch(/AUTH_GITHUB_SECRET/)
+    expect(text).not.toMatch(/ {4}AUTH_GITHUB_ID/)
+    expect(readEnv().POSTGRES_PASSWORD).toMatch(/^[0-9a-f]{64}$/)
   })
 })
 
