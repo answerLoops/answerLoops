@@ -151,6 +151,21 @@ body {
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Mermaid measures a temporary SVG under body. Its geometry must update
+   synchronously even when the global reduced-motion rule sets a duration. */
+@media (prefers-reduced-motion: reduce) {
+  svg[id^='mermaid-'],
+  svg[id^='mermaid-'] * {
+    transition-property: none;
+  }
+}
+
+/* Mermaid's inline max-width still caps narrower charts at their natural size.
+   Wide charts can scroll inside the card on small screens. */
+.docs-mermaid > svg[width='100%'] {
+  width: max(100%, 40rem);
+}
+
 code,
 pre {
   font-family: var(--font-geist-mono), ui-monospace, monospace;
