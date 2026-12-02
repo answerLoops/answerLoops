@@ -79,6 +79,9 @@ const RUNS: { label: string; examples: Example[] }[] = [
 
 // One stage per step, then one for the loop back into the docs.
 const LOOP_STAGE = STEPS.length
+// The diagram opens paused on the last step, with the whole example shown and
+// the reply card highlighted. Motion only starts when a visitor presses play.
+const FINAL_STAGE = STEPS.length - 1
 
 function ExampleLine({ example }: { example: Example }) {
   if (example.kind === 'question') {
@@ -111,8 +114,8 @@ function ExampleLine({ example }: { example: Example }) {
 
 export function AnswerLoopOverview() {
   const [run, setRun] = useState(0)
-  const [stage, setStage] = useState(0)
-  const [paused, setPaused] = useState(false)
+  const [stage, setStage] = useState(FINAL_STAGE)
+  const [paused, setPaused] = useState(true)
   const [reducedMotion, setReducedMotion] = useState(true)
   const [visible, setVisible] = useState(true)
 
@@ -159,6 +162,9 @@ export function AnswerLoopOverview() {
   // only change the first card.
   const exampleShown = (index: number) => !animated || paused || index <= stage
   const examples = RUNS[run].examples
+  // The loop back into the docs lights up in the last beat of a run, and in
+  // the paused view, so the still diagram shows the reply and the loop together.
+  const returnActive = stage === LOOP_STAGE || (paused && stage === FINAL_STAGE)
 
   return (
     <figure
@@ -166,6 +172,7 @@ export function AnswerLoopOverview() {
       aria-labelledby="loop-overview-title"
       data-stage={animated ? stage : undefined}
       data-run={run}
+      data-playing={(animated && !paused) || undefined}
     >
       <div className="loop-overview-head">
         <h2 id="loop-overview-title" className="loop-overview-title">
@@ -180,7 +187,9 @@ export function AnswerLoopOverview() {
                 aria-pressed={run === index}
                 onClick={() => {
                   setRun(index)
-                  setStage(0)
+                  // Paused, a pick shows that example's finished state.
+                  // Playing, it restarts the walk-through from the question.
+                  setStage(paused ? FINAL_STAGE : 0)
                 }}
               >
                 {item.label}
@@ -191,7 +200,11 @@ export function AnswerLoopOverview() {
             <button
               type="button"
               className="loop-overview-toggle"
-              onClick={() => setPaused((value) => !value)}
+              onClick={() => {
+                // Play always starts the walk-through from the first step.
+                if (paused) setStage(0)
+                setPaused(!paused)
+              }}
               aria-label={
                 paused ? 'Play diagram animation' : 'Pause diagram animation'
               }
@@ -229,7 +242,7 @@ export function AnswerLoopOverview() {
 
       <div
         className="loop-return"
-        data-state={animated ? (stage === LOOP_STAGE ? 'active' : 'idle') : 'static'}
+        data-state={animated ? (returnActive ? 'active' : 'idle') : 'static'}
       >
         <span>
           <RotateCcw size={13} aria-hidden="true" />
