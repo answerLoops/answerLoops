@@ -7,7 +7,6 @@ import type { SLAConfig } from '@/types'
 import { GeneralSection } from '@/components/settings/general'
 import { TeamSection } from '@/components/settings/team'
 import { AIModelSection } from '@/components/settings/ai-model'
-import { WidgetSection } from '@/components/settings/widget'
 import { ApiKeysSection } from '@/components/settings/api-keys'
 import { DangerZoneSection } from '@/components/settings/danger-zone'
 import { SourceSupportSection } from '@/components/settings/source-support'
@@ -18,7 +17,6 @@ const TABS = [
   { id: 'general',   label: 'General' },
   { id: 'team',      label: 'Team' },
   { id: 'ai',        label: 'AI Model' },
-  { id: 'widget',    label: 'Widget' },
   { id: 'api-keys',  label: 'API Keys' },
   { id: 'danger',    label: 'Danger Zone' },
 ] as const
@@ -29,6 +27,10 @@ type TabId = (typeof TABS)[number]['id']
 // against the knowledge base, so it now sits under AI Model. Old links to
 // ?tab=source-support land there rather than on General.
 const RENAMED_TABS: Record<string, TabId> = { 'source-support': 'ai' }
+
+// The website chat moved to its own page, AI Chat (/ai-chat), with a link of
+// its own in the sidebar. Old links to ?tab=widget land there.
+const MOVED_TAB_PAGES: Record<string, string> = { widget: '/ai-chat' }
 
 // Integrations moved to their own page (/integrations) — old bookmarks and
 // links using ?tab=<integration> still work, redirected rather than left to
@@ -64,12 +66,14 @@ export default function SettingsPage() {
   }, [])
 
   useEffect(() => {
-    if (tabParam && INTEGRATION_TAB_IDS.has(tabParam)) {
+    if (tabParam && tabParam in MOVED_TAB_PAGES) {
+      router.replace(MOVED_TAB_PAGES[tabParam])
+    } else if (tabParam && INTEGRATION_TAB_IDS.has(tabParam)) {
       router.replace(`/integrations?tab=${tabParam}`)
     }
   }, [tabParam, router])
 
-  if (tabParam && INTEGRATION_TAB_IDS.has(tabParam)) return null
+  if (tabParam && (tabParam in MOVED_TAB_PAGES || INTEGRATION_TAB_IDS.has(tabParam))) return null
 
   return (
     <Page>
@@ -119,12 +123,6 @@ export default function SettingsPage() {
           <KbPageTitlesSection />
           <SourceSupportSection />
         </div>
-      )}
-
-      {activeTab === 'widget' && (
-        <section>
-          <WidgetSection />
-        </section>
       )}
 
       {activeTab === 'api-keys' && (

@@ -16,7 +16,7 @@ describe('canonical marketed channel list', () => {
       'Telegram',
       'Email',
       'Google Chat',
-      'Website widget',
+      'AI Chat',
     ])
   })
 
@@ -28,7 +28,7 @@ describe('canonical marketed channel list', () => {
 
   it('renders an Oxford-comma sentence with the overridable last label', () => {
     expect(channelListSentence()).toBe(
-      'Discord, Slack, Discourse, Circle, GitHub, Telegram, Email, Google Chat, and a website widget',
+      'Discord, Slack, Discourse, Circle, GitHub, Telegram, Email, Google Chat, and AI Chat on your website',
     )
     expect(channelListSentence('web chat')).toMatch(/, and web chat$/)
   })

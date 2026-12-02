@@ -259,7 +259,7 @@ export function checkChannels(llmsText, introSource, integrationsJson) {
   if (!line) return ['llms.txt has no "Connected channels" capability bullet']
   const lower = line.toLowerCase()
   for (const channel of intro) {
-    // The docs table says "Website widget"; the bullet says "a website widget".
+    // The docs table says "AI Chat"; the bullet says "AI Chat on your website".
     if (!lower.includes(channel.toLowerCase())) {
       errors.push(`Connected channels: "${channel}" is in the docs introduction table but not in llms.txt`)
     }

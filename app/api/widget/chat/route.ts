@@ -401,7 +401,7 @@ async function validateAndPrepare(request: Request): Promise<Response | Request>
       // testing their own instance (Settings preview, self-host localhost) —
       // never for a real visitor on a customer's site.
       const message = isSelfPreview
-        ? 'This workspace has no AI provider connected yet. Add one in Settings → AI Model to test the widget.'
+        ? 'This workspace has no AI provider connected yet. Add one in Settings → AI Model to test AI Chat.'
         : 'This assistant is temporarily unavailable. Please contact support directly.'
       return new Response(message, { status: 503 })
     }

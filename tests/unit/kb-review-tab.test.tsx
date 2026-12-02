@@ -61,7 +61,7 @@ describe('ReviewTab', () => {
     await renderTab(onCounts)
     expect(await screen.findByDisplayValue('Do you ship to Canada?')).toBeTruthy()
     expect(screen.getByDisplayValue('Yes, we ship to Canada.')).toBeTruthy()
-    expect(screen.getByText('Chat widget')).toBeTruthy()
+    expect(screen.getByText('AI Chat')).toBeTruthy()
     expect(screen.getByText('Asked 4 times')).toBeTruthy()
     expect(onCounts).toHaveBeenCalledWith(counts)
     expect(h.fetchMock.mock.calls[0][0]).toBe('/api/kb/review?status=pending')

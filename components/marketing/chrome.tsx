@@ -110,7 +110,7 @@ const GROUPS = [
     links: [
       ['Overview', '/agentic-support'],
       ['Workflow', '/support-workflow'],
-      ['Website chat widget', '/docs/product/chat-widget'],
+      ['AI Chat', '/docs/product/ai-chat'],
       ['Example', '/support-example'],
       ['Pricing', PRICING_HREF],
     ],

@@ -3,7 +3,7 @@
 // three valid modes and three valid signals can't drift out of sync between a
 // server check and a client switch statement.
 //
-// See docs/product/chat-widget.mdx "Lead capture" and GitHub issue #11.
+// See content/docs/product/ai-chat.mdx "Lead capture" and GitHub issue #11.
 export const WIDGET_LEAD_CAPTURE_MODES = ['off', 'on-failure', 'up-front'] as const
 
 export type WidgetLeadCaptureMode = (typeof WIDGET_LEAD_CAPTURE_MODES)[number]

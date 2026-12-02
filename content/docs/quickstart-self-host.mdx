@@ -21,7 +21,7 @@ You need:
 - **Git**, to clone the repository.
 - **Docker with Compose v2.** Docker Desktop includes Compose; on Linux, install the Compose plugin.
 - **Node.js 18 or newer**, to run the installer with `npx`.
-- **A Google OAuth client**, because Google is how you sign in. Follow [OAuth setup](/docs/self-hosting/oauth).
+- **A Google OAuth client or a GitHub OAuth App**, because that is how you sign in. Follow [OAuth setup](/docs/self-hosting/oauth).
 - **An AI provider key.** An OpenAI key is the simplest start. See [Prerequisites](/docs/self-hosting/prerequisites#accounts-and-keys).
 
 You do not need your own Postgres. If you don't give the installer one, it runs a database for you alongside the app.
@@ -69,7 +69,7 @@ Run it from the folder you want the install in. It clones into `./answerLoops`, 
     **Chooses the database.** If `DATABASE_URL` is set, in `.env` or exported in your shell, it uses that database. If not, it sets up a bundled Postgres: it generates `POSTGRES_PASSWORD`, points `DATABASE_URL` at the bundled database, and records the choice as `ANSWERLOOPS_BUNDLED_DB=true`. It tells you which one it picked.
   </Step>
   <Step>
-    **Checks the values only you can provide.** If `AUTH_URL` or the Google sign-in pair is missing, it lists them and stops. See [step 2](#2-add-the-values-it-asks-for).
+    **Checks the values only you can provide.** If `AUTH_URL` is missing, or neither the Google nor the GitHub sign-in pair is complete, it lists them and stops. See [step 2](#2-add-the-values-it-asks-for).
   </Step>
   <Step>
     **Starts the stack and waits for it.** It runs Docker Compose with the published image (plus the bundled database, if it chose one), then polls `/api/health` until the app answers. The first run takes as long as the image download.
@@ -90,15 +90,18 @@ On the first run, the installer stops and lists what it can't make up for you. A
 # The address you will open answerLoops at
 AUTH_URL=http://localhost:3000
 
-# Google sign-in (the sign-in page shows no button without these)
+# Sign-in (Google or GitHub; the sign-in page shows no button without credentials)
 AUTH_GOOGLE_ID=<your-google-oauth-client-id>
 AUTH_GOOGLE_SECRET=<your-google-oauth-client-secret>
+# Or GitHub sign-in:
+# AUTH_GITHUB_ID=<your-github-oauth-client-id>
+# AUTH_GITHUB_SECRET=<your-github-oauth-client-secret>
 
 # AI (required for deflection and KB search; or save a key per workspace in Settings)
 OPENAI_API_KEY=<your-openai-api-key>
 ```
 
-Register `{AUTH_URL}/api/auth/callback/google` as the redirect URI on your Google client. For a local install that is `http://localhost:3000/api/auth/callback/google`. The installer keeps everything it already wrote, including your generated secrets and database password, and only reports what is still missing.
+Register `{AUTH_URL}/api/auth/callback/google` as the redirect URI on your Google client, or `{AUTH_URL}/api/auth/callback/github` as the callback URL on your GitHub OAuth App. For a local install those are `http://localhost:3000/api/auth/callback/google` and `http://localhost:3000/api/auth/callback/github`. The installer keeps everything it already wrote, including your generated secrets and database password, and only reports what is still missing.
 
 <Note>
   This project uses **Auth.js v5**. The env vars are `AUTH_URL` and `AUTH_SECRET` — not `NEXTAUTH_URL` / `NEXTAUTH_SECRET`.
@@ -137,7 +140,7 @@ The full [environment variables reference](/docs/reference/environment-variables
 
 ## 3. Create your account
 
-When the installer prints that your instance is live, open your `AUTH_URL` (for example [http://localhost:3000](http://localhost:3000)) and sign in with Google. On first login you'll see the onboarding wizard:
+When the installer prints that your instance is live, open your `AUTH_URL` (for example [http://localhost:3000](http://localhost:3000)) and sign in with Google or GitHub. On first login you'll see the onboarding wizard:
 
 1. **Connect your community** — Discord 1-click invite, Slack token, or skip
 2. **Seed your knowledge base** — drag-drop docs files or paste a URL
@@ -212,9 +215,12 @@ AUTH_URL=http://localhost:3000
 AUTH_SECRET=<run: openssl rand -hex 32>
 ENCRYPTION_KEY=<run: openssl rand -hex 32>
 
-# Google sign-in (the sign-in page shows no button without these)
+# Sign-in (Google or GitHub; the sign-in page shows no button without credentials)
 AUTH_GOOGLE_ID=<your-google-oauth-client-id>
 AUTH_GOOGLE_SECRET=<your-google-oauth-client-secret>
+# Or GitHub sign-in:
+# AUTH_GITHUB_ID=<your-github-oauth-client-id>
+# AUTH_GITHUB_SECRET=<your-github-oauth-client-secret>
 
 # AI (required for deflection and KB search)
 OPENAI_API_KEY=<your-openai-api-key>

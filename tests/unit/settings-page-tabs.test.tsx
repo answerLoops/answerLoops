@@ -35,10 +35,11 @@ beforeEach(() => {
 })
 
 describe('Settings tabs', () => {
-  it('has six tabs, with Source support folded into AI Model', () => {
+  it('has five tabs, with Source support folded into AI Model and the website chat on its own page', () => {
     at(null)
     render(<SettingsPage />)
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['General', 'Team', 'AI Model', 'Widget', 'API Keys', 'Danger Zone'])
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['General', 'Team', 'AI Model', 'API Keys', 'Danger Zone'])
+    expect(screen.queryByText('widget-panel')).not.toBeInTheDocument()
   })
 
   it('opens General by default and for an unknown tab', () => {
@@ -53,7 +54,6 @@ describe('Settings tabs', () => {
 
   it.each([
     ['team', 'team-panel'],
-    ['widget', 'widget-panel'],
     ['api-keys', 'api-keys-panel'],
     ['danger', 'danger-panel'],
   ])('?tab=%s opens its panel and marks the tab selected', (tab, panel) => {
@@ -84,6 +84,13 @@ describe('Settings tabs', () => {
     const { container } = render(<SettingsPage />)
     expect(container.firstChild).toBeNull()
     expect(nav.replace).toHaveBeenCalledWith(`/integrations?tab=${tab}`)
+  })
+
+  it('sends an old ?tab=widget link to the AI Chat page', () => {
+    at('widget')
+    const { container } = render(<SettingsPage />)
+    expect(container.firstChild).toBeNull()
+    expect(nav.replace).toHaveBeenCalledWith('/ai-chat')
   })
 
   it('links to Integrations from the page intro', () => {

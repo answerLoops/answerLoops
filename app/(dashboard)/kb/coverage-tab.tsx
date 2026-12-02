@@ -17,7 +17,7 @@ type CoverageResponse = Coverage & {
 }
 
 // What a visitor gets for a question no article covers, under each setting
-// (Settings → Widget → What the widget answers from).
+// (AI Chat → What AI Chat answers from).
 const UNCOVERED: Record<WidgetAnswerScope, { label: string; summary: string; testResult: string }> = {
   'knowledge-base-only': {
     label: "Says it doesn't know and offers ways to get help",
@@ -34,21 +34,21 @@ const UNCOVERED: Record<WidgetAnswerScope, { label: string; summary: string; tes
 }
 
 const UNCOVERED_UNKNOWN_RESULT =
-  "The assistant would answer this from general knowledge, which can be wrong, or say it doesn't know if your widget answers only from your knowledge base. Add or edit an article to cover it."
+  "The assistant would answer this from general knowledge, which can be wrong, or say it doesn't know if AI Chat answers only from your knowledge base. Add or edit an article to cover it."
 
-const WIDGET_SETTINGS_HREF = '/settings?tab=widget'
+const AI_CHAT_SETTINGS_HREF = '/ai-chat'
 
 function UncoveredMode({ scope }: { scope: WidgetAnswerScope }) {
   return (
     <div className="flex flex-col gap-1 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3">
       <div className="min-w-0">
-        <p className="text-xs text-slate-500">When no article covers a question, your widget</p>
+        <p className="text-xs text-slate-500">When no article covers a question, AI Chat</p>
         <p className="break-words text-sm font-semibold text-slate-900" data-testid="coverage-uncovered-mode">
           {UNCOVERED[scope].label}
         </p>
       </div>
-      <Link href={WIDGET_SETTINGS_HREF} className="shrink-0 text-xs font-medium text-brand-600 hover:underline">
-        Change in Settings →
+      <Link href={AI_CHAT_SETTINGS_HREF} className="shrink-0 text-xs font-medium text-brand-600 hover:underline">
+        Change in AI Chat →
       </Link>
     </div>
   )
@@ -179,7 +179,7 @@ function QuestionTester({ scope }: { scope: WidgetAnswerScope | null }) {
     <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm" aria-labelledby="coverage-tester">
       <h2 id="coverage-tester" className="text-sm font-semibold text-slate-900">Try a customer question</h2>
       <p className="mt-0.5 text-xs text-slate-500">
-        Runs the same lookup the chat widget uses and shows which articles it would draw on.
+        Runs the same lookup AI Chat uses and shows which articles it would draw on.
       </p>
       <form onSubmit={run} className="mt-3 flex flex-wrap items-center gap-2">
         <input
@@ -237,7 +237,7 @@ function QuestionTester({ scope }: { scope: WidgetAnswerScope | null }) {
         <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2" role="status">
           <p className="text-xs font-medium text-amber-800">Can&apos;t tell — semantic search is unavailable.</p>
           <p className="mt-0.5 text-xs text-amber-700">
-            The embedding step failed, so the widget can&apos;t look articles up either.{' '}
+            The embedding step failed, so AI Chat can&apos;t look articles up either.{' '}
             <Link href="/settings" className="font-medium underline">Check your AI provider in Settings →</Link>
           </p>
         </div>
@@ -288,7 +288,7 @@ export function CoverageTab() {
           closely enough,{' '}
           {scope
             ? UNCOVERED[scope].summary
-            : "it answers from general knowledge instead, and that answer can be wrong, unless your widget is set to answer only from your knowledge base, in which case it says it doesn't have that."}{' '}
+            : "it answers from general knowledge instead, and that answer can be wrong, unless AI Chat is set to answer only from your knowledge base, in which case it says it doesn't have that."}{' '}
           Anything marked Unpublished (for example internal documents you keep private) or Not searchable is{' '}
           <strong>not</strong> used by the assistant.
         </p>

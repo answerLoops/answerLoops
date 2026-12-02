@@ -501,7 +501,7 @@ export function WidgetFlow({ onDone, onBack }: { onDone: () => void; onBack: () 
   useEffect(() => {
     getWidgetTokenAction()
       .then((result) => {
-        if (result.error || !result.token) { setError(result.error ?? 'Failed to load the widget embed code.'); return }
+        if (result.error || !result.token) { setError(result.error ?? 'Failed to load the AI Chat embed code.'); return }
         setToken(result.token)
       })
       .finally(() => setLoading(false))
@@ -522,7 +522,7 @@ export function WidgetFlow({ onDone, onBack }: { onDone: () => void; onBack: () 
     <div className="space-y-5">
       <BackButton onClick={onBack} />
       <div className="space-y-1.5">
-        <p className="text-sm font-semibold text-ink-800">Add the chat widget to your site</p>
+        <p className="text-sm font-semibold text-ink-800">Add AI Chat to your site</p>
         <p className="text-xs text-ink-500">
           Paste this before <code className="text-brand-600">&lt;/body&gt;</code>. You can restrict which domains it loads on later in Integrations.
         </p>
@@ -591,7 +591,7 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected }: 
             />
             <PlatformCard
               icon={<WidgetIcon className="h-7 w-7 text-brand-500" />}
-              label="Website Widget"
+              label="AI Chat"
               bg="hover:bg-brand-50/60 bg-white"
               borderColor="border-border hover:border-brand-400/50"
               onClick={() => setPlatform('widget')}

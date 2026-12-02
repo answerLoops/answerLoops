@@ -108,7 +108,7 @@ export default function PrivacyPolicyPage() {
                 mailbox&apos;s inbox).
               </li>
               <li>
-                <strong>Website widget</strong> &mdash; visitor messages and, if
+                <strong>AI Chat</strong> (the chat on your website) &mdash; visitor messages and, if
                 a visitor provides one, their email address.
               </li>
             </ul>
@@ -226,7 +226,7 @@ export default function PrivacyPolicyPage() {
               shorter timeline for the data originating from that platform.
             </p>
             <p>
-              Widget leads and email addresses collected through connected
+              AI Chat leads and email addresses collected through connected
               channels are retained as part of your organization&apos;s data and
               deleted on the same schedule.
             </p>

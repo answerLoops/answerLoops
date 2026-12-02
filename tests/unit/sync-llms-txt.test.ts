@@ -90,7 +90,7 @@ describe('llms.txt fact checks', () => {
   describe('channels and integrations', () => {
     it('reads the channel names from the introduction table', async () => {
       expect(extractIntroChannels(await read('content/docs/introduction.mdx'))).toEqual(
-        expect.arrayContaining(['Discord', 'Slack', 'Website widget', 'Google Chat']),
+        expect.arrayContaining(['Discord', 'Slack', 'AI Chat', 'Google Chat']),
       )
     })
 

@@ -9,7 +9,7 @@
 // embed script only ever receive values produced by this file, never the raw
 // text someone typed.
 //
-// See content/docs/product/chat-widget.mdx, "Widget appearance".
+// See content/docs/product/ai-chat.mdx, "Appearance".
 
 export const WIDGET_TITLE_MAX_CHARS = 60
 export const WIDGET_WELCOME_MAX_CHARS = 200

@@ -15,6 +15,15 @@ interface NavItem {
   /** Other pages that belong under this entry, so it stays highlighted on them. */
   alsoActiveOn?: string[]
   icon: ReactNode
+  /**
+   * Pages shown indented under this entry, always visible, so a page that
+   * belongs to a section can still be reached in one click from anywhere.
+   */
+  children?: { href: string; label: string }[]
+}
+
+function isOn(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`)
 }
 
 const navItems: NavItem[] = [
@@ -74,6 +83,9 @@ const navItems: NavItem[] = [
     group: 'Configure',
     href: '/integrations',
     label: 'Integrations',
+    // The chat visitors use on the business's own website. It has its own page
+    // and its own link here so owners find it without opening Integrations.
+    children: [{ href: '/ai-chat', label: 'AI Chat' }],
     icon: (
       <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <rect x="2" y="9" width="6" height="6" rx="1"/><rect x="16" y="9" width="6" height="6" rx="1"/><path d="M8 12h8"/>
@@ -107,11 +119,11 @@ export function SidebarNav({ changelogUrl }: { changelogUrl?: string }) {
             </p>
             <div className="space-y-0.5">
               {navItems.filter((item) => item.group === group).map((item) => {
-                const active = [item.href, ...(item.alsoActiveOn ?? [])].some((href) => pathname === href || pathname.startsWith(`${href}/`))
+                const active = [item.href, ...(item.alsoActiveOn ?? [])].some((href) => isOn(pathname, href))
                 const locked = !!item.feature && planId !== null && !planIncludesFeature(planId, item.feature)
                 return (
+                  <div key={item.href}>
                   <Link
-                    key={item.href}
                     href={item.href}
                     aria-current={active ? 'page' : undefined}
                     className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[0.8125rem] font-medium transition-all duration-150 ${
@@ -125,6 +137,25 @@ export function SidebarNav({ changelogUrl }: { changelogUrl?: string }) {
                     {locked && <span className="ml-auto"><LockBadge /></span>}
                     {!locked && active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#168fa3]" />}
                   </Link>
+                  {item.children?.map((child) => {
+                    const childActive = isOn(pathname, child.href)
+                    return (
+                      <Link
+                        key={child.href}
+                        href={child.href}
+                        aria-current={childActive ? 'page' : undefined}
+                        className={`group mt-0.5 ml-[1.375rem] flex items-center gap-2.5 rounded-xl border-l border-slate-200 py-2 pl-4 pr-3 text-[0.8125rem] font-medium transition-all duration-150 ${
+                          childActive
+                            ? 'bg-[#e3f1f2] text-[#082e50] ring-1 ring-[#c4dfe2]'
+                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'
+                        }`}
+                      >
+                        {child.label}
+                        {childActive && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#168fa3]" />}
+                      </Link>
+                    )
+                  })}
+                  </div>
                 )
               })}
             </div>

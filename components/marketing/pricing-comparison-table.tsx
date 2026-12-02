@@ -20,7 +20,7 @@ interface Group {
  */
 const IN_EVERY_PLAN = [
   'Discord, Slack, Discourse, Circle, GitHub, Telegram, Email, and Google Chat',
-  'Website chat widget with lead capture',
+  'AI Chat with lead capture',
   'Knowledge base from files, URLs, GitHub, and Notion',
   'Bring your own AI provider',
   'MCP server and REST Agent API',
@@ -57,7 +57,7 @@ const GROUPS: Group[] = [
     title: 'Added in Pro',
     rows: [
       {
-        feature: 'White-label widget (remove branding)',
+        feature: 'White-label AI Chat (remove branding)',
         standard: false,
         pro: true,
         enterprise: true,

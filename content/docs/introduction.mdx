@@ -6,7 +6,7 @@ icon: Sparkles
 
 answerLoops gives community members and website visitors answers from one workspace knowledge base. In connected community channels, it collects questions, drafts replies from your workspace knowledge, and has a separate AI check the drafts against their sources. Your team controls which channels can send qualifying replies automatically, and everything else waits for a person.
 
-It works with developer, art, crypto, course, membership, and general-interest communities. Add the [chat widget](/docs/product/chat-widget) to a website or documentation site that supports custom JavaScript. The widget answers visitors using published articles from the same knowledge base.
+It works with developer, art, crypto, course, membership, and general-interest communities. Add [AI Chat](/docs/product/ai-chat) to a website or documentation site that supports custom JavaScript. AI Chat answers visitors using published articles from the same knowledge base.
 
 <LoopIllustration />
 
@@ -18,7 +18,7 @@ It works with developer, art, crypto, course, membership, and general-interest c
 ## How it works
 
 1. **Receive the question.** A message in a connected channel becomes a ticket with its source attached.
-2. **Retrieve knowledge.** answerLoops searches relevant sources for material to answer the question. The public widget uses published knowledge.
+2. **Retrieve knowledge.** answerLoops searches relevant sources for material to answer the question. AI Chat on your website uses published knowledge only.
 3. **Draft and review.** One AI step prepares the answer; another checks it against the available evidence.
 4. **Send or review manually.** Automatic replies must be enabled and meet the configured confidence threshold. Other drafts remain available to your team.
 5. **Maintain knowledge.** Promote useful resolved answers and update articles as your product changes.
@@ -40,14 +40,14 @@ Connect the places your community already asks. Select a logo to open its setup 
   <a href="/docs/integrations/telegram" aria-label="Telegram setup guide"><IntegrationLogo name="telegram" size={56} /></a>
   <a href="/docs/integrations/email" aria-label="Email setup guide"><IntegrationLogo name="email" size={56} /></a>
   <a href="/docs/integrations/google-chat" aria-label="Google Chat setup guide"><IntegrationLogo name="google-chat" size={56} /></a>
-  <a href="/docs/product/chat-widget" aria-label="Website widget setup guide"><IntegrationLogo name="channels" size={56} /></a>
+  <a href="/docs/product/ai-chat" aria-label="AI Chat setup guide"><IntegrationLogo name="channels" size={56} /></a>
 </div>
 
 ## Who it is for
 
 - **Community managers** who answer the same questions in Discord, Slack, Discourse, or Circle every week and want the repeat questions handled first.
 - **Open-source maintainers** who field questions in GitHub issues and discussions and want drafts grounded in their docs.
-- **Support and success teams** who want one queue for chat, email, and widget conversations, with a person always able to step in.
+- **Support and success teams** who want one queue for chat, email, and AI Chat conversations, with a person always able to step in.
 - **Course, membership, and creator businesses** who want members to get answers from their own material at any hour.
 
 ## Capabilities
@@ -55,7 +55,7 @@ Connect the places your community already asks. Select a logo to open its setup 
 | Feature | What it does |
 | --- | --- |
 | [AI deflection](/docs/product/ai-deflection) | Sends qualifying answers automatically when enabled for a channel. |
-| Multi-channel ingest | Collects questions from Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and a website widget. |
+| Multi-channel ingest | Collects questions from Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and AI Chat on your website. |
 | [Knowledge base](/docs/product/knowledge-base) | Imports URLs, files, GitHub content, Notion pages, and promoted resolutions. |
 | [Knowledge gaps](/docs/product/knowledge-gaps) | Identifies questions that may need better documentation; Pro and Enterprise. |
 | [Human escalation](/docs/product/escalation) | Routes follow-up notifications to configured recipients; Pro and Enterprise. |
@@ -63,7 +63,7 @@ Connect the places your community already asks. Select a logo to open its setup 
 | [Simulation mode](/docs/product/simulation) | Tests the answer workflow without sending live replies; Pro and Enterprise. |
 | [Ticket list](/docs/product/tickets) | Collects requests, drafts, replies, and status in one queue. |
 | Multi-provider AI | Uses your supported provider account; custom endpoints require Enterprise or self-hosting. |
-| [Website widget](/docs/product/chat-widget) | Adds support chat and lead capture to your site. |
+| [AI Chat](/docs/product/ai-chat) | Adds support chat and lead capture to your site. |
 | Billing | Hosted plans with a monthly AI reply allowance, or a self-hosted edition without subscription fees. |
 
 ## Ingest channels
@@ -77,7 +77,7 @@ Connect the places your community already asks. Select a logo to open its setup 
 | GitHub | GitHub App webhook | Issues, issue comments, Discussions, discussion comments |
 | Telegram | Webhook via bot token | Messages in configured chats |
 | Email | Provider-agnostic inbound webhook | Any inbound email forwarded to the webhook URL |
-| Website widget | Embeddable `<script>` tag | Widget chat sessions |
+| AI Chat | Embeddable `<script>` tag | AI Chat sessions |
 | Google Chat | Connect-code space pairing | Messages in the paired space |
 
 Channels that deliver events by webhook all follow the flow described in [Webhooks](/docs/reference/webhooks).
@@ -85,7 +85,7 @@ Channels that deliver events by webhook all follow the flow described in [Webhoo
 ## Choose a deployment
 
 <Cards>
-  <Card icon="Cloud" title="Cloud" href="/docs/quickstart-cloud">Sign in with Google for a 14-day free trial of every feature. No card is required. AI usage is included up to a limit; connect your own model provider to remove it, and that provider bills you directly.</Card>
+  <Card icon="Cloud" title="Cloud" href="/docs/quickstart-cloud">Sign in with Google or GitHub for a 14-day free trial of every feature. No card is required. AI usage is included up to a limit; connect your own model provider to remove it, and that provider bills you directly.</Card>
   <Card icon="Server" title="Self-hosted" href="/docs/quickstart-self-host">Operate the application and channel services on your infrastructure under AGPL-3.0. Your team manages setup, backups, updates, and the services you connect. External model and channel providers still process relevant content.</Card>
 </Cards>
 

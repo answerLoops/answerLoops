@@ -19,7 +19,7 @@ Set variables in your `.env` file (local) or in your hosting provider's environm
 </Callout>
 
 <Cards>
-  <Card icon="Server" title="Required for every install" href="#core-required">Database, session secret, public URL, encryption key, and Google sign-in.</Card>
+  <Card icon="Server" title="Required for every install" href="#core-required">Database, session secret, public URL, encryption key, and sign-in credentials.</Card>
   <Card icon="Sparkles" title="AI provider" href="#ai-providers">An OpenAI key powers drafts and search out of the box.</Card>
   <Card icon="MessageSquare" title="Channels" href="#discord">Discord, Slack, Google Chat, GitHub, Telegram and email.</Card>
 </Cards>
@@ -40,17 +40,22 @@ Set variables in your `.env` file (local) or in your hosting provider's environm
 
 ### Sign-in (required)
 
-Google is the only sign-in provider answerLoops configures. Both variables are required.
+Sign-in methods are configurable. Configure at least one provider (Google, GitHub, or both). If neither is configured, the sign-in page displays a setup notice instead of buttons.
 
 | Variable | Description |
 |---|---|
 | `AUTH_GOOGLE_ID` | Google OAuth client ID |
 | `AUTH_GOOGLE_SECRET` | Google OAuth client secret |
+| `AUTH_GITHUB_ID` | GitHub OAuth client ID |
+| `AUTH_GITHUB_SECRET` | GitHub OAuth client secret |
 
-Callback URL to register: `https://<your-domain>/api/auth/callback/google`
+Callback URLs to register:
+
+- Google: `https://<your-domain>/api/auth/callback/google`
+- GitHub: `https://<your-domain>/api/auth/callback/github`
 
 <Callout type="info">
-  `DISCORD_CLIENT_ID` and `SLACK_CLIENT_ID` below are separate: they power the "connect a Discord server" and "Add to Slack" flows inside the product, not sign-in. There is no Discord, Slack or GitHub provider for dashboard sign-in.
+  `DISCORD_CLIENT_ID` and `SLACK_CLIENT_ID` below are separate: they power the "connect a Discord server" and "Add to Slack" flows inside the product, not sign-in. Similarly, the GitHub App settings (`GITHUB_APP_ID`, etc.) connect repositories for documentation sync and issue tracking, while `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET` power dashboard sign-in via a GitHub OAuth App.
 </Callout>
 
 ### Networking
@@ -61,19 +66,19 @@ Callback URL to register: `https://<your-domain>/api/auth/callback/google`
 | `ORIGIN_VERIFY_SECRET` | Optional. A shared secret between your CDN or edge proxy and the app. Requires a matching rule at the edge; see the [self-hosting guide](/docs/self-hosting/environment-variables) |
 | `TRUST_CLOUDFLARE_IP_HEADER` | Optional, self-hosted only. Set to `true` when the app can be reached only through Cloudflare, so visitor addresses are read from Cloudflare's `CF-Connecting-IP` header. Without it, addresses come from `X-Forwarded-For` as set by `TRUST_PROXY_HOPS`, which also works behind Cloudflare. Not needed when `ORIGIN_VERIFY_SECRET` is set |
 
-### Website widget limits
+### AI Chat limits
 
-Optional, and mainly for self-hosted instances. Each sets one of the website widget's [rate limits](/docs/product/chat-widget#rate-limits-and-input-caps); leave it unset for the default. A value that is not a whole number from 1 to 1,000,000 is ignored.
+Optional, and mainly for self-hosted instances. Each sets one of AI Chat's [rate limits](/docs/product/ai-chat#rate-limits-and-input-caps); leave it unset for the default. A value that is not a whole number from 1 to 1,000,000 is ignored.
 
 | Variable | Default | What it limits |
 |---|---|---|
-| `WIDGET_LIMIT_PER_VISITOR_PER_MINUTE` | `20` | Chat requests per visitor address, per widget |
-| `WIDGET_LIMIT_PER_WIDGET_PER_MINUTE` | `100` | Chat requests per widget, across all visitors |
-| `WIDGET_LIMIT_PER_ADDRESS_PER_MINUTE` | `60` | Any widget chat request from one address |
+| `WIDGET_LIMIT_PER_VISITOR_PER_MINUTE` | `20` | Chat requests per visitor address, per embed token |
+| `WIDGET_LIMIT_PER_WIDGET_PER_MINUTE` | `100` | Chat requests per embed token, across all visitors |
+| `WIDGET_LIMIT_PER_ADDRESS_PER_MINUTE` | `60` | Any AI Chat request from one address |
 | `WIDGET_LIMIT_PER_WORKSPACE_PER_HOUR` | `500` | Answers per workspace per hour |
-| `WIDGET_LIMIT_PER_WORKSPACE_PER_DAY` | `3000` | Answers per workspace per day. Workspace owners can set a lower daily limit in **Settings → Widget**, never a higher one |
-| `WIDGET_LIMIT_LOADS_PER_ADDRESS_PER_MINUTE` | `30` | Widget panel loads per visitor address |
-| `WIDGET_LIMIT_LOADS_PER_WIDGET_PER_MINUTE` | `600` | Widget panel loads per widget |
+| `WIDGET_LIMIT_PER_WORKSPACE_PER_DAY` | `3000` | Answers per workspace per day. Workspace owners can set a lower daily limit on the **AI Chat** page, never a higher one |
+| `WIDGET_LIMIT_LOADS_PER_ADDRESS_PER_MINUTE` | `30` | Chat panel loads per visitor address |
+| `WIDGET_LIMIT_LOADS_PER_WIDGET_PER_MINUTE` | `600` | Chat panel loads per embed token |
 
 ### Public URLs and multi-domain
 
@@ -102,11 +107,11 @@ Optional, and mainly for self-hosted instances. Each sets one of the website wid
   The selected provider must have its corresponding environment API key configured. These server-wide chat defaults are used only when a workspace has not configured its own provider and key. Workspace settings in **Settings → AI Model** take precedence. xAI and OpenAI-compatible providers remain configurable per workspace. Embeddings continue to use the existing OpenAI configuration and must produce 1536-dimension vectors.
 </Callout>
 
-### Widget chat runtime
+### AI Chat runtime
 
 | Variable | Description |
 |---|---|
-| `COPILOTKIT_TELEMETRY_DISABLED` | Optional. Opts the widget chat runtime out of its telemetry ping. Defaults to `true`; set to `false` to opt back in |
+| `COPILOTKIT_TELEMETRY_DISABLED` | Optional. Opts the AI Chat runtime out of its telemetry ping. Defaults to `true`; set to `false` to opt back in |
 
 ### Knowledge-base crawling
 
@@ -226,7 +231,7 @@ npx web-push generate-vapid-keys
 | Variable | Description |
 |---|---|
 | `CLOUDFLARE_WEB_ANALYTICS` | Optional. Set to `true` to allow Cloudflare Web Analytics on pages. Read when the config loads, so set it where the build runs |
-| `SITE_CHAT_WIDGET_ID` | Optional. The public name or token of a workspace's chat widget, shown as a chat assistant on the built-in `/docs` pages and on the marketing site's home and pricing pages. Read when each page is requested, so it needs no rebuild. Nothing renders without it; leave it unset on a self-hosted install |
+| `SITE_CHAT_WIDGET_ID` | Optional. The public name or embed token of a workspace's AI Chat, shown as a chat assistant on the built-in `/docs` pages and on the marketing site's home and pricing pages. Read when each page is requested, so it needs no rebuild. Nothing renders without it; leave it unset on a self-hosted install |
 | `ALLOW_PRIVATE_OUTBOUND_URLS` | Development only. Set to `true` to let outbound fetches reach private addresses; ignored when `NODE_ENV=production` |
 | `MOCK_EXTERNALS` | Test suites only. Replaces external services with in-process fakes; a production process refuses to run with it set |
 
