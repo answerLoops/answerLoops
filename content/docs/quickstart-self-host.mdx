@@ -1,50 +1,206 @@
 ---
 title: Self-host quickstart
-description: Run answerLoops on your own infrastructure with Docker.
+description: Run answerLoops on your own infrastructure with one command. The installer starts the published Docker image with a bundled Postgres, or uses your own database.
 icon: Terminal
 ---
 
 Use this guide to operate answerLoops on infrastructure you manage. You will configure the application, database, authentication, model services, and channel connections. External model providers and connected platforms still process relevant content; review those services separately from the application’s hosting location.
 
-This is the fast path: one machine, Docker, and the minimum configuration. The [self-hosting guide](/docs/self-hosting/prerequisites) covers everything after it, including every environment variable, channel setup, production deployment, and upgrades.
+This is the fast path: one machine, Docker, and one command. The [self-hosting guide](/docs/self-hosting/prerequisites) covers everything after it, including every environment variable, channel setup, production deployment, and upgrades.
 
 If you'd rather skip all of this, the [cloud quickstart](/docs/quickstart-cloud) gets you the same product with none of the infrastructure.
 
 <Tip>
-  Using Claude Code? [Install the `answerloops-setup` skill](/docs/integrations/agent-skills) and have your agent run this guide for you — it checks prerequisites, scaffolds `.env`, and confirms the instance is actually healthy before handing back.
-
-  No agent? Run `npx @answerloops/agent-sdk setup` directly — same checks, same steps, plain Node CLI, no Claude Code required.
+  Using Claude Code? [Install the `answerloops-setup` skill](/docs/integrations/agent-skills) and have your agent run this guide for you. It runs the same installer, collects the values it asks for, and confirms the instance is healthy before handing back.
 </Tip>
 
 ## Before you start
 
-You need Node.js, Docker with Compose, pnpm, an AI provider key, and a Google OAuth client or GitHub OAuth App. The [prerequisites page](/docs/self-hosting/prerequisites) has the required versions and a list of accounts to set up first. To create either sign-in method, follow [OAuth setup](/docs/self-hosting/oauth).
+You need:
+
+- **Git**, to clone the repository.
+- **Docker with Compose v2.** Docker Desktop includes Compose; on Linux, install the Compose plugin.
+- **Node.js 18 or newer**, to run the installer with `npx`.
+- **A Google OAuth client or a GitHub OAuth App**, because that is how you sign in. Follow [OAuth setup](/docs/self-hosting/oauth).
+- **An AI provider key.** An OpenAI key is the simplest start. See [Prerequisites](/docs/self-hosting/prerequisites#accounts-and-keys).
+
+You do not need your own Postgres. If you don't give the installer one, it runs a database for you alongside the app.
 
 ## The flow at a glance
 
 Here is the whole flow in one picture; each step is spelled out below.
 
 <Mermaid
-  caption="Install flow: clone the repo, copy .env.example to .env, then start Docker Compose, which runs the app, the bot, and Postgres. Open the app in your browser at localhost port 3000."
+  caption="Install flow: the installer checks git and Docker, clones the repository, writes .env with generated secrets, then either uses your DATABASE_URL or sets up a bundled Postgres. It starts the stack with Docker Compose and waits for the health check before you sign in."
   chart={`flowchart TD
-  Clone["Clone the repo"] --> Env["Copy .env.example to .env"]
-  Env --> Compose["Run docker compose up --build"]
-  Compose --> App["app: dashboard and API"]
-  Compose --> Bot["bot: Discord and Slack listener"]
-  Compose --> DB[("postgres: database")]
-  App -->|migrations run on start| DB
-  Bot -->|hands what it hears to the app| App
-  Bot --> DB
-  App -->|"open port 3000"| Browser["Your browser"]`} />
+  Run["npx @answerloops/agent-sdk setup"] --> Check["Check git and Docker Compose"]
+  Check --> Clone["Clone the repo, unless you are already in one"]
+  Clone --> Env["Write .env: generate AUTH_SECRET and ENCRYPTION_KEY"]
+  Env --> Q{"DATABASE_URL set?"}
+  Q -->|"no"| Bundled["Bundled Postgres: generate POSTGRES_PASSWORD"]
+  Q -->|"yes"| Own["Use your database"]
+  Bundled --> Start["docker compose up -d"]
+  Own --> Start
+  Start --> App["app: dashboard and API"]
+  Start --> Bot["bot: background jobs, Discord and Slack"]
+  Start -.->|"bundled only"| DB[("postgres: answerloops_pgdata volume")]
+  App --> Health["Wait for /api/health"]
+  Health --> Browser["Sign in at AUTH_URL"]`} />
 
-## 1. Clone the repo
+## 1. Run the installer
+
+```bash
+npx @answerloops/agent-sdk setup
+```
+
+Run it from the folder you want the install in. It clones into `./answerLoops`, or uses the checkout you are already in. Step by step, it:
+
+<Steps>
+  <Step>
+    **Checks prerequisites.** It confirms git and Docker with Compose v2 are installed, and stops with a link for anything missing.
+  </Step>
+  <Step>
+    **Gets the code.** It clones the repository unless the current folder (or the `--dir` folder) is already a checkout. Only the compose files and your `.env` are used; the app itself runs from the published image, so nothing is built.
+  </Step>
+  <Step>
+    **Writes `.env` with generated secrets.** `AUTH_SECRET` and `ENCRYPTION_KEY` are generated with real randomness and written to `.env`. They are never printed.
+  </Step>
+  <Step>
+    **Chooses the database.** If `DATABASE_URL` is set, in `.env` or exported in your shell, it uses that database. If not, it sets up a bundled Postgres: it generates `POSTGRES_PASSWORD`, points `DATABASE_URL` at the bundled database, and records the choice as `ANSWERLOOPS_BUNDLED_DB=true`. It tells you which one it picked.
+  </Step>
+  <Step>
+    **Checks the values only you can provide.** If `AUTH_URL` is missing, or neither the Google nor the GitHub sign-in pair is complete, it lists them and stops. See [step 2](#2-add-the-values-it-asks-for).
+  </Step>
+  <Step>
+    **Starts the stack and waits for it.** It runs Docker Compose with the published image (plus the bundled database, if it chose one), then polls `/api/health` until the app answers. The first run takes as long as the image download.
+  </Step>
+</Steps>
+
+| Option | What it does |
+|---|---|
+| `--dir <path>` | Clone into this folder instead of `./answerLoops` |
+| `--external-db` | Never bundle a database. Without `DATABASE_URL`, stop and say what to add |
+| `--with-skills` | Also install the Claude Code setup and operate skills into `./.claude/skills/` |
+
+## 2. Add the values it asks for
+
+On the first run, the installer stops and lists what it can't make up for you. Add them to `.env` in the cloned folder (or export them in your shell; the installer copies them into `.env`), then run the same command again from that folder:
+
+```dotenv
+# The address you will open answerLoops at
+AUTH_URL=http://localhost:3000
+
+# Sign-in (Google or GitHub; the sign-in page shows no button without credentials)
+AUTH_GOOGLE_ID=<your-google-oauth-client-id>
+AUTH_GOOGLE_SECRET=<your-google-oauth-client-secret>
+# Or GitHub sign-in:
+# AUTH_GITHUB_ID=<your-github-oauth-client-id>
+# AUTH_GITHUB_SECRET=<your-github-oauth-client-secret>
+
+# AI (required for deflection and KB search; or save a key per workspace in Settings)
+OPENAI_API_KEY=<your-openai-api-key>
+```
+
+Register `{AUTH_URL}/api/auth/callback/google` as the redirect URI on your Google client, or `{AUTH_URL}/api/auth/callback/github` as the callback URL on your GitHub OAuth App. For a local install those are `http://localhost:3000/api/auth/callback/google` and `http://localhost:3000/api/auth/callback/github`. The installer keeps everything it already wrote, including your generated secrets and database password, and only reports what is still missing.
+
+<Note>
+  This project uses **Auth.js v5**. The env vars are `AUTH_URL` and `AUTH_SECRET` — not `NEXTAUTH_URL` / `NEXTAUTH_SECRET`.
+</Note>
+
+The full [environment variables reference](/docs/reference/environment-variables) lists every option.
+
+### Bundled database or your own
+
+<Tabs items={['Bundled Postgres', 'Your own Postgres']}>
+  <Tab value="Bundled Postgres">
+    This is what you get when `DATABASE_URL` is not set. The installer adds a `postgres` service running `pgvector/pgvector:pg16`, which includes the `pgvector` extension answerLoops needs. Its data lives in the `answerloops_pgdata` Docker volume, so it survives restarts and upgrades.
+
+    - The database publishes no port on your machine. The app and bot reach it as `postgres` inside Docker; use `docker compose exec` to look inside (see [step 4](#4-verify-it-works)).
+    - `POSTGRES_PASSWORD` in `.env` is the database password. The volume was created with it, so keep it and never change it.
+    - Every later run reads `ANSWERLOOPS_BUNDLED_DB=true` from `.env` and keeps the same database, so re-running the installer is safe.
+    - Backups are yours to take. See [Upgrading](/docs/self-hosting/upgrading#upgrade) for the `pg_dump` command.
+  </Tab>
+  <Tab value="Your own Postgres">
+    Set `DATABASE_URL` before the first run, in `.env` or exported in your shell:
+
+    ```dotenv
+    DATABASE_URL=postgresql://<user>:<password>@<your-db-host>:5432/<database>
+    ```
+
+    The database needs the `pgvector` extension. Run `CREATE EXTENSION vector;` once in it before starting, as described in [Prerequisites](/docs/self-hosting/prerequisites#tools-and-services-you-need). If the connection goes through a pooler, also set `DIRECT_DATABASE_URL`.
+
+    To make sure the installer never starts a database of its own, pass `--external-db`. It then stops and asks for `DATABASE_URL` instead of bundling one.
+  </Tab>
+</Tabs>
+
+<Warning>
+  Never run `docker compose down -v` — this deletes your database volume and all data.
+  Use `docker compose down` (no `-v`) to stop without data loss.
+</Warning>
+
+## 3. Create your account
+
+When the installer prints that your instance is live, open your `AUTH_URL` (for example [http://localhost:3000](http://localhost:3000)) and sign in with Google or GitHub. On first login you'll see the onboarding wizard:
+
+1. **Connect your community** — Discord 1-click invite, Slack token, or skip
+2. **Seed your knowledge base** — drag-drop docs files or paste a URL
+3. **Configure AI** — verify your API key and pick a model
+4. **Go live** — checklist summary with links to Tickets and KB
+
+## 4. Verify it works
+
+Run these from the cloned folder:
+
+```bash
+# Health check
+curl http://localhost:3000/api/health
+# → {"ok":true}
+```
+
+Database migrations run automatically every time the app starts. To confirm the tables were created:
+
+<Tabs items={['Bundled Postgres', 'Your own Postgres']}>
+  <Tab value="Bundled Postgres">
+    ```bash
+    docker compose -f docker-compose.ghcr.yml -f docker-compose.ghcr.postgres.yml \
+      exec postgres psql -U community -d community -c "\dt"
+    ```
+  </Tab>
+  <Tab value="Your own Postgres">
+    ```bash
+    psql "<your-database-url>" -c "\dt"
+    ```
+  </Tab>
+</Tabs>
+
+## Run, stop, and upgrade
+
+The installer prints the compose command for your install when it finishes. With a bundled database, every compose command needs both files, or the database is left out:
+
+```bash
+# Bundled Postgres
+docker compose -f docker-compose.ghcr.yml -f docker-compose.ghcr.postgres.yml logs app -f
+docker compose -f docker-compose.ghcr.yml -f docker-compose.ghcr.postgres.yml down
+
+# Your own Postgres
+docker compose -f docker-compose.ghcr.yml logs app -f
+docker compose -f docker-compose.ghcr.yml down
+```
+
+To upgrade, back up your database and run `npx @answerloops/agent-sdk setup` again from the cloned folder. It pulls the newest image and keeps the same database choice. [Upgrading](/docs/self-hosting/upgrading) has the full steps, version pinning, and rollback.
+
+## Manual setup (build from source)
+
+Prefer to run Compose yourself? You can skip the installer, configure `.env` by hand, and start the development stack, which builds from your checkout and includes its own Postgres. [Docker setup](/docs/self-hosting/docker) covers the published image and the production build as well.
+
+### Clone the repo
 
 ```bash
 git clone https://github.com/answerLoops/answerLoops.git
 cd answerLoops
 ```
 
-## 2. Configure environment
+### Configure environment
 
 ```bash
 cp .env.example .env
@@ -70,13 +226,9 @@ AUTH_GOOGLE_SECRET=<your-google-oauth-client-secret>
 OPENAI_API_KEY=<your-openai-api-key>
 ```
 
-<Note>
-  This project uses **Auth.js v5**. The env vars are `AUTH_URL` and `AUTH_SECRET` — not `NEXTAUTH_URL` / `NEXTAUTH_SECRET`.
-</Note>
+To generate the two secrets, see [Generating secrets](/docs/self-hosting/prerequisites#generate-your-secrets).
 
-To generate the two secrets, see [Generating secrets](/docs/self-hosting/prerequisites#generate-your-secrets). The full [environment variables reference](/docs/reference/environment-variables) lists every option.
-
-## 3. Start with Docker
+### Start with Docker
 
 Once your `.env` has real values (not the ones above), this one command does the rest:
 
@@ -86,39 +238,16 @@ docker compose up --build
 
 This starts:
 - **app** on `http://localhost:3000`
-- **bot** (Discord/Slack listener) connecting to the app
+- **bot**, which runs the background jobs (knowledge-base syncs, draft retries, Slack polling, lead emails) and connects to Discord once a Discord connection is saved
 - **postgres** on `localhost:5432` (data persisted in a named volume)
 
-Drizzle migrations run automatically on first start — no manual migration step. For published images, pinning a version, logs, and database access, see [Docker setup](/docs/self-hosting/docker).
+Drizzle migrations run automatically on first start — no manual migration step. The default compose file sets the database address itself, so the app and bot use this Postgres whatever `DATABASE_URL` says.
 
 <Callout type="info">
-  This is the development stack: it mounts the source and runs `pnpm dev`, which is the quickest way to try answerLoops. For a deployment that stays up, follow the [production guide](/docs/self-hosting/production).
+  This is the development stack: it mounts the source and runs `pnpm dev`, which is the quickest way to try changes to answerLoops. For a deployment that stays up, use the installer above or follow the [production guide](/docs/self-hosting/production).
 </Callout>
 
-<Warning>
-  Never run `docker compose down -v` — this deletes your database volume and all data.
-  Use `docker compose down` (no `-v`) to stop without data loss.
-</Warning>
-
-## 4. Create your account
-
-Open [http://localhost:3000](http://localhost:3000) and sign in with Google or GitHub. On first login you'll see the onboarding wizard:
-
-1. **Connect your community** — Discord 1-click invite, Slack token, or skip
-2. **Seed your knowledge base** — drag-drop docs files or paste a URL
-3. **Configure AI** — verify your API key and pick a model
-4. **Go live** — checklist summary with links to Tickets and KB
-
-## 5. Verify it works
-
-```bash
-# Health check
-curl http://localhost:3000/api/health
-# → {"ok":true}
-
-# Confirm tables were created
-docker compose exec postgres psql -U community -d community -c "\dt"
-```
+Then [create your account](#3-create-your-account) as above. To check the tables, run `docker compose exec postgres psql -U community -d community -c "\dt"`.
 
 ## Next steps
 

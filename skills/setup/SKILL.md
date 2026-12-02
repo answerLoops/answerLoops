@@ -24,10 +24,12 @@ Does: run `npx @answerloops/agent-sdk setup` (prereq checks, cloning,
 through anything it reports missing.
 
 Does not: create OAuth apps, generate AI provider keys, or invent any secret
-value. `AUTH_SECRET` and `ENCRYPTION_KEY` are safe to generate — the CLI does
-this itself with real randomness. Everything else in `.env`
-(`DATABASE_URL`, `AUTH_URL`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`) comes
-from you, a real value obtained from an external provider's dashboard.
+value. `AUTH_SECRET`, `ENCRYPTION_KEY`, and the bundled database's
+`POSTGRES_PASSWORD` are safe to generate — the CLI does this itself with real
+randomness. Everything else in `.env` (`AUTH_URL`, the Google or GitHub
+OAuth client ID and secret, and `DATABASE_URL` when the user brings their own
+Postgres) comes from you, a real value obtained from an external provider's
+dashboard.
 Never write a placeholder that looks like a real key (no `sk-xxxx...`, no
 fake-looking hex) — if the CLI reports one of these missing, collect the
 real value from the user and add it to `.env` yourself, then re-run.
@@ -41,24 +43,32 @@ npx @answerloops/agent-sdk setup
 ```
 
 This clones the repo (if not already in a checkout), checks Docker + git
-are present, generates `AUTH_SECRET`/`ENCRYPTION_KEY` if absent, and either:
+are present, generates `AUTH_SECRET`/`ENCRYPTION_KEY` if absent, picks the
+database (the `DATABASE_URL` the user gave, or a bundled Postgres when there
+is none — it logs which), and either:
 
 - starts the stack and polls until `/api/health` responds — success, or
-- exits with a clear list of missing required config (`DATABASE_URL`,
-  `AUTH_URL`, and at least one complete OAuth provider pair:
-  `AUTH_GOOGLE_ID`/`AUTH_GOOGLE_SECRET` or `AUTH_GITHUB_ID`/`AUTH_GITHUB_SECRET`)
-  and exactly what each one is.
+- exits with a clear list of missing required config (`AUTH_URL`, at least
+  one complete OAuth provider pair — `AUTH_GOOGLE_ID`/`AUTH_GOOGLE_SECRET` or
+  `AUTH_GITHUB_ID`/`AUTH_GITHUB_SECRET` — plus `DATABASE_URL` only under
+  `--external-db`) and exactly what each one is.
+
+Before the first run, ask whether the user wants to bring their own Postgres.
+If yes, put their real `DATABASE_URL` in `.env` (or export it) first, and
+pass `--external-db` so a missing value stops the run instead of bundling a
+database. If no, run it as is: the CLI generates `POSTGRES_PASSWORD`, writes
+`DATABASE_URL` for the bundled database, and records
+`ANSWERLOOPS_BUNDLED_DB=true` so later runs keep it. Never print or repeat
+`POSTGRES_PASSWORD`, and never change it once the database exists.
 
 ### 2. Fill in whatever it reports missing
 
 For each variable the CLI names:
 
-- `DATABASE_URL` — ask whether the user is bringing their own Postgres
-  (required for this path) or wants a bundled dev Postgres instead (that's
-  `docker-compose.yml`, which builds from source rather than using this
-  CLI's published-image path — point them at
-  `content/docs/self-hosting/docker.mdx` if they want that instead).
-  Confirm the connection string actually works.
+- `DATABASE_URL` — only reported under `--external-db`. Get the user's
+  real connection string for a Postgres with the `pgvector` extension and
+  confirm it actually works. If they would rather not run one, re-run
+  without `--external-db` to use the bundled database.
 - `AUTH_URL` — the public URL they'll reach the instance at
   (`http://localhost:3000` for local, or their real domain).
 - `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` or `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` —
@@ -80,10 +90,15 @@ it now or later. Don't block on optional channels.
 
 ### 3. If it times out waiting for health
 
-Don't guess — pull logs and show the user the actual failure:
+Don't guess — pull logs and show the user the actual failure. The CLI
+prints the exact command for this install; with the bundled database it
+needs both compose files:
 
 ```bash
+# Your own Postgres
 docker compose -f docker-compose.ghcr.yml logs app -f
+# Bundled Postgres (ANSWERLOOPS_BUNDLED_DB=true in .env)
+docker compose -f docker-compose.ghcr.yml -f docker-compose.ghcr.postgres.yml logs app -f
 ```
 
 Common causes are a bad `DATABASE_URL`, a missing required env var, or a
@@ -92,7 +107,7 @@ port already in use on 3000.
 ### 4. Hand off
 
 Once healthy, tell the user their instance is live at `{AUTH_URL}`, sign in
-with Google, and complete the in-app onboarding. If they also want their
+with Google or GitHub, and complete the in-app onboarding. If they also want their
 agent to use the running instance via MCP, either run
 `npx @answerloops/agent-sdk skills answerloops-operate` or point them at
 `skills/operate`.
@@ -100,7 +115,10 @@ agent to use the running instance via MCP, either run
 ## Safety notes
 
 - Never run `docker compose down -v` — the `-v` flag deletes the named
-  Postgres volume and every article, ticket, and org setting with it. If the
+  Postgres volume (`answerloops_pgdata` for a bundled-database install) and
+  every article, ticket, and org setting with it. To upgrade, re-run
+  `npx @answerloops/agent-sdk setup` from the checkout; it keeps the same
+  database. If the
   user asks to "reset" or "start over," confirm they specifically mean
   deleting all data before running anything with `-v`.
 - Never commit `.env` — it's already gitignored in this repo; don't override

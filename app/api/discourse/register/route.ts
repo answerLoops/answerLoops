@@ -29,8 +29,9 @@ interface WebHooksList {
 }
 
 export async function POST(req: NextRequest) {
-  const access = await requireOrgAccess()
-  if (!access.ok) return Response.json({ error: access.error }, { status: 401 })
+  // Owners and admins only, like the other integration settings.
+  const access = await requireOrgAccess(['owner', 'admin'])
+  if (!access.ok) return Response.json({ error: access.error }, { status: access.error === 'Unauthorized' ? 401 : 403 })
 
   const orgId = access.orgId
   const integration = await getIntegration(orgId, 'discourse')

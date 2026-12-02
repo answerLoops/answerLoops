@@ -18,15 +18,20 @@ import { isCustomPriced } from '@/lib/marketing/pricing'
 import { INCLUDED_AI_POINTS, TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
 import { marketingSiteEnabled } from '@/lib/site'
 import {
+  HOME_INTRO,
   ORGANIZATION_ID,
   PRODUCT_DESCRIPTION,
   PRODUCT_HEADLINE,
-  PRODUCT_TAGLINE,
   SOFTWARE_ID,
 } from '@/lib/site-identity'
 import { ArrowRight, MessageCircle, Terminal, Users, GraduationCap, Headphones, Palette, MessagesSquare } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
+// The benefit phrase in the headline is drawn in the wordmark's teal. The product
+// name stays plain text, in the line underneath, so it never competes with the
+// wordmark in the nav.
+const HEADLINE_ACCENT = 'More Valuable'
+const [HEADLINE_BEFORE, HEADLINE_AFTER] = PRODUCT_HEADLINE.split(HEADLINE_ACCENT)
 const PAGE_TITLE = 'answerLoops: AI answers for your community, from your own docs'
 // Names the product and what it does, so the title, description and schema
 // describe one subject. The H1 and the visible tagline carry the positioning.
@@ -146,10 +151,12 @@ export default function LandingPage() {
         <div className="marketing-container marketing-home-grid home-hero-stacked">
           <div className="home-hero-copy">
             <h1>
-              {PRODUCT_HEADLINE}
+              {HEADLINE_BEFORE}
+              <span className="home-heading-accent">{HEADLINE_ACCENT}</span>
+              {HEADLINE_AFTER}
             </h1>
             <p className="marketing-intro">
-              {PRODUCT_TAGLINE}
+              {HOME_INTRO}
             </p>
             <div className="marketing-actions">
               <Link
@@ -392,7 +399,7 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
-      <TrialCta />
+      <TrialCta showTrialNote={false} />
     </MarketingPage>
   )
 }

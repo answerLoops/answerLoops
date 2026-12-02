@@ -134,8 +134,9 @@ describe('Agent SDK — ensureEnv OAuth credentials validation', () => {
     exitSpy.mockRestore()
   })
 
-  it('rejects configuration missing DATABASE_URL or AUTH_URL even if OAuth is present', () => {
+  it('rejects configuration missing AUTH_URL even if OAuth is present', () => {
     const envContent = [
+      'DATABASE_URL=postgresql://user:pass@localhost:5432/db',
       'AUTH_GITHUB_ID=<github-client-id>',
       'AUTH_GITHUB_SECRET=<github-client-secret>',
     ].join('\n')

@@ -9,7 +9,7 @@ import { runMigrations } from '@/lib/db/migrate'
 const state = vi.hoisted(() => ({ getDb: vi.fn() }))
 vi.mock('@/lib/db/drizzle', () => state)
 
-const migrationName = '0098_users_provider_account_unique.sql'
+const migrationName = '0100_users_provider_account_unique.sql'
 const migrations = fs.readdirSync(path.resolve('drizzle')).filter((file) => file.endsWith('.sql')).sort()
 const migrationSql = fs.readFileSync(path.resolve('drizzle', migrationName), 'utf8')
 const url = process.env.TEST_ACTIVITY_DATABASE_URL
@@ -19,9 +19,9 @@ describe('Provider identity migration ordering and schema agreement', () => {
     expect(import.meta.url).toMatch(/\.postgres\.test\.ts$/)
     expect(fs.readFileSync('.github/workflows/ci.yml', 'utf8')).toContain('tests/unit/*.postgres.test.ts')
   })
-  it('keeps 0098 after the upstream retry-limit migration without reusing its number', () => {
-    expect(migrations.indexOf(migrationName)).toBe(migrations.indexOf('0097_ai_draft_retry_limit.sql') + 1)
-    expect(migrations.filter((file) => file.startsWith('0098_'))).toEqual([migrationName])
+  it('keeps 0100 after the upstream bubble-side migration without reusing its number', () => {
+    expect(migrations.indexOf(migrationName)).toBe(migrations.indexOf('0099_widget_bubble_side.sql') + 1)
+    expect(migrations.filter((file) => file.startsWith('0100_'))).toEqual([migrationName])
     expect(migrations.filter((file) => file.endsWith('_users_provider_account_unique.sql'))).toEqual([migrationName])
   })
 

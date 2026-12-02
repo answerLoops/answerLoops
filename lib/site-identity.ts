@@ -6,6 +6,11 @@ export const WEBSITE_ID = 'https://answerloops.com/#website'
 export const SOFTWARE_ID = 'https://answerloops.com/#software'
 
 export const PRODUCT_HEADLINE = 'Make Your Community More Valuable to Members'
+/**
+ * The line under the home page H1. It is the tagline with the product named
+ * first, so the hero says what answerLoops is right under the headline.
+ */
+export const HOME_INTRO = 'answerLoops turns your existing knowledge into trusted answers that keep members engaged.'
 export const PRODUCT_TAGLINE = 'Turn your existing knowledge into trusted answers that keep members engaged.'
 /**
  * What answerLoops is, in one place: the home page description and the

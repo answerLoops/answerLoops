@@ -11,7 +11,8 @@ vi.mock('next/navigation', () => ({
 
 import LandingPage from '@/app/page'
 import { PageSchema } from '@/components/marketing/page-schema'
-import { ORGANIZATION_ID, PRODUCT_HEADLINE } from '@/lib/site-identity'
+import { HOME_INTRO, ORGANIZATION_ID, PRODUCT_HEADLINE } from '@/lib/site-identity'
+import { TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
 import { ORDERED_PLANS } from '@/lib/billing/plans'
 import { isCustomPriced } from '@/lib/marketing/pricing'
 
@@ -92,12 +93,14 @@ describe('home page copy', () => {
     }
   })
 
-  it('says the trial note once in the body, leaving the hero and closing call to action to carry it', () => {
+  it('says the trial note once, under the hero button', () => {
     const { container } = render(<LandingPage />)
-    const note = 'No card required. Every feature is free for 14 days, with no obligation.'
+    const notes = [...container.querySelectorAll('p')].filter((p) => p.textContent === TRIAL_CTA_NOTE)
+    expect(notes).toHaveLength(1)
+    expect(notes[0].closest('.marketing-home-hero')).not.toBeNull()
     const midCta = container.querySelector('.mid-cta')?.textContent ?? ''
-    expect(midCta).not.toContain(note)
     expect(midCta).toContain('review the first drafts before anything is sent')
+    expect(container.querySelector('.marketing-cta a[href]')).not.toBeNull()
   })
 
   it('keeps the meta description within 170 characters', async () => {
@@ -110,11 +113,19 @@ describe('home page copy', () => {
 })
 
 describe('home page structured data facts', () => {
-  it('names the page with its visible headline', () => {
+  it('names the page with its visible headline, accenting the benefit', () => {
     const { container } = render(<LandingPage />)
     const page = nodeOfType(graphNodes(container), 'WebPage')
     expect(page.name).toBe(PRODUCT_HEADLINE)
     expect(container.querySelector('h1')?.textContent).toBe(PRODUCT_HEADLINE)
+    expect(container.querySelector('h1 .home-heading-accent')?.textContent).toBe('More Valuable')
+  })
+
+  it('names the product in the first line under the headline', () => {
+    const { container } = render(<LandingPage />)
+    const intro = container.querySelector('.marketing-home-hero .marketing-intro')?.textContent
+    expect(intro).toBe(HOME_INTRO)
+    expect(intro?.startsWith('answerLoops ')).toBe(true)
   })
 
   it('gives the home page no breadcrumb trail, since it is the root of every trail', () => {

@@ -44,6 +44,11 @@ function finishRun() {
   advance(2600)
 }
 
+// The diagram opens paused on its last step; motion starts on play.
+function play() {
+  fireEvent.click(screen.getByRole('button', { name: 'Play diagram animation' }))
+}
+
 function setReducedMotion(matches: boolean) {
   Object.defineProperty(preference, 'matches', {
     value: matches,
@@ -87,14 +92,53 @@ describe('answer loop overview', () => {
       expect(screen.getByRole('heading', { name: title })).toBeVisible()
     }
     expect(screen.getByText('Turn useful answers into guides for future questions')).toBeVisible()
-    for (const { name, href } of MARKETED_CHANNELS) {
-      expect(screen.getByRole('link', { name })).toHaveAttribute('href', href)
+    // Channels are shown as labels, not links, so the hero's only actions are
+    // the trial button and the example picker.
+    for (const { name } of MARKETED_CHANNELS) {
+      expect(screen.getByText(name)).toBeVisible()
     }
+    expect(screen.queryAllByRole('link')).toHaveLength(0)
     expect(document.getElementById('integrations')).not.toBeNull()
+    expect(screen.getByRole('group', { name: 'Supported channels' })).toHaveAttribute('id', 'integrations')
+  })
+
+  it('opens paused on the last step, with the whole example shown and the reply card and loop highlighted', () => {
+    render(<AnswerLoopOverview />)
+
+    expect(stepStates()).toEqual(['done', 'done', 'done', 'active'])
+    expect(returnState()).toBe('active')
+    expect(examplesShown()).toEqual(['true', 'true', 'true', 'true'])
+    expect(screen.getByText('Member gets a link to the replay')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Play diagram animation' })).toBeVisible()
+    expect(vi.getTimerCount()).toBe(0)
+    // Paused, highlights settle at once instead of fading in.
+    expect(document.querySelector('.loop-overview')).not.toHaveAttribute('data-playing')
+
+    advance(20000)
+    expect(stepStates()).toEqual(['done', 'done', 'done', 'active'])
+  })
+
+  it('switches between the finished examples with the picker while paused', () => {
+    render(<AnswerLoopOverview />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Docs don’t cover it' }))
+    expect(pressedRun()).toEqual(['Docs don’t cover it'])
+    expect(stepStates()).toEqual(['done', 'done', 'done', 'active'])
+    expect(examplesShown()).toEqual(['true', 'true', 'true', 'true'])
+    expect(screen.getByText('Your team can pick up the question')).toBeVisible()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Answered from docs' }))
+    expect(pressedRun()).toEqual(['Answered from docs'])
+    expect(stepStates()).toEqual(['done', 'done', 'done', 'active'])
+    expect(screen.getByText('Member gets a link to the replay')).toBeVisible()
+    advance(20000)
+    expect(stepStates()).toEqual(['done', 'done', 'done', 'active'])
   })
 
   it('highlights each step in order, then the loop back into the docs, then restarts', () => {
     render(<AnswerLoopOverview />)
+    play()
+    expect(document.querySelector('.loop-overview')).toHaveAttribute('data-playing', 'true')
 
     expect(stepStates()).toEqual(['active', 'idle', 'idle', 'idle'])
     expect(returnState()).toBe('idle')
@@ -118,6 +162,7 @@ describe('answer loop overview', () => {
 
   it('reveals the worked example one step at a time', () => {
     render(<AnswerLoopOverview />)
+    play()
 
     expect(examplesShown()).toEqual(['true', 'false', 'false', 'false'])
     expect(
@@ -140,6 +185,7 @@ describe('answer loop overview', () => {
 
   it('alternates to the held-back example after each full pass', () => {
     render(<AnswerLoopOverview />)
+    play()
     expect(pressedRun()).toEqual(['Answered from docs'])
 
     finishRun()
@@ -160,6 +206,7 @@ describe('answer loop overview', () => {
 
   it('switches examples and restarts from the first step when a run is picked', () => {
     render(<AnswerLoopOverview />)
+    play()
     steps(2)
     expect(stepStates()).toEqual(['done', 'done', 'active', 'idle'])
 
@@ -180,6 +227,7 @@ describe('answer loop overview', () => {
 
   it('stops advancing while paused and resumes on play', () => {
     render(<AnswerLoopOverview />)
+    play()
     fireEvent.click(screen.getByRole('button', { name: 'Pause diagram animation' }))
     advance(10000)
     expect(stepStates()).toEqual(['active', 'idle', 'idle', 'idle'])
@@ -191,6 +239,7 @@ describe('answer loop overview', () => {
 
   it('shows the whole example while paused, including after picking a run', () => {
     render(<AnswerLoopOverview />)
+    play()
     expect(examplesShown()).toEqual(['true', 'false', 'false', 'false'])
 
     fireEvent.click(screen.getByRole('button', { name: 'Pause diagram animation' }))
@@ -206,7 +255,8 @@ describe('answer loop overview', () => {
     expect(screen.getByText('No guide covers the guest policy')).toBeVisible()
     expect(screen.getByText('Your team can pick up the question')).toBeVisible()
     advance(10000)
-    expect(stepStates()).toEqual(['active', 'idle', 'idle', 'idle'])
+    // A pick while paused shows that example finished, on the reply card.
+    expect(stepStates()).toEqual(['done', 'done', 'done', 'active'])
 
     // Playing again goes back to revealing one step at a time.
     fireEvent.click(screen.getByRole('button', { name: 'Play diagram animation' }))
@@ -218,6 +268,7 @@ describe('answer loop overview', () => {
   it('does not advance while the tab is hidden', () => {
     vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
     render(<AnswerLoopOverview />)
+    play()
     advance(10000)
     expect(stepStates()).toEqual(['active', 'idle', 'idle', 'idle'])
   })
@@ -244,6 +295,7 @@ describe('answer loop overview', () => {
   it('pauses when the tab is hidden and resumes when it becomes visible again', () => {
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
     render(<AnswerLoopOverview />)
+    play()
     advance(2000)
     expect(stepStates()).toEqual(['done', 'active', 'idle', 'idle'])
 
@@ -258,17 +310,17 @@ describe('answer loop overview', () => {
     expect(stepStates()).toEqual(['done', 'done', 'active', 'idle'])
   })
 
-  it('resumes the animation and shows the pause control when reduced motion is turned off', () => {
+  it('returns to the paused last step with a play control when reduced motion is turned off', () => {
     render(<AnswerLoopOverview />)
     setReducedMotion(true)
     expect(stepStates()).toEqual(['static', 'static', 'static', 'static'])
 
     setReducedMotion(false)
-    expect(stepStates()).toEqual(['active', 'idle', 'idle', 'idle'])
+    expect(stepStates()).toEqual(['done', 'done', 'done', 'active'])
+    expect(returnState()).toBe('active')
+    play()
     expect(returnState()).toBe('idle')
-    expect(
-      screen.getByRole('button', { name: 'Pause diagram animation' }),
-    ).toBeVisible()
+    expect(stepStates()).toEqual(['active', 'idle', 'idle', 'idle'])
     advance(2000)
     expect(stepStates()).toEqual(['done', 'active', 'idle', 'idle'])
   })
@@ -279,6 +331,7 @@ describe('answer loop overview', () => {
     const addDocument = vi.spyOn(document, 'addEventListener')
     const removeDocument = vi.spyOn(document, 'removeEventListener')
     const { unmount } = render(<AnswerLoopOverview />)
+    play()
     expect(vi.getTimerCount()).toBeGreaterThan(0)
 
     unmount()

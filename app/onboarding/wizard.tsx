@@ -8,6 +8,7 @@ import { saveDiscordIntegrationAction, saveDiscordGuildChannelsAction, saveSlack
 import { ingestUrlAction } from '@/lib/actions/ingest-url'
 import type { IngestUrlResult } from '@/lib/actions/ingest-url'
 import { getWidgetTokenAction } from '@/lib/actions/widget'
+import { PROVIDER_HOSTS, redirectToProvider } from '@/lib/url/provider-redirect'
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
 
@@ -453,12 +454,9 @@ export function GitHubFlow({ onDone, onBack, connected }: { onDone: () => void; 
     try {
       const res = await fetch('/api/github/install-url?from=onboarding')
       const data = await res.json() as { url?: string; error?: string }
-      if (data.url) {
-        window.location.href = data.url
-      } else {
-        setError(data.error ?? 'Failed to get GitHub install URL')
-        setConnecting(false)
-      }
+      if (data.url && redirectToProvider(data.url, PROVIDER_HOSTS.github)) return
+      setError(data.error ?? 'Failed to get GitHub install URL')
+      setConnecting(false)
     } catch {
       setError('Failed to connect to GitHub')
       setConnecting(false)
@@ -658,12 +656,9 @@ function SlackFlow({ onDone, onBack, slackConnected }: { onDone: () => void; onB
     try {
       const res = await fetch('/api/slack/install?from=onboarding')
       const data = await res.json() as { url?: string; error?: string }
-      if (data.url) {
-        window.location.href = data.url
-      } else {
-        setConnectError(data.error ?? 'Failed to get Slack install URL')
-        setConnecting(false)
-      }
+      if (data.url && redirectToProvider(data.url, PROVIDER_HOSTS.slack)) return
+      setConnectError(data.error ?? 'Failed to get Slack install URL')
+      setConnecting(false)
     } catch {
       setConnectError('Failed to connect to Slack')
       setConnecting(false)

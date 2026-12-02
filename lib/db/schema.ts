@@ -99,6 +99,9 @@ export const orgs = pgTable('orgs', {
   // The chat window's size (migration 0094): NULL means small (the default);
   // only 'medium' and 'large' are stored.
   widgetWindowSize: text('widget_window_size'),
+  // Which bottom corner the bubble sits in (migration 0099): NULL means right
+  // (the default); only 'left' is stored.
+  widgetBubbleSide: text('widget_bubble_side'),
   // When this workspace was last emailed about new website chat leads; limits
   // it to one email per window. See lib/widget/lead-notifications.ts.
   widgetLeadsEmailedAt: timestamp('widget_leads_emailed_at', { withTimezone: true }),
@@ -1460,6 +1463,39 @@ export const rateLimitBuckets = pgTable('rate_limit_buckets', {
   key: text('key').primaryKey(),
   count: integer('count').notNull().default(1),
   resetAt: timestamp('reset_at', { withTimezone: true }).notNull(),
+})
+
+// The occasional prompts owners and admins see on self-hosted installs: a
+// request to star the repository, and later one to share feedback. One row
+// per person per ask ('star' | 'feedback'), so answering one never silences
+// the other. "Not now" (snoozedAt) hides that ask for 60 days; "Don't ask
+// again" (dismissedAt) and following the link (clickedAt) are permanent.
+// lastMoment is the furthest moment of that ask they have been shown; a
+// moment is never shown twice. See lib/self-host-prompts/ and
+// lib/db/queries/self-host-prompts.ts.
+export const selfHostPromptState = pgTable(
+  'self_host_prompt_state',
+  {
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    // 'star' | 'feedback'
+    ask: text('ask').notNull(),
+    snoozedAt: timestamp('snoozed_at', { withTimezone: true }),
+    dismissedAt: timestamp('dismissed_at', { withTimezone: true }),
+    clickedAt: timestamp('clicked_at', { withTimezone: true }),
+    // 'first_answer' | 'milestone_25' | 'milestone_50'
+    lastMoment: text('last_moment'),
+    lastMomentAt: timestamp('last_moment_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(now),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.ask] })]
+)
+
+// How many times each prompt's link was followed, per moment. No user ids.
+export const selfHostPromptClicks = pgTable('self_host_prompt_clicks', {
+  // 'first_answer' | 'milestone_25' | 'milestone_50'
+  moment: text('moment').primaryKey(),
+  clicks: integer('clicks').notNull().default(0),
+  lastClickedAt: timestamp('last_clicked_at', { withTimezone: true }),
 })
 
 /** The default workspace that owns all data until real auth assigns memberships. */

@@ -28,7 +28,7 @@ answerLoops is one self-hosted option: AGPL-3.0, no subscription fee, and a dual
 
 ### Can I self-host an AI support bot with my own documentation?
 
-Yes. Import your documentation, files, GitHub content, and Notion pages, then run the full stack — app, channel listener, and PostgreSQL — under AGPL-3.0 with your own AI provider account or a local model. See https://answerloops.com/docs/quickstart-self-host.
+Yes. Import your documentation, files, GitHub content, and Notion pages, then run the full stack — app, channel listener, and PostgreSQL — under AGPL-3.0 with your own AI provider account or a local model. One command, `npx @answerloops/agent-sdk setup`, starts it with Docker and a bundled PostgreSQL database, or uses your own database. See https://answerloops.com/docs/quickstart-self-host.
 
 ### Which AI support platform connects Discord, Slack, and Discourse in one tool?
 

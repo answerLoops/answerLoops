@@ -12,14 +12,14 @@ When you are done, you will have the tools installed, Google or GitHub sign-in c
 
 | Requirement | Version | Notes |
 |---|---|---|
-| Node.js | 22 or newer | Needed to run the app outside Docker and for the CLI tools |
-| pnpm | 11 or newer | The package manager the project uses |
-| Docker | Latest stable | Includes Docker Compose v2. Required for the Docker setup in this guide |
+| Node.js | 18 or newer for the installer, 22 or newer to run the app outside Docker | The installer runs with `npx` |
+| pnpm | 11 or newer | Only to build or run the app outside Docker. The installer and the Docker paths do not need it |
+| Docker | Latest stable | Includes Docker Compose v2. Required for the installer and the Docker setup in this guide |
 | Git | Any | Needed to clone the repository |
-| PostgreSQL with the `pgvector` extension | 15 or newer | Stores your data and powers knowledge-base search |
+| PostgreSQL with the `pgvector` extension | 15 or newer | Stores your data and powers knowledge-base search. The installer runs one for you unless you set `DATABASE_URL` |
 
 <Callout type="info">
-  **Postgres with Docker needs no extra work.** The development compose file runs `pgvector/pgvector:pg16`, which already includes `pgvector`. If you bring your own Postgres instead (Supabase, Railway, RDS, or a bare install), run `CREATE EXTENSION vector;` once in that database before starting the app. Every major managed provider supports the extension.
+  **Postgres with Docker needs no extra work.** The installer's bundled database and the development compose file both run `pgvector/pgvector:pg16`, which already includes `pgvector`. If you bring your own Postgres instead (Supabase, Railway, RDS, or a bare install), run `CREATE EXTENSION vector;` once in that database before starting the app. Every major managed provider supports the extension.
 </Callout>
 
 ## Accounts and keys
@@ -42,6 +42,8 @@ You do not need these to get started. Connect one channel first, confirm it work
 | GitHub App | Issue and Discussion ingestion, and knowledge-base sync |
 
 ## Generate your secrets
+
+The installer generates these for you. Generate them yourself only for a manual setup.
 
 Two settings need a random value. Generate each one separately:
 

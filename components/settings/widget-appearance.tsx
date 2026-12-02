@@ -18,7 +18,9 @@ import {
   readableTextColor,
   WIDGET_WINDOW_PIXELS,
   WIDGET_WINDOW_SIZES,
+  WIDGET_BUBBLE_SIDES,
   type WidgetAppearance,
+  type WidgetBubbleSide,
   type WidgetWindowSize,
 } from '@/lib/widget/appearance'
 
@@ -30,6 +32,7 @@ import {
  */
 
 const WINDOW_SIZE_LABELS: Record<WidgetWindowSize, string> = { small: 'Small', medium: 'Medium', large: 'Large' }
+const BUBBLE_SIDE_LABELS: Record<WidgetBubbleSide, string> = { right: 'Bottom right', left: 'Bottom left' }
 
 type FieldName = 'title' | 'welcome' | 'brandColor' | 'starterQuestions'
 
@@ -59,6 +62,7 @@ export function WidgetAppearanceSettings({
   const [followUpsOn, setFollowUpsOn] = useState(initialAppearance.followUpsEnabled)
   const [sourceLinksOn, setSourceLinksOn] = useState(initialAppearance.sourceLinksEnabled)
   const [windowSize, setWindowSize] = useState<WidgetWindowSize>(initialAppearance.windowSize)
+  const [bubbleSide, setBubbleSide] = useState<WidgetBubbleSide>(initialAppearance.bubbleSide)
   // The hex field holds what is typed, including a half-typed value. An empty
   // field means the answerLoops blue.
   const [color, setColor] = useState(initialAppearance.brandColor ?? '')
@@ -103,7 +107,8 @@ export function WidgetAppearanceSettings({
     startersOn === saved.starterEnabled &&
     followUpsOn === saved.followUpsEnabled &&
     sourceLinksOn === saved.sourceLinksEnabled &&
-    windowSize === saved.windowSize
+    windowSize === saved.windowSize &&
+    bubbleSide === saved.bubbleSide
 
   function applyStored(appearance: WidgetAppearance) {
     // Show what was actually stored, which may differ from what was typed
@@ -116,6 +121,7 @@ export function WidgetAppearanceSettings({
     setFollowUpsOn(appearance.followUpsEnabled)
     setSourceLinksOn(appearance.sourceLinksEnabled)
     setWindowSize(appearance.windowSize)
+    setBubbleSide(appearance.bubbleSide)
     setColor(appearance.brandColor ?? '')
   }
 
@@ -131,6 +137,7 @@ export function WidgetAppearanceSettings({
     fd.set('followUpsEnabled', followUpsOn ? 'true' : 'false')
     fd.set('sourceLinksEnabled', sourceLinksOn ? 'true' : 'false')
     fd.set('windowSize', windowSize)
+    fd.set('bubbleSide', bubbleSide)
     fd.set('brandColor', colorTrimmed)
     const result = await saveWidgetAppearanceAction(null, fd)
     if (result.error) {
@@ -217,6 +224,7 @@ export function WidgetAppearanceSettings({
     saved.followUpsEnabled &&
     !saved.sourceLinksEnabled &&
     saved.windowSize === 'small' &&
+    saved.bubbleSide === 'right' &&
     !logoUrl
   const inputClass =
     'w-full rounded border border-gray-200 bg-white px-3 py-2 text-base text-gray-700 disabled:bg-gray-50 disabled:text-gray-400 sm:text-xs'
@@ -514,6 +522,48 @@ export function WidgetAppearanceSettings({
           </p>
         </fieldset>
 
+        <fieldset className="space-y-1">
+          <legend className="block text-[0.6875rem] font-medium text-gray-700">Bubble position</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {WIDGET_BUBBLE_SIDES.map((side) => {
+              const selected = bubbleSide === side
+              return (
+                <label
+                  key={side}
+                  className={`relative flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 py-1.5 text-center ${
+                    selected ? 'border-2 border-brand-600 bg-brand-50' : 'border border-gray-200 bg-white'
+                  } ${editable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'} has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-600`}
+                >
+                  <input
+                    type="radio"
+                    name="widget-bubble-side"
+                    value={side}
+                    checked={selected}
+                    onChange={() => setBubbleSide(side)}
+                    disabled={!editable}
+                    aria-describedby="widget-bubble-side-help"
+                    className="sr-only"
+                  />
+                  {/* A small page with the bubble in the chosen corner. */}
+                  <span aria-hidden="true" className="relative h-5 w-7 shrink-0 rounded-sm border border-gray-300 bg-white">
+                    <span className={`absolute bottom-0.5 h-1.5 w-1.5 rounded-full bg-brand-600 ${side === 'left' ? 'left-0.5' : 'right-0.5'}`} />
+                  </span>
+                  {/* Marked by a check as well as color, so the choice is clear without color. */}
+                  {selected && (
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="absolute right-1.5 top-1.5 text-brand-600" aria-hidden="true">
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                  )}
+                  <span className={`text-xs text-gray-800 ${selected ? 'font-semibold' : 'font-medium'}`}>{BUBBLE_SIDE_LABELS[side]}</span>
+                </label>
+              )
+            })}
+          </div>
+          <p id="widget-bubble-side-help" className="text-[0.6875rem] text-gray-500">
+            Which corner of your site the chat button sits in. Pick the left if something else already uses the bottom right.
+          </p>
+        </fieldset>
+
         <div className="space-y-1">
           <label htmlFor="widget-brand-color" className="block text-[0.6875rem] font-medium text-gray-700">
             Brand color
@@ -600,6 +650,7 @@ export function WidgetAppearanceSettings({
           followUps={followUpsOn}
           sourceLinks={sourceLinksOn}
           windowSize={windowSize}
+          bubbleSide={bubbleSide}
           locked={locked}
         />
       </div>
