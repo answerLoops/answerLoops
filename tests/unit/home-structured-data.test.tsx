@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({
 
 import LandingPage from '@/app/page'
 import { PageSchema } from '@/components/marketing/page-schema'
-import { HOME_HEADING, ORGANIZATION_ID } from '@/lib/site-identity'
+import { HOME_INTRO, ORGANIZATION_ID, PRODUCT_HEADLINE } from '@/lib/site-identity'
 import { TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
 import { ORDERED_PLANS } from '@/lib/billing/plans'
 import { isCustomPriced } from '@/lib/marketing/pricing'
@@ -113,12 +113,19 @@ describe('home page copy', () => {
 })
 
 describe('home page structured data facts', () => {
-  it('names the page with its visible headline', () => {
+  it('names the page with its visible headline, accenting the benefit', () => {
     const { container } = render(<LandingPage />)
     const page = nodeOfType(graphNodes(container), 'WebPage')
-    expect(page.name).toBe(HOME_HEADING)
-    expect(container.querySelector('h1')?.textContent).toBe(HOME_HEADING)
-    expect(HOME_HEADING.startsWith('answerLoops ')).toBe(true)
+    expect(page.name).toBe(PRODUCT_HEADLINE)
+    expect(container.querySelector('h1')?.textContent).toBe(PRODUCT_HEADLINE)
+    expect(container.querySelector('h1 .home-heading-accent')?.textContent).toBe('More Valuable')
+  })
+
+  it('names the product in the first line under the headline', () => {
+    const { container } = render(<LandingPage />)
+    const intro = container.querySelector('.marketing-home-hero .marketing-intro')?.textContent
+    expect(intro).toBe(HOME_INTRO)
+    expect(intro?.startsWith('answerLoops ')).toBe(true)
   })
 
   it('gives the home page no breadcrumb trail, since it is the root of every trail', () => {
