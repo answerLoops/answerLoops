@@ -160,10 +160,12 @@ body {
   }
 }
 
-/* Mermaid's inline max-width still caps narrower charts at their natural size.
-   Wide charts can scroll inside the card on small screens. */
-.docs-mermaid > svg[width='100%'] {
-  width: max(100%, 40rem);
+/* Keep labels readable on phones and let wide charts scroll inside the card.
+   Mermaid's inline max-width still caps narrower charts at their natural size. */
+@media (width < 640px) {
+  .docs-mermaid > svg[width='100%'] {
+    width: max(100%, 40rem);
+  }
 }
 
 code,
@@ -249,6 +251,15 @@ a[data-card] > div:has(> [role='img']) {
 .dark .docs-mermaid .messageLine1,
 .dark .docs-mermaid .signal {
   stroke: #60a5fa !important;
+}
+
+.dark .docs-mermaid .flowchart-link {
+  stroke: #527c9d !important;
+}
+
+.dark .docs-mermaid .marker.flowchart-v2 .arrowMarkerPath {
+  fill: #527c9d !important;
+  stroke: #527c9d !important;
 }
 
 .dark .docs-logo-mark {
