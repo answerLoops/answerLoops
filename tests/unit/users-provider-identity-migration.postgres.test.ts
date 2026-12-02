@@ -68,6 +68,7 @@ describe.skipIf(!url)('Provider identity migration on PostgreSQL', () => {
         provider text,
         provider_account_id text,
         created_at text NOT NULL DEFAULT now(),
+        last_login_at timestamptz,
         name text,
         image text,
         terms_version text,
@@ -102,12 +103,14 @@ describe.skipIf(!url)('Provider identity migration on PostgreSQL', () => {
   async function seedUser(id: number, subject: string | null, options: {
     provider?: string | null
     createdAt?: string
+    lastLoginAt?: string | null
   } = {}) {
     const provider = options.provider === undefined ? 'google' : options.provider
     const createdAt = options.createdAt ?? '2026-01-01T00:00:00Z'
+    const lastLoginAt = options.lastLoginAt ?? null
     await client`
-      INSERT INTO users (id, email, provider, provider_account_id, created_at, name, image, terms_version, marketing_opt_in)
-      VALUES (${id}, ${`person${id}@example.com`}, ${provider}, ${subject}, ${createdAt},
+      INSERT INTO users (id, email, provider, provider_account_id, created_at, last_login_at, name, image, terms_version, marketing_opt_in)
+      VALUES (${id}, ${`person${id}@example.com`}, ${provider}, ${subject}, ${createdAt}, ${lastLoginAt},
         ${`Person ${id}`}, ${`https://example.com/avatar/${id}`}, 'terms-version', true)
     `
   }
@@ -132,13 +135,34 @@ describe.skipIf(!url)('Provider identity migration on PostgreSQL', () => {
     expect(await client`SELECT * FROM users ORDER BY id`).toEqual(before)
   })
 
-  it('keeps a duplicated Google identity on the oldest row rather than the lowest id', async () => {
+  it('keeps a duplicated identity on the row its owner signed in to most recently', async () => {
+    // Row 2 is the newer row, but the person last signed in to row 1.
+    await seedUser(1, 'shared-subject', { createdAt: '2026-01-01T00:00:00Z', lastLoginAt: '2026-11-01T00:00:00Z' })
+    await seedUser(2, 'shared-subject', { createdAt: '2026-02-01T00:00:00Z', lastLoginAt: '2026-03-01T00:00:00Z' })
+    await applyMigration()
+    expect(await identities()).toEqual([
+      { id: 1, provider_account_id: 'shared-subject' },
+      { id: 2, provider_account_id: null },
+    ])
+  })
+
+  it('prefers a row with a recorded sign-in over one without', async () => {
+    await seedUser(1, 'shared-subject', { createdAt: '2026-01-01T00:00:00Z', lastLoginAt: '2026-01-02T00:00:00Z' })
+    await seedUser(2, 'shared-subject', { createdAt: '2026-02-01T00:00:00Z', lastLoginAt: null })
+    await applyMigration()
+    expect(await identities()).toEqual([
+      { id: 1, provider_account_id: 'shared-subject' },
+      { id: 2, provider_account_id: null },
+    ])
+  })
+
+  it('falls back to the newest row rather than the highest id when no sign-in is recorded', async () => {
     await seedUser(1, 'shared-subject', { createdAt: '2026-02-01T00:00:00Z' })
     await seedUser(2, 'shared-subject', { createdAt: '2026-01-01T00:00:00Z' })
     await applyMigration()
     expect(await identities()).toEqual([
-      { id: 1, provider_account_id: null },
-      { id: 2, provider_account_id: 'shared-subject' },
+      { id: 1, provider_account_id: 'shared-subject' },
+      { id: 2, provider_account_id: null },
     ])
   })
 
@@ -152,25 +176,25 @@ describe.skipIf(!url)('Provider identity migration on PostgreSQL', () => {
     await seedUser(7, 'other-google-group')
     await applyMigration()
     expect(await identities()).toEqual([
-      { id: 1, provider_account_id: 'google-group' },
+      { id: 1, provider_account_id: null },
       { id: 2, provider_account_id: null },
-      { id: 3, provider_account_id: null },
-      { id: 4, provider_account_id: 'github-group' },
-      { id: 5, provider_account_id: null },
-      { id: 6, provider_account_id: 'other-google-group' },
-      { id: 7, provider_account_id: null },
+      { id: 3, provider_account_id: 'google-group' },
+      { id: 4, provider_account_id: null },
+      { id: 5, provider_account_id: 'github-group' },
+      { id: 6, provider_account_id: null },
+      { id: 7, provider_account_id: 'other-google-group' },
     ])
   })
 
   it('uses user id to break ties between equivalent timestamps including different offsets', async () => {
-    await seedUser(3, 'same-instant', { createdAt: '2026-01-01T01:00:00+01:00' })
+    await seedUser(1, 'same-instant', { createdAt: '2026-01-01T01:00:00+01:00' })
     await seedUser(2, 'same-instant', { createdAt: '2026-01-01T00:00:00Z' })
-    await seedUser(1, 'same-instant', { createdAt: '2026-01-01T00:00:00Z' })
+    await seedUser(3, 'same-instant', { createdAt: '2026-01-01T00:00:00Z' })
     await applyMigration()
     expect(await identities()).toEqual([
-      { id: 1, provider_account_id: 'same-instant' },
+      { id: 1, provider_account_id: null },
       { id: 2, provider_account_id: null },
-      { id: 3, provider_account_id: null },
+      { id: 3, provider_account_id: 'same-instant' },
     ])
   })
 
@@ -198,7 +222,7 @@ describe.skipIf(!url)('Provider identity migration on PostgreSQL', () => {
     const membershipsBefore = await client`SELECT * FROM memberships ORDER BY user_id, org_id`
     await applyMigration()
     expect(await client`SELECT * FROM users ORDER BY id`).toEqual(
-      usersBefore.map((user) => ({ ...user, provider_account_id: user.id === 2 ? null : user.provider_account_id })),
+      usersBefore.map((user) => ({ ...user, provider_account_id: user.id === 1 ? null : user.provider_account_id })),
     )
     expect(await client`SELECT * FROM orgs ORDER BY id`).toEqual(orgsBefore)
     expect(await client`SELECT * FROM memberships ORDER BY user_id, org_id`).toEqual(membershipsBefore)
@@ -215,7 +239,7 @@ describe.skipIf(!url)('Provider identity migration on PostgreSQL', () => {
     await seedUser(4, 'shared-subject', { provider: 'github' })
     await seedUser(5, null)
     await seedUser(6, null)
-    await expect(client`UPDATE users SET provider_account_id = 'shared-subject' WHERE id = 2`)
+    await expect(client`UPDATE users SET provider_account_id = 'shared-subject' WHERE id = 1`)
       .rejects.toMatchObject({ code: '23505' })
   })
 
@@ -293,8 +317,8 @@ describe.skipIf(!url)('Provider identity migration on PostgreSQL', () => {
     expect(await migration).toEqual({ status: 'fulfilled' })
     expect(await writing).toMatchObject({ status: 'rejected', reason: { code: '23505' } })
     expect(await identities()).toEqual([
-      { id: 1, provider_account_id: 'shared-subject' },
-      { id: 2, provider_account_id: null },
+      { id: 1, provider_account_id: null },
+      { id: 2, provider_account_id: 'shared-subject' },
     ])
   }, 15_000)
 
@@ -316,8 +340,8 @@ describe.skipIf(!url)('Provider identity migration on PostgreSQL', () => {
     state.getDb.mockReturnValue(drizzle(client))
     await runMigrations()
     expect(await identities()).toEqual([
-      { id: 1, provider_account_id: 'shared-subject' },
-      { id: 2, provider_account_id: null },
+      { id: 1, provider_account_id: null },
+      { id: 2, provider_account_id: 'shared-subject' },
     ])
     expect(await client`SELECT filename FROM __custom_migrations WHERE filename = ${migrationName}`)
       .toEqual([{ filename: migrationName }])

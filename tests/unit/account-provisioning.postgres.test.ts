@@ -531,13 +531,15 @@ describe.skipIf(!url)('Account provisioning & identity uniqueness on PostgreSQL'
     expect(state.welcome).not.toHaveBeenCalled()
   }, 10_000)
 
-  it('preserves separate historical accounts through duplicate cleanup and subsequent sign-ins', async () => {
+  it('keeps a renamed Google user in the account they use after duplicate cleanup', async () => {
+    // Before provider-scoped identities, a changed Google address created a
+    // second row with the same subject, and the person kept using that row.
     await client.unsafe('DROP INDEX users_provider_provider_account_id_unique')
     try {
       await client.unsafe(`
-        INSERT INTO users (id, email, name, provider, provider_account_id, created_at)
-        VALUES (101, 'old-address@example.com', 'Oldest', 'google', 'historical-sub', '2025-01-01T00:00:00Z'),
-               (102, 'renamed-address@example.com', 'Later', 'google', 'historical-sub', '2025-02-01T00:00:00Z');
+        INSERT INTO users (id, email, name, provider, provider_account_id, created_at, last_login_at)
+        VALUES (101, 'old-address@example.com', 'Oldest', 'google', 'historical-sub', '2025-01-01T00:00:00Z', '2025-01-15T00:00:00Z'),
+               (102, 'renamed-address@example.com', 'Later', 'google', 'historical-sub', '2025-02-01T00:00:00Z', '2025-11-01T00:00:00Z');
         INSERT INTO orgs (id, name, slug) VALUES (101, 'Old workspace', 'historical-old'), (102, 'Later workspace', 'historical-later');
         INSERT INTO memberships (user_id, org_id, role) VALUES (101, 101, 'owner'), (102, 102, 'admin');
       `)
@@ -547,26 +549,35 @@ describe.skipIf(!url)('Account provisioning & identity uniqueness on PostgreSQL'
       }
     }
     expect(await client`SELECT id, provider_account_id FROM users ORDER BY id`).toEqual([
-      { id: 101, provider_account_id: 'historical-sub' }, { id: 102, provider_account_id: null },
+      { id: 101, provider_account_id: null }, { id: 102, provider_account_id: 'historical-sub' },
     ])
     const membershipsBefore = await client`SELECT * FROM memberships ORDER BY id`
-    expect(await verifyAccountIdentity({ provider: 'google', providerAccountId: 'historical-sub', email: 'old-address@example.com' }))
-      .toEqual({ allowed: true })
-    expect(await provisionUser('old-address@example.com', 'Oldest', null, 'google', 'historical-sub'))
-      .toEqual({ userId: 101, orgId: 101 })
-    const beforeAmbiguous = await client`SELECT * FROM users ORDER BY id`
+
+    // Google now sends the current address with the shared subject: the
+    // person signs in to the account and workspace they have been using.
     expect(await verifyAccountIdentity({ provider: 'google', providerAccountId: 'historical-sub', email: 'renamed-address@example.com' }))
+      .toEqual({ allowed: true })
+    expect(await provisionUser('renamed-address@example.com', 'Later', null, 'google', 'historical-sub'))
+      .toEqual({ userId: 102, orgId: 102 })
+
+    // The subject no longer reaches the stranded row, and its address is not
+    // handed to another provider or another subject's owner.
+    const beforeRefusals = await client`SELECT * FROM users ORDER BY id`
+    expect(await verifyAccountIdentity({ provider: 'google', providerAccountId: 'historical-sub', email: 'old-address@example.com' }))
       .toEqual({ allowed: false, redirectUrl: '/login?error=OAuthAccountNotLinked' })
-    await expect(provisionUser('renamed-address@example.com', 'Later', null, 'google', 'historical-sub'))
+    await expect(provisionUser('old-address@example.com', 'Oldest', null, 'google', 'historical-sub'))
       .rejects.toThrow('Email belongs to another user account')
     await expect(provisionUser('renamed-address@example.com', 'Later', null, 'github', 'github-sub'))
       .rejects.toThrow('Email collision: account was created with google')
-    expect(await client`SELECT * FROM users ORDER BY id`).toEqual(beforeAmbiguous)
-    expect(await provisionUser('renamed-address@example.com', 'Later', null, 'google', 'recreated-later-sub'))
-      .toEqual({ userId: 102, orgId: 102 })
+    expect(await client`SELECT * FROM users ORDER BY id`).toEqual(beforeRefusals)
+
+    // The stranded row keeps its data and is still reachable by a Google
+    // identity for its own address.
+    expect(await provisionUser('old-address@example.com', 'Oldest', null, 'google', 'recreated-old-sub'))
+      .toEqual({ userId: 101, orgId: 101 })
     expect(await client`SELECT * FROM memberships ORDER BY id`).toEqual(membershipsBefore)
     expect(await client`SELECT id, provider_account_id FROM users ORDER BY id`).toEqual([
-      { id: 101, provider_account_id: 'historical-sub' }, { id: 102, provider_account_id: 'recreated-later-sub' },
+      { id: 101, provider_account_id: 'recreated-old-sub' }, { id: 102, provider_account_id: 'historical-sub' },
     ])
   })
 
