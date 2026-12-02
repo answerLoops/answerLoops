@@ -12,6 +12,11 @@ import { DEFAULT_ORG_ID } from '../lib/db/schema'
 // button in the top right. The e2e server is self-hosted, so the plan includes
 // customization.
 
+// This file loads the widget from its own client address (the e2e server reads
+// it from cf-connecting-ip), so its page loads count against its own
+// per-address load limit and never use up the one the other widget specs share.
+test.use({ extraHTTPHeaders: { 'cf-connecting-ip': '203.0.113.28' } })
+
 const CUSTOMER_HOST = 'customer.localhost'
 const CUSTOMER_PAGE = `http://${CUSTOMER_HOST}/help`
 const APP = 'http://app.localhost'
