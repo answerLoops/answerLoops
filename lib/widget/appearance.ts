@@ -172,6 +172,28 @@ export function serializeWindowSize(size: WidgetWindowSize): string | null {
   return size === 'small' ? null : size
 }
 
+/**
+ * Which bottom corner of the page the chat bubble and window sit in. Right is
+ * the default and where every install has always been.
+ */
+export const WIDGET_BUBBLE_SIDES = ['right', 'left'] as const
+export type WidgetBubbleSide = (typeof WIDGET_BUBBLE_SIDES)[number]
+
+export function isWidgetBubbleSide(value: unknown): value is WidgetBubbleSide {
+  return typeof value === 'string' && (WIDGET_BUBBLE_SIDES as readonly string[]).includes(value)
+}
+
+/** The bubble side from a stored or submitted value: a known side, else right. */
+export function readBubbleSide(raw: unknown): WidgetBubbleSide {
+  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : raw
+  return isWidgetBubbleSide(value) ? value : 'right'
+}
+
+/** The value stored in the column: null for right (the default), else the side. */
+export function serializeBubbleSide(side: WidgetBubbleSide): string | null {
+  return side === 'right' ? null : side
+}
+
 /** The text stored in the column: one question per line, or null for none. */
 export function serializeStarterQuestions(questions: string[]): string | null {
   return questions.length > 0 ? questions.join('\n') : null
@@ -394,6 +416,8 @@ export interface WidgetAppearance {
   sourceLinksEnabled: boolean
   /** The chat window's size. Small by default. */
   windowSize: WidgetWindowSize
+  /** Which bottom corner the bubble and window sit in. Right by default. */
+  bubbleSide: WidgetBubbleSide
 }
 
 export const EMPTY_WIDGET_APPEARANCE: WidgetAppearance = {
@@ -405,6 +429,7 @@ export const EMPTY_WIDGET_APPEARANCE: WidgetAppearance = {
   followUpsEnabled: true,
   sourceLinksEnabled: false,
   windowSize: 'small',
+  bubbleSide: 'right',
 }
 
 /**
@@ -421,6 +446,7 @@ export function readWidgetAppearance(stored: {
   followUpsEnabled?: unknown
   sourceLinksEnabled?: unknown
   windowSize?: unknown
+  bubbleSide?: unknown
 }): WidgetAppearance {
   const title = normalizeWidgetTitle(stored.title)
   const welcome = normalizeWidgetWelcome(stored.welcome)
@@ -434,5 +460,6 @@ export function readWidgetAppearance(stored: {
     followUpsEnabled: readFollowUpsEnabled(stored.followUpsEnabled),
     sourceLinksEnabled: readSourceLinksEnabled(stored.sourceLinksEnabled),
     windowSize: readWindowSize(stored.windowSize),
+    bubbleSide: readBubbleSide(stored.bubbleSide),
   }
 }

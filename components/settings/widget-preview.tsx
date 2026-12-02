@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState, type CSSProperties } from 'react'
-import { WIDGET_WINDOW_PIXELS, brandPalette, type WidgetWindowSize } from '@/lib/widget/appearance'
+import { DEFAULT_WIDGET_BRAND_COLOR, WIDGET_WINDOW_PIXELS, brandPalette, readableTextColor, type WidgetBubbleSide, type WidgetWindowSize } from '@/lib/widget/appearance'
 import { FollowUpsCard, SourceLinksRow, StepsCard, WidgetActionsProvider } from '@/app/widget/[widgetToken]/genui-cards'
 import { ChatMarkdown } from '@/app/widget/[widgetToken]/chat-markdown'
 import { QuestionBox } from '@/app/widget/[widgetToken]/question-box'
@@ -41,6 +41,8 @@ export interface WidgetPreviewProps {
   sourceLinks: boolean
   /** The chosen window size; the preview is drawn at it, shrinking to fit the page. */
   windowSize?: WidgetWindowSize
+  /** The chosen bubble corner; the preview sits on that side with the bubble below it. */
+  bubbleSide?: WidgetBubbleSide
   /** True on a plan without customization: the answerLoops look, with branding. */
   locked: boolean
 }
@@ -100,6 +102,9 @@ export function WidgetPreview(props: WidgetPreviewProps) {
   const sourceLinks = !locked && props.sourceLinks
   // Standard always gets small, like the live widget.
   const size = WIDGET_WINDOW_PIXELS[locked ? 'small' : (props.windowSize ?? 'small')]
+  // Standard always gets the right, like the live widget.
+  const side: WidgetBubbleSide = locked ? 'right' : (props.bubbleSide ?? 'right')
+  const bubbleColor = custom ? props.brandColor! : DEFAULT_WIDGET_BRAND_COLOR
 
   const tab = (value: View, label: string) => (
     <button
@@ -131,11 +136,12 @@ export function WidgetPreview(props: WidgetPreviewProps) {
       {/* Inert: a picture of the chat, so nothing in it can be clicked, focused or read out twice. */}
       <div
         inert
-        className="mx-auto flex w-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white font-sans text-sm shadow-sm"
+        className={`${side === 'left' ? 'mr-auto' : 'ml-auto'} flex w-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white font-sans text-sm shadow-sm`}
         // The chosen size, never wider than the column it sits in, and never
         // taller than most of a phone's screen; it grows if its content needs room.
         style={{ ...brandStyle, maxWidth: size.width, minHeight: `min(${size.height}px, 75svh)` }}
         data-window-size={locked ? 'small' : (props.windowSize ?? 'small')}
+        data-bubble-side={side}
         data-brand-colored={custom ? 'true' : undefined}
         data-testid="widget-preview-panel"
       >
@@ -177,6 +183,22 @@ export function WidgetPreview(props: WidgetPreviewProps) {
           <QuestionBox value="" onChange={() => {}} onSend={() => {}} busy={false} boxRef={questionBox} />
           {locked && <PoweredBy />}
         </div>
+      </div>
+      {/* The chat button, in the corner it will sit in on your site. */}
+      <div
+        aria-hidden="true"
+        className={`flex ${side === 'left' ? 'justify-start' : 'justify-end'}`}
+        data-testid="widget-preview-bubble"
+        data-bubble-side={side}
+      >
+        <span
+          className="flex h-11 w-11 items-center justify-center rounded-full shadow-md"
+          style={{ backgroundColor: bubbleColor, color: readableTextColor(bubbleColor) }}
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+            <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z" />
+          </svg>
+        </span>
       </div>
     </section>
   )

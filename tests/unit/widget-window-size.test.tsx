@@ -77,7 +77,7 @@ describe('migration 0094 and its wiring', () => {
     expect(queries).toContain('serializeWindowSize(')
     const actions = read('lib/actions/widget.ts')
     expect(actions).toContain("readWindowSize(formData.get('windowSize'))")
-    expect(actions).toContain("windowSize: 'small'")
+    expect(actions).toContain("windowSize: 'small', bubbleSide: 'right'")
     expect(read('app/api/widget/config/route.ts')).toContain('windowSize: org.widget_appearance.windowSize')
   })
 })
