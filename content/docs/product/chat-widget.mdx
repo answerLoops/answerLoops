@@ -262,7 +262,17 @@ Subdomains of a listed domain are included, so `example.com` also covers `suppor
 
 If the panel says it could not confirm which site it is embedded on, the page is blocking referrer information; loading the page over HTTPS usually resolves it.
 
-Only workspace owners and admins can change the allowed domains or regenerate the token. Members can see the embed snippet but not alter where it works. Usage limits apply independently of the allowlist.
+Only workspace owners and admins can change the allowed domains or regenerate the token. Members can see the embed snippet but not alter where it works.
+
+### What the allowed domains control
+
+The allowed-domains list controls which websites can display the widget in a browser. The chat panel opens inside the frame the snippet adds to a page on one of your listed domains. Opening the panel's own address as a separate tab, or loading it any other way, shows a short message explaining that the chat opens inside the chat panel on a website. The **Preview widget** link in Settings, and on a self-hosted instance any page on the instance's own domain, can also open the panel as its own tab.
+
+How much the widget is used is bounded separately from the allowed domains, by these limits:
+
+- **Per-visitor and per-widget rate limits** on questions and on panel loads. See [Rate limits and input caps](#rate-limits-and-input-caps).
+- **Your plan's monthly AI reply allowance**, which every widget answer counts toward. See [Billing plans](/docs/reference/billing-plans).
+- **Your daily answer limit**, set under **Settings → Widget → Daily answer limit**, up to 3,000 answers a day. Owners and admins are emailed at 80% of the limit and when it is reached.
 
 ### Documentation sites
 

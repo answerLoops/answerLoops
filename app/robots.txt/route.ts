@@ -17,6 +17,7 @@ const APP_ROUTES = [
   '/simulation',
   '/onboarding',
   '/account-deleted',
+  '/go/',
   '/api/',
 ]
 

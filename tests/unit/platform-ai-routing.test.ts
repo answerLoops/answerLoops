@@ -104,7 +104,7 @@ describe('chatModel', () => {
   })
 
   it('self-hosted: the requested model, unmetered', async () => {
-    const t = await load({ deployment: '', tier: null })
+    const t = await load({ deployment: '', tier: null, env: { OPENAI_API_KEY: 'self-hosted-test-key' } })
     expect(id(await t.models.chatModel('gpt-4o-mini', 1))).toBe('gpt-4o-mini')
     expect(t.meterLanguageModel).not.toHaveBeenCalled()
   })

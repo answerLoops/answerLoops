@@ -1,16 +1,17 @@
 import fs from 'fs'
 import postgres from 'postgres'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Frame, type Page } from '@playwright/test'
 import { WIDGET_TOKEN_FILE } from './global-setup'
 import { DEFAULT_ORG_ID } from '../lib/db/schema'
+import { openEmbeddedWidget } from './helpers'
 
 // Scrolling in the real widget with a real (mocked-AI) reply. The chat starts
 // from a long restored conversation, so there is something to scroll: a
 // visitor at the bottom follows the reply, a visitor who scrolled up stays put
 // and gets "Jump to latest", and the phone layout keeps the button clear of the
-// question box. Loaded with a customer referrer, as an embed is.
+// question box.
+// Loaded inside an iframe on a customer page, as an embed is.
 
-const CUSTOMER_SITE = 'https://customer.example/help'
 const sql = postgres(process.env.DATABASE_URL!, { max: 1 })
 let previous: { widget_allowed_origins: string | null; widget_lead_capture_mode: string } | null = null
 
@@ -42,10 +43,10 @@ async function openLongChat(page: Page) {
     ([key, value]) => window.localStorage.setItem(key, value),
     [`al_chat:${t}`, JSON.stringify({ v: 1, savedAt: Date.now(), messages })]
   )
-  await page.goto(`/widget/${t}`, { referer: CUSTOMER_SITE })
-  const thread = page.getByTestId('chat-thread')
-  await expect(page.getByText('Earlier question 12')).toBeVisible()
-  return thread
+  const chat = await openEmbeddedWidget(page, t)
+  const thread = chat.getByTestId('chat-thread')
+  await expect(chat.getByText('Earlier question 12')).toBeVisible()
+  return { chat, thread }
 }
 
 /**
@@ -64,49 +65,49 @@ async function slowReplies(page: Page) {
   })
 }
 
-async function distanceFromBottom(page: Page): Promise<number> {
-  return page.getByTestId('chat-thread').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)
+async function distanceFromBottom(chat: Frame): Promise<number> {
+  return chat.getByTestId('chat-thread').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)
 }
 
-async function ask(page: Page, text: string) {
-  await page.getByPlaceholder('Ask a question…').fill(text)
-  await page.getByPlaceholder('Ask a question…').press('Enter')
+async function ask(chat: Frame, text: string) {
+  await chat.getByPlaceholder('Ask a question…').fill(text)
+  await chat.getByPlaceholder('Ask a question…').press('Enter')
 }
 
 test.describe('widget scrolling', () => {
   test('starts at the newest message and follows the reply while the visitor is at the bottom', async ({ page }) => {
-    await openLongChat(page)
-    await expect.poll(() => distanceFromBottom(page)).toBeLessThanOrEqual(2)
-    await ask(page, 'How do I export my data?')
-    await expect(page.getByRole('button', { name: 'Copy reply' }).last()).toBeAttached({ timeout: 30_000 })
-    await expect.poll(() => distanceFromBottom(page)).toBeLessThanOrEqual(2)
-    await expect(page.getByRole('button', { name: 'Jump to latest' })).toHaveCount(0)
+    const { chat } = await openLongChat(page)
+    await expect.poll(() => distanceFromBottom(chat)).toBeLessThanOrEqual(2)
+    await ask(chat, 'How do I export my data?')
+    await expect(chat.getByRole('button', { name: 'Copy reply' }).last()).toBeAttached({ timeout: 30_000 })
+    await expect.poll(() => distanceFromBottom(chat)).toBeLessThanOrEqual(2)
+    await expect(chat.getByRole('button', { name: 'Jump to latest' })).toHaveCount(0)
   })
 
   test('a visitor who scrolled up stays put; Jump to latest takes them down and goes away', async ({ page }) => {
     await slowReplies(page)
-    const thread = await openLongChat(page)
-    await ask(page, 'How do I export my data?')
+    const { chat, thread } = await openLongChat(page)
+    await ask(chat, 'How do I export my data?')
     // Scroll up while the reply is on its way.
     await thread.evaluate((el) => {
       el.dispatchEvent(new WheelEvent('wheel'))
       el.scrollTop = 0
     })
-    await expect(page.getByRole('button', { name: 'Copy reply' }).last()).toBeAttached({ timeout: 30_000 })
+    await expect(chat.getByRole('button', { name: 'Copy reply' }).last()).toBeAttached({ timeout: 30_000 })
     expect(await thread.evaluate((el) => el.scrollTop)).toBeLessThan(50)
 
-    const jump = page.getByRole('button', { name: 'Jump to latest' })
+    const jump = chat.getByRole('button', { name: 'Jump to latest' })
     await expect(jump).toBeVisible()
     await jump.click()
-    await expect.poll(() => distanceFromBottom(page)).toBeLessThanOrEqual(2)
+    await expect.poll(() => distanceFromBottom(chat)).toBeLessThanOrEqual(2)
     await expect(jump).toHaveCount(0)
   })
 
   test('the typing dots fade, and do not animate at all with reduced motion', async ({ page }) => {
     await slowReplies(page)
-    await openLongChat(page)
-    await ask(page, 'How do I export my data?')
-    const dot = page.getByTestId('typing-indicator').locator('[aria-hidden="true"] > span').first()
+    const { chat } = await openLongChat(page)
+    await ask(chat, 'How do I export my data?')
+    const dot = chat.getByTestId('typing-indicator').locator('[aria-hidden="true"] > span').first()
     await expect(dot).toBeVisible()
     expect(await dot.evaluate((el) => getComputedStyle(el).animationName)).toBe('pulse')
 
@@ -120,20 +121,20 @@ test.describe('widget scrolling on a phone', () => {
 
   test('Jump to latest sits above the question box without covering it, and nothing overflows', async ({ page }) => {
     await slowReplies(page)
-    const thread = await openLongChat(page)
-    await ask(page, 'How do I export my data?')
+    const { chat, thread } = await openLongChat(page)
+    await ask(chat, 'How do I export my data?')
     await thread.evaluate((el) => {
       el.dispatchEvent(new TouchEvent('touchstart'))
       el.scrollTop = 0
     })
-    await expect(page.getByRole('button', { name: 'Copy reply' }).last()).toBeAttached({ timeout: 30_000 })
-    const jump = page.getByRole('button', { name: 'Jump to latest' })
+    await expect(chat.getByRole('button', { name: 'Copy reply' }).last()).toBeAttached({ timeout: 30_000 })
+    const jump = chat.getByRole('button', { name: 'Jump to latest' })
     await expect(jump).toBeVisible()
 
     const button = (await jump.boundingBox())!
-    const box = (await page.getByPlaceholder('Ask a question…').boundingBox())!
+    const box = (await chat.getByPlaceholder('Ask a question…').boundingBox())!
     expect(button.y + button.height).toBeLessThanOrEqual(box.y)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    expect(await chat.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await page.screenshot({ path: 'test-results/widget-jump-to-latest-375.png' })
   })
 })

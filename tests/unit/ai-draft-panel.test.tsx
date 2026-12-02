@@ -5,7 +5,10 @@ import userEvent from '@testing-library/user-event'
 import { AIDraftPanel } from '@/components/tickets/ai-draft-panel'
 
 vi.mock('@/lib/actions/tickets', () => ({
-  updateAIDraftAction: vi.fn(async () => null),
+  updateAIDraftAction: vi.fn(async (): Promise<unknown> => null),
+}))
+vi.mock('@/lib/actions/self-host-prompt', () => ({
+  dismissPromptAction: vi.fn(async () => ({ ok: true })),
 }))
 
 beforeEach(() => {
@@ -93,5 +96,32 @@ describe('AIDraftPanel — Circle wording', () => {
     expect(screen.getByText(/posted to slack/i)).toBeTruthy()
     await user.click(screen.getByRole('button', { name: /^edit$/i }))
     expect(screen.getByRole('button', { name: 'Save & post to Slack' })).toBeTruthy()
+  })
+})
+
+// After approving, the action may return `prompt` (self-hosted installs,
+// owners and admins, the org's first approved answer). The panel then shows
+// the star prompt as a toast; otherwise nothing of it appears.
+describe('AIDraftPanel — first-answer star prompt', () => {
+  it('shows the star prompt toast when the approval returns one', async () => {
+    const { updateAIDraftAction } = await import('@/lib/actions/tickets')
+    vi.mocked(updateAIDraftAction).mockResolvedValueOnce({ prompt: 'first_answer' })
+    const user = userEvent.setup()
+    render(<AIDraftPanel ticketId={1} draft="The AI answer" status="posted" />)
+
+    expect(screen.queryByRole('status', { name: /star answerloops/i })).toBeNull()
+    await user.click(screen.getByRole('button', { name: /^approve$/i }))
+
+    const prompt = await screen.findByRole('status', { name: /star answerloops/i })
+    expect(prompt.textContent).toMatch(/first AI answer/)
+    expect(screen.getByRole('link', { name: /star on github/i }).getAttribute('href')).toBe('/go/star?m=first_answer')
+  })
+
+  it('shows nothing when the approval returns no prompt', async () => {
+    const user = userEvent.setup()
+    render(<AIDraftPanel ticketId={1} draft="The AI answer" status="posted" />)
+    await user.click(screen.getByRole('button', { name: /^approve$/i }))
+    expect(screen.queryByRole('status', { name: /star answerloops/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /star on github/i })).toBeNull()
   })
 })

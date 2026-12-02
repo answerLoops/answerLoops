@@ -16,12 +16,17 @@ export interface PageSchemaProps {
   faq?: Array<{ question: string; answer: string }>
   /** Adds a TechArticle node (linked via mainEntityOfPage) for long-form technical/product docs content. */
   article?: boolean
+  /** The `@id` of the node this page is mainly about, such as the product on the home page. */
+  mainEntityId?: string
 }
 
-export function PageSchema({ name, description, path, breadcrumbs = [], type = 'WebPage', faq = [], article = false }: PageSchemaProps) {
+export function PageSchema({ name, description, path, breadcrumbs = [], type = 'WebPage', faq = [], article = false, mainEntityId }: PageSchemaProps) {
   const url = `https://answerloops.com${path}`
   const items = [{ name: 'answerLoops', path: '/' }, ...breadcrumbs, { name, path }]
     .filter((item, index, all) => all.findIndex((candidate) => candidate.path === item.path) === index)
+  // A trail needs at least two steps. The home page is the root of every trail,
+  // so it has none of its own.
+  const hasBreadcrumb = items.length > 1
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -34,23 +39,30 @@ export function PageSchema({ name, description, path, breadcrumbs = [], type = '
         url,
         isPartOf: { '@id': WEBSITE_ID },
         about: { '@id': ORGANIZATION_ID },
-        breadcrumb: { '@id': `${url}#breadcrumb` },
+        ...(hasBreadcrumb ? { breadcrumb: { '@id': `${url}#breadcrumb` } } : {}),
+        ...(mainEntityId ? { mainEntity: { '@id': mainEntityId } } : {}),
+        ...(faq.length > 0 ? { hasPart: { '@id': `${url}#faq` } } : {}),
       },
-      {
-        '@type': 'BreadcrumbList',
-        '@id': `${url}#breadcrumb`,
-        itemListElement: items.map((item, index) => ({
-          '@type': 'ListItem',
-          position: index + 1,
-          name: item.name,
-          item: `https://answerloops.com${item.path}`,
-        })),
-      },
+      ...(hasBreadcrumb
+        ? [
+            {
+              '@type': 'BreadcrumbList',
+              '@id': `${url}#breadcrumb`,
+              itemListElement: items.map((item, index) => ({
+                '@type': 'ListItem',
+                position: index + 1,
+                name: item.name,
+                item: `https://answerloops.com${item.path}`,
+              })),
+            },
+          ]
+        : []),
       ...(faq.length > 0
         ? [
             {
               '@type': 'FAQPage',
               '@id': `${url}#faq`,
+              isPartOf: { '@id': `${url}#webpage` },
               mainEntity: faq.map((item) => ({
                 '@type': 'Question',
                 name: item.question,

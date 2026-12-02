@@ -69,34 +69,37 @@ describe('lib/ingest/pipeline.ts — runBackgroundEnrichment is retry-safe', () 
 
 describe('lib/db/queries/tickets.ts — stuck-ticket discovery and atomic claim', () => {
   const src = read('lib/db/queries/tickets.ts')
+  // Discovery and claim share one eligibility condition; see
+  // tests/unit/ai-draft-retry-limit.test.ts for the claim's behavior.
+  const eligibleIdx = src.indexOf('function stuckDraftEligible(')
+  const eligibleBody = src.slice(eligibleIdx, src.indexOf('\n}', eligibleIdx))
 
   it('getStuckPendingTickets filters on ai_draft_status, open status, and a time window', () => {
     const fnIdx = src.indexOf('export async function getStuckPendingTickets(')
     expect(fnIdx).toBeGreaterThan(-1)
     const fnBody = src.slice(fnIdx, src.indexOf('\n}', fnIdx))
-    expect(fnBody).toContain("ai_draft_status = 'pending'")
-    expect(fnBody).toContain("status = 'open'")
+    expect(fnBody).toContain('stuckDraftEligible(thresholdMinutes)')
+    expect(eligibleBody).toContain("ai_draft_status = 'pending'")
+    expect(eligibleBody).toContain("status = 'open'")
     // Not make_interval(mins => ...) — that named-argument syntax combined
     // with a bind parameter in the same position broke this query in
     // production (postgres.js mis-tokenizing it), and no test here ever
     // ran it against a real Postgres to catch that. Plain interval
     // multiplication has no equivalent ambiguity.
-    expect(fnBody).toContain("interval '1 minute'")
-    expect(fnBody).not.toContain('make_interval')
+    expect(eligibleBody).toContain("interval '1 minute'")
+    expect(src).not.toContain('make_interval')
   })
 
   it('bounds the sweep to the last 24h so a permanently-failing ticket is not retried forever', () => {
-    const fnIdx = src.indexOf('export async function getStuckPendingTickets(')
-    const fnBody = src.slice(fnIdx, src.indexOf('\n}', fnIdx))
-    expect(fnBody).toContain("interval '24 hours'")
+    expect(eligibleBody).toContain("interval '24 hours'")
   })
 
-  it('claimStuckTicketForRetry is a single atomic UPDATE...RETURNING gated on ai_draft_status still being pending', () => {
+  it('claimStuckTicketForRetry is a single atomic UPDATE...RETURNING gated on the same eligibility', () => {
     const fnIdx = src.indexOf('export async function claimStuckTicketForRetry(')
     expect(fnIdx).toBeGreaterThan(-1)
     const fnBody = src.slice(fnIdx, src.indexOf('\n}', fnIdx))
     expect(fnBody).toContain('.update(tickets)')
-    expect(fnBody).toContain("eq(tickets.aiDraftStatus, 'pending')")
+    expect(fnBody).toContain('stuckDraftEligible(thresholdMinutes)')
     expect(fnBody).toContain('.returning()')
   })
 })

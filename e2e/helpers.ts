@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto'
 import path from 'path'
-import type { APIRequestContext } from '@playwright/test'
+import { test, type APIRequestContext, type Frame, type Page } from '@playwright/test'
 
 export const FIXTURES_DIR = path.join(__dirname, 'fixtures')
 
@@ -161,4 +161,76 @@ export async function uploadFile(
   })
   if (!res.ok()) throw new Error(`uploadFile failed: ${res.status()} ${await res.text()}`)
   return (await res.json()) as { created: number; sourceId: number; filename: string }
+}
+
+// ---------------------------------------------------------------------------
+// Embedded chat widget
+// ---------------------------------------------------------------------------
+
+/** A customer page on a domain the specs list under the widget's allowed domains. */
+export const CUSTOMER_PAGE = 'https://customer.example/help'
+
+const EMBED_FRAME_ID = 'answerloops-chat'
+
+/**
+ * Open the chat panel the way a visitor sees it: inside an iframe on a
+ * customer's page, rather than as a top-level page. The widget page only
+ * renders on a listed domain as an iframe load (lib/widget/fetch-metadata.ts),
+ * and it reads the embedding site from the iframe request's Referer
+ * (lib/widget/origin.ts), so the browser itself has to make that request from
+ * a customer page for either check to see what a production embed sends.
+ *
+ * The customer page is served by the test through `page.route` at
+ * `customerUrl` and holds one full-window iframe pointing straight at the app
+ * under test, so the browser sets `Sec-Fetch-Dest: iframe` and the panel's
+ * own API calls are same-origin, as in production. Two settings make up for
+ * the app running on http://localhost here instead of a public https host:
+ *
+ * - The iframe uses `referrerpolicy="origin"`. In production both pages are
+ *   https and the browser's default policy sends the customer page's origin;
+ *   here the default would send nothing, because leaving an https page for an
+ *   http one is a downgrade. "origin" sends that same value.
+ * - The browser is granted local network access. A public page
+ *   loading a localhost iframe is otherwise blocked by the browser, which a
+ *   real embed never runs into because the app is not on the visitor's own
+ *   network.
+ *
+ * The iframe fills the window, so the test's viewport sizes the chat exactly
+ * as it would size a top-level page. Keyboard, mouse, screenshots, routes and
+ * clipboard stay on `page`; anything that looks inside the chat uses the
+ * returned frame. After `page.reload()`, call `embeddedWidgetFrame` for the
+ * new frame.
+ */
+export async function openEmbeddedWidget(
+  page: Page,
+  token: string,
+  { customerUrl = CUSTOMER_PAGE }: { customerUrl?: string } = {}
+): Promise<Frame> {
+  const baseURL = test.info().project.use.baseURL
+  if (!baseURL) throw new Error('openEmbeddedWidget needs a baseURL in playwright.config.ts')
+  const customer = new URL(customerUrl)
+  const widgetUrl = `${baseURL}/widget/${token}`
+  // Granted for every origin rather than just the customer's: a grant scoped to
+  // one origin replaces, for that origin, the permissions a spec granted to all
+  // (such as clipboard access), instead of adding to them.
+  await page.context().grantPermissions(['local-network-access'])
+  await page.route(`${customer.origin}/**`, (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname !== customer.pathname) return route.fulfill({ status: 404, body: '' })
+    return route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Help</title><style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;width:100vw;height:100vh;border:0}</style></head><body><iframe id="${EMBED_FRAME_ID}" title="Support chat" allow="clipboard-write" referrerpolicy="origin" src="${widgetUrl}"></iframe></body></html>`,
+    })
+  })
+  await page.goto(customerUrl)
+  return embeddedWidgetFrame(page)
+}
+
+/** The chat panel frame on a customer page opened with openEmbeddedWidget. */
+export async function embeddedWidgetFrame(page: Page): Promise<Frame> {
+  const iframe = await page.waitForSelector(`#${EMBED_FRAME_ID}`)
+  const frame = await iframe.contentFrame()
+  if (!frame) throw new Error('The chat iframe has no frame')
+  await frame.waitForLoadState('load')
+  return frame
 }

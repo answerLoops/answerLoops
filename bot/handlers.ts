@@ -59,6 +59,57 @@ function isMonitored(message: IncomingMessage, channelIds: string[]): boolean {
   return channelIds.includes(message.channelId) || (parentId != null && channelIds.includes(parentId))
 }
 
+/**
+ * The credential the bot forwards a connected server's traffic with.
+ *
+ * A server's org is decided by its discord_guilds row; the credential must
+ * belong to that same org. The org's own secret (from its integrations row)
+ * is the only credential that does. The platform-wide BOT_SECRET identifies
+ * the default org, so it is only a valid fallback when the server belongs to
+ * the default org itself (single-org, env-configured deployments). For any
+ * other org with no secret on file, return null: the server is not usable
+ * until the org reconnects, and its traffic must not be forwarded.
+ */
+export function resolveGuildBotSecret(input: {
+  guildOrgId: number
+  orgBotSecret: string | null | undefined
+  envBotSecret: string | null | undefined
+  defaultOrgId: number
+}): string | null {
+  if (input.orgBotSecret) return input.orgBotSecret
+  if (input.guildOrgId === input.defaultOrgId && input.envBotSecret) return input.envBotSecret
+  return null
+}
+
+/**
+ * The app address and credential a slash command is sent with, or null when
+ * the command must not run.
+ *
+ * Commands only run inside a server. A server connected to an org runs with
+ * that org's own config. A server with no connection row runs with the
+ * default config only when the command was used in one of the channels that
+ * config monitors (single-org installs configured from environment
+ * variables) — the same rule that decides whether its messages are forwarded.
+ */
+export function resolveSlashConfig(input: {
+  guildId: string | null
+  channelId: string
+  parentChannelId: string | null
+  orgCfg: { config: BotConfig; orgId: number } | null
+  fallback: BotConfig
+}): { targetUrl: string; botSecret: string } | null {
+  if (!input.guildId) return null
+  if (input.orgCfg) {
+    const { targetUrl, botSecret } = input.orgCfg.config
+    return botSecret ? { targetUrl, botSecret } : null
+  }
+  const { targetUrl, botSecret, channelIds } = input.fallback
+  if (!botSecret) return null
+  const monitored = channelIds.includes(input.channelId)
+    || (input.parentChannelId !== null && channelIds.includes(input.parentChannelId))
+  return monitored ? { targetUrl, botSecret } : null
+}
+
 /** Whether a message should be forwarded to ingest at all. */
 function shouldForward(message: IncomingMessage, channelIds: string[]): boolean {
   if (message.author.bot) return false
@@ -99,6 +150,7 @@ export async function forwardMessage(
   cfg: BotConfig,
   fetchImpl: FetchLike = fetch as unknown as FetchLike
 ): Promise<ForwardResult> {
+  if (!cfg.botSecret) return { forwarded: false }
   if (!shouldForward(message, cfg.channelIds)) return { forwarded: false }
 
   try {
@@ -126,6 +178,7 @@ export async function forwardReaction(
   cfg: BotConfig,
   fetchImpl: FetchLike = fetch as unknown as FetchLike
 ): Promise<ForwardResult> {
+  if (!cfg.botSecret) return { forwarded: false }
   if (user.bot) return { forwarded: false }
 
   const vote = voteFromEmoji(reaction.emoji.name)

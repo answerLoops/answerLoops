@@ -235,7 +235,7 @@ export function AIModelSection() {
                     : usageStatus.tier === 'trial'
                       ? 'AI usage is included during your trial. Add your own provider to remove the limit.'
                       : 'AI usage is included up to a monthly limit. Add your own provider to remove the limit.'
-                  : 'Using platform default (OPENAI_API_KEY from environment)'}
+                  : "Using the deployment's default AI provider"}
             </p>
             {!configured && usageStatus && (
               <p data-testid="included-models" className="mt-1 text-xs text-gray-500 break-words">
@@ -543,7 +543,7 @@ export function AIModelSection() {
 
         {!configured && (
           <p className="text-xs text-gray-400">
-            No custom config — all AI calls use the platform <code>OPENAI_API_KEY</code> env var.
+            No workspace-specific config — AI calls use the deployment defaults.
           </p>
         )}
       </div>

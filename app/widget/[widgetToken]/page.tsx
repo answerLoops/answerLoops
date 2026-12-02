@@ -8,6 +8,7 @@ import {
   resolveEmbedOrigin,
 } from '@/lib/widget/origin'
 import { mintRenderToken } from '@/lib/widget/render-token'
+import { isWidgetPageLoad, readFetchMetadata } from '@/lib/widget/fetch-metadata'
 import { WidgetChat } from './widget-chat'
 import { EmbedRefused } from './embed-refused'
 import { clientIp } from '@/lib/http/client-ip'
@@ -64,6 +65,16 @@ export default async function WidgetPage({ params }: Props) {
     return <EmbedRefused reason={decision.reason ?? 'origin-not-allowed'} origin={embedOrigin} />
   }
 
+  // On an allowed site the page renders only when the browser reports it was
+  // loaded the way the widget is shown: inside an iframe on a listed domain,
+  // or also as its own tab on this instance's own host (the Settings preview).
+  // Browsers that send no fetch metadata are decided by the check above alone.
+  // See lib/widget/fetch-metadata.ts.
+  const fetchMetadata = readFetchMetadata(headerList)
+  if (!isWidgetPageLoad(fetchMetadata, decision.viaOwnHost === true)) {
+    return <EmbedRefused reason="not-embedded" origin={embedOrigin} />
+  }
+
   const ip = clientIp({ headers: headerList })
   const limits = widgetUsageLimits()
   const [ipLimit, tokenLimit] = await Promise.all([
@@ -117,7 +128,7 @@ export default async function WidgetPage({ params }: Props) {
   // instance (our own marketing and docs pages, or a self-host's own site) is
   // also "self" by referer, but is a real visitor in an iframe, so it keeps the
   // thumbs. The browser sets this header and a page cannot change it.
-  const openedAsOwnTab = isSelfPreview && headerList.get('sec-fetch-dest') === 'document'
+  const openedAsOwnTab = isSelfPreview && fetchMetadata.dest === 'document'
   const answerFlagsEnabled = !openedAsOwnTab && (await orgHasFeature(org.id, 'kb_review_queue'))
 
   return (

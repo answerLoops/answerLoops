@@ -18,7 +18,14 @@ This page shows how to move your self-hosted instance to a newer version and how
 
 <Steps>
   <Step>
-    **Back up your database.** Do this before every upgrade. With the bundled Postgres from the default compose file:
+    **Back up your database.** Do this before every upgrade. With the bundled Postgres the installer set up:
+
+    ```bash
+    docker compose -f docker-compose.ghcr.yml -f docker-compose.ghcr.postgres.yml \
+      exec postgres pg_dump -U community community > backup.sql
+    ```
+
+    With the Postgres from the default compose file:
 
     ```bash
     docker compose exec postgres pg_dump -U community community > backup.sql
@@ -29,12 +36,29 @@ This page shows how to move your self-hosted instance to a newer version and how
   <Step>
     **Get the new version and restart.**
 
-    <Tabs items={['Published image', 'Build from source']}>
+    <Tabs items={['Installer', 'Published image', 'Build from source', 'Local trial stack']}>
+      <Tab value="Installer">
+        Run the installer again from the folder it cloned into:
+
+        ```bash
+        npx @answerloops/agent-sdk setup
+        ```
+
+        It reads `.env`, keeps the database it chose the first time (the bundled one when `ANSWERLOOPS_BUNDLED_DB=true`, otherwise your `DATABASE_URL`), pulls the newest image, restarts the stack with the right compose files, and waits for the health check. It never deletes a volume. If you pinned a version, change `ANSWERLOOPS_IMAGE` in `.env` to the new tag first.
+
+        To pick up changes to the compose files themselves, run `git pull` in that folder before the installer.
+      </Tab>
       <Tab value="Published image">
         The compose file always pulls the image before starting, so restarting is enough:
 
         ```bash
         docker compose -f docker-compose.ghcr.yml up -d
+        ```
+
+        With the bundled database, include the overlay, or the restart leaves the database out:
+
+        ```bash
+        docker compose -f docker-compose.ghcr.yml -f docker-compose.ghcr.postgres.yml up -d
         ```
 
         If you pinned a version, change `ANSWERLOOPS_IMAGE` to the new tag first.
@@ -60,7 +84,9 @@ This page shows how to move your self-hosted instance to a newer version and how
     docker compose logs app --tail=50
     ```
 
-    Each change appears as an `[migrate] applying` line. If a migration fails, the app stops starting and the log names the file that failed.
+    Add the same `-f` flags you started the stack with, for example `docker compose -f docker-compose.ghcr.yml -f docker-compose.ghcr.postgres.yml logs app --tail=50` for a bundled-database install.
+
+    Each change appears as an `[migrate] applying` line. If a migration fails, the app stops starting and the log names the file that failed. A failed migration leaves nothing half-applied, so once the cause is fixed, the next start applies that file again from the beginning.
   </Step>
   <Step>
     **Verify.** Confirm the app is healthy:
@@ -74,15 +100,33 @@ This page shows how to move your self-hosted instance to a newer version and how
 </Steps>
 
 <Warning>
-  Keep your data volume. Never run `docker compose down -v` during an upgrade: it deletes the database volume and everything in it.
+  Keep your data volume. Never run `docker compose down -v` during an upgrade: it deletes the database volume and everything in it. For a bundled-database install that volume is `answerloops_pgdata`.
 </Warning>
+
+## How migrations are applied
+
+Every time the app starts, it compares the files in its `drizzle/` folder with the migrations already recorded in the database and applies the missing ones in name order.
+
+- **Each migration file is all or nothing.** A file's statements and the record that it ran are saved together in one transaction. If any statement fails, or the app stops partway through, none of that file's changes are kept and it is not marked as applied.
+- **Several app instances can start at once.** When you run more than one app container, or a new deploy starts before the old one stops, only one instance applies migrations at a time. The others wait, then see the files are already applied and skip them, so no migration runs twice. This works whether `DATABASE_URL` is a direct connection or goes through a connection pooler.
+- **Changes that already exist are skipped.** A statement that creates a table, column, index, or constraint that is already there is skipped, and the rest of the file still applies.
+
+Because each file runs inside a transaction, a migration cannot contain statements Postgres refuses inside one, such as `CREATE INDEX CONCURRENTLY` or `VACUUM`. If one does, the app stops starting and the log says so.
 
 ## Check which migrations have run
 
-Applied migrations are recorded in a table named `__custom_migrations`. With the bundled Postgres:
+Applied migrations are recorded in a table named `__custom_migrations`. With the Postgres from the default compose file:
 
 ```bash
 docker compose exec postgres psql -U community -d community \
+  -c "SELECT * FROM __custom_migrations ORDER BY applied_at DESC LIMIT 5;"
+```
+
+With the bundled Postgres the installer set up, add both compose files:
+
+```bash
+docker compose -f docker-compose.ghcr.yml -f docker-compose.ghcr.postgres.yml \
+  exec postgres psql -U community -d community \
   -c "SELECT * FROM __custom_migrations ORDER BY applied_at DESC LIMIT 5;"
 ```
 
@@ -92,7 +136,7 @@ answerLoops does not ship automatic rollback tooling. To go back to a previous v
 
 <Tabs items={['Published image', 'Build from source']}>
   <Tab value="Published image">
-    Set `ANSWERLOOPS_IMAGE` to the earlier tag and run `docker compose -f docker-compose.ghcr.yml up -d`.
+    Set `ANSWERLOOPS_IMAGE` to the earlier tag and run `docker compose -f docker-compose.ghcr.yml up -d`. With the bundled database, add `-f docker-compose.ghcr.postgres.yml`, or set `ANSWERLOOPS_IMAGE` in `.env` and re-run the installer.
   </Tab>
   <Tab value="Build from source">
     ```bash

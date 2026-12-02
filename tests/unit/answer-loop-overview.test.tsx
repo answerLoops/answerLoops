@@ -87,10 +87,14 @@ describe('answer loop overview', () => {
       expect(screen.getByRole('heading', { name: title })).toBeVisible()
     }
     expect(screen.getByText('Turn useful answers into guides for future questions')).toBeVisible()
-    for (const { name, href } of MARKETED_CHANNELS) {
-      expect(screen.getByRole('link', { name })).toHaveAttribute('href', href)
+    // Channels are shown as labels, not links, so the hero's only actions are
+    // the trial button and the example picker.
+    for (const { name } of MARKETED_CHANNELS) {
+      expect(screen.getByText(name)).toBeVisible()
     }
+    expect(screen.queryAllByRole('link')).toHaveLength(0)
     expect(document.getElementById('integrations')).not.toBeNull()
+    expect(screen.getByRole('group', { name: 'Supported channels' })).toHaveAttribute('id', 'integrations')
   })
 
   it('highlights each step in order, then the loop back into the docs, then restarts', () => {

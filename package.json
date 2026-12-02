@@ -1,6 +1,6 @@
 {
   "name": "community-platform",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "scripts": {
     "prepare": "test -f scripts/install-hooks.sh && sh scripts/install-hooks.sh || true",
@@ -56,7 +56,7 @@
     "@mendable/firecrawl-js": "^4.46.0",
     "@octokit/app": "^16.1.4",
     "@octokit/rest": "^22.0.1",
-    "@sentry/nextjs": "^11.7.0",
+    "@sentry/nextjs": "^11.17.0",
     "@stripe/react-stripe-js": "^7.0.0",
     "@stripe/stripe-js": "^10.0.0",
     "ai": "^7.0.138",
