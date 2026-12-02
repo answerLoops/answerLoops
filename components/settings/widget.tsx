@@ -74,8 +74,8 @@ export function WidgetSection() {
       setSavedOrigins(normalized)
       setOriginsMsg(
         normalized
-          ? `Saved. The widget will load on ${result.origins!.length} domain${result.origins!.length === 1 ? '' : 's'}.`
-          : 'Saved. With no domains listed the widget will not load on any site.'
+          ? `Saved. AI Chat will load on ${result.origins!.length} domain${result.origins!.length === 1 ? '' : 's'}.`
+          : 'Saved. With no domains listed AI Chat will not load on any site.'
       )
     }
     setSavingOrigins(false)
@@ -96,7 +96,7 @@ export function WidgetSection() {
       setSlugMsg(
         saved
           ? 'Saved. Use the updated snippet above on your site.'
-          : 'Cleared. Any page still using the old name will stop loading the widget.'
+          : 'Cleared. Any page still using the old name will stop loading AI Chat.'
       )
     }
     setSavingSlug(false)
@@ -173,12 +173,12 @@ export function WidgetSection() {
   return (
     <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-4">
       <p className="text-xs text-gray-600">
-        Add a chat widget to any website. Visitors can ask questions and get answers from your knowledge base automatically.
+        Add AI Chat to any website. Visitors can ask questions and get answers from your knowledge base automatically.
       </p>
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-blue-100 bg-blue-50/60 px-3 py-2">
-        <p className="min-w-0 flex-1 text-xs text-gray-700">
-          The widget answers from your published articles. See which questions they cover, and test a question.
+        <p className="min-w-0 flex-1 basis-64 text-xs text-gray-700">
+          AI Chat answers from your published articles. See which questions they cover, and test a question.
         </p>
         <a href="/kb?tab=coverage" className="shrink-0 text-xs font-medium text-brand-600 hover:underline">
           See what the assistant knows →
@@ -190,13 +190,13 @@ export function WidgetSection() {
       {loading ? (
         <p className="text-sm text-gray-400">Loading…</p>
       ) : !token ? (
-        <p className="text-sm text-red-500">Failed to load widget token.</p>
+        <p className="text-sm text-red-500">Failed to load the AI Chat token.</p>
       ) : (
         <div className="space-y-3">
           {expiringSoon && (
             <div className="rounded-md bg-amber-50 border border-amber-200 px-3 py-2">
               <p className="text-xs text-amber-800 font-medium">
-                Token expires in {daysLeft} day{daysLeft === 1 ? '' : 's'} — regenerate it before it expires or the widget will stop working.
+                Token expires in {daysLeft} day{daysLeft === 1 ? '' : 's'} — regenerate it before it expires or AI Chat will stop working.
               </p>
             </div>
           )}
@@ -222,7 +222,7 @@ export function WidgetSection() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-xs text-brand-600 hover:underline"
               >
-                Preview widget ↗
+                Preview chat ↗
               </a>
               {expiresAt && (
                 <p className={`text-[0.625rem] ${expiringSoon ? 'text-amber-600 font-medium' : 'text-gray-400'}`}>
@@ -287,7 +287,7 @@ export function WidgetSection() {
               <p className="text-xs font-medium text-gray-900">Allowed domains</p>
               <p className="text-[0.6875rem] text-gray-500">
                 The embed token is visible in your page source, so anyone can copy it. List the domains
-                you embed on — the widget will not load anywhere else. Subdomains are included. The
+                you embed on — AI Chat will not load anywhere else. Subdomains are included. The
                 preview link works without setup while you are signed in.
               </p>
             </div>
@@ -312,7 +312,7 @@ export function WidgetSection() {
               <p className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-[0.6875rem] text-gray-600">
                 {savedOrigins
                   ? `Allowed on: ${savedOrigins.split('\n').join(', ')}`
-                  : 'No domains listed — the widget will not load on any site yet.'}
+                  : 'No domains listed — AI Chat will not load on any site yet.'}
                 {' '}Only owners and admins can change this.
               </p>
             )}
@@ -322,7 +322,7 @@ export function WidgetSection() {
             <div>
               <p className="text-xs font-medium text-gray-900">Ask for an email</p>
               <p className="text-[0.6875rem] text-gray-500">
-                When the widget collects a visitor&apos;s email address.
+                When AI Chat collects a visitor&apos;s email address.
               </p>
             </div>
             {canManage ? (

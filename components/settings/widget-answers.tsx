@@ -18,9 +18,9 @@ const SCOPE_LABELS: Record<WidgetAnswerScope, string> = {
 
 const SCOPE_HELP: Record<WidgetAnswerScope, string> = {
   'knowledge-base-only':
-    'The widget answers only from your published articles. If they do not cover a question it says so and shows the contact details from your articles, or suggests contacting you directly if they list none. It declines requests that are not about your product, and always replies to a greeting or thanks.',
+    'AI Chat answers only from your published articles. If they do not cover a question it says so and shows the contact details from your articles, or suggests contacting you directly if they list none. It declines requests that are not about your product, and always replies to a greeting or thanks.',
   general:
-    'The widget answers from your published articles and, when they do not cover a question, from general knowledge.',
+    'AI Chat answers from your published articles and, when they do not cover a question, from general knowledge.',
 }
 
 // One question your articles don't cover, and roughly what a visitor would see
@@ -122,7 +122,7 @@ export function WidgetAnswersSettings({
     <>
       <div className="space-y-2 border-t border-gray-100 pt-3">
         <div>
-          <p className="text-xs font-medium text-gray-900">What the widget answers from</p>
+          <p className="text-xs font-medium text-gray-900">What AI Chat answers from</p>
           <p className="text-[0.6875rem] text-gray-500">{SCOPE_HELP[scope]}</p>
         </div>
         {canManage ? (
@@ -131,7 +131,7 @@ export function WidgetAnswersSettings({
               value={scope}
               onChange={(e) => changeScope(e.target.value as WidgetAnswerScope)}
               disabled={savingScope}
-              aria-label="What the widget answers from"
+              aria-label="What AI Chat answers from"
               className="w-full rounded border border-gray-200 px-2 py-1.5 text-base text-gray-700 bg-white sm:w-auto sm:text-xs"
             >
               <option value="knowledge-base-only">{SCOPE_LABELS['knowledge-base-only']}</option>
@@ -149,10 +149,10 @@ export function WidgetAnswersSettings({
 
       <div className="space-y-2 border-t border-gray-100 pt-3">
         <div>
-          <p className="text-xs font-medium text-gray-900">Guidance for the widget</p>
+          <p className="text-xs font-medium text-gray-900">Guidance for AI Chat</p>
           <p className="text-[0.6875rem] text-gray-500">
             Optional. A short note on tone and what to suggest next, for example when to mention a trial.
-            It shapes how the widget phrases things; it never lets it answer outside your knowledge base.
+            It shapes how AI Chat phrases things; it never lets it answer outside your knowledge base.
           </p>
         </div>
         {canManage ? (
@@ -162,7 +162,7 @@ export function WidgetAnswersSettings({
               onChange={(e) => setGuidance(e.target.value)}
               maxLength={WIDGET_GUIDANCE_MAX_CHARS}
               rows={5}
-              aria-label="Guidance for the widget"
+              aria-label="Guidance for AI Chat"
               className="w-full resize-y rounded border border-gray-200 px-3 py-2 text-base text-gray-700 sm:text-xs"
             />
             <div className="flex flex-wrap items-center gap-2">

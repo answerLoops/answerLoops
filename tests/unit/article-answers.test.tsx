@@ -91,7 +91,7 @@ describe('ArticleAnswers content', () => {
     await userEvent.click(toggle())
     const rows = await screen.findAllByRole('listitem')
     expect(rows).toHaveLength(4)
-    expect(rows[0].textContent).toContain('Website chat widget')
+    expect(rows[0].textContent).toContain('AI Chat')
     expect(rows[0].textContent).toContain('Answer generated')
     expect(rows[0].textContent).toContain('Position 1')
     expect(rows[1].textContent).toContain('Discord /ask')

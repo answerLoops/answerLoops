@@ -27,7 +27,7 @@ export default function Page() {
       rows={[
         {
           feature: 'Where people ask',
-          us: 'Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and a website widget.',
+          us: 'Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and AI Chat on your website.',
           them: 'Live chat on your site, email, and messengers. HelpCrunch’s homepage names WhatsApp and Instagram and says “etc.”, so check its current list.',
         },
         {

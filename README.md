@@ -59,10 +59,10 @@ Give people answers without making them sign up. Website chat uses the same guid
 
 _Custom branding is available so the chat can match your site’s look and feel._
 
-When your articles don’t cover a question, the widget can ask for an email so your team can follow up.
+When your articles don’t cover a question, AI Chat can ask for an email so your team can follow up.
 
 
-[Install the website chat widget](https://answerloops.com/docs/product/chat-widget#set-it-up).
+[Install AI Chat](https://answerloops.com/docs/product/ai-chat#set-it-up).
 
 <details>
 <summary><strong>See the workspace</strong></summary>
@@ -108,7 +108,7 @@ Read our side-by-side comparisons with [Kapa.ai](https://answerloops.com/vs/kapa
 | | answerLoops | Chatwoot | Zammad | Kapa.ai |
 | --- | --- | --- | --- | --- |
 | **License (self-hosted)** | AGPL-3.0 | AGPL-3.0 | AGPL-3.0 | No public self-hosted option |
-| **Community channels** | Discord, Slack, Discourse, Circle, GitHub, Telegram, Email, Google Chat, Website widget | Website chat, email, WhatsApp, Telegram, Facebook, Instagram, Slack, SMS — no Discord | Email, chat, phone, WhatsApp, Facebook, Telegram — no Discord or Slack | Discord, Slack, website widget — no Telegram, Discourse, Circle, or email |
+| **Community channels** | Discord, Slack, Discourse, Circle, GitHub, Telegram, Email, Google Chat, AI Chat | Website chat, email, WhatsApp, Telegram, Facebook, Instagram, Slack, SMS — no Discord | Email, chat, phone, WhatsApp, Facebook, Telegram — no Discord or Slack | Discord, Slack, website widget — no Telegram, Discourse, Circle, or email |
 | **AI in the self-hosted tier** | Dual-agent draft-and-review pipeline included, no per-call metering | BYOK AI assistant, gated to paid/Enterprise tiers | Paid add-on even when self-hosted — €0.03 per AI call | Not applicable — hosted only |
 
 Sources: [Chatwoot](https://www.chatwoot.com/pricing/self-hosted-plans), [Zammad](https://zammad.com/en/product/artificial-intelligence), [Kapa.ai](https://docs.kapa.ai/overview/showcase).
@@ -158,9 +158,9 @@ Automatic replies are off by default on connected support channels. A separate r
 </details>
 
 <details>
-<summary><strong>Can I add the chat widget to my website or docs?</strong></summary>
+<summary><strong>Can I add AI Chat to my website or docs?</strong></summary>
 
-Yes. The widget works on websites and docs platforms that support custom JavaScript. Visitors can get answers from your published knowledge base articles without an account. See the [widget setup guide](https://answerloops.com/docs/product/chat-widget#set-it-up).
+Yes. AI Chat works on websites and docs platforms that support custom JavaScript. Visitors can get answers from your published knowledge base articles without an account. See the [AI Chat setup guide](https://answerloops.com/docs/product/ai-chat#set-it-up).
 
 </details>
 

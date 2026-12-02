@@ -6,7 +6,7 @@ import { planIncludesFeature, planRequiredFor } from '@/lib/billing/entitlements
 import { PLANS } from '@/lib/billing/plans'
 
 /**
- * Settings → Widget note shown only to orgs whose plan does not include widget
+ * AI Chat page note shown only to orgs whose plan does not include widget
  * branding control. Renders nothing while the plan is unknown and when the plan
  * already includes it, so a Pro owner never sees a lock flash in. The server
  * (widget page) is the real gate; this only explains it.
@@ -38,7 +38,7 @@ export function WidgetBrandingUpsell() {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-2">
       <p className="min-w-0 flex-1 text-xs text-gray-700">
-        Your widget shows the answerLoops logo and a &quot;Powered by answerLoops&quot; line. Changing how the widget
+        AI Chat shows the answerLoops logo and a &quot;Powered by answerLoops&quot; line. Changing how AI Chat
         looks is available on {planName} and above.
       </p>
       <button

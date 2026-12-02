@@ -27,7 +27,7 @@ export default function Page() {
       rows={[
         {
           feature: 'Where people ask',
-          us: 'Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and a website widget.',
+          us: 'Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and AI Chat on your website.',
           them: 'A chat box on your website. Olark’s features page also lists email follow-up, and WhatsApp and SMS under its Classic product.',
         },
         {

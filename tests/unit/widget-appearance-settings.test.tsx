@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { WidgetAppearanceSettings } from '@/components/settings/widget-appearance'
 
 /**
- * The widget appearance section in Settings → Widget: what a Pro owner can
+ * The Appearance section on the AI Chat page: what a Pro owner can
  * change, what a Standard owner sees locked, what a member only reads, and how
  * errors, counters and reset behave.
  */
@@ -150,7 +150,7 @@ describe('a Pro or above owner or admin', () => {
   })
 
   it('shows a general failure, such as a refused plan, as a message', async () => {
-    h.saveWidgetAppearanceAction.mockResolvedValue({ error: 'Customizing the widget is included with Pro and above.' })
+    h.saveWidgetAppearanceAction.mockResolvedValue({ error: 'Customizing AI Chat is included with Pro and above.' })
     render(<WidgetAppearanceSettings canManage customizationAvailable initialAppearance={NONE} />)
     await userEvent.type(title(), 'Acme')
     await userEvent.click(save())

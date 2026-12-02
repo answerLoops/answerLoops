@@ -31,7 +31,7 @@ const ALLOWANCE_SURFACES = [
   'content/docs/quickstart-cloud.mdx',
   'content/docs/introduction.mdx',
   'content/docs/product/billing.mdx',
-  'content/docs/product/chat-widget.mdx',
+  'content/docs/product/ai-chat.mdx',
   'content/docs/reference/billing-plans.mdx',
   'content/docs/reference/api/generateAnswer.mdx',
   'content/docs/integrations/mcp.mdx',

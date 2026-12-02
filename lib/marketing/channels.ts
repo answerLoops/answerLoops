@@ -20,7 +20,7 @@ export const MARKETED_CHANNELS: readonly MarketedChannel[] = [
     href: '/docs/integrations/google-chat',
     color: '#34a853',
   },
-  { name: 'Website widget', href: '/docs/product/chat-widget', color: '#2563eb' },
+  { name: 'AI Chat', href: '/docs/product/ai-chat', color: '#2563eb' },
 ] as const
 
 /** Just the names, in canonical order. */
@@ -30,11 +30,11 @@ export const MARKETED_CHANNEL_NAMES: readonly string[] = MARKETED_CHANNELS.map(
 
 /**
  * The canonical list as a comma-separated sentence fragment with an Oxford
- * "and" before the last item — e.g. "Discord, Slack, …, and a website widget".
- * `lastLabel` overrides the final item's wording (the rail says "Website
- * widget", prose usually wants "a website widget").
+ * "and" before the last item — e.g. "Discord, Slack, …, and AI Chat on your website".
+ * `lastLabel` overrides the final item's wording (the rail says "AI
+ * Chat", prose usually wants "AI Chat on your website").
  */
-export function channelListSentence(lastLabel = 'a website widget'): string {
+export function channelListSentence(lastLabel = 'AI Chat on your website'): string {
   const names = [...MARKETED_CHANNEL_NAMES.slice(0, -1), lastLabel]
   return `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`
 }

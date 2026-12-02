@@ -25,7 +25,7 @@ export default function Page() {
       rows={[
         {
           feature: 'Channels',
-          us: 'Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and a website widget.',
+          us: 'Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and AI Chat on your website.',
           them: 'Slack, Microsoft Teams, Discord, email, chat, and a customer portal.',
         },
         {

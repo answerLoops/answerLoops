@@ -73,7 +73,7 @@ export default async function Page() {
         {
           question: 'Can I connect Discourse alongside other channels?',
           answer:
-            'Yes. Discord, Slack, Circle, GitHub, Telegram, email, Google Chat, and the website widget all use the same workspace knowledge and the same ticket queue.',
+            'Yes. Discord, Slack, Circle, GitHub, Telegram, email, Google Chat, and AI Chat on your website all use the same workspace knowledge and the same ticket queue.',
         },
       ]}
       docs={[

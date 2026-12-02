@@ -26,7 +26,7 @@ import {
 
 /**
  * Widget appearance: the chat title, the welcome message, the starter questions and the brand color,
- * shown inside the widget section of Settings. Pro and above; on Standard the
+ * shown on the AI Chat page. Pro and above; on Standard the
  * controls are shown locked with a short explanation, and the server refuses a
  * save from Standard regardless of what this screen shows.
  */
@@ -145,7 +145,7 @@ export function WidgetAppearanceSettings({
       else setMessage(result.error)
     } else if (result.appearance) {
       applyStored(result.appearance)
-      setMessage('Saved. The widget on your site picks this up within about a minute.')
+      setMessage('Saved. AI Chat on your website picks this up within about a minute.')
     }
     setSaving(false)
   }
@@ -162,7 +162,7 @@ export function WidgetAppearanceSettings({
       setLogoUrl(null)
       setLogoError(null)
       setLogoNote(null)
-      setMessage('Back to the answerLoops look. The widget on your site picks this up within about a minute.')
+      setMessage('Back to the answerLoops look. AI Chat on your website picks this up within about a minute.')
     }
     setResetting(false)
   }
@@ -184,7 +184,7 @@ export function WidgetAppearanceSettings({
         setLogoError(data.error ?? 'We could not save that logo. Try again.')
       } else {
         setLogoUrl(data.logoUrl)
-        setLogoNote('Logo saved. The widget on your site picks it up within about a minute.')
+        setLogoNote('Logo saved. AI Chat on your website picks it up within about a minute.')
       }
     } catch {
       setLogoError('We could not save that logo. Check your connection and try again.')
@@ -234,7 +234,7 @@ export function WidgetAppearanceSettings({
     <div className="grid gap-6 border-t border-gray-100 pt-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)] xl:items-start" data-testid="widget-appearance">
       <div className="min-w-0 space-y-3">
         <div>
-          <p className="text-xs font-medium text-gray-900">Widget appearance</p>
+          <p className="text-xs font-medium text-gray-900">Appearance</p>
           <p className="text-[0.6875rem] text-gray-500">
             Make the chat look like your own: the title in its header, the first thing visitors see, and your brand color.
           </p>
@@ -246,7 +246,7 @@ export function WidgetAppearanceSettings({
             data-testid="widget-appearance-locked"
           >
             <p className="text-[0.6875rem] text-gray-700">
-              Customizing the widget is included with Pro and above. On your current plan the chat keeps the answerLoops look.
+              Customizing AI Chat is included with Pro and above. On your current plan the chat keeps the answerLoops look.
             </p>
             <Link
               href="/billing"

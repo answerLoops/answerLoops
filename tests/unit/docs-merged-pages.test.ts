@@ -14,8 +14,10 @@ const MERGED = {
   'self-hosting/ai-providers': 'product/ai-config',
   'self-hosting/slack-app': 'integrations/slack',
   'self-hosting/telegram-bot': 'integrations/telegram',
-  // Renamed, not merged: Search Console still crawls the old slug.
-  'product/widget': 'product/chat-widget',
+  // Renamed, not merged: Search Console still crawls the old slugs, and both
+  // point straight at the current page because redirects do not chain.
+  'product/widget': 'product/ai-chat',
+  'product/chat-widget': 'product/ai-chat',
 } as const
 
 function mdxFiles(dir: string): string[] {

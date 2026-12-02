@@ -78,7 +78,7 @@ export function KbPageTitlesSection() {
       <p className="text-sm font-medium text-gray-900">Update imported page titles</p>
       <p className="mt-0.5 text-xs text-gray-500">
         Sections from pages you imported earlier are titled by their heading alone. Updating adds the page to each title, which
-        helps the widget find them. This re-processes those sections with your embedding key.
+        helps AI Chat find them. This re-processes those sections with your embedding key.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         {state.kind !== 'done' && (

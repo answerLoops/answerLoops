@@ -148,8 +148,8 @@ describe('public/widget.js wiring', () => {
   })
 })
 
-describe('chat-widget docs match the route limits', () => {
-  const docs = read('content/docs/product/chat-widget.mdx')
+describe('AI Chat docs match the route limits', () => {
+  const docs = read('content/docs/product/ai-chat.mdx')
   const route = read('app/api/widget/config/route.ts')
   const constant = (name: string) => {
     const m = route.match(new RegExp(`const ${name} = ([\\d_]+)`))
@@ -158,11 +158,11 @@ describe('chat-widget docs match the route limits', () => {
   }
   const fmt = (n: number) => n.toLocaleString('en-US')
 
-  it('states the per-address and per-widget limits the route enforces', () => {
+  it('states the per-address and per-embed limits the route enforces', () => {
     const line = docs.split('\n').find((l) => /display-settings lookup/i.test(l))
     expect(line, 'docs must describe the display-settings lookup limits').toBeDefined()
     expect(line).toContain(`**${fmt(constant('IP_MAX'))}/minute per visitor address**`)
-    expect(line).toContain(`**${fmt(constant('ID_MAX'))}/minute per widget**`)
+    expect(line).toContain(`**${fmt(constant('ID_MAX'))}/minute per embed token or public name**`)
   })
 
   it('route windows are one minute, matching the per-minute wording in the docs', () => {

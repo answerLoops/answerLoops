@@ -4,7 +4,7 @@
 // so the valid values and limits cannot drift between a server check and a
 // client control.
 //
-// See content/docs/product/chat-widget.mdx, "What the widget answers from".
+// See content/docs/product/ai-chat.mdx, "What AI Chat answers from".
 
 /**
  * - `general`: answers from the knowledge base and, when nothing in it covers

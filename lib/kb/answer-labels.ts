@@ -2,7 +2,7 @@ import type { KBAnswerOutcome, KBAnswerSourceStatus, KBAnswerSurface } from '@/t
 
 /** The words the dashboard uses for where an answer was given. Free of server imports so client components can use it. */
 export const SURFACE_LABEL: Record<KBAnswerSurface, string> = {
-  widget: 'Website chat widget',
+  widget: 'AI Chat',
   ticket: 'Support ticket draft',
   discord: 'Discord /ask',
   agent_api: 'Agent API',

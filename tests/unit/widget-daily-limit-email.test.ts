@@ -54,15 +54,15 @@ describe('sendWidgetDailyLimitEmail', () => {
     expect(h.send).toHaveBeenCalledOnce()
     const msg = h.send.mock.calls[0][0]
     expect(msg.to).toEqual(['owner@acme.test', 'admin@acme.test'])
-    expect(msg.subject).toBe('Your website chat has used 80% of its daily limit')
+    expect(msg.subject).toBe('AI Chat has used 80% of its daily limit')
     expect(msg.text).toContain('80% of its daily limit of 2,500 answers')
-    expect(msg.text).toContain('https://app.test/settings?tab=widget')
+    expect(msg.text).toContain('https://app.test/ai-chat')
   })
 
   it('sends the reached email with the limit in the subject', async () => {
     await (await subject())({ ...input, kind: 'reached' })
     const msg = h.send.mock.calls[0][0]
-    expect(msg.subject).toBe('Your website chat reached its daily limit of 2,500 answers')
+    expect(msg.subject).toBe('AI Chat reached its daily limit of 2,500 answers')
     expect(msg.text).toContain('answered 2,500 questions in the last day')
   })
 

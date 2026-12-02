@@ -14,7 +14,7 @@ const STATUS_TABS: { id: ReviewStatus; label: string }[] = [
 
 const SOURCE_LABEL: Record<KBReviewItem['source'], string> = {
   ticket: 'Support ticket',
-  widget: 'Chat widget',
+  widget: 'AI Chat',
 }
 
 type LoadState =

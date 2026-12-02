@@ -36,11 +36,11 @@ describe('dashboard navigation', () => {
     expect(screen.getByRole('link', { name: /Dashboard/ })).not.toHaveAttribute('aria-current')
   })
 
-  it('lists seven destinations, with Leads, FAQ and Simulation moved under their sections', () => {
+  it('lists the destinations, with AI Chat under Integrations and Leads, FAQ and Simulation moved under their sections', () => {
     render(<SidebarNav />)
 
     const labels = screen.getAllByRole('link').map((l) => l.textContent?.trim())
-    expect(labels.slice(0, 7)).toEqual(['Dashboard', 'Analytics', 'Tickets', 'Knowledge Base', 'Billing', 'Integrations', 'Settings'])
+    expect(labels.slice(0, 8)).toEqual(['Dashboard', 'Analytics', 'Tickets', 'Knowledge Base', 'Billing', 'Integrations', 'AI Chat', 'Settings'])
     for (const gone of ['Leads', 'FAQ', 'Simulation', 'Knowledge Gaps']) {
       expect(screen.queryByRole('link', { name: new RegExp(`^${gone}`) })).toBeNull()
     }
@@ -58,6 +58,34 @@ describe('dashboard navigation', () => {
 
     expect(screen.getByRole('link', { name: new RegExp(entry) })).toHaveAttribute('aria-current', 'page')
     expect(screen.queryAllByRole('link').filter((l) => l.getAttribute('aria-current') === 'page')).toHaveLength(1)
+  })
+
+  it('always shows AI Chat under Integrations, linking to its own page, on every page', () => {
+    for (const pathname of ['/dashboard', '/tickets', '/settings']) {
+      navigation.pathname = pathname
+      const { unmount } = render(<SidebarNav />)
+      const link = screen.getByRole('link', { name: /^AI Chat/ })
+      expect(link).toHaveAttribute('href', '/ai-chat')
+      expect(link).not.toHaveAttribute('aria-current')
+      unmount()
+    }
+  })
+
+  it('marks AI Chat, and only AI Chat, as the current page on /ai-chat', () => {
+    navigation.pathname = '/ai-chat'
+    render(<SidebarNav />)
+
+    expect(screen.getByRole('link', { name: /^AI Chat/ })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: /^Integrations/ })).not.toHaveAttribute('aria-current')
+    expect(screen.queryAllByRole('link').filter((l) => l.getAttribute('aria-current') === 'page')).toHaveLength(1)
+  })
+
+  it('keeps Integrations, not AI Chat, current on the Integrations page', () => {
+    navigation.pathname = '/integrations'
+    render(<SidebarNav />)
+
+    expect(screen.getByRole('link', { name: /^Integrations/ })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: /^AI Chat/ })).not.toHaveAttribute('aria-current')
   })
 
   it('shows the changelog link, in a new tab, when one is passed down', () => {

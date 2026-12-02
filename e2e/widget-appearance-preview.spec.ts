@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 
-// The live preview on Settings → Widget → Widget appearance (#350), in a real
+// The live preview on AI Chat → Appearance (#350), in a real
 // browser: it follows the fields as they are typed without saving, sits below
 // the controls on a phone with nothing scrolling sideways, and beside them on a
 // wide screen. Nothing is saved, so the workspace's widget is left as it was.
@@ -8,7 +8,7 @@ import { test, expect, type Page } from '@playwright/test'
 const panel = (page: Page) => page.getByTestId('widget-preview-panel')
 
 async function openWidgetSettings(page: Page) {
-  await page.goto('/settings?tab=widget')
+  await page.goto('/ai-chat')
   await expect(page.getByTestId('widget-appearance')).toBeVisible({ timeout: 20_000 })
   await expect(panel(page)).toBeVisible()
 }

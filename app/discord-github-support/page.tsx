@@ -68,7 +68,7 @@ export default async function Page() {
         {
           question: 'Can I add other channels?',
           answer:
-            'Yes. Slack, Discourse, Circle, Telegram, email, Google Chat, and the website widget use the same workspace knowledge.',
+            'Yes. Slack, Discourse, Circle, Telegram, email, Google Chat, and AI Chat on your website use the same workspace knowledge.',
         },
       ]}
       docs={[
