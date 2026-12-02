@@ -35,7 +35,7 @@ function token(): string {
   return (JSON.parse(fs.readFileSync(WIDGET_TOKEN_FILE, 'utf-8')) as { token: string }).token
 }
 
-const NOT_EMBEDDED = 'This chat widget opens inside the chat panel on a website.'
+const NOT_EMBEDDED = 'This chat opens inside the chat panel on a website.'
 
 test.describe('widget: how the page was loaded', () => {
   test('renders the chat inside an iframe on a listed site', async ({ page }) => {
@@ -47,7 +47,7 @@ test.describe('widget: how the page was loaded', () => {
   test('opened as its own tab with a listed site as the referrer, it explains where the chat opens', async ({ page }) => {
     await page.goto(`/widget/${token()}`, { referer: CUSTOMER_PAGE })
     await expect(page.getByText(NOT_EMBEDDED)).toBeVisible()
-    await expect(page.getByText('Add the embed script from Settings → Widget to your page, then open the chat from its button.')).toBeVisible()
+    await expect(page.getByText('Add the embed script from AI Chat in your answerLoops dashboard to your page, then open the chat from its button.')).toBeVisible()
     await expect(page.getByPlaceholder('Ask a question…')).toHaveCount(0)
   })
 })

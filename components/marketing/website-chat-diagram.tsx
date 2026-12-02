@@ -1,6 +1,6 @@
 import { ArrowRight, MessageCircle, SendHorizontal } from 'lucide-react'
 
-// Mirrors the "How it works" flow on the chat widget docs page. Widget answers
+// Mirrors the "How it works" flow on the AI Chat docs page. AI Chat answers
 // have no review step or approval queue, so this must not borrow the
 // draft-and-review steps from WorkflowDiagram.
 const STEPS = [
@@ -54,7 +54,7 @@ export function WebsiteChatMock() {
   return (
     <figure
       className="chat-mock"
-      aria-label="The answerLoops chat widget answering a visitor on a documentation site"
+      aria-label="answerLoops AI Chat answering a visitor on a documentation site"
     >
       <div className="chat-mock-stage" aria-hidden="true">
       <div className="chat-mock-browser">

@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test'
 // steps without JavaScript, one step at a time with Back and Next, a step
 // linked to by its address, and no sideways scrolling at 375px.
 
-const WIDGET = '/docs/product/chat-widget'
+const WIDGET = '/docs/product/ai-chat'
 
 test.describe('setup tour on a phone', () => {
   test.use({ viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true })

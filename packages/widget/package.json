@@ -33,7 +33,7 @@
     "url": "git+https://github.com/answerLoops/answerLoops.git",
     "directory": "packages/widget"
   },
-  "homepage": "https://answerloops.com/docs/product/chat-widget",
+  "homepage": "https://answerloops.com/docs/product/ai-chat",
   "bugs": "https://github.com/answerLoops/answerLoops/issues",
   "keywords": [
     "answerloops",

@@ -223,7 +223,7 @@ describe('schema + migration for the origin allowlist', () => {
   })
 })
 
-describe('Settings → Widget exposes the allowlist', () => {
+describe('The AI Chat page exposes the allowlist', () => {
   const src = () => read('components/settings/widget.tsx')
 
   it('renders a domains field wired to the save action', () => {

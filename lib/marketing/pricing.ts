@@ -50,7 +50,7 @@ export const PLAN_COPY: Record<
     description:
       'Give members timely answers in the channels they already use.',
     features: [
-      'All support channels and website widget',
+      'All support channels and AI Chat',
       'Knowledge imports and ticket review',
       'Bring your own AI provider',
       'MCP and REST API access',
@@ -67,7 +67,7 @@ export const PLAN_COPY: Record<
       'Escalation routing to your team',
       'Test settings against past tickets',
       'Knowledge gap reports',
-      'Remove answerLoops branding from the widget',
+      'Remove answerLoops branding from AI Chat',
       'Priority support',
     ],
   },

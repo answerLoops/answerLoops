@@ -22,10 +22,10 @@ icon: NotebookText
     { title: 'Replace the old copy', text: 'The new import replaces the previous Notion content only once it is fully built. If a sync is interrupted, the previous content stays in place and searchable.' },
   ]}
   outcomes={[
-    { tone: 'review', title: 'Held until you publish', text: 'Notion imports unpublished. It is searchable on your dashboard, but it is not used for customer answers or the website widget yet.' },
-    { tone: 'post', title: 'Answers questions', text: 'After you click Publish to widget, the content grounds customer answers and the website widget. Your choice is kept across re-syncs.' },
+    { tone: 'review', title: 'Held until you publish', text: 'Notion imports unpublished. It is searchable on your dashboard, but it is not used for customer answers or AI Chat yet.' },
+    { tone: 'post', title: 'Answers questions', text: 'After you click Publish to AI Chat, the content grounds customer answers and AI Chat. Your choice is kept across re-syncs.' },
   ]}
-  replyLabel="Published content feeds every answer and the website widget"
+  replyLabel="Published content feeds every answer and AI Chat"
 />
 
 ## Overview
@@ -35,7 +35,7 @@ Notion is a **Knowledge Base source**, not a support channel — it doesn't brin
 Two things make Notion different from the other KB sources:
 
 - **You control scope by sharing.** There's no page picker in answerLoops. A Notion connection only sees pages that have been explicitly shared with it, so you decide what syncs by sharing (or unsharing) pages in Notion.
-- **Notion imports unpublished.** Its content is searchable from the dashboard immediately, but it is **not** used to answer customer questions or served to the website widget until you click **Publish to widget** on the Knowledge Base page. Every other source publishes on import; Notion is the exception because workspace docs are often internal drafts. Your publish choice is kept across re-syncs.
+- **Notion imports unpublished.** Its content is searchable from the dashboard immediately, but it is **not** used to answer customer questions or served to AI Chat until you click **Publish to AI Chat** on the Knowledge Base page. Every other source publishes on import; Notion is the exception because workspace docs are often internal drafts. Your publish choice is kept across re-syncs.
 
 ## Prerequisites
 
@@ -80,9 +80,9 @@ Use **Sync now** to refresh imported content after editing your Notion pages.
 
 A re-sync fetches the whole workspace and builds the replacement before it swaps it in, so an interrupted sync — a Notion outage, a revoked token, a network drop — leaves the previously synced content in place and searchable. The swap only happens once the new import has been built successfully.
 
-## 5. Publish to the widget
+## 5. Publish to AI Chat
 
-Right after a sync, the Notion source shows as **Unpublished** in the Sources list — it's searchable on the dashboard but held back from customer-facing answers and the website widget. When you're happy with what imported, click **Publish to widget** on the Notion panel and confirm. Publishing applies to everything the connection can see, so check which pages are shared in Notion first (see step 2). **Unpublish** takes the content off again straight away, with no confirmation. Re-syncing preserves whichever state you last chose.
+Right after a sync, the Notion source shows as **Unpublished** in the Sources list — it's searchable on the dashboard but held back from customer-facing answers and AI Chat. When you're happy with what imported, click **Publish to AI Chat** on the Notion panel and confirm. Publishing applies to everything the connection can see, so check which pages are shared in Notion first (see step 2). **Unpublish** takes the content off again straight away, with no confirmation. Re-syncing preserves whichever state you last chose.
 
 ## Troubleshooting
 
@@ -94,7 +94,7 @@ Right after a sync, the Notion source shows as **Unpublished** in the Sources li
     The connection can't see any pages. In Notion, share at least one page or a parent page under **•••  → Connections** — being an admin of the workspace is not enough; the connection itself must be added to a page (or a parent of it) before it can see anything below it. Also confirm an AI provider is configured in **Settings → AI Model**, since embedding requires an API key.
   </Accordion>
   <Accordion title="Notion content isn't answering customer questions">
-    Expected until you publish it. Go to the **Knowledge Base** page → Notion panel → **Publish to widget**. Until then the content only shows in dashboard search.
+    Expected until you publish it. Go to the **Knowledge Base** page → Notion panel → **Publish to AI Chat**. Until then the content only shows in dashboard search.
   </Accordion>
   <Accordion title="A synced page has garbled or missing formatting">
     The block-to-text conversion is pragmatic, not pixel-perfect: nested numbered lists, multi-column layouts, synced blocks and equations don't render exactly, and images, files, and embeds are dropped (their captions are kept). Very deep pages are truncated. The chunker only needs readable prose, so this is usually fine — but if a page relies on a table or diagram to make sense, add a text summary to it in Notion.

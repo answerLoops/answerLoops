@@ -26,7 +26,7 @@ export default function Page() {
       rows={[
         {
           feature: 'Where it runs',
-          us: 'Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and a website widget — connects to the platforms your community already uses.',
+          us: 'Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and AI Chat on your website — connects to the platforms your community already uses.',
           them: 'Bettermode is its own hosted community site (forums, groups, activity feed) — AI search lives inside that platform, not layered onto an existing Discord or Slack community.',
         },
         {

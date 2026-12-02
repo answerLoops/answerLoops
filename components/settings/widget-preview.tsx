@@ -50,16 +50,16 @@ export interface WidgetPreviewProps {
 type View = 'welcome' | 'conversation'
 
 const SAMPLE_QUESTION = 'How do I add the chat to my website?'
-const SAMPLE_REPLY = 'Copy the snippet from **Settings → Widget** and paste it into your site, just before the closing body tag.'
+const SAMPLE_REPLY = 'Copy the snippet from **AI Chat** in your dashboard and paste it into your site, just before the closing body tag.'
 const SAMPLE_STEPS = {
   title: 'Add the chat to your site',
   steps: [
-    { title: 'Copy the snippet', detail: 'Settings → Widget' },
+    { title: 'Copy the snippet', detail: 'AI Chat' },
     { title: 'Paste it before </body>' },
     { title: 'Reload your page' },
   ],
 }
-const SAMPLE_SOURCES = { links: [{ title: 'Installing the chat widget', url: 'https://example.com/docs/widget' }] }
+const SAMPLE_SOURCES = { links: [{ title: 'Installing AI Chat', url: 'https://example.com/docs/widget' }] }
 const SAMPLE_FOLLOW_UPS_ID = 'preview-follow-ups'
 const SAMPLE_FOLLOW_UPS = { questions: [{ label: 'Can I change its color?' }, { label: 'Does it work on phones?' }] }
 const PREVIEW_ACTIONS = { send: () => {}, canReply: true, activeFollowUpId: SAMPLE_FOLLOW_UPS_ID }

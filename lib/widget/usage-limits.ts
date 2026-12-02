@@ -10,7 +10,7 @@
  * default rather than failing, so a typo never takes the widget down.
  *
  * On top of the instance's ceiling, each workspace owner can set a lower daily
- * limit for their own widget in Settings → Widget (orgs.widget_daily_answer_limit),
+ * limit for their own widget on the AI Chat page (orgs.widget_daily_answer_limit),
  * and is emailed once when a day's answers reach 80% of it and once when they
  * reach it.
  */

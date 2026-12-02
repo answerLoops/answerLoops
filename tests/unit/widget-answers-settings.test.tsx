@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { WidgetAnswersSettings } from '@/components/settings/widget-answers'
 
 /**
- * The answer-scope dropdown and guidance note in Settings → Widget: what an
+ * The answer-scope dropdown and guidance note on the AI Chat page: what an
  * owner or admin can change, what a member only sees, and how a failed save
  * leaves the controls.
  */
@@ -24,8 +24,8 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-const scopeSelect = () => screen.getByLabelText('What the widget answers from') as HTMLSelectElement
-const guidanceBox = () => screen.getByLabelText('Guidance for the widget') as HTMLTextAreaElement
+const scopeSelect = () => screen.getByLabelText('What AI Chat answers from') as HTMLSelectElement
+const guidanceBox = () => screen.getByLabelText('Guidance for AI Chat') as HTMLTextAreaElement
 const saveButton = () => screen.getByRole('button', { name: /save guidance|saving/i })
 
 describe('an owner or admin', () => {
@@ -155,7 +155,7 @@ describe('examples of each choice', () => {
   it('shows members the examples too, without controls', () => {
     render(<WidgetAnswersSettings canManage={false} initialScope="knowledge-base-only" initialGuidance={null} />)
     expect(example('knowledge-base-only').dataset.selected).toBe('true')
-    expect(screen.queryByLabelText('What the widget answers from')).toBeNull()
+    expect(screen.queryByLabelText('What AI Chat answers from')).toBeNull()
   })
 
   it('marks the general example for a member whose workspace answers from general knowledge', () => {
@@ -168,8 +168,8 @@ describe('examples of each choice', () => {
 describe('a member who cannot manage the widget', () => {
   it('sees the settings as text with no controls', () => {
     render(<WidgetAnswersSettings canManage={false} initialScope="knowledge-base-only" initialGuidance="Be warm." />)
-    expect(screen.queryByLabelText('What the widget answers from')).toBeNull()
-    expect(screen.queryByLabelText('Guidance for the widget')).toBeNull()
+    expect(screen.queryByLabelText('What AI Chat answers from')).toBeNull()
+    expect(screen.queryByLabelText('Guidance for AI Chat')).toBeNull()
     expect(screen.queryByRole('button', { name: /save guidance/i })).toBeNull()
     expect(screen.getByText(/Only from my knowledge base\. Only owners and admins can change this\./)).toBeTruthy()
     expect(screen.getByText(/Be warm\. Only owners and admins can change this\./)).toBeTruthy()

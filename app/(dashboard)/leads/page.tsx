@@ -26,7 +26,7 @@ export default async function LeadsPage() {
   return (
     <Page>
       <PageHeader
-        title="Widget Leads"
+        title="AI Chat Leads"
         description={`${leads.length} email${leads.length !== 1 ? 's' : ''} collected while support conversations were active.`}
         actions={
           <>
@@ -57,7 +57,7 @@ export default async function LeadsPage() {
               </svg>
             </div>
             <p className="text-sm font-medium text-gray-700">No leads yet</p>
-            <p className="text-xs text-gray-400 mt-1">Emails collected from your chat widget appear here.</p>
+            <p className="text-xs text-gray-400 mt-1">Emails collected by AI Chat appear here.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">

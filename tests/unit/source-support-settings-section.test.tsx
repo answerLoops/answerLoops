@@ -39,7 +39,7 @@ beforeEach(() => {
 describe('SourceSupportSection', () => {
   it('shows everything off and unset by default, with the reply-is-never-changed note', async () => {
     render(<SourceSupportSection />)
-    expect(await screen.findByLabelText('Website chat widget')).not.toBeChecked()
+    expect(await screen.findByLabelText('AI Chat')).not.toBeChecked()
     expect(screen.getByLabelText('Support ticket drafts')).not.toBeChecked()
     expect(screen.getByLabelText('Discord /ask')).not.toBeChecked()
     expect(screen.getByLabelText('Agent API and MCP')).not.toBeChecked()
@@ -56,7 +56,7 @@ describe('SourceSupportSection', () => {
     })
     render(<SourceSupportSection />)
     expect(await screen.findByLabelText('Support ticket drafts')).toBeChecked()
-    expect(screen.getByLabelText('Website chat widget')).not.toBeChecked()
+    expect(screen.getByLabelText('AI Chat')).not.toBeChecked()
     expect(screen.getByLabelText('Share of answers to check (%)')).toHaveValue(25)
     expect(screen.getByLabelText('Most checks per day')).toHaveValue(40)
     expect(screen.getByLabelText(/Keep short evidence excerpts/)).toBeChecked()
@@ -67,7 +67,7 @@ describe('SourceSupportSection', () => {
     render(<SourceSupportSection />)
     expect(await screen.findByText('Only workspace owners and admins can view or change these settings.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
-    expect(screen.queryByLabelText('Website chat widget')).toBeNull()
+    expect(screen.queryByLabelText('AI Chat')).toBeNull()
   })
 
   it('a failed load says so, and shows no form with defaults that could be mistaken for saved values', async () => {
@@ -89,7 +89,7 @@ describe('SourceSupportSection', () => {
     const user = userEvent.setup()
     render(<SourceSupportSection />)
 
-    await user.click(await screen.findByLabelText('Website chat widget'))
+    await user.click(await screen.findByLabelText('AI Chat'))
     await user.type(screen.getByLabelText('Share of answers to check (%)'), '10')
     await user.type(screen.getByLabelText('Most checks per day'), '50')
     await user.click(screen.getByRole('button', { name: 'Save' }))
@@ -100,7 +100,7 @@ describe('SourceSupportSection', () => {
     expect(fd.get('ticketEnabled')).toBeNull()
     expect(fd.get('samplingPercent')).toBe('10')
     expect(fd.get('dailyLimit')).toBe('50')
-    expect(screen.getByLabelText('Website chat widget')).toBeChecked()
+    expect(screen.getByLabelText('AI Chat')).toBeChecked()
     expect(screen.getByLabelText('Share of answers to check (%)')).toHaveValue(10)
   })
 

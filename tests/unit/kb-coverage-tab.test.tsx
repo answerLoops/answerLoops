@@ -258,8 +258,8 @@ describe('CoverageTab: what a visitor gets for an uncovered question', () => {
     await renderTab()
     const mode = await screen.findByTestId('coverage-uncovered-mode')
     expect(mode.textContent).toBe("Says it doesn't know and offers ways to get help")
-    const change = screen.getByRole('link', { name: /change in settings/i })
-    expect(change.getAttribute('href')).toBe('/settings?tab=widget')
+    const change = screen.getByRole('link', { name: /change in AI Chat/i })
+    expect(change.getAttribute('href')).toBe('/ai-chat')
     expect(screen.getByText(/shows the contact details from your articles/i)).toBeTruthy()
     expect(screen.queryByText(/answers from general knowledge instead/i)).toBeNull()
   })
@@ -292,7 +292,7 @@ describe('CoverageTab: what a visitor gets for an uncovered question', () => {
     await ask('do you ship to mars')
     expect(await screen.findByText(/^Not covered/)).toBeTruthy()
     expect(screen.queryByTestId('coverage-uncovered-mode')).toBeNull()
-    expect(screen.getByText(/or say it doesn't know if your widget answers only from your knowledge base/i)).toBeTruthy()
+    expect(screen.getByText(/or say it doesn't know if AI Chat answers only from your knowledge base/i)).toBeTruthy()
   })
 
   it.each([
@@ -303,23 +303,23 @@ describe('CoverageTab: what a visitor gets for an uncovered question', () => {
     route({ coverage: body })
     await renderTab()
     expect(
-      await screen.findByText(/unless your widget is set to answer only from your knowledge base, in which case it says it doesn't have that/i)
+      await screen.findByText(/unless AI Chat is set to answer only from your knowledge base, in which case it says it doesn't have that/i)
     ).toBeTruthy()
     expect(screen.queryByTestId('coverage-uncovered-mode')).toBeNull()
-    expect(screen.queryByRole('link', { name: /change in settings/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /change in AI Chat/i })).toBeNull()
   })
 
   it('gives the generic Not covered text when the setting is missing from the response', async () => {
     route({ coverage, search: { results: [], matched: false, degraded: false } })
     await ask('do you ship to mars')
     expect(await screen.findByText(/^Not covered/)).toBeTruthy()
-    expect(screen.getByText(/or say it doesn't know if your widget answers only from your knowledge base/i)).toBeTruthy()
+    expect(screen.getByText(/or say it doesn't know if AI Chat answers only from your knowledge base/i)).toBeTruthy()
   })
 
   it('links to the widget settings from the general mode too', async () => {
     route({ coverage: withScope('general') })
     await renderTab()
     await screen.findByTestId('coverage-uncovered-mode')
-    expect(screen.getByRole('link', { name: /change in settings/i }).getAttribute('href')).toBe('/settings?tab=widget')
+    expect(screen.getByRole('link', { name: /change in AI Chat/i }).getAttribute('href')).toBe('/ai-chat')
   })
 })

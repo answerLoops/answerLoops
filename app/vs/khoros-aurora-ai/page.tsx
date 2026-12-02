@@ -26,7 +26,7 @@ export default function Page() {
       rows={[
         {
           feature: 'Where it runs',
-          us: 'Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and a website widget — connects to the platforms your community already uses.',
+          us: 'Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and AI Chat on your website — connects to the platforms your community already uses.',
           them: 'Aurora AI runs inside the Khoros community platform itself (forums, knowledge base, ideas, events, groups) — it is part of that platform, not a layer you add to an existing Discord or Slack community.',
         },
         {

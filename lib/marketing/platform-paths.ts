@@ -31,6 +31,7 @@ export const PLATFORM_PATHS = [
   '/leads',
   '/analytics',
   '/integrations',
+  '/ai-chat',
   '/simulation',
   '/settings',
   '/billing',

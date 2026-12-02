@@ -17,19 +17,19 @@ export function EmbedRefused({
 }) {
   const message =
     reason === 'not-configured'
-      ? 'This chat widget has no allowed domains configured yet.'
+      ? 'This chat has no allowed domains configured yet.'
       : reason === 'origin-unknown'
-        ? 'This chat widget could not confirm which site it is embedded on.'
+        ? 'This chat could not confirm which site it is embedded on.'
         : reason === 'not-embedded'
-          ? 'This chat widget opens inside the chat panel on a website.'
-          : `This chat widget is not enabled for ${origin}.`
+          ? 'This chat opens inside the chat panel on a website.'
+          : `This chat is not enabled for ${origin}.`
 
   const hint =
     reason === 'origin-unknown'
-      ? 'This can happen when the page blocks referrer information. Loading the widget over HTTPS usually resolves it.'
+      ? 'This can happen when the page blocks referrer information. Loading the chat over HTTPS usually resolves it.'
       : reason === 'not-embedded'
-        ? 'Add the embed script from Settings → Widget to your page, then open the chat from its button.'
-        : 'Add this domain under Settings → Widget → Allowed domains in answerLoops.'
+        ? 'Add the embed script from AI Chat in your answerLoops dashboard to your page, then open the chat from its button.'
+        : 'Add this domain under AI Chat → Allowed domains in answerLoops.'
 
   return (
     <div className="flex h-full items-center justify-center bg-white p-6">

@@ -13,7 +13,7 @@ It assumes you have already worked through the [self-host quickstart](/docs/quic
 <Mermaid
   caption="A production deployment. Browsers and services that send webhooks reach the app through your reverse proxy. The bot has no public address: it talks to the app and the database, and connects out to chat platforms."
   chart={`flowchart LR
-  Users["Your team, widget visitors, and webhook senders"] --> Edge["Reverse proxy or platform edge, with HTTPS"]
+  Users["Your team, AI Chat visitors, and webhook senders"] --> Edge["Reverse proxy or platform edge, with HTTPS"]
   Edge --> App["app on port 3000"]
   Bot["bot, no public port"] -->|"BOT_TARGET_URL"| App
   App --> DB[("Postgres with pgvector")]

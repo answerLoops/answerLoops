@@ -66,19 +66,19 @@ Callback URLs to register:
 | `ORIGIN_VERIFY_SECRET` | Optional. A shared secret between your CDN or edge proxy and the app. Requires a matching rule at the edge; see the [self-hosting guide](/docs/self-hosting/environment-variables) |
 | `TRUST_CLOUDFLARE_IP_HEADER` | Optional, self-hosted only. Set to `true` when the app can be reached only through Cloudflare, so visitor addresses are read from Cloudflare's `CF-Connecting-IP` header. Without it, addresses come from `X-Forwarded-For` as set by `TRUST_PROXY_HOPS`, which also works behind Cloudflare. Not needed when `ORIGIN_VERIFY_SECRET` is set |
 
-### Website widget limits
+### AI Chat limits
 
-Optional, and mainly for self-hosted instances. Each sets one of the website widget's [rate limits](/docs/product/chat-widget#rate-limits-and-input-caps); leave it unset for the default. A value that is not a whole number from 1 to 1,000,000 is ignored.
+Optional, and mainly for self-hosted instances. Each sets one of AI Chat's [rate limits](/docs/product/ai-chat#rate-limits-and-input-caps); leave it unset for the default. A value that is not a whole number from 1 to 1,000,000 is ignored.
 
 | Variable | Default | What it limits |
 |---|---|---|
-| `WIDGET_LIMIT_PER_VISITOR_PER_MINUTE` | `20` | Chat requests per visitor address, per widget |
-| `WIDGET_LIMIT_PER_WIDGET_PER_MINUTE` | `100` | Chat requests per widget, across all visitors |
-| `WIDGET_LIMIT_PER_ADDRESS_PER_MINUTE` | `60` | Any widget chat request from one address |
+| `WIDGET_LIMIT_PER_VISITOR_PER_MINUTE` | `20` | Chat requests per visitor address, per embed token |
+| `WIDGET_LIMIT_PER_WIDGET_PER_MINUTE` | `100` | Chat requests per embed token, across all visitors |
+| `WIDGET_LIMIT_PER_ADDRESS_PER_MINUTE` | `60` | Any AI Chat request from one address |
 | `WIDGET_LIMIT_PER_WORKSPACE_PER_HOUR` | `500` | Answers per workspace per hour |
-| `WIDGET_LIMIT_PER_WORKSPACE_PER_DAY` | `3000` | Answers per workspace per day. Workspace owners can set a lower daily limit in **Settings → Widget**, never a higher one |
-| `WIDGET_LIMIT_LOADS_PER_ADDRESS_PER_MINUTE` | `30` | Widget panel loads per visitor address |
-| `WIDGET_LIMIT_LOADS_PER_WIDGET_PER_MINUTE` | `600` | Widget panel loads per widget |
+| `WIDGET_LIMIT_PER_WORKSPACE_PER_DAY` | `3000` | Answers per workspace per day. Workspace owners can set a lower daily limit on the **AI Chat** page, never a higher one |
+| `WIDGET_LIMIT_LOADS_PER_ADDRESS_PER_MINUTE` | `30` | Chat panel loads per visitor address |
+| `WIDGET_LIMIT_LOADS_PER_WIDGET_PER_MINUTE` | `600` | Chat panel loads per embed token |
 
 ### Public URLs and multi-domain
 
@@ -107,11 +107,11 @@ Optional, and mainly for self-hosted instances. Each sets one of the website wid
   The selected provider must have its corresponding environment API key configured. These server-wide chat defaults are used only when a workspace has not configured its own provider and key. Workspace settings in **Settings → AI Model** take precedence. xAI and OpenAI-compatible providers remain configurable per workspace. Embeddings continue to use the existing OpenAI configuration and must produce 1536-dimension vectors.
 </Callout>
 
-### Widget chat runtime
+### AI Chat runtime
 
 | Variable | Description |
 |---|---|
-| `COPILOTKIT_TELEMETRY_DISABLED` | Optional. Opts the widget chat runtime out of its telemetry ping. Defaults to `true`; set to `false` to opt back in |
+| `COPILOTKIT_TELEMETRY_DISABLED` | Optional. Opts the AI Chat runtime out of its telemetry ping. Defaults to `true`; set to `false` to opt back in |
 
 ### Knowledge-base crawling
 
@@ -231,7 +231,7 @@ npx web-push generate-vapid-keys
 | Variable | Description |
 |---|---|
 | `CLOUDFLARE_WEB_ANALYTICS` | Optional. Set to `true` to allow Cloudflare Web Analytics on pages. Read when the config loads, so set it where the build runs |
-| `SITE_CHAT_WIDGET_ID` | Optional. The public name or token of a workspace's chat widget, shown as a chat assistant on the built-in `/docs` pages and on the marketing site's home and pricing pages. Read when each page is requested, so it needs no rebuild. Nothing renders without it; leave it unset on a self-hosted install |
+| `SITE_CHAT_WIDGET_ID` | Optional. The public name or embed token of a workspace's AI Chat, shown as a chat assistant on the built-in `/docs` pages and on the marketing site's home and pricing pages. Read when each page is requested, so it needs no rebuild. Nothing renders without it; leave it unset on a self-hosted install |
 | `ALLOW_PRIVATE_OUTBOUND_URLS` | Development only. Set to `true` to let outbound fetches reach private addresses; ignored when `NODE_ENV=production` |
 | `MOCK_EXTERNALS` | Test suites only. Replaces external services with in-process fakes; a production process refuses to run with it set |
 

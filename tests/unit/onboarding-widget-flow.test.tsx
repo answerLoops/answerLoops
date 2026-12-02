@@ -95,7 +95,7 @@ describe('WidgetFlow', () => {
 
     render(<WidgetFlow onDone={vi.fn()} onBack={vi.fn()} />)
 
-    expect(await screen.findByText('Failed to load the widget embed code.')).toBeInTheDocument()
+    expect(await screen.findByText('Failed to load the AI Chat embed code.')).toBeInTheDocument()
   })
 
   it('copies the embed code to the clipboard and toggles the Copied state on click', async () => {

@@ -81,8 +81,8 @@ describe('WidgetSection: what the widget answers from', () => {
       guidance: 'Be warm.',
     })
     await renderWidgetSection()
-    expect((screen.getByLabelText('What the widget answers from') as HTMLSelectElement).value).toBe('general')
-    expect((screen.getByLabelText('Guidance for the widget') as HTMLTextAreaElement).value).toBe('Be warm.')
+    expect((screen.getByLabelText('What AI Chat answers from') as HTMLSelectElement).value).toBe('general')
+    expect((screen.getByLabelText('Guidance for AI Chat') as HTMLTextAreaElement).value).toBe('Be warm.')
   })
 
   it('shows a member the saved settings as text, with no controls', async () => {
@@ -94,7 +94,7 @@ describe('WidgetSection: what the widget answers from', () => {
       guidance: null,
     })
     await renderWidgetSection()
-    expect(screen.queryByLabelText('What the widget answers from')).toBeNull()
+    expect(screen.queryByLabelText('What AI Chat answers from')).toBeNull()
     expect(screen.getByText(/Only from my knowledge base\. Only owners and admins can change this\./)).toBeTruthy()
     expect(screen.getByText(/No guidance set\./)).toBeTruthy()
   })
@@ -159,7 +159,7 @@ describe('WidgetSection: Ask for an email', () => {
 })
 
 describe('WidgetSection: widget token load failure', () => {
-  it('shows "Failed to load widget token." instead of being stuck on "Loading…" when getWidgetTokenAction rejects', async () => {
+  it('shows "Failed to load the AI Chat token." instead of being stuck on "Loading…" when getWidgetTokenAction rejects', async () => {
     h.getWidgetTokenAction.mockRejectedValue(new Error('network down'))
 
     render(<WidgetSection />)
@@ -167,7 +167,7 @@ describe('WidgetSection: widget token load failure', () => {
     // Without the .catch() on the action's promise chain, a rejection (as
     // opposed to a resolved-but-empty result) would leave `loading` true
     // forever and the component stuck on "Loading…".
-    await waitFor(() => expect(screen.getByText('Failed to load widget token.')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Failed to load the AI Chat token.')).toBeTruthy())
     expect(screen.queryByText('Loading…')).toBeNull()
   })
 })
@@ -252,7 +252,7 @@ describe('WidgetSection: allowed domains save message', () => {
     await user.type(textarea, 'https://example.com{enter}docs.example.com')
     await user.click(screen.getByRole('button', { name: 'Save domains' }))
 
-    await waitFor(() => expect(screen.getByText('Saved. The widget will load on 2 domains.')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Saved. AI Chat will load on 2 domains.')).toBeTruthy())
     expect(textarea.value).toBe('example.com\ndocs.example.com')
   })
 })

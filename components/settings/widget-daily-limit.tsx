@@ -51,7 +51,7 @@ export function WidgetDailyLimitSettings({
       <div>
         <p className="text-xs font-medium text-gray-900">Daily answer limit</p>
         <p className="text-[0.6875rem] text-gray-500">
-          The most questions the widget answers in a day. When it is reached, visitors are told the chat is busy
+          The most questions AI Chat answers in a day. When it is reached, visitors are told the chat is busy
           until the next day. Owners and admins get an email at 80% and when the limit is reached. Leave it empty to
           use the maximum of {format(ceiling)}.
         </p>

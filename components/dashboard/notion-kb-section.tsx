@@ -212,7 +212,7 @@ export function NotionKBSection({
           </p>
           {source && (
             <p className={`text-xs ${source.published === 1 ? 'text-green-600' : 'text-amber-600'}`}>
-              {source.published === 1 ? 'Live on the website widget' : 'Not visible to the website widget'}
+              {source.published === 1 ? 'Live in AI Chat' : 'Not visible to AI Chat'}
             </p>
           )}
         </div>
@@ -233,7 +233,7 @@ export function NotionKBSection({
             disabled={!source || togglingPublish || confirmingPublish}
             title={!source ? 'Run a sync first' : undefined}
           >
-            {togglingPublish ? '…' : source?.published === 1 ? 'Unpublish' : 'Publish to widget'}
+            {togglingPublish ? '…' : source?.published === 1 ? 'Unpublish' : 'Publish to AI Chat'}
           </Button>
         </div>
       </div>
@@ -241,14 +241,14 @@ export function NotionKBSection({
       {confirmingPublish && (
         <fieldset
           ref={confirmPanelRef}
-          aria-label="Confirm publishing to the website widget"
+          aria-label="Confirm publishing to AI Chat"
           className="min-w-0 rounded-md border border-amber-200 bg-amber-50 px-3 py-3 space-y-2"
         >
-          <p className="text-sm font-medium text-amber-900">Publish to your website widget?</p>
+          <p className="text-sm font-medium text-amber-900">Publish to AI Chat?</p>
           <p className="text-xs text-amber-800 break-words">
             {chunkCount > 0 ? `${chunkCount} chunk${chunkCount === 1 ? '' : 's'} will go live. ` : ''}
             Every page and database shared with your Notion integration becomes available to answer anyone who
-            uses your widget. Check which pages are shared in Notion before you publish.
+            uses AI Chat on your website. Check which pages are shared in Notion before you publish.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" onClick={() => setConfirmingPublish(false)}>

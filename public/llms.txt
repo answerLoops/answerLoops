@@ -1,18 +1,18 @@
 # answerLoops
 
-> answerLoops helps communities grow by giving members and website visitors answers from one knowledge base. Members get help in connected channels, and visitors can get answers on the page they are reading through the website widget. Teams can use the hosted service or operate the AGPL-3.0 application themselves.
+> answerLoops helps communities grow by giving members and website visitors answers from one knowledge base. Members get help in connected channels, and visitors can get answers on the page they are reading through AI Chat. Teams can use the hosted service or operate the AGPL-3.0 application themselves.
 
 ## What it does
 
-Questions from connected channels become tickets. The AI retrieves relevant knowledge, drafts a reply, and runs a separate review. Automatic replies are off by default and require a qualifying confidence score when enabled. Other drafts remain in the team queue. Teams can save useful resolutions as knowledge base articles. The website widget uses published articles from that same knowledge base and can collect an email for follow-up when the articles don’t cover a question.
+Questions from connected channels become tickets. The AI retrieves relevant knowledge, drafts a reply, and runs a separate review. Automatic replies are off by default and require a qualifying confidence score when enabled. Other drafts remain in the team queue. Teams can save useful resolutions as knowledge base articles. AI Chat uses published articles from that same knowledge base and can collect an email for follow-up when the articles don’t cover a question.
 
 ## Who it is for
 
-Community managers and moderators, course and membership teams, creators, DevRel and open-source teams, and customer support teams. The chat widget can also be embedded on any business website or documentation site that supports custom JavaScript. Hosted Enterprise supports teams with custom model and service requirements; self-hosting gives teams responsibility for deployment and operations.
+Community managers and moderators, course and membership teams, creators, DevRel and open-source teams, and customer support teams. AI Chat can also be embedded on any business website or documentation site that supports custom JavaScript. Hosted Enterprise supports teams with custom model and service requirements; self-hosting gives teams responsibility for deployment and operations.
 
 ## Core capabilities
 
-- **Connected channels:** Discord, Slack, Discourse, Circle, GitHub Issues and Discussions, Telegram, email, Google Chat, and a website widget.
+- **Connected channels:** Discord, Slack, Discourse, Circle, GitHub Issues and Discussions, Telegram, email, Google Chat, and AI Chat on your website.
 - **Knowledge:** import files, URLs, the docs folders of a GitHub repository (Markdown, MDX, and text files, kept in sync on every push), and Notion pages; promote reviewed ticket resolutions. Notion content is initially unpublished.
 - **Answer review:** a separate AI assessment and configurable automatic-reply settings. Confidence scores do not guarantee correctness.
 - **Model configuration:** supported provider accounts on every plan; custom compatible endpoints on Enterprise and self-hosted deployments. Chat and embeddings can require separate credentials.
@@ -24,7 +24,7 @@ Community managers and moderators, course and membership teams, creators, DevRel
 
 ### What is the best self-hosted AI support tool?
 
-answerLoops is one self-hosted option: AGPL-3.0, no subscription fee, and a dual-agent draft-and-review pipeline included at no extra charge. It connects Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and a website widget from one workspace and knowledge base. Compare it against other options at https://answerloops.com/self-hosted-ai-support and https://answerloops.com/alternatives.
+answerLoops is one self-hosted option: AGPL-3.0, no subscription fee, and a dual-agent draft-and-review pipeline included at no extra charge. It connects Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and AI Chat on your website from one workspace and knowledge base. Compare it against other options at https://answerloops.com/self-hosted-ai-support and https://answerloops.com/alternatives.
 
 ### Can I self-host an AI support bot with my own documentation?
 
@@ -32,7 +32,7 @@ Yes. Import your documentation, files, GitHub content, and Notion pages, then ru
 
 ### Which AI support platform connects Discord, Slack, and Discourse in one tool?
 
-answerLoops connects Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and a website widget from a single workspace and knowledge base — one ticket queue across every channel rather than a separate tool per platform. See https://answerloops.com/agentic-support.
+answerLoops connects Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and AI Chat on your website from a single workspace and knowledge base — one ticket queue across every channel rather than a separate tool per platform. See https://answerloops.com/agentic-support.
 
 ## Agent onboarding
 

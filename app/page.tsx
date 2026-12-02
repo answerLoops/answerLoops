@@ -82,8 +82,8 @@ const FAQ_ITEMS: FaqItem[] = [
     paragraphs: [`No. ${INCLUDED_AI_POINTS[0]}`, ...INCLUDED_AI_POINTS.slice(1)],
   },
   {
-    q: 'Can I add the chat widget to my website or docs?',
-    a: 'Yes. Add the embed snippet to any website or documentation platform that supports custom JavaScript, and configure its allowed domains in Settings. The widget answers from published knowledge-base articles, and visitors do not need an account.',
+    q: 'Can I add AI Chat to my website or docs?',
+    a: 'Yes. Add the embed snippet to any website or documentation platform that supports custom JavaScript, and set its allowed domains on the AI Chat page in your dashboard. AI Chat answers from published knowledge-base articles, and visitors do not need an account.',
   },
   {
     q: 'Who uses answerLoops?',
@@ -184,17 +184,17 @@ export default function LandingPage() {
                 className="shrink-0 text-[var(--marketing-link)]"
                 aria-hidden="true"
               />
-              Website chat widget
+              AI Chat
             </p>
             <h2>Answer visitors right on your website</h2>
             <p className="chat-section-lead">
-              Help visitors take the next step without leaving your site. The
-              widget uses published articles from the same knowledge base
+              Help visitors take the next step without leaving your site. AI
+              Chat uses published articles from the same knowledge base
               that supports your community.
             </p>
             <WebsiteChatSteps />
-            <Link href="/docs/product/chat-widget" className="marketing-text-link">
-              Install the website chat widget
+            <Link href="/docs/product/ai-chat" className="marketing-text-link">
+              Install AI Chat
             </Link>
           </div>
           <WebsiteChatMock />

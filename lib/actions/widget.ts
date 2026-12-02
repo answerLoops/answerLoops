@@ -297,7 +297,7 @@ interface WidgetAppearanceResult {
 }
 
 const CUSTOMIZATION_REQUIRES_PRO =
-  'Customizing the widget is included with Pro and above. Upgrade your plan to change its title, welcome message and color.'
+  'Customizing AI Chat is included with Pro and above. Upgrade your plan to change its title, welcome message and color.'
 
 /**
  * Saves the chat title, welcome message and brand color. Pro and above only:

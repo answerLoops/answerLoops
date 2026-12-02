@@ -16,7 +16,7 @@ const MULTIPART_OVERHEAD_BYTES = 64 * 1024
 const MAX_REQUEST_BYTES = LOGO_MAX_BYTES + MULTIPART_OVERHEAD_BYTES
 
 const CUSTOMIZATION_REQUIRES_PRO =
-  'Customizing the widget is included with Pro and above. Upgrade to change your logo.'
+  'Customizing AI Chat is included with Pro and above. Upgrade to change your logo.'
 
 function accessStatus(error: string): number {
   return error === 'Unauthorized' ? 401 : 403
