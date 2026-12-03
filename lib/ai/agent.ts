@@ -193,11 +193,14 @@ export async function runAIAgent(
   replyToMessageId?: string
 ): Promise<void> {
   // A ticket already held for a person gets no draft and no automated message.
+  // If the ticket cannot be read, nothing is drafted or sent: the ticket stays
+  // for a person to pick up rather than being answered on an unknown state.
   let held: Awaited<ReturnType<typeof getTicketById>> | null = null
   try {
     held = await getTicketById(ticketId, orgId)
-  } catch {
-    held = null
+  } catch (error) {
+    logger.error('could not read the ticket before answering — skipping automated answer', { module: MOD, ticketId, orgId, error })
+    return
   }
   if (held?.ai_draft_status === 'needs_human') {
     logger.info('ticket held for review — skipping automated answer', { module: MOD, ticketId, orgId })

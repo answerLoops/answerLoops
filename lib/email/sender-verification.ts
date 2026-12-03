@@ -114,26 +114,50 @@ export interface SenderVerification {
 }
 
 /**
- * Reads the provider's own sender check results. Only the
- * first Authentication-Results header (the receiving system's own) is read. Providers that report the
- * outcome as payload fields (spf, dkim, dmarc) or provider-added headers are
- * read as a fallback. When
- * neither is present the message is treated as unverified.
+ * The receiving systems whose Authentication-Results headers are read, from
+ * EMAIL_TRUSTED_AUTHSERV_IDS (comma-separated authserv-ids, for example
+ * "mx.google.com"). Empty when not configured.
+ */
+export function trustedAuthservIds(): string[] {
+  return (process.env.EMAIL_TRUSTED_AUTHSERV_IDS ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+}
+
+// The authserv-id is the first token of an Authentication-Results value.
+function authservIdOf(value: string): string {
+  return (value.split(';')[0] ?? '').trim().split(/\s+/)[0]?.toLowerCase() ?? ''
+}
+
+/**
+ * Reads the provider's own sender check results.
+ *
+ * Results the provider reports as payload fields (spf, dkim, dmarc) are read
+ * first. Otherwise the Authentication-Results headers are read: when
+ * EMAIL_TRUSTED_AUTHSERV_IDS is set, only headers from those receiving systems
+ * count, and at least one must be present; without it, every
+ * Authentication-Results header on the message must pass. When neither is
+ * present the message is treated as unverified, and an unverified message is
+ * held for review rather than dropped.
  */
 export function readSenderVerification(headersRaw: unknown, payload: Record<string, unknown>): SenderVerification {
-  const first = headerValues(headersRaw, AUTH_RESULTS_HEADER)[0]
-  if (first) {
-    return {
-      verified: passes(resultOf(first, 'dmarc'), resultOf(first, 'spf'), resultOf(first, 'dkim')),
-      source: 'authentication-results',
-    }
-  }
   const pick = (...keys: string[]) => keys.map((k) => payload[k]).find((v) => v !== undefined)
   const dmarc = bareResult(pick('dmarc', 'DMARC'))
   const spf = bareResult(pick('spf', 'SPF'))
   const dkim = bareResult(pick('dkim', 'DKIM'))
-  if (dmarc === null && spf === null && dkim === null) return { verified: false, source: 'none' }
-  return { verified: passes(dmarc, spf, dkim), source: 'payload' }
+  if (dmarc !== null || spf !== null || dkim !== null) {
+    return { verified: passes(dmarc, spf, dkim), source: 'payload' }
+  }
+
+  const all = headerValues(headersRaw, AUTH_RESULTS_HEADER)
+  if (all.length === 0) return { verified: false, source: 'none' }
+  const trusted = trustedAuthservIds()
+  const counted = trusted.length > 0 ? all.filter((v) => trusted.includes(authservIdOf(v))) : all
+  const verified =
+    counted.length > 0 &&
+    counted.every((v) => passes(resultOf(v, 'dmarc'), resultOf(v, 'spf'), resultOf(v, 'dkim')))
+  return { verified, source: 'authentication-results' }
 }
 
 export const MAX_STORED_PAYLOAD_BYTES = 64 * 1024

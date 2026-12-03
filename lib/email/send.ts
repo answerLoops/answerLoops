@@ -1,3 +1,4 @@
+import { sanitizeHeaderValue, sanitizeSubject } from '@/lib/email/headers'
 import { Resend } from 'resend'
 import { getOrgMembers } from '@/lib/db/queries/members'
 import { MOCK_EXTERNALS } from '@/lib/mock-mode'
@@ -61,7 +62,7 @@ export async function sendNewTicketEmail(ticket: Ticket, orgId: number): Promise
   await client().emails.send({
     from: from(),
     to,
-    subject: `[${ticket.priority.toUpperCase()}] New ticket #${ticket.org_ticket_number}: ${summary.slice(0, 60)}`,
+    subject: sanitizeSubject(`[${ticket.priority.toUpperCase()}] New ticket #${ticket.org_ticket_number}: ${sanitizeHeaderValue(summary).slice(0, 60)}`),
     html: `
       <div style="${BASE_STYLE}">
         <p style="margin-bottom:4px">${priorityBadge(ticket.priority)}</p>
@@ -96,7 +97,7 @@ export async function sendTicketResolvedEmail(
   await client().emails.send({
     from: from(),
     to,
-    subject: `Ticket #${ticket.org_ticket_number} resolved by ${resolvedBy}`,
+    subject: sanitizeSubject(`Ticket #${ticket.org_ticket_number} resolved by ${resolvedBy}`),
     html: `
       <div style="${BASE_STYLE}">
         <h2 style="font-size:18px;font-weight:600;color:#111827;margin-bottom:8px">
@@ -258,7 +259,7 @@ export async function sendSignupAlertEmail(input: {
     const { error } = await client().emails.send({
       from: process.env.RESEND_FROM ?? 'hello@answerloops.com',
       to: [to],
-      subject: `New signup: ${input.email}`,
+      subject: sanitizeSubject(`New signup: ${input.email}`),
       text: `${input.name?.trim() || 'No name'} <${input.email}> created workspace #${input.orgId}.`,
     })
     if (error) {
@@ -394,7 +395,7 @@ export async function sendProductFeedbackNotification(input: {
       // is a placeholder domain that the provider would reject.
       from: process.env.RESEND_FROM ?? FEEDBACK_NOTIFY_DEFAULT,
       to: [to],
-      subject: `New product feedback: ${preview.replace(/\s+/g, ' ')}`,
+      subject: sanitizeSubject(`New product feedback: ${preview}`),
       text: `New product feedback${input.anonymous ? ' (posted anonymously)' : ''}:\n\n${input.body}\n\nIt is waiting for review before it appears on the board.`,
       html: `
         <div style="${BASE_STYLE}">

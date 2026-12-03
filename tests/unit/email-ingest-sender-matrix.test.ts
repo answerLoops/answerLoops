@@ -106,16 +106,23 @@ describe('inbound sender check at the route', () => {
     })
   }
 
-  it('only the first Authentication-Results header counts: a failing first header is not overridden by a later passing one', async () => {
+  it('every Authentication-Results header must pass: a failing first header is not overridden by a later passing one', async () => {
     const { POST } = await import('@/app/api/email/ingest/route')
     await POST(inbound([...base, ...auth('mx.acme.test; dmarc=fail', 'forwarded.test; dmarc=pass; spf=pass; dkim=pass')]) as never)
     expect(appended()).toBe(false)
     expect(h.updateTicketAIDraftStatus).toHaveBeenCalledWith(500, 'needs_human', undefined, 'unverified_sender')
   })
 
-  it('only the first Authentication-Results header counts: a passing first header is not overridden by a later failing one', async () => {
+  it('every Authentication-Results header must pass: a later failing header holds the reply for review', async () => {
     const { POST } = await import('@/app/api/email/ingest/route')
     await POST(inbound([...base, ...auth('mx.acme.test; dmarc=pass', 'forwarded.test; dmarc=fail')]) as never)
+    expect(appended()).toBe(false)
+    expect(h.updateTicketAIDraftStatus).toHaveBeenCalledWith(500, 'needs_human', undefined, 'unverified_sender')
+  })
+
+  it('all passing Authentication-Results headers let the reply join its thread', async () => {
+    const { POST } = await import('@/app/api/email/ingest/route')
+    await POST(inbound([...base, ...auth('mx.acme.test; dmarc=pass', 'forwarded.test; spf=pass; dkim=pass')]) as never)
     expect(appended()).toBe(true)
     expect(h.updateTicketAIDraftStatus).not.toHaveBeenCalled()
   })

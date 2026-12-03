@@ -1,5 +1,6 @@
 'use server'
 
+import { isReservedPlatformDomain } from '@/lib/email/platform-domains'
 import crypto from 'crypto'
 import { z } from 'zod'
 import { refresh } from 'next/cache'
@@ -807,6 +808,9 @@ export async function startEmailDomainVerificationAction(
   }
 
   const domainName = parsed.data.domain.toLowerCase()
+  if (isReservedPlatformDomain(domainName)) {
+    return { error: 'This domain belongs to answerLoops. Use your own company domain.' }
+  }
   const result = await registerDomain(domainName)
   if ('error' in result) return { error: result.error }
 

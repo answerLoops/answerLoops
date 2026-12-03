@@ -1,15 +1,30 @@
+import { redirect } from 'next/navigation'
 import { Logo } from '@/components/logo'
 import { unsubscribeByToken } from '@/lib/db/queries/newsletter'
 
 export const dynamic = 'force-dynamic'
 
+// Unsubscribe tokens are 32 random bytes, hex-encoded.
+const TOKEN_RE = /^[0-9a-f]{64}$/
+
+async function unsubscribe(formData: FormData) {
+  'use server'
+  const token = formData.get('token')
+  const result = typeof token === 'string' && TOKEN_RE.test(token) ? await unsubscribeByToken(token) : null
+  redirect(result ? '/unsubscribe?status=done' : '/unsubscribe?status=invalid')
+}
+
 export default async function UnsubscribePage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string }>
+  searchParams: Promise<{ token?: string; status?: string }>
 }) {
-  const { token } = await searchParams
-  const result = token ? await unsubscribeByToken(token) : null
+  const { token, status } = await searchParams
+
+  // Following the emailed link only shows a button: unsubscribing is a POST the
+  // recipient performs, the same as confirming a signup.
+  const view: 'ready' | 'done' | 'invalid' =
+    status === 'done' ? 'done' : status !== 'invalid' && token && TOKEN_RE.test(token) ? 'ready' : 'invalid'
 
   return (
     <div className="flex min-h-screen items-center justify-center relative overflow-hidden px-4">
@@ -20,20 +35,34 @@ export default async function UnsubscribePage({
           <div className="mb-6 flex justify-center">
             <Logo width={120} />
           </div>
-          {result ? (
+          {view === 'ready' && (
             <>
-              <h1 className="text-center text-lg font-semibold text-ink-900">
-                You&apos;re unsubscribed
-              </h1>
+              <h1 className="text-center text-lg font-semibold text-ink-900">Unsubscribe from the newsletter?</h1>
               <p className="mt-3 text-center text-sm text-ink-500">
-                {result.email} won&apos;t get any more answerLoops newsletter emails.
+                Press the button and you won&apos;t get any more answerLoops newsletter emails.
+              </p>
+              <form action={unsubscribe} className="mt-6 flex justify-center">
+                <input type="hidden" name="token" value={token} />
+                <button
+                  type="submit"
+                  className="min-h-11 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-700"
+                >
+                  Unsubscribe
+                </button>
+              </form>
+            </>
+          )}
+          {view === 'done' && (
+            <>
+              <h1 className="text-center text-lg font-semibold text-ink-900">You&apos;re unsubscribed</h1>
+              <p className="mt-3 text-center text-sm text-ink-500">
+                You won&apos;t get any more answerLoops newsletter emails.
               </p>
             </>
-          ) : (
+          )}
+          {view === 'invalid' && (
             <>
-              <h1 className="text-center text-lg font-semibold text-ink-900">
-                That link isn&apos;t valid
-              </h1>
+              <h1 className="text-center text-lg font-semibold text-ink-900">That link isn&apos;t valid</h1>
               <p className="mt-3 text-center text-sm text-ink-500">
                 This unsubscribe link has expired or was already used. If you&apos;re still
                 getting emails you don&apos;t want, reach out to{' '}

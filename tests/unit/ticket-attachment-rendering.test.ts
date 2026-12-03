@@ -36,12 +36,23 @@ describe('lib/slack/attachment-lines.ts — parseAttachmentLines', () => {
 
   it('handles multiple attachments', () => {
     const { text, attachments } = parseAttachmentLines(
-      'two files\n[Attachment: a.png] — https://x/a.png\n[Attachment: b.pdf] — https://x/b.pdf'
+      'two files\n[Attachment: a.png] — https://x.slack.com/files/a.png\n[Attachment: b.pdf] — https://chat.google.com/api/get_attachment_url?b'
     )
     expect(text).toBe('two files')
     expect(attachments).toHaveLength(2)
     expect(attachments[0].name).toBe('a.png')
     expect(attachments[1].name).toBe('b.pdf')
+  })
+
+  it('keeps the file name but drops the link for an address outside the Slack and Google Chat file hosts', () => {
+    for (const url of ['https://files.example.com/invoice.pdf', 'http://x.slack.com/a', 'https://slack.com.example.com/a']) {
+      const { text, attachments } = parseAttachmentLines(`see\n[Attachment: invoice.pdf] — ${url}`)
+      expect(attachments).toEqual([{ name: 'invoice.pdf', url: null }])
+      expect(text).toBe('see')
+    }
+    expect(parseAttachmentLines('[Attachment: t.png] — https://lh3.googleusercontent.com/t').attachments).toEqual([
+      { name: 't.png', url: 'https://lh3.googleusercontent.com/t' },
+    ])
   })
 
   it('an attachment with no permalink still parses with a null url', () => {

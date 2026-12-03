@@ -89,7 +89,7 @@ The professional option for outbound sending — replies go out with your own do
 Without domain verification, a raw `From:` override is spoofing from the receiving mail server's perspective — Gmail/Outlook will flag or reject mail claiming a domain the sending infrastructure was never authorized (via SPF/DKIM) to send as. Verification proves ownership before answerLoops will send as that domain.
 
 1. Go to **Integrations → Email** and find **Use your own domain**.
-2. Enter the domain you want replies to come from (e.g. `yourcompany.com`) and click **Use your own domain**.
+2. Enter the domain you want replies to come from (e.g. `yourcompany.com`) and click **Use your own domain**. It has to be a domain your company owns; on the managed service, answerLoops' own domains can't be used.
 3. answerLoops registers the domain with the managed email service and shows the required DKIM, return-path/SPF, and inbound MX records — add them at your domain's DNS host.
 4. Click **Check verification status** once the records have propagated (this can take a few minutes to a few hours depending on your DNS host).
 5. Once verified, customers can send to `support@<your-domain>` and replies automatically send from `noreply@<your-domain>` — no separate toggle or mailbox login is needed.
