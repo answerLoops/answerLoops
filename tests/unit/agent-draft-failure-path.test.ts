@@ -94,3 +94,16 @@ describe('runAIAgent records a failed draft instead of leaving it pending', () =
     expect(m.recordAIDraftFailure).not.toHaveBeenCalled()
   })
 })
+
+describe('runAIAgent when the ticket cannot be read first', () => {
+  it('drafts and sends nothing', async () => {
+    const tickets = await import('@/lib/db/queries/tickets')
+    const posts = await import('@/lib/channels/post-reply')
+    vi.mocked(tickets.getTicketById).mockRejectedValueOnce(new Error('connection reset'))
+    await run('how_to')
+
+    expect(m.generate).not.toHaveBeenCalled()
+    expect(vi.mocked(posts.postReply)).not.toHaveBeenCalled()
+    expect(m.updateTicketAIDraftStatus).not.toHaveBeenCalled()
+  })
+})

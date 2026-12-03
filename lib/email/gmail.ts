@@ -1,3 +1,4 @@
+import { encodeHeaderWords, sanitizeHeaderValue } from '@/lib/email/headers'
 import { OAuth2Client } from 'google-auth-library'
 import { MOCK_EXTERNALS } from '@/lib/mock-mode'
 import { logger } from '@/lib/logger'
@@ -119,21 +120,32 @@ export async function revokeGmailToken(refreshToken: string): Promise<void> {
   }
 }
 
-function encodeMimeMessage(params: {
+/**
+ * The raw message the Gmail API sends. Every header value is one line (and
+ * non-ASCII text is encoded), and the body is base64 so long or non-ASCII
+ * lines arrive intact.
+ */
+export function encodeMimeMessage(params: {
   to: string
   from: string
   subject: string
   text: string
   headers: Record<string, string>
 }): string {
+  const extra = Object.entries(params.headers)
+    .filter(([k]) => /^[A-Za-z][A-Za-z0-9-]*$/.test(k))
+    .map(([k, v]) => `${k}: ${sanitizeHeaderValue(v)}`)
   const headerLines = [
-    `From: ${params.from}`,
-    `To: ${params.to}`,
-    `Subject: ${params.subject}`,
+    `From: ${sanitizeHeaderValue(params.from)}`,
+    `To: ${sanitizeHeaderValue(params.to)}`,
+    `Subject: ${encodeHeaderWords(params.subject)}`,
+    'MIME-Version: 1.0',
     'Content-Type: text/plain; charset="UTF-8"',
-    ...Object.entries(params.headers).map(([k, v]) => `${k}: ${v}`),
+    'Content-Transfer-Encoding: base64',
+    ...extra,
   ]
-  const raw = `${headerLines.join('\r\n')}\r\n\r\n${params.text}`
+  const body = (Buffer.from(params.text.replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').match(/.{1,76}/g) ?? []).join('\r\n')
+  const raw = `${headerLines.join('\r\n')}\r\n\r\n${body}`
   return Buffer.from(raw).toString('base64url')
 }
 

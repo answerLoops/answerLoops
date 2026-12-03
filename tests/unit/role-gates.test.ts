@@ -82,7 +82,7 @@ vi.mock('@/lib/ingest/url', () => ({
   ingestSite: vi.fn(),
   IngestLimitError: class extends Error {},
 }))
-vi.mock('@/lib/ratelimit', () => ({ rateLimit: () => ({ ok: true }) }))
+vi.mock('@/lib/ratelimit', () => ({ rateLimit: () => ({ ok: true }), rateLimitShared: async () => ({ ok: true, retryAfterMs: 0 }) }))
 vi.mock('@/lib/db/queries/integrations', () => ({
   listIntegrations: h.listIntegrations,
   parseChannelIds: () => [],

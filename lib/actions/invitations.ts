@@ -16,8 +16,16 @@ import {
   revokeInvitation,
 } from '@/lib/db/queries/invitations'
 import { isMember, joinOrgFromInvitation, removeMember } from '@/lib/db/queries/members'
+import { rateLimitShared } from '@/lib/ratelimit'
+import { sanitizeSubject } from '@/lib/email/headers'
 
 const INVITE_TTL_DAYS = 7
+
+// [rate-limit key, invites allowed, window]
+const INVITE_LIMITS: [string, number, number][] = [
+  ['invite-org-hour', 20, 60 * 60_000],
+  ['invite-org-day', 60, 24 * 60 * 60_000],
+]
 
 function escapeHtml(value: string): string {
   return value
@@ -58,6 +66,16 @@ export async function sendInviteAction(
     return { error: 'This person is already a member of your workspace.' }
   }
 
+  // A workspace's invites are paced, per hour and per day.
+  for (const [key, max, windowMs] of INVITE_LIMITS) {
+    const limit = await rateLimitShared(`${key}:${orgId}`, max, windowMs)
+    if (!limit.ok) {
+      const mins = Math.max(1, Math.ceil(limit.retryAfterMs / 60_000))
+      const wait = mins >= 90 ? `${Math.ceil(mins / 60)} hours` : `${mins} minute${mins === 1 ? '' : 's'}`
+      return { error: `Too many invites for now. Try again in ${wait}.` }
+    }
+  }
+
   const token = crypto.randomBytes(32).toString('hex')
   const expiresAt = new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString()
 
@@ -83,7 +101,7 @@ export async function sendInviteAction(
     await resend.emails.send({
       from: fromAddress,
       to: email,
-      subject: `${rawInviterName} invited you to ${rawOrgName}`,
+      subject: sanitizeSubject(`${rawInviterName} invited you to ${rawOrgName}`),
       html: `
         <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px 24px">
           <h2 style="font-size:20px;font-weight:600;color:#111827;margin-bottom:8px">

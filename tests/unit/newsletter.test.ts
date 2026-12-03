@@ -173,12 +173,13 @@ describe('lib/marketing/website-paths.ts WEBSITE_PATHS includes /unsubscribe', (
 })
 
 describe('app/unsubscribe/page.tsx', () => {
-  it('awaits the token search param and unsubscribes by token', () => {
+  it('unsubscribes by token only from the form action (see unsubscribe-page.test.tsx for the page itself)', () => {
     const src = read('app/unsubscribe/page.tsx')
     expect(src).toContain("import { unsubscribeByToken } from '@/lib/db/queries/newsletter'")
-    expect(src).toContain('searchParams: Promise<{ token?: string }>')
-    expect(src).toContain('await searchParams')
-    expect(src).toContain('unsubscribeByToken(token)')
+    const action = src.slice(src.indexOf('async function unsubscribe('), src.indexOf('export default'))
+    expect(action).toContain("'use server'")
+    expect(action).toContain('unsubscribeByToken(token)')
+    expect(src.match(/unsubscribeByToken\(/g)).toHaveLength(1)
   })
 })
 

@@ -1,3 +1,4 @@
+import { isSafeMessageId, sanitizeSubject } from '@/lib/email/headers'
 import { randomUUID } from 'node:crypto'
 import { Resend } from 'resend'
 import { getIntegration } from '@/lib/db/queries/integrations'
@@ -24,8 +25,9 @@ function buildThreadingHeaders(fromDomain: string, thread: Thread) {
   const rfcMessageId = newMessageId(fromDomain)
   const headers: Record<string, string> = { 'Message-ID': rfcMessageId }
   let references: string | null = null
-  if (thread) {
-    const priorRefs = collectThreadIds(thread.in_reply_to, thread.references)
+  // Only well-formed Message-IDs are echoed back into headers.
+  if (thread && isSafeMessageId(thread.rfc_message_id)) {
+    const priorRefs = collectThreadIds(thread.in_reply_to, thread.references).filter(isSafeMessageId)
     references = [...priorRefs, thread.rfc_message_id].join(' ')
     headers['In-Reply-To'] = thread.rfc_message_id
     headers['References'] = references
@@ -56,8 +58,8 @@ export async function sendEmailReply(
   const toAddress = thread?.from_addr ?? fallbackToAddress
   if (!toAddress || !SIMPLE_EMAIL_RE.test(toAddress)) return null
 
-  const subjectBase = thread?.subject?.replace(/^\s*re:\s*/i, '').trim() || 'Your support request'
-  const subject = `Re: ${subjectBase}`
+  const subjectBase = sanitizeSubject(thread?.subject ?? '').replace(/^\s*re:\s*/i, '').trim() || 'Your support request'
+  const subject = sanitizeSubject(`Re: ${subjectBase}`)
 
   // Try the org's connected OAuth mailbox (Gmail or Outlook) first when
   // configured — never silently drops the reply on failure (dead refresh
@@ -212,7 +214,7 @@ async function sendViaOutlook(
     from: connection.mailbox_address,
     subject,
     text: content,
-    inReplyTo: thread?.rfc_message_id,
+    inReplyTo: isSafeMessageId(thread?.rfc_message_id) ? thread?.rfc_message_id : undefined,
   })
   if ('error' in result) {
     logger.error('Outlook reply failed', { module: MOD, orgId, ticketId, error: result.error })

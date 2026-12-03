@@ -4,6 +4,23 @@
 // back out so the UI can render a real link instead of the raw bracket text.
 const ATTACHMENT_LINE = /^\[Attachment: (.+?)\](?: — (\S+))?$/
 
+// The file hosts the two writers of this format link to: Slack permalinks and
+// Google Chat attachment and thumbnail addresses. A line linking anywhere else
+// keeps its file name but gets no link.
+const ATTACHMENT_HOSTS = ['slack.com', 'chat.google.com', 'googleusercontent.com']
+
+export function isAttachmentHost(url: string): boolean {
+  let host: string
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'https:') return false
+    host = parsed.hostname.toLowerCase()
+  } catch {
+    return false
+  }
+  return ATTACHMENT_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))
+}
+
 interface ParsedContent {
   text: string
   attachments: { name: string; url: string | null }[]
@@ -17,7 +34,7 @@ export function parseAttachmentLines(content: string): ParsedContent {
   for (const line of lines) {
     const match = ATTACHMENT_LINE.exec(line.trim())
     if (match) {
-      attachments.push({ name: match[1], url: match[2] ?? null })
+      attachments.push({ name: match[1], url: match[2] && isAttachmentHost(match[2]) ? match[2] : null })
     } else {
       textLines.push(line)
     }

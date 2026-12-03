@@ -54,6 +54,13 @@ afterEach(() => {
 })
 
 describe('sendNewTicketEmail', () => {
+  it('keeps the subject on one line', async () => {
+    const { sendNewTicketEmail } = await import('@/lib/email/send')
+    await sendNewTicketEmail(ticket({ ai_summary: 'Login fails\r\nafter reset' }), 1)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls[0][0].subject).toBe('[HIGH] New ticket #7: Login fails after reset')
+  })
+
   it('escapes the author name and summary', async () => {
     const { sendNewTicketEmail } = await import('@/lib/email/send')
     await sendNewTicketEmail(ticket(), 1)

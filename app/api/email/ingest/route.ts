@@ -1,3 +1,4 @@
+import { isReservedPlatformDomain } from '@/lib/email/platform-domains'
 import { NextRequest } from 'next/server'
 import { Resend } from 'resend'
 import {
@@ -106,7 +107,8 @@ export async function POST(req: NextRequest) {
     const recipientList = Array.isArray(eventData['to']) ? eventData['to'].map(String) : []
     const recipient = recipientList[0] ?? ''
     const recipientDomain = recipient.includes('@') ? recipient.split('@').pop()!.toLowerCase() : ''
-    const domain = recipientDomain ? await getEmailDomainByDomain(recipientDomain) : null
+    // A platform domain never routes to a single workspace.
+    const domain = recipientDomain && !isReservedPlatformDomain(recipientDomain) ? await getEmailDomainByDomain(recipientDomain) : null
     if (!domain || domain.status !== 'verified') {
       logger.warn('received email has no verified answerLoops domain', { module: MOD, recipientDomain })
       return Response.json({ ok: true })

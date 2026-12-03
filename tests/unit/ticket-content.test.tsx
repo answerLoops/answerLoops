@@ -135,14 +135,14 @@ describe('TicketContent', () => {
     render(
       <TicketContent
         sourcePlatform="github"
-        content={'See the screenshot.\n[Attachment: shot.png] — https://files.example/shot.png'}
+        content={'See the screenshot.\n[Attachment: shot.png] — https://acme.slack.com/files/shot.png'}
       />
     )
 
     expect(screen.getByText('See the screenshot.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /shot\.png/ })).toHaveAttribute(
       'href',
-      'https://files.example/shot.png'
+      'https://acme.slack.com/files/shot.png'
     )
   })
 
@@ -193,9 +193,9 @@ describe('TicketContent', () => {
 
   describe('attachment lines', () => {
     it('links an attachment with an https address in a new tab', () => {
-      render(<TicketContent content={'[Attachment: report.pdf] — https://files.example/report.pdf'} />)
+      render(<TicketContent content={'[Attachment: report.pdf] — https://acme.slack.com/files/report.pdf'} />)
       const link = screen.getByRole('link', { name: /report\.pdf/ })
-      expect(link).toHaveAttribute('href', 'https://files.example/report.pdf')
+      expect(link).toHaveAttribute('href', 'https://acme.slack.com/files/report.pdf')
       expect(link).toHaveAttribute('target', '_blank')
       expect(link).toHaveAttribute('rel', 'noopener noreferrer')
     })
@@ -222,11 +222,11 @@ describe('TicketContent', () => {
     it('links the safe attachments and not the unsafe ones in the same message', () => {
       render(
         <TicketContent
-          content={'two files\n[Attachment: a.png] — https://x.example/a.png\n[Attachment: b.png] — javascript:alert(1)'}
+          content={'two files\n[Attachment: a.png] — https://acme.slack.com/files/a.png\n[Attachment: b.png] — javascript:alert(1)'}
         />
       )
       expect(screen.getAllByRole('link')).toHaveLength(1)
-      expect(screen.getByRole('link', { name: /a\.png/ })).toHaveAttribute('href', 'https://x.example/a.png')
+      expect(screen.getByRole('link', { name: /a\.png/ })).toHaveAttribute('href', 'https://acme.slack.com/files/a.png')
       expect(screen.getByTestId('attachment-without-link')).toHaveTextContent('b.png')
     })
   })
