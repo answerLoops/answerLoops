@@ -240,6 +240,7 @@ A ticket sent to a person without a draft shows a notice in place of the draft, 
 | We couldn't draft a reply for this ticket | AI was unavailable when the ticket arrived. | Nothing. A team member reviews the ticket. |
 | Bug reports and feature requests aren't answered automatically | The ticket was classified as a bug report or feature request. These are never answered from the knowledge base, because the fix or feature may not exist yet. | Nothing. A team member reviews it. |
 | This email is on hold because we couldn't verify the sender | An inbound email could not be matched to a verified sender, so it waits for a person. | Review it before replying. |
+| This email is on hold because answerLoops already answered this sender automatically several times in the last hour | answerLoops automatically answered 5 emails from this sender in the past hour, so a new email from them waits for a person in case it's an automated mailbox. | Check it isn't an automated sender before replying. |
 | We tried to draft a reply for this ticket but couldn't | Every attempt to write the draft failed, for example because your AI provider was down or rejected the request. | Reply to the customer from the **Reply** form. If this shows up on many tickets, check your AI provider and its key in **Settings → AI Model**. |
 | No AI draft was generated for this ticket | An older ticket, created before the reason was recorded. | Nothing. |
 

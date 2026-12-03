@@ -51,11 +51,13 @@ export function DraftSkippedNotice({ reason }: DraftSkippedNoticeProps) {
       ? "Bug reports and feature requests aren't answered automatically. A team member will review this one."
       : reason === 'unverified_sender'
         ? "This email is on hold because we couldn't verify the sender. Review it before replying."
-        : reason === 'ai_unavailable'
-          ? "We couldn't draft a reply for this ticket. A team member will need to review it."
-          : reason === 'draft_failed'
-            ? "We tried to draft a reply for this ticket but couldn't, so it's waiting for a team member. Reply to the customer below."
-            : 'No AI draft was generated for this ticket. A team member will review it.'
+        : reason === 'reply_limit_reached'
+          ? "This email is on hold because answerLoops already answered this sender automatically several times in the last hour. Check it isn't an automated sender before replying."
+          : reason === 'ai_unavailable'
+            ? "We couldn't draft a reply for this ticket. A team member will need to review it."
+            : reason === 'draft_failed'
+              ? "We tried to draft a reply for this ticket but couldn't, so it's waiting for a team member. Reply to the customer below."
+              : 'No AI draft was generated for this ticket. A team member will review it.'
 
   return (
     <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-xs text-gray-600">

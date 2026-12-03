@@ -112,7 +112,8 @@ describe('updateAIDraftAction: approve now sends on every platform, not just Git
 
     await updateAIDraftAction(null, formData({ ticketId: '1', action: 'approve' }))
 
-    expect(sendEmailReply).toHaveBeenCalledWith('sender@example.com', 'the approved answer', 3, 1)
+    // A reply a person approved is not counted as automated.
+    expect(sendEmailReply).toHaveBeenCalledWith('sender@example.com', 'the approved answer', 3, 1, false)
   })
 
   it('approve posts a GitHub issue comment via Octokit (already worked, now via the shared module)', async () => {

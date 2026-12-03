@@ -12,15 +12,20 @@ function reference(from: string): { name: string; email: string } {
 describe('parseSender', () => {
   it('splits a display name from the address', () => {
     expect(parseSender('Jane Smith <Jane@Example.com>')).toEqual({ name: 'Jane Smith', email: 'jane@example.com' })
-    expect(parseSender('"Smith, Jane" <jane@example.com>')).toEqual({ name: '"Smith, Jane"', email: 'jane@example.com' })
+    expect(parseSender('"Smith, Jane" <jane@example.com>')).toEqual({ name: 'Smith, Jane', email: 'jane@example.com' })
   })
 
   it('uses a bare address as both name and address', () => {
     expect(parseSender('  Jane@Example.com ')).toEqual({ name: 'Jane@Example.com', email: 'jane@example.com' })
   })
 
-  it('uses the whole value when there is no name before the address', () => {
-    expect(parseSender('<jane@example.com>')).toEqual({ name: '<jane@example.com>', email: '<jane@example.com>' })
+  it('reads the address from a value that is only <address>', () => {
+    expect(parseSender('<Jane@Example.com>')).toEqual({ name: 'Jane@Example.com', email: 'jane@example.com' })
+    expect(parseSender('  < jane@example.com >  ')).toEqual({ name: 'jane@example.com', email: 'jane@example.com' })
+  })
+
+  it('falls back to the address as the name when the quoted name is empty', () => {
+    expect(parseSender('"" <jane@example.com>')).toEqual({ name: 'jane@example.com', email: 'jane@example.com' })
   })
 
   it('takes the first "<" that can start the address', () => {

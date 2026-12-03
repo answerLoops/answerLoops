@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
   recordCustomerReply: vi.fn(),
   getTicketById: vi.fn(),
   createNotification: vi.fn(),
-  recordInboundEmail: vi.fn(),
+  claimInboundEmail: vi.fn(),
   findTicketByMessageIds: vi.fn(),
   updateTicketAIDraftStatus: vi.fn(),
 }))
@@ -30,11 +30,11 @@ vi.mock('@/lib/db/queries/tickets', () => ({
 }))
 vi.mock('@/lib/db/queries/notifications', () => ({ createNotification: h.createNotification }))
 vi.mock('@/lib/db/queries/email-messages', () => ({
-  recordInboundEmail: h.recordInboundEmail,
+  claimInboundEmail: h.claimInboundEmail,
   updateEmailMessageStatus: vi.fn(),
   setEmailMessageTicket: vi.fn(),
   findTicketByMessageIds: h.findTicketByMessageIds,
-  countRecentOutboundToSender: vi.fn(async () => 0),
+  countRecentAutomatedRepliesTo: vi.fn(async () => 0),
   markStatusByProviderMessageId: vi.fn(),
 }))
 vi.mock('@/lib/ratelimit', () => ({ rateLimitShared: vi.fn(async () => ({ ok: true })) }))
@@ -66,7 +66,7 @@ beforeEach(() => {
   h.getIntegrationByBotSecret.mockResolvedValue({ org_id: 3, platform: 'email', enabled: 1 })
   h.findTicketByMessageIds.mockResolvedValue(77)
   h.getTicketById.mockResolvedValue({ id: 77, org_ticket_number: 12, source_author_id: 'customer@example.com' })
-  h.recordInboundEmail.mockResolvedValue({ id: 1 })
+  h.claimInboundEmail.mockResolvedValue({ id: 1 })
   h.processCommunityMessage.mockResolvedValue({ ticket_id: 500 })
 })
 
@@ -180,10 +180,12 @@ describe('inbound sender check at the route', () => {
     expect(h.updateTicketAIDraftStatus).not.toHaveBeenCalled()
   })
 
-  it('does not hold a message the pipeline reports as a duplicate', async () => {
+  it('still holds an unverified email when a retry finds the ticket an earlier delivery created', async () => {
+    // Only this same email can come back as a duplicate: a retry of a delivery
+    // that failed before it finished. The hold must still be applied.
     h.processCommunityMessage.mockResolvedValue({ ticket_id: 500, duplicate: true })
     const { POST } = await import('@/app/api/email/ingest/route')
     await POST(inbound(base) as never)
-    expect(h.updateTicketAIDraftStatus).not.toHaveBeenCalled()
+    expect(h.updateTicketAIDraftStatus).toHaveBeenCalledWith(500, 'needs_human', undefined, 'unverified_sender')
   })
 })

@@ -151,11 +151,12 @@ The customer emails your support address and, depending on your settings, either
 
 <Accordions>
   <Accordion title="How inbound mail is handled">
-    - **No duplicates.** Each message is recorded by its `Message-ID`, so a retried delivery from the provider never creates a second ticket.
-    - **Mail loops are stopped.** Automatic replies, bulk and list mail, and no-reply senders are rejected before anything is generated, and a sender who has already received 5 automatic replies in the past hour is not answered again until that window passes.
+    - **No duplicates, nothing lost.** Each message is recorded by its `Message-ID`, so a retried delivery from the provider never creates a second ticket. A message is only marked done once it is fully processed. If processing fails part way, answerLoops asks the provider to retry, and the retry picks the message up again. A delivery that stops without finishing hands the message to the next retry after 5 minutes.
+    - **Every recipient counts.** Mail reaches your workspace when any To, Cc or Bcc address is on your verified domain, not only the first one. A message sent to more than one workspace reaches each of them once.
+    - **Mail loops are stopped.** Automatic replies, bulk and list mail, and no-reply senders are rejected before anything is generated. Once answerLoops has automatically answered 5 emails from a sender in the past hour, a new email from them still becomes a ticket, but it waits for a person instead of being answered again. Replies your team sends or approves don't count toward that limit.
     - **Unconfirmed senders get a person.** If the sender cannot be confirmed, a ticket is still created but marked as needing a person, no automatic answer is sent, and staff are notified. Such a message does not join an existing conversation.
     - **Spam signals are honored** when the provider supplies them, and missing signals never block a legitimate email.
-    - **HTML-only mail** is converted to plain text rather than dropped. Quoted reply chains are stripped, and the subject is placed ahead of the body so triage has full context.
+    - **HTML-only mail** is converted to plain text rather than dropped. Quoted reply chains are stripped from the "On (date), (name) wrote:" line onward, and anything the sender wrote above it is kept, even a line of their own that starts with "On". The subject is placed ahead of the body so triage has full context.
     - **Short and large messages.** Messages under 10 characters are ignored. Request bodies are capped at 2 MB, the stored copy of each payload is capped at 64 KB, and text added to a ticket is capped at 8,000 characters.
     - **Rate limit.** Each organization can send up to 60 inbound messages per minute.
     - **Delivery status.** Bounces, spam complaints and delivery failures on outbound replies are shown as a badge on the ticket.

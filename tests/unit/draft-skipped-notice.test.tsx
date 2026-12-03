@@ -29,6 +29,9 @@ describe('DraftSkippedNotice', () => {
     ['ai_unavailable', /couldn't draft a reply/i],
     ['bug_or_feature', /bug reports and feature requests aren't answered automatically/i],
     ['unverified_sender', /couldn't verify the sender/i],
+    // A sender answered automatically several times in the last hour: a
+    // person checks it isn't an automated mailbox before replying.
+    ['reply_limit_reached', /already answered this sender automatically several times in the last hour/i],
     // Every attempt to draft failed: the ticket is waiting on a person, and
     // the reply form is the way forward.
     ['draft_failed', /tried to draft a reply for this ticket but couldn't.*reply to the customer below/i],

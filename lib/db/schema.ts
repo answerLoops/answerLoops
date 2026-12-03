@@ -1105,6 +1105,13 @@ export const emailMessages = pgTable(
     // 'rejected_filter' | 'sent' | 'bounced' | 'delivery_failed'
     status: text('status').notNull().default('received'),
     rawPayload: jsonb('raw_payload'),
+    // Inbound only: when a webhook delivery began processing this message.
+    // NULL once released after a failure; a stale value means the delivery
+    // that claimed it stopped part way. Either lets a retry take it over.
+    claimedAt: text('claimed_at'),
+    // Outbound only: answerLoops sent this by itself (an automatic answer or
+    // acknowledgement) rather than a team member sending or approving it.
+    automated: boolean('automated').notNull().default(false),
     createdAt: text('created_at').notNull().default(now),
   },
   (t) => [
