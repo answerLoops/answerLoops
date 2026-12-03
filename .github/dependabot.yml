@@ -69,6 +69,7 @@ updates:
     # a manual pnpm-workspace.yaml edit; the rest of the tree updates normally.
     ignore:
       - dependency-name: "ws"
+      - dependency-name: "terser"
       - dependency-name: "shell-quote"
       - dependency-name: "undici"
       - dependency-name: "postcss"
