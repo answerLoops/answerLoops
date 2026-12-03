@@ -93,7 +93,7 @@ test.describe('ticket conversation thread', () => {
     const rootId = `root-${run}`
     const ticketId = await ingest(request, { content: 'Question that needs a long conversation', messageId: rootId, channelId })
     await waitForPipeline(request, ticketId)
-    await reply(request, { messageId: `r1-${run}`, threadId: rootId, author: 'bob', content: `${'x'.repeat(300)}\n[Attachment: ${'a'.repeat(120)}.png] — https://files.example/${'a'.repeat(120)}.png`, channelId })
+    await reply(request, { messageId: `r1-${run}`, threadId: rootId, author: 'bob', content: `${'x'.repeat(300)}\n[Attachment: ${'a'.repeat(120)}.png] — https://files.slack.com/files-pri/T0001-F0001/${'a'.repeat(120)}.png`, channelId })
 
     await page.setViewportSize({ width: 375, height: 800 })
     await page.goto(await ticketDetailPath(request, ticketId))
