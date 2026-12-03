@@ -54,6 +54,35 @@ describe('workspace name rule', () => {
       expect(result.error?.issues[0].message).toBe('Type a name for your workspace.')
     }
   })
+
+  it('refuses line breaks, tabs and hidden characters inside the name', () => {
+    for (const value of [
+      'Acme\nSupport',
+      'Acme\r\nSupport',
+      'Acme\tSupport',
+      'Acme\u0000Support',
+      'Acme\u007fSupport',
+      'Acme\u2028Support',
+      'Acme\u202eSupport',
+      'Acme\u2066Support',
+    ]) {
+      const result = workspaceNameSchema.safeParse(value)
+      expect(result.success, JSON.stringify(value)).toBe(false)
+      expect(result.error?.issues[0].message).toBe(
+        'Keep the workspace name on one line, without tabs or hidden characters.',
+      )
+    }
+  })
+
+  it('still accepts names in any language, with accents, emoji and punctuation', () => {
+    for (const value of ['Café Müller & Söhne', 'サポートチーム', 'Acme (EU) — Help 🚀', "O'Brien's Help Desk"]) {
+      expect(workspaceNameSchema.safeParse(value).success, value).toBe(true)
+    }
+  })
+
+  it('trims a trailing line break from a pasted name instead of refusing it', () => {
+    expect(workspaceNameSchema.parse('Acme Support\n')).toBe('Acme Support')
+  })
 })
 
 describe('saving the workspace name', () => {
@@ -70,6 +99,14 @@ describe('saving the workspace name', () => {
     h.requireOrgAccess.mockResolvedValue(ok('owner'))
     expect(await updateWorkspaceNameAction(null, form('a'.repeat(49)))).toEqual({
       error: 'Keep the workspace name to 48 characters or fewer.',
+    })
+    expect(h.updateOrgName).not.toHaveBeenCalled()
+  })
+
+  it('refuses a name with a line break and leaves the stored name alone', async () => {
+    h.requireOrgAccess.mockResolvedValue(ok('owner'))
+    expect(await updateWorkspaceNameAction(null, form('Acme\nSupport'))).toEqual({
+      error: 'Keep the workspace name on one line, without tabs or hidden characters.',
     })
     expect(h.updateOrgName).not.toHaveBeenCalled()
   })
