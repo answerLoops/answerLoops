@@ -151,6 +151,23 @@ body {
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Mermaid measures a temporary SVG under body. Its geometry must update
+   synchronously even when the global reduced-motion rule sets a duration. */
+@media (prefers-reduced-motion: reduce) {
+  svg[id^='mermaid-'],
+  svg[id^='mermaid-'] * {
+    transition-property: none;
+  }
+}
+
+/* Keep labels readable on phones and let wide charts scroll inside the card.
+   Mermaid's inline max-width still caps narrower charts at their natural size. */
+@media (width < 640px) {
+  .docs-mermaid > svg[width='100%'] {
+    width: max(100%, 40rem);
+  }
+}
+
 code,
 pre {
   font-family: var(--font-geist-mono), ui-monospace, monospace;
@@ -234,6 +251,15 @@ a[data-card] > div:has(> [role='img']) {
 .dark .docs-mermaid .messageLine1,
 .dark .docs-mermaid .signal {
   stroke: #60a5fa !important;
+}
+
+.dark .docs-mermaid .flowchart-link {
+  stroke: #527c9d !important;
+}
+
+.dark .docs-mermaid .marker.flowchart-v2 .arrowMarkerPath {
+  fill: #527c9d !important;
+  stroke: #527c9d !important;
 }
 
 .dark .docs-logo-mark {

@@ -9,6 +9,7 @@ import { ingestUrlAction } from '@/lib/actions/ingest-url'
 import type { IngestUrlResult } from '@/lib/actions/ingest-url'
 import { getWidgetTokenAction } from '@/lib/actions/widget'
 import { PROVIDER_HOSTS, redirectToProvider } from '@/lib/url/provider-redirect'
+import { WORKSPACE_NAME_MAX } from '@/lib/workspace/name'
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
 
@@ -144,7 +145,7 @@ function NameStep({ onDone, initialName }: { onDone: () => void; initialName: st
     <div className="space-y-8">
       <div className="space-y-1.5">
         <h2 className="text-xl font-bold text-ink-900">Name your workspace</h2>
-        <p className="text-sm text-ink-500">This is how your team will identify this workspace.</p>
+        <p className="text-sm text-ink-500">This is how your team will identify this workspace. You can change it later in Settings.</p>
       </div>
       <form action={formAction} className="space-y-6">
         <Field label="Workspace name">
@@ -153,6 +154,7 @@ function NameStep({ onDone, initialName }: { onDone: () => void; initialName: st
             type="text"
             defaultValue={initialName}
             placeholder="Acme Community"
+            maxLength={WORKSPACE_NAME_MAX}
             className={inputCls}
             required
             autoFocus
