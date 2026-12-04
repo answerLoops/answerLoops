@@ -69,7 +69,7 @@ function stagingFilename(filename: string): string {
 const NOTHING_IMPORTED_MESSAGE =
   'Nothing could be imported from the repository this time, so the existing knowledge base content was kept. Try again shortly.'
 
-export { describeRepoSync } from './sync-summary'
+export { describeRepoSync, repoSyncChanged } from './sync-summary'
 
 /** One file read from the repository: cleaned and split into sections, not yet embedded. */
 interface ReadFile {

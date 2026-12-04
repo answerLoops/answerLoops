@@ -11,6 +11,7 @@ import { toVerification, VERIFICATION_NOTE_MAX } from '@/lib/kb/verification'
 import { relatedDocsChange } from '@/lib/kb/docs-change'
 import type { ArticleReview, ArticleReviewState, KBArticle, KBSearchResult, PriorAnswer, WidgetKBContext } from '@/types'
 import { KB_MATCH_THRESHOLD, KB_NEAR_MISS_FLOOR, chooseWidgetContext } from '@/lib/kb/widget-context'
+import { ANSWER_CONTEXT_ARTICLES } from '@/lib/kb/answer-context'
 
 // Defined with the widget's choice of articles (lib/kb/widget-context.ts);
 // re-exported here for the callers that search through this module.
@@ -558,7 +559,7 @@ export async function deleteArticle(id: number, orgId: number): Promise<void> {
     .where(and(eq(kbArticles.id, id), eq(kbArticles.orgId, orgId)))
 }
 
-export async function getKBContext(vector: number[], k = 3, orgId: number): Promise<PriorAnswer[]> {
+export async function getKBContext(vector: number[], k = ANSWER_CONTEXT_ARTICLES, orgId: number): Promise<PriorAnswer[]> {
   const results = await searchArticles(vector, k, orgId)
   return results.map((a) => ({ summary: a.question, answer: a.answer, articleId: a.id }))
 }

@@ -1,0 +1,420 @@
+import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { getTableColumns } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/postgres-js'
+import postgres from 'postgres'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { kbCanaryQuestions, kbCanaryResults, kbCanaryRuns } from '@/lib/db/schema'
+import { MAX_CANARIES_PER_ORG } from '@/lib/kb/canary'
+
+/**
+ * Canary questions, runs and results (drizzle/0102) against a real
+ * PostgreSQL: every query stays inside its workspace, the per-workspace cap
+ * holds under concurrent requests, only one run per workspace is ever
+ * 'running' (and an abandoned one is reclaimed), and old runs and deleted
+ * canaries take their results with them.
+ */
+
+const h = vi.hoisted(() => ({ getDb: vi.fn() }))
+vi.mock('@/lib/db/drizzle', () => ({ getDb: h.getDb }))
+vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
+
+const migrationName = '0102_kb_canary_questions.sql'
+const migrationSql = fs.readFileSync(path.resolve('drizzle', migrationName), 'utf8')
+const url = process.env.TEST_ACTIVITY_DATABASE_URL
+const schema = `kb_canaries_${randomUUID().replaceAll('-', '')}`
+
+/** Column names a CREATE TABLE statement in the migration declares. */
+function migrationColumns(table: string): string[] {
+  const start = migrationSql.indexOf(`CREATE TABLE IF NOT EXISTS ${table} (`)
+  expect(start, `${table} is created by the migration`).toBeGreaterThan(-1)
+  const body = migrationSql.slice(migrationSql.indexOf('(', start) + 1, migrationSql.indexOf('\n);', start))
+  return body
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => /^[a-z_]+ [A-Z]/.test(line))
+    .map((line) => line.split(' ')[0])
+}
+
+describe('canary questions migration', () => {
+  it('is selected by the PostgreSQL CI job', () => {
+    expect(import.meta.url).toMatch(/\.postgres\.test\.ts$/)
+    expect(fs.readFileSync('.github/workflows/ci.yml', 'utf8')).toContain('tests/unit/*.postgres.test.ts')
+  })
+
+  it('is the only 0102 migration', () => {
+    const migrations = fs.readdirSync(path.resolve('drizzle')).filter((f) => f.startsWith('0102_'))
+    expect(migrations).toEqual([migrationName])
+  })
+
+  it('creates exactly the columns the schema declares for each table', () => {
+    for (const [table, def] of [
+      ['kb_canary_questions', kbCanaryQuestions],
+      ['kb_canary_runs', kbCanaryRuns],
+      ['kb_canary_results', kbCanaryResults],
+    ] as const) {
+      const declared = Object.values(getTableColumns(def)).map((c) => c.name)
+      expect(migrationColumns(table).sort(), table).toEqual([...declared].sort())
+    }
+  })
+
+  it('declares the one-running index and the per-run uniqueness the queries rely on', () => {
+    expect(migrationSql).toContain(
+      "CREATE UNIQUE INDEX IF NOT EXISTS kb_canary_runs_one_running ON kb_canary_runs (org_id) WHERE status = 'running';"
+    )
+    expect(migrationSql).toMatch(/UNIQUE \(run_id, canary_id\)/)
+  })
+})
+
+describe.skipIf(!url)('canary questions on PostgreSQL', () => {
+  let admin: postgres.Sql
+  let client: postgres.Sql
+  const q = () => import('@/lib/db/queries/kb-canaries')
+
+  const input = (question: string, mustInclude = ['14 days'], mustNotInclude: string[] = []) => ({
+    question,
+    mustInclude,
+    mustNotInclude,
+    note: null,
+  })
+
+  beforeAll(async () => {
+    admin = postgres(url!, { max: 1, onnotice: () => {} })
+    await admin`CREATE SCHEMA ${admin(schema)}`
+    client = postgres(url!, {
+      prepare: false,
+      max: 10,
+      onnotice: () => {},
+      connection: { search_path: `${schema},public,pg_catalog`, statement_timeout: 8_000 },
+    })
+    h.getDb.mockReturnValue(drizzle(client))
+    // The tables the migration's foreign keys point at, cut down to the
+    // columns these queries touch. Each is keyed the way the real one is.
+    await client.unsafe(`
+      CREATE TABLE orgs (id SERIAL PRIMARY KEY, name TEXT NOT NULL);
+      CREATE TABLE users (id SERIAL PRIMARY KEY, email TEXT UNIQUE);
+      CREATE TABLE kb_sync_jobs (
+        id SERIAL PRIMARY KEY,
+        org_id INTEGER NOT NULL REFERENCES orgs(id),
+        kind TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'queued'
+      );
+      CREATE TABLE kb_articles (
+        id SERIAL PRIMARY KEY,
+        org_id INTEGER NOT NULL DEFAULT 1 REFERENCES orgs(id),
+        question TEXT NOT NULL,
+        answer TEXT NOT NULL
+      );
+    `)
+    for (const statement of migrationSql.split('--> statement-breakpoint').filter((part) => part.trim())) {
+      await client.unsafe(statement)
+    }
+    // Running it a second time changes nothing.
+    await client.unsafe(migrationSql)
+  })
+
+  afterAll(async () => {
+    if (admin) await admin`DROP SCHEMA IF EXISTS ${admin(schema)} CASCADE`
+    await client?.end()
+    await admin?.end()
+  })
+
+  beforeEach(async () => {
+    await client`TRUNCATE kb_canary_results, kb_canary_runs, kb_canary_questions, kb_articles, kb_sync_jobs, users, orgs RESTART IDENTITY CASCADE`
+    await client`INSERT INTO orgs (name) VALUES ('Acme'), ('Globex')`
+    await client`INSERT INTO users (email) VALUES ('owner@acme.example')`
+  })
+
+  const count = async (table: string, where = 'true') => {
+    const [{ n }] = await client.unsafe(`SELECT count(*)::int AS n FROM ${table} WHERE ${where}`)
+    return n as number
+  }
+
+  it('names the per-run uniqueness constraint the way the schema does', async () => {
+    const rows = await client`
+      SELECT conname FROM pg_constraint
+      WHERE conrelid = ${`${schema}.kb_canary_results`}::regclass AND contype = 'u'`
+    expect(rows.map((r) => r.conname)).toEqual(['kb_canary_results_run_id_canary_id_key'])
+  })
+
+  describe('workspace scoping', () => {
+    it('lists, updates and deletes only the caller workspace’s canaries', async () => {
+      const { createCanaryWithinCap, listCanaries, updateCanary, deleteCanary, countCanaries } = await q()
+      const a = await createCanaryWithinCap(1, input('Acme refunds?'), 1)
+      const b = await createCanaryWithinCap(2, input('Globex refunds?'), null)
+      if (!a.ok || !b.ok) throw new Error('setup failed')
+
+      expect((await listCanaries(1)).map((c) => c.question)).toEqual(['Acme refunds?'])
+      expect((await listCanaries(2)).map((c) => c.question)).toEqual(['Globex refunds?'])
+      expect(await countCanaries(1)).toBe(1)
+
+      expect(await updateCanary(2, a.canary.id, input('hijacked'))).toBeNull()
+      expect((await listCanaries(1))[0].question).toBe('Acme refunds?')
+      expect(await deleteCanary(2, a.canary.id)).toBe(false)
+      expect(await count('kb_canary_questions')).toBe(2)
+
+      const updated = await updateCanary(1, a.canary.id, input('Acme refund window?', ['30 days'], ['14 days']))
+      expect(updated).toMatchObject({ id: a.canary.id, question: 'Acme refund window?', mustInclude: ['30 days'], mustNotInclude: ['14 days'] })
+      expect(await deleteCanary(1, a.canary.id)).toBe(true)
+      expect(await deleteCanary(1, a.canary.id)).toBe(false)
+      expect(await listCanaries(1)).toEqual([])
+    })
+
+    it('records who created a canary and returns it as stored', async () => {
+      const { createCanaryWithinCap } = await q()
+      const created = await createCanaryWithinCap(1, { question: 'SSO?', mustInclude: ['SAML'], mustNotInclude: ['LDAP'], note: 'from the sales call' }, 1)
+      expect(created).toMatchObject({ ok: true, canary: { question: 'SSO?', mustInclude: ['SAML'], mustNotInclude: ['LDAP'], note: 'from the sales call' } })
+      const [row] = await client`SELECT created_by, must_include FROM kb_canary_questions`
+      expect(row).toMatchObject({ created_by: 1, must_include: ['SAML'] })
+    })
+
+    it('names only the caller workspace’s articles, and ignores bad ids', async () => {
+      const { getCanaryArticleTitles } = await q()
+      const [mine] = await client`INSERT INTO kb_articles (org_id, question, answer) VALUES (1, 'Refund policy', 'x') RETURNING id`
+      const [theirs] = await client`INSERT INTO kb_articles (org_id, question, answer) VALUES (2, 'Globex secrets', 'x') RETURNING id`
+      const titles = await getCanaryArticleTitles(1, [mine.id, theirs.id, mine.id, 9999, 0, -1, 1.5])
+      expect(titles).toEqual({ [mine.id]: 'Refund policy' })
+      expect(await getCanaryArticleTitles(1, [])).toEqual({})
+      expect(await getCanaryArticleTitles(1, [0, -4])).toEqual({})
+    })
+  })
+
+  describe('the per-workspace cap', () => {
+    it(`stops at ${MAX_CANARIES_PER_ORG} canaries, and only for that workspace`, async () => {
+      const { createCanaryWithinCap } = await q()
+      for (let i = 0; i < MAX_CANARIES_PER_ORG; i++) {
+        expect((await createCanaryWithinCap(1, input(`Q${i}`), 1)).ok).toBe(true)
+      }
+      expect(await createCanaryWithinCap(1, input('one too many'), 1)).toEqual({ ok: false, reason: 'cap' })
+      expect(await count('kb_canary_questions', 'org_id = 1')).toBe(MAX_CANARIES_PER_ORG)
+      expect((await createCanaryWithinCap(2, input('Globex Q'), null)).ok).toBe(true)
+    })
+
+    it('holds when many requests arrive at once', async () => {
+      const { createCanaryWithinCap } = await q()
+      const attempts = MAX_CANARIES_PER_ORG + 3
+      const results = await Promise.all(Array.from({ length: attempts }, (_, i) => createCanaryWithinCap(1, input(`Q${i}`), 1)))
+      expect(results.filter((r) => r.ok)).toHaveLength(MAX_CANARIES_PER_ORG)
+      expect(results.filter((r) => !r.ok)).toHaveLength(3)
+      expect(await count('kb_canary_questions', 'org_id = 1')).toBe(MAX_CANARIES_PER_ORG)
+    })
+  })
+
+  describe('runs', () => {
+    const finish = { status: 'completed' as const, total: 0, passed: 0, failed: 0, errored: 0 }
+
+    it('allows one running run per workspace', async () => {
+      const { startCanaryRun, finishCanaryRun } = await q()
+      const first = await startCanaryRun({ orgId: 1, trigger: 'manual', startedBy: 1 })
+      expect(first).toEqual(expect.any(Number))
+      expect(await startCanaryRun({ orgId: 1, trigger: 'sync' })).toBeNull()
+      expect(await count('kb_canary_runs')).toBe(1)
+
+      // Another workspace is not held up.
+      expect(await startCanaryRun({ orgId: 2, trigger: 'sync' })).toEqual(expect.any(Number))
+
+      await finishCanaryRun(first!, 1, { ...finish, total: 2, passed: 1, failed: 1 })
+      const [closed] = await client`SELECT status, total, passed, failed, finished_at FROM kb_canary_runs WHERE id = ${first!}`
+      expect(closed).toMatchObject({ status: 'completed', total: 2, passed: 1, failed: 1 })
+      expect(closed.finished_at).not.toBeNull()
+      expect(await startCanaryRun({ orgId: 1, trigger: 'manual' })).toEqual(expect.any(Number))
+    })
+
+    it('does not close another workspace’s run', async () => {
+      const { startCanaryRun, finishCanaryRun } = await q()
+      const run = await startCanaryRun({ orgId: 1, trigger: 'manual' })
+      await finishCanaryRun(run!, 2, finish)
+      const [row] = await client`SELECT status FROM kb_canary_runs WHERE id = ${run!}`
+      expect(row.status).toBe('running')
+    })
+
+    it('reclaims a run left running past the stale window as failed, then starts a new one', async () => {
+      const { startCanaryRun, CANARY_RUN_STALE_MS } = await q()
+      const abandoned = await startCanaryRun({ orgId: 1, trigger: 'sync' })
+      await client`UPDATE kb_canary_runs SET started_at = now() - (${CANARY_RUN_STALE_MS + 60_000}::double precision * interval '1 millisecond') WHERE id = ${abandoned!}`
+      const fresh = await startCanaryRun({ orgId: 1, trigger: 'manual' })
+      expect(fresh).toEqual(expect.any(Number))
+      expect(fresh).not.toBe(abandoned)
+      const [old] = await client`SELECT status, skip_reason, finished_at FROM kb_canary_runs WHERE id = ${abandoned!}`
+      expect(old).toMatchObject({ status: 'failed', skip_reason: 'The run did not finish.' })
+      expect(old.finished_at).not.toBeNull()
+    })
+
+    it('leaves a run that is still inside the stale window alone', async () => {
+      const { startCanaryRun, CANARY_RUN_STALE_MS } = await q()
+      const live = await startCanaryRun({ orgId: 1, trigger: 'sync' })
+      await client`UPDATE kb_canary_runs SET started_at = now() - (${CANARY_RUN_STALE_MS - 60_000}::double precision * interval '1 millisecond') WHERE id = ${live!}`
+      expect(await startCanaryRun({ orgId: 1, trigger: 'manual' })).toBeNull()
+      const [row] = await client`SELECT status FROM kb_canary_runs WHERE id = ${live!}`
+      expect(row.status).toBe('running')
+    })
+
+    it('does not reclaim another workspace’s stale run', async () => {
+      const { startCanaryRun, CANARY_RUN_STALE_MS } = await q()
+      const other = await startCanaryRun({ orgId: 2, trigger: 'sync' })
+      await client`UPDATE kb_canary_runs SET started_at = now() - (${CANARY_RUN_STALE_MS * 2}::double precision * interval '1 millisecond') WHERE id = ${other!}`
+      await startCanaryRun({ orgId: 1, trigger: 'manual' })
+      const [row] = await client`SELECT status FROM kb_canary_runs WHERE id = ${other!}`
+      expect(row.status).toBe('running')
+    })
+
+    it('links a run to its sync job, and keeps the run when the job is removed', async () => {
+      const { startCanaryRun } = await q()
+      const [job] = await client`INSERT INTO kb_sync_jobs (org_id, kind) VALUES (1, 'notion') RETURNING id`
+      const run = await startCanaryRun({ orgId: 1, trigger: 'sync', syncJobId: job.id })
+      expect((await client`SELECT sync_job_id FROM kb_canary_runs WHERE id = ${run!}`)[0].sync_job_id).toBe(job.id)
+      await client`DELETE FROM kb_sync_jobs WHERE id = ${job.id}`
+      expect((await client`SELECT sync_job_id FROM kb_canary_runs WHERE id = ${run!}`)[0].sync_job_id).toBeNull()
+    })
+  })
+
+  describe('results', () => {
+    it('ignores a second result for the same canary in the same run', async () => {
+      const { createCanaryWithinCap, startCanaryRun, recordCanaryResult } = await q()
+      const c = await createCanaryWithinCap(1, input('Refunds?'), 1)
+      if (!c.ok) throw new Error('setup failed')
+      const run = await startCanaryRun({ orgId: 1, trigger: 'manual' })
+      await recordCanaryResult({ runId: run!, orgId: 1, canaryId: c.canary.id, outcome: 'pass', articleIds: [3] })
+      await recordCanaryResult({ runId: run!, orgId: 1, canaryId: c.canary.id, outcome: 'fail', missing: ['14 days'] })
+      const rows = await client`SELECT outcome, missing, stale, article_ids FROM kb_canary_results`
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toMatchObject({ outcome: 'pass', missing: [], stale: [], article_ids: [3] })
+    })
+
+    it('removes a canary’s results with the canary', async () => {
+      const { createCanaryWithinCap, startCanaryRun, recordCanaryResult, deleteCanary } = await q()
+      const a = await createCanaryWithinCap(1, input('A?'), 1)
+      const b = await createCanaryWithinCap(1, input('B?'), 1)
+      if (!a.ok || !b.ok) throw new Error('setup failed')
+      const run = await startCanaryRun({ orgId: 1, trigger: 'manual' })
+      await recordCanaryResult({ runId: run!, orgId: 1, canaryId: a.canary.id, outcome: 'pass' })
+      await recordCanaryResult({ runId: run!, orgId: 1, canaryId: b.canary.id, outcome: 'fail' })
+      await deleteCanary(1, a.canary.id)
+      expect(await count('kb_canary_results', `canary_id = ${a.canary.id}`)).toBe(0)
+      expect(await count('kb_canary_results', `canary_id = ${b.canary.id}`)).toBe(1)
+      expect(await count('kb_canary_runs')).toBe(1)
+    })
+
+    it('keeps the newest runs, and their results, when pruning', async () => {
+      const { createCanaryWithinCap, startCanaryRun, finishCanaryRun, recordCanaryResult, pruneCanaryRuns } = await q()
+      const c = await createCanaryWithinCap(1, input('Refunds?'), 1)
+      if (!c.ok) throw new Error('setup failed')
+      const runs: number[] = []
+      for (let i = 0; i < 5; i++) {
+        const run = await startCanaryRun({ orgId: 1, trigger: 'manual' })
+        await recordCanaryResult({ runId: run!, orgId: 1, canaryId: c.canary.id, outcome: 'pass' })
+        await finishCanaryRun(run!, 1, { status: 'completed', total: 1, passed: 1, failed: 0, errored: 0 })
+        runs.push(run!)
+      }
+      const otherRun = await startCanaryRun({ orgId: 2, trigger: 'manual' })
+      await finishCanaryRun(otherRun!, 2, { status: 'completed', total: 0, passed: 0, failed: 0, errored: 0 })
+
+      await pruneCanaryRuns(1, 2)
+
+      const kept = (await client`SELECT id FROM kb_canary_runs WHERE org_id = 1 ORDER BY id`).map((r) => r.id)
+      expect(kept).toEqual(runs.slice(-2))
+      const resultRuns = (await client`SELECT run_id FROM kb_canary_results ORDER BY run_id`).map((r) => r.run_id)
+      expect(resultRuns).toEqual(runs.slice(-2))
+      expect(await count('kb_canary_runs', 'org_id = 2')).toBe(1)
+    })
+
+    it('never prunes a run that is still going', async () => {
+      const { startCanaryRun, finishCanaryRun, pruneCanaryRuns } = await q()
+      const old = await startCanaryRun({ orgId: 1, trigger: 'manual' })
+      // A run still marked running but older than the ones kept.
+      for (let i = 0; i < 3; i++) {
+        await client`INSERT INTO kb_canary_runs (org_id, trigger, status) VALUES (1, 'manual', 'completed')`
+      }
+      await pruneCanaryRuns(1, 1)
+      const left = (await client`SELECT id, status FROM kb_canary_runs ORDER BY id`).map((r) => [r.id, r.status])
+      expect(left).toContainEqual([old!, 'running'])
+      expect(left).toHaveLength(2)
+      await finishCanaryRun(old!, 1, { status: 'completed', total: 0, passed: 0, failed: 0, errored: 0 })
+    })
+  })
+
+  describe('listCanariesWithResults', () => {
+    it('returns each canary with its latest result, and the latest run', async () => {
+      const { createCanaryWithinCap, startCanaryRun, finishCanaryRun, recordCanaryResult, listCanariesWithResults } = await q()
+      const a = await createCanaryWithinCap(1, input('A?'), 1)
+      const b = await createCanaryWithinCap(1, input('B?'), 1)
+      if (!a.ok || !b.ok) throw new Error('setup failed')
+      const close = (id: number) => finishCanaryRun(id, 1, { status: 'completed', total: 2, passed: 1, failed: 1, errored: 0 })
+
+      const run1 = await startCanaryRun({ orgId: 1, trigger: 'sync' })
+      await recordCanaryResult({ runId: run1!, orgId: 1, canaryId: a.canary.id, outcome: 'fail', missing: ['14 days'], articleIds: [4] })
+      await close(run1!)
+      const run2 = await startCanaryRun({ orgId: 1, trigger: 'manual' })
+      await recordCanaryResult({
+        runId: run2!,
+        orgId: 1,
+        canaryId: a.canary.id,
+        outcome: 'fail',
+        stale: [{ phrase: '30 days', articleId: 9 }],
+        articleIds: [9, 4],
+      })
+      await close(run2!)
+
+      const { canaries, latestRun } = await listCanariesWithResults(1)
+      expect(latestRun).toMatchObject({ id: run2, trigger: 'manual', status: 'completed', total: 2, passed: 1, failed: 1 })
+      expect(canaries.map((c) => c.id)).toEqual([a.canary.id, b.canary.id])
+      expect(canaries[0].lastResult).toMatchObject({
+        runId: run2,
+        outcome: 'fail',
+        missing: [],
+        stale: [{ phrase: '30 days', articleId: 9 }],
+        articleIds: [9, 4],
+        editedSince: false,
+      })
+      expect(canaries[1].lastResult).toBeNull()
+    })
+
+    it('marks a result as out of date once the canary is edited', async () => {
+      const { createCanaryWithinCap, startCanaryRun, recordCanaryResult, updateCanary, listCanariesWithResults } = await q()
+      const a = await createCanaryWithinCap(1, input('A?'), 1)
+      if (!a.ok) throw new Error('setup failed')
+      const run = await startCanaryRun({ orgId: 1, trigger: 'manual' })
+      await recordCanaryResult({ runId: run!, orgId: 1, canaryId: a.canary.id, outcome: 'pass' })
+      // The canary was created a moment before its result, as it would be.
+      await client`UPDATE kb_canary_questions SET created_at = now() - interval '2 seconds', updated_at = now() - interval '2 seconds'`
+      await client`UPDATE kb_canary_results SET created_at = now() - interval '1 second'`
+      expect((await listCanariesWithResults(1)).canaries[0].lastResult?.editedSince).toBe(false)
+
+      await updateCanary(1, a.canary.id, input('A, reworded?'))
+      expect((await listCanariesWithResults(1)).canaries[0].lastResult?.editedSince).toBe(true)
+    })
+
+    it('shows nothing from another workspace', async () => {
+      const { createCanaryWithinCap, startCanaryRun, recordCanaryResult, listCanariesWithResults } = await q()
+      const theirs = await createCanaryWithinCap(2, input('Globex?'), null)
+      if (!theirs.ok) throw new Error('setup failed')
+      const run = await startCanaryRun({ orgId: 2, trigger: 'manual' })
+      await recordCanaryResult({ runId: run!, orgId: 2, canaryId: theirs.canary.id, outcome: 'pass' })
+      expect(await listCanariesWithResults(1)).toEqual({ canaries: [], latestRun: null })
+    })
+  })
+
+  describe('check constraints', () => {
+    it('rejects an unknown trigger, status or outcome', async () => {
+      const [c] = await client`INSERT INTO kb_canary_questions (org_id, question) VALUES (1, 'Q') RETURNING id`
+      await expect(client`INSERT INTO kb_canary_runs (org_id, trigger) VALUES (1, 'cron')`).rejects.toThrow(/check constraint/)
+      await expect(client`INSERT INTO kb_canary_runs (org_id, trigger, status) VALUES (1, 'manual', 'paused')`).rejects.toThrow(/check constraint/)
+      const [run] = await client`INSERT INTO kb_canary_runs (org_id, trigger, status) VALUES (1, 'manual', 'completed') RETURNING id`
+      await expect(
+        client`INSERT INTO kb_canary_results (run_id, canary_id, org_id, outcome) VALUES (${run.id}, ${c.id}, 1, 'maybe')`
+      ).rejects.toThrow(/check constraint/)
+      for (const trigger of ['sync', 'embedding_change', 'manual']) {
+        await client`INSERT INTO kb_canary_runs (org_id, trigger, status) VALUES (1, ${trigger}, 'completed')`
+      }
+      for (const status of ['completed', 'skipped', 'failed']) {
+        await client`INSERT INTO kb_canary_runs (org_id, trigger, status) VALUES (1, 'manual', ${status})`
+      }
+      for (const outcome of ['pass', 'fail', 'error']) {
+        const [r] = await client`INSERT INTO kb_canary_runs (org_id, trigger, status) VALUES (1, 'manual', 'completed') RETURNING id`
+        await client`INSERT INTO kb_canary_results (run_id, canary_id, org_id, outcome) VALUES (${r.id}, ${c.id}, 1, ${outcome})`
+      }
+      expect(await count('kb_canary_results')).toBe(3)
+    })
+  })
+})

@@ -29,6 +29,9 @@ import {
   kbSupportAssessments,
   kbSupportFlags,
   kbSupportSettings,
+  kbCanaryQuestions,
+  kbCanaryResults,
+  kbCanaryRuns,
   kbArticleEvents,
   integrations,
   emailMessages,
@@ -228,7 +231,11 @@ export async function deleteOrgWithDependents(tx: Tx, orgId: number): Promise<vo
 
   await tx.delete(tickets).where(eq(tickets.orgId, orgId))
 
-  // Org-scoped rows with no ticket dependency.
+  // Org-scoped rows with no ticket dependency. Canary runs point at sync
+  // jobs, so they go first; their results go with the runs and questions.
+  await tx.delete(kbCanaryResults).where(eq(kbCanaryResults.orgId, orgId))
+  await tx.delete(kbCanaryRuns).where(eq(kbCanaryRuns.orgId, orgId))
+  await tx.delete(kbCanaryQuestions).where(eq(kbCanaryQuestions.orgId, orgId))
   await tx.delete(kbSyncJobs).where(eq(kbSyncJobs.orgId, orgId))
   await tx.delete(githubRepos).where(eq(githubRepos.orgId, orgId))
   await tx.delete(discordGuilds).where(eq(discordGuilds.orgId, orgId))

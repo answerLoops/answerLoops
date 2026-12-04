@@ -50,6 +50,14 @@ vi.mock('@/lib/ingest/file-parsers', () => ({
   MAX_EXTRACTED_TEXT_BYTES: 1024,
   FileParseError: class FileParseError extends Error {},
 }))
+vi.mock('@/lib/db/queries/kb-canaries', () => ({
+  createCanaryWithinCap: h.sideEffects,
+  updateCanary: h.sideEffects,
+  deleteCanary: h.sideEffects,
+  listCanariesWithResults: h.sideEffects,
+  getCanaryArticleTitles: h.sideEffects,
+}))
+vi.mock('@/lib/kb/canary-runner', () => ({ runCanaries: h.sideEffects }))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 const ctx = (id = '5') => ({ params: Promise.resolve({ id }) })
@@ -59,7 +67,13 @@ const json = (method: string, body: unknown = {}) =>
 
 interface Case { name: string; call: () => Promise<Response> }
 
+const canaryBody = { question: 'How long do refunds take?', mustInclude: ['14 days'], mustNotInclude: [] }
+
 const cases: Case[] = [
+  { name: 'POST /api/kb/canaries', call: async () => (await import('@/app/api/kb/canaries/route')).POST(json('POST', canaryBody)) },
+  { name: 'PATCH /api/kb/canaries/[id]', call: async () => (await import('@/app/api/kb/canaries/[id]/route')).PATCH(json('PATCH', canaryBody), ctx()) },
+  { name: 'DELETE /api/kb/canaries/[id]', call: async () => (await import('@/app/api/kb/canaries/[id]/route')).DELETE(json('DELETE'), ctx()) },
+  { name: 'POST /api/kb/canaries/run', call: async () => (await import('@/app/api/kb/canaries/run/route')).POST(json('POST')) },
   { name: 'GET /api/kb/review', call: async () => (await import('@/app/api/kb/review/route')).GET(new NextRequest(url)) },
   { name: 'PATCH /api/kb/review/[id]', call: async () => (await import('@/app/api/kb/review/[id]/route')).PATCH(json('PATCH', { action: 'reject' }), ctx()) },
   { name: 'DELETE /api/kb/articles/[id]', call: async () => (await import('@/app/api/kb/articles/[id]/route')).DELETE(json('DELETE'), ctx()) },

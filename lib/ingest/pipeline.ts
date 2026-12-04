@@ -14,6 +14,7 @@ import { embedTextWithModel } from '@/lib/ai/embed'
 import { findRelated, isDuplicate } from '@/lib/ai/related'
 import { saveEmbedding, getCandidateVectors, replaceLinks, getPriorAnswers } from '@/lib/db/queries/embeddings'
 import { getKBContext } from '@/lib/db/queries/kb'
+import { ANSWER_CONTEXT_ARTICLES } from '@/lib/kb/answer-context'
 import { logger } from '@/lib/logger'
 import { isUniqueViolation } from '@/lib/ingest/db-errors'
 import { clampIngestContent } from '@/lib/ingest/limits'
@@ -294,7 +295,7 @@ export async function runBackgroundEnrichment(
       }
 
       priorAnswers = [
-        ...await getKBContext(vector, 3, orgId),
+        ...await getKBContext(vector, ANSWER_CONTEXT_ARTICLES, orgId),
         ...await getPriorAnswers(related.map((m) => m.related_id), orgId),
       ]
       logger.debug('prior answers loaded', { module: MOD, ticketId, count: priorAnswers.length })

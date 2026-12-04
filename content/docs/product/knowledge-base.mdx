@@ -6,7 +6,7 @@ icon: BookText
 
 The knowledge base is the material answerLoops answers from. When a question arrives, answerLoops searches your articles for the ones closest in meaning and hands them to the AI as reference material for the reply. Better, fresher articles mean more questions the AI can answer on its own.
 
-Open **Knowledge Base** from the **Improve** group in the sidebar. The page has five tabs: **Sources** (add and organize content), **Knowledge coverage** (see what the assistant can answer from), **Review** (turn unanswered questions into articles), **Flagged answers** (see answers visitors marked as wrong), and **Knowledge gaps** (the most-asked questions the assistant could not answer well). Across the top are four counts (sources, chunks, articles, and questions needing review) and the buttons for adding content: **Write answer**, **Upload file**, **Import URL**, and a **Connect** menu for GitHub and Notion.
+Open **Knowledge Base** from the **Improve** group in the sidebar. The page has six tabs: **Sources** (add and organize content), **Knowledge coverage** (see what the assistant can answer from), **Review** (turn unanswered questions into articles), **Flagged answers** (see answers visitors marked as wrong), **Knowledge gaps** (the most-asked questions the assistant could not answer well), and **Canary questions** (questions whose answers must stay right, re-checked after every sync). Across the top are four counts (sources, chunks, articles, and questions needing review) and the buttons for adding content: **Write answer**, **Upload file**, **Import URL**, and a **Connect** menu for GitHub and Notion.
 
 <Hotspots
   shot="knowledge-base"
@@ -20,7 +20,7 @@ Open **Knowledge Base** from the **Improve** group in the sidebar. The page has 
 />
 
 <Callout type="info">
-  The Sources and Knowledge coverage tabs are available on every plan. The Review queue, Flagged answers and Knowledge gaps need the Pro plan or above. Self-hosted deployments have every feature unlocked.
+  The Sources, Knowledge coverage and Canary questions tabs are available on every plan. The Review queue, Flagged answers and Knowledge gaps need the Pro plan or above. Self-hosted deployments have every feature unlocked.
 </Callout>
 
 ## How it fits together
@@ -273,6 +273,48 @@ Flags are grouped by the article they cited, with the most-flagged article first
 
 A lead that came from a flag shows the flagged answer next to the address on the **Leads** page, with the question, the reply and the reason; the note stays on this tab.
 
+## Canary questions
+
+A canary question is a question customers ask, pinned together with the facts its answer must contain. answerLoops re-checks every canary after each sync that changed your knowledge base, after your content is re-embedded with a new model, and whenever you click **Check now**. A docs change is done when the canaries still pass.
+
+For example, the question **How long do refunds take?** with **14 days** under *Must include* and **30 days** under *Must not include* passes only while the articles the assistant would be given say 14 days and none of them still says 30.
+
+<Steps>
+  <Step>
+    Open the **Canary questions** tab and click **Add question** (**Add your first question** on an empty tab).
+  </Step>
+  <Step>
+    Type the question the way a customer would ask it. Under **Must include**, put each phrase the answer needs on its own line. Under **Must not include**, optionally put old wording that should be gone. Add a note if it helps your team remember why the canary exists.
+  </Step>
+  <Step>
+    Save. The next sync checks it, or click **Check now** to check every canary straight away.
+  </Step>
+</Steps>
+
+### How a canary is checked
+
+Each canary goes through the same search the assistant uses for a real question. It is matched against the published articles that search returns, the same ones (up to three) the assistant would be given as reference material. Unpublished, superseded and not-yet-embedded articles are never counted.
+
+- Every *Must include* phrase has to appear somewhere in those articles, and no *Must not include* phrase may appear in any of them.
+- Phrases match as whole words, ignoring capitals, punctuation and extra spaces. **14 days** matches *within 14 Days.* and *14-days*, but not *114 days* or *14-day*.
+- The check reads the articles, not a generated reply, so it never spends answer tokens. It does embed each question, which counts toward your AI usage the same way a customer question does.
+
+### Reading a result
+
+Each canary shows its latest result:
+
+- **Passing**: every required phrase was found and nothing ruled out was.
+- **Failing**: the row says which phrase is missing, or which old phrase is still there and in which article, with a link to that article. If no published article came up at all, it says so.
+- **Couldn't check**: the question could not be searched this time. It is tried again on the next check.
+- **Edited since last check**: you changed the canary after its last result, so that result may no longer apply.
+- **Not checked yet**: no check has run since it was added.
+
+A sync's result notice ends with how the canaries did, such as **3 of 4 canary questions pass** or **1 of 4 canary questions fails**, so a failure shows up right where you started the sync. The tab's badge shows how many canaries are failing. If no AI provider is available when a check runs, the canaries are not checked and the notice and tab say why.
+
+Any member of the workspace can see the canaries and their results. Owners and admins can add, edit, delete and run them. A workspace can keep up to 25 canaries, each with up to 10 phrases per list, and **Check now** can be used 10 times an hour. Syncs that change nothing do not trigger a check.
+
+To see whether a fuller answer still reads well, try the question in [Simulation](/docs/product/simulation).
+
 ## Finding old saved resolutions
 
 Every saved resolution, meaning an article written from a ticket, shows when it was last saved, for example **Saved 11/5/2026 · 3 months ago**. The date moves when the resolution is edited or refreshed from its ticket again.
@@ -411,7 +453,7 @@ Anything short of every target is a no-go, with what is missing listed. Until a 
     If a site import reaches its per-run limit, the pages not yet reached stay un-imported and the next run continues from them.
   </Accordion>
   <Accordion title="Changing your embedding model">
-    If the embedding model behind your knowledge base changes, answerLoops re-embeds your content in the background from what you already added. Search keeps working throughout, and you do not need to re-upload anything. An article you edit while the re-index runs is processed again before it goes live. The re-index stops with a clear message if the chosen embedding model produces vectors of a size the knowledge base cannot store.
+    If the embedding model behind your knowledge base changes, answerLoops re-embeds your content in the background from what you already added. Search keeps working throughout, and you do not need to re-upload anything. An article you edit while the re-index runs is processed again before it goes live. Once the switch is complete, your [canary questions](#canary-questions) are checked against the new embeddings. The re-index stops with a clear message if the chosen embedding model produces vectors of a size the knowledge base cannot store.
   </Accordion>
   <Accordion title="Who added an article">
     When a team member adds an article by hand (including from the Knowledge Gaps page), promotes a resolved ticket, or approves a question from the review queue, answerLoops records that person as the article's creator. This is separate from whoever originally answered the ticket.
@@ -471,7 +513,7 @@ Anything short of every target is a no-go, with what is missing listed. Until a 
     The question, reply and note of a flag are removed 90 days after it was made, and at once when you dismiss it. The flag, its reason and the articles it cited stay, so the counts and the grouping still make sense. A workspace can collect at most 200 flags a day.
   </Accordion>
   <Accordion title="Where the data lives (self-hosted)">
-    Articles and source chunks are stored in the `kb_articles` and `kb_sources` tables in PostgreSQL. Questions waiting in the review queue are stored in `kb_review_items` until they are approved or rejected, and the per-article answer counts are stored in `kb_article_usage`. They persist across Docker restarts as long as you retain the `postgres-data` volume.
+    Articles and source chunks are stored in the `kb_articles` and `kb_sources` tables in PostgreSQL. Questions waiting in the review queue are stored in `kb_review_items` until they are approved or rejected, and the per-article answer counts are stored in `kb_article_usage`. Canary questions, their checks and results are in `kb_canary_questions`, `kb_canary_runs` and `kb_canary_results`. They persist across Docker restarts as long as you retain the `postgres-data` volume.
   </Accordion>
 </Accordions>
 
