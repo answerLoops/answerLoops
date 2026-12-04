@@ -95,8 +95,8 @@ describe('sendWidgetDailyLimitEmail', () => {
   it('logs and resolves when the email service throws', async () => {
     h.send.mockRejectedValue(new Error('network down'))
     await expect((await subject())(input)).resolves.toBeUndefined()
-    expect(h.logger.warn).toHaveBeenCalledWith(
-      'Failed to send widget daily limit email',
+    expect(h.logger.error).toHaveBeenCalledWith(
+      'widget daily limit email failed',
       expect.objectContaining({ orgId: 42, kind: 'warning', error: 'network down' })
     )
   })
@@ -105,14 +105,14 @@ describe('sendWidgetDailyLimitEmail', () => {
     h.getOrgMembers.mockRejectedValue(new Error('db unavailable'))
     await expect((await subject())(input)).resolves.toBeUndefined()
     expect(h.send).not.toHaveBeenCalled()
-    expect(h.logger.warn).toHaveBeenCalledWith('Failed to send widget daily limit email', expect.anything())
+    expect(h.logger.warn).toHaveBeenCalledWith('widget daily limit email skipped: could not look up the admins', expect.objectContaining({ orgId: 42 }))
   })
 
   it('logs when the email service declines the message', async () => {
     h.send.mockResolvedValue({ data: null, error: { name: 'validation_error', message: 'domain not verified' } })
     await expect((await subject())(input)).resolves.toBeUndefined()
-    expect(h.logger.warn).toHaveBeenCalledWith(
-      'Widget daily limit email was not accepted',
+    expect(h.logger.error).toHaveBeenCalledWith(
+      'widget daily limit email was not accepted',
       expect.objectContaining({ orgId: 42, kind: 'warning' })
     )
   })

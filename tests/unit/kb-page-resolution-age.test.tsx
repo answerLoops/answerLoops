@@ -68,6 +68,12 @@ const sortSelect = () => screen.getByRole('combobox', { name: /sort/i }) as HTML
 const onlyBox = () => screen.getByRole('checkbox', { name: /saved resolutions only/i }) as HTMLInputElement
 const searchBox = () => screen.getByPlaceholderText('Search the knowledge base…')
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/(dashboard)/kb/page')
+
 beforeEach(() => {
   cleanup()
   vi.clearAllMocks()

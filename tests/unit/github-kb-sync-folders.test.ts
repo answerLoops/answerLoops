@@ -85,6 +85,12 @@ function content(text: string) {
   return { data: { type: 'file', content: Buffer.from(text).toString('base64') } }
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/github/kb-sync')
+
 beforeEach(() => {
   vi.clearAllMocks()
   written.length = 0

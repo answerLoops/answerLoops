@@ -1,6 +1,7 @@
 ---
 title: Discourse
-description: Connect a Discourse forum to answerLoops so new topics and replies in watched categories flow through the same confidence-gated support pipeline as every other channel.
+metaTitle: "Discourse API and Webhook Integration"
+description: Connect Discourse to answerLoops with the Discourse API and webhooks. New topics get grounded AI answers, and low-confidence ones go to your team.
 icon: MessagesSquare
 ---
 
@@ -36,6 +37,56 @@ The connection is per-organization: you create an API key inside your own Discou
 <Callout type="info">
   **Automatic Deflections** is off by default, same as every other channel. While it's off, even a high-confidence answer is held as a draft on the dashboard awaiting Approve/Edit/Dismiss, and the topic gets no automatic reply. Turn it on in **Integrations → Discourse → Edit → Automatic Deflections → Save** once you've reviewed enough approved drafts to trust answers going out unsupervised.
 </Callout>
+
+---
+
+## How answerLoops uses the Discourse API
+
+answerLoops talks to your forum through the standard Discourse REST API and webhooks, so there is no plugin to install on the forum. Every call it makes is listed below, which helps when you scope the API key or read your forum's logs.
+
+| Direction | Call | When | Scope or access needed |
+| --- | --- | --- | --- |
+| Discourse → answerLoops | Webhook `POST` to the payload URL | Every new topic or post in a watched category | None; you add the webhook in Discourse |
+| answerLoops → Discourse | `POST /posts.json` with `topic_id` and `raw` | Posting an answer or an escalation mention in the topic | **topics → write**, as the bot user |
+| answerLoops → Discourse | `GET /admin/api/web_hooks.json` | Only when you click **Register webhook** | An admin account |
+| answerLoops → Discourse | `POST /admin/api/web_hooks.json`, or `PUT /admin/api/web_hooks/{id}.json` if one already points at answerLoops | Only when you click **Register webhook** | An admin account |
+
+### Authentication
+
+Every request answerLoops sends carries two headers, the same way any Discourse API client does:
+
+```http
+Api-Key: <your-discourse-api-key>
+Api-Username: <your-bot-username>
+```
+
+`Api-Username` decides which account the post appears under. A *Single User* key ignores any other username, which is why the **Bot username** in answerLoops has to match the account the key belongs to.
+
+### Posting a reply
+
+An answer is a new post in the existing topic. This is the request answerLoops sends, shown with `curl` so you can try the same call by hand while setting up:
+
+```bash
+curl -X POST "https://forum.example.com/posts.json" \
+  -H "Api-Key: <your-discourse-api-key>" \
+  -H "Api-Username: <your-bot-username>" \
+  -H "Content-Type: application/json" \
+  -d '{"topic_id": 123, "raw": "Here is how to fix that..."}'
+```
+
+A `200` response with an `id` means the post went up. A `403` usually means the key lacks **topics → write** or the bot account can't post in that category.
+
+### Webhook events
+
+Discourse sends each event with these headers:
+
+| Header | What answerLoops does with it |
+| --- | --- |
+| `X-Discourse-Instance` | Matches it to the site URL you saved |
+| `X-Discourse-Event` | Acts on `post_created` (a new topic's first post fires it too) and answers `ping` so the test button works. Other events are acknowledged and ignored |
+| `X-Discourse-Event-Signature` | Checks it against the webhook secret before acting on the event |
+
+Because answers arrive by webhook, answerLoops never polls your forum, and it adds no read traffic to your API rate limits.
 
 ---
 

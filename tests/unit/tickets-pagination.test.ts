@@ -20,6 +20,13 @@ function req(query = '') {
   return new Request(`https://app.test/api/tickets${query}`)
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/api/tickets/route')
+await import('@/lib/db/queries/tickets')
+
 beforeEach(() => {
   vi.clearAllMocks()
   requireOrgAccessMock.mockResolvedValue({ ok: true, orgId: 7, userId: 1, role: 'member' })

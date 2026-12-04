@@ -7,6 +7,15 @@ import { z } from 'zod'
 // for group ordering, same shape Mintlify used).
 export const docs = defineDocs({
   dir: 'content/docs',
+  docs: {
+    schema: pageSchema.extend({
+      // Optional title for the browser tab and search results only. `title`
+      // stays the short label used for the H1 and the sidebar ("Discourse");
+      // this lets a page carry the longer phrase people search for ("Discourse
+      // API and webhook integration") without crowding the navigation.
+      metaTitle: z.string().optional(),
+    }),
+  },
 })
 
 // SEO/marketing blog. Flat under content/blog/ — every post, whatever its

@@ -46,7 +46,7 @@ export async function generateMetadata({
   if (!page) notFound()
 
   return publicPageMetadata({
-    title: page.data.title,
+    title: page.data.metaTitle ?? page.data.title,
     description: page.data.description ?? 'Setup and product guides for answerLoops community support.',
     path: page.url,
   })

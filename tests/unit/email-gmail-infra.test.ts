@@ -14,6 +14,14 @@ function readSrc(relPath: string): string {
   return fs.readFileSync(absPath, 'utf-8')
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('../../lib/db/schema')
+await import('../../lib/email/gmail')
+await import('../../lib/db/queries/email-oauth')
+
 describe('schema: emailOauthConnections', () => {
   it('defines the emailOauthConnections table with the token/status columns', async () => {
     const { emailOauthConnections } = await import('../../lib/db/schema')
