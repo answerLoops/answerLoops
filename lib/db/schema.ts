@@ -149,6 +149,17 @@ export const orgs = pgTable('orgs', {
   // The owner's choice to hold every automatic reply for review while any
   // canary question is failing (migration 0103). Off unless switched on.
   canaryHoldsAutoReplies: boolean('canary_holds_auto_replies').notNull().default(false),
+  // Daily email schedule (migration 0104). The IANA time zone the send hour is
+  // read in, the local hour (0-23, CHECK in the migration) it goes out at or
+  // after, and which days: 'every_day', or 'weekdays' for Monday to Friday in
+  // that time zone (CHECK in the migration). See lib/digest/schedule.ts.
+  digestTimeZone: text('digest_time_zone').notNull().default('America/New_York'),
+  digestHour: integer('digest_hour').notNull().default(9),
+  digestDays: text('digest_days').notNull().default('every_day'),
+  // When the workspace's daily email starts counting; nothing before it is
+  // reported. The migration time for existing workspaces, the creation time
+  // for new ones.
+  digestSince: timestamp('digest_since', { withTimezone: true }).notNull().default(now),
   createdAt: text('created_at').notNull().default(now),
 })
 
@@ -202,6 +213,12 @@ export const memberships = pgTable(
     userId: integer('user_id').notNull().references(() => users.id),
     orgId: integer('org_id').notNull().references(() => orgs.id),
     role: text('role').notNull().default('owner'),
+    // An admin added this member to the daily email (migration 0104). Owners
+    // and admins get it without this.
+    digestApproved: boolean('digest_approved').notNull().default(false),
+    // This person turned the daily email off for this workspace. Wins over
+    // their role and over digestApproved.
+    digestOptedOut: boolean('digest_opted_out').notNull().default(false),
     createdAt: text('created_at').notNull().default(now),
   },
   (t) => [
