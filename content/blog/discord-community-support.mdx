@@ -35,7 +35,7 @@ Automatic Deflections is off by default on every newly connected server. While i
 
 ## Setup
 
-If you're on managed cloud, there's no Discord Developer Portal work at all. Click **Add answerLoops to Discord**, pick your server, approve the permissions, then select which text and forum channels the bot should watch. The bot joins immediately — no token to copy, no manifest to upload. You can come back and add or remove channels later without re-authorizing.
+If you're on managed cloud, there's no Discord Developer Portal work at all. Click **Add answerLoops to Discord**, pick your server, approve the permissions, then select which text and forum channels the bot should watch. The bot joins immediately — no token to copy, no manifest to upload. You can come back and add or remove channels later without re-authorizing. Every step, including the self-hosted variables below, is in the [Discord setup guide](/docs/integrations/discord).
 
 Self-hosting means creating your own Discord application and setting `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, and `DISCORD_CLIENT_SECRET` (plus `DISCORD_APPLICATION_ID` if you want slash commands). One detail that trips people up: `DISCORD_TOKEN` has to be set on the **app** service, not just the bot service — the channel picker calls the Discord API directly and needs it there too.
 

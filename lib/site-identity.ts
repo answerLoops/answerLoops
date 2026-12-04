@@ -17,6 +17,13 @@ export const PRODUCT_TAGLINE = 'Turn your existing knowledge into trusted answer
  * product's schema description. Kept under 170 characters so search results
  * show it whole.
  */
+/**
+ * Other ways people type the name. Searches for "answerloop" (singular) and
+ * "answer loops" (two words) otherwise compete with unrelated pages, so the
+ * Organization and WebSite nodes both declare them as alternate names.
+ */
+export const BRAND_ALTERNATE_NAMES = ['answerLoop', 'Answer Loops'] as const
+
 export const PRODUCT_DESCRIPTION =
   'answerLoops answers questions in your community and on your website from your own knowledge base, and checks every draft against its sources.'
 
@@ -39,6 +46,7 @@ export const siteIdentityJsonLd = {
       '@type': 'Organization',
       '@id': ORGANIZATION_ID,
       name: 'answerLoops',
+      alternateName: BRAND_ALTERNATE_NAMES,
       url: 'https://answerloops.com',
       logo: {
         '@type': 'ImageObject',
@@ -58,6 +66,7 @@ export const siteIdentityJsonLd = {
       '@type': 'WebSite',
       '@id': WEBSITE_ID,
       name: 'answerLoops',
+      alternateName: BRAND_ALTERNATE_NAMES,
       url: 'https://answerloops.com',
       publisher: { '@id': ORGANIZATION_ID },
     },
