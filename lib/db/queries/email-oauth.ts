@@ -86,12 +86,24 @@ export async function upsertEmailOauthConnection(input: {
   return decryptRow(toEmailOauthConnection(row))
 }
 
-export async function updateOauthAccessToken(orgId: number, accessToken: string, expiresAt: string): Promise<void> {
+/**
+ * Store a freshly refreshed access token. When the provider also issued a new
+ * refresh token (Microsoft does on every refresh; Google occasionally), it
+ * replaces the old one, so the connection keeps working after the original
+ * refresh token expires.
+ */
+export async function updateOauthAccessToken(
+  orgId: number,
+  accessToken: string,
+  expiresAt: string,
+  refreshToken?: string | null
+): Promise<void> {
   await getDb()
     .update(emailOauthConnections)
     .set({
       accessToken: encryptToken(accessToken),
       accessTokenExpiresAt: expiresAt,
+      ...(refreshToken ? { refreshToken: encryptToken(refreshToken) } : {}),
       updatedAt: new Date().toISOString(),
     })
     .where(eq(emailOauthConnections.orgId, orgId))
