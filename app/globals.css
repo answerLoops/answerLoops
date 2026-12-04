@@ -324,6 +324,15 @@ details > summary::-webkit-details-marker {
   }
 }
 
+/* The chat panel fills its frame and scrolls only inside the conversation.
+   Without this, scrolling past the end of the conversation moved the page the
+   chat is embedded in, and Safari bounced the chat's own page, opening a large
+   blank gap under the question box. */
+html:has([data-widget-root]),
+html:has([data-widget-root]) body {
+  overscroll-behavior: none;
+}
+
 /* Text that sits on a brand-600 background. The chat panel sets --brand-on to
    white or near-black depending on the workspace's brand color, so text stays
    readable on any color; everywhere else it is white. */
