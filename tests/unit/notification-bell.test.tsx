@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 const { markAll } = vi.hoisted(() => ({ markAll: vi.fn() }))
 vi.mock('@/lib/actions/notifications', () => ({ markAllNotificationsReadAction: markAll, markTicketSeenAction: vi.fn() }))
 
-import { NotificationBell } from '@/components/notifications/notification-bell'
+import { NotificationBell, notificationHref } from '@/components/notifications/notification-bell'
 
 const fetchMock = vi.fn()
 
@@ -146,5 +146,43 @@ describe('NotificationBell', () => {
     fireEvent.click(bell())
     fireEvent.click((await screen.findByText('alice replied')).closest('a') as HTMLElement)
     expect(screen.queryByText('alice replied')).toBeNull()
+  })
+})
+
+describe('notificationHref', () => {
+  it('sends a notification with a ticket to that ticket, whatever its type', () => {
+    expect(notificationHref({ type: 'ticket_activity', ticket_number: 7 })).toBe('/tickets/7')
+    expect(notificationHref({ type: 'kb_canary_failing', ticket_number: 12 })).toBe('/tickets/12')
+  })
+
+  it('sends a failing-canary notification without a ticket to the Canary questions tab', () => {
+    expect(notificationHref({ type: 'kb_canary_failing', ticket_number: null })).toBe('/kb?tab=canaries')
+  })
+
+  it('has nowhere to go for other notifications without a ticket', () => {
+    expect(notificationHref({ type: 'sla_breach', ticket_number: null })).toBeNull()
+    expect(notificationHref({ type: 'new_question', ticket_number: null })).toBeNull()
+  })
+})
+
+describe('NotificationBell: canary notifications', () => {
+  it('renders a failing-canary notification as a link to the Canary questions tab that closes the panel', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        unread: 1,
+        notifications: [
+          { id: 3, ticket_id: null, ticket_number: null, type: 'kb_canary_failing', message: '2 canary questions are failing', read: 0, created_at: new Date().toISOString() },
+          { id: 2, ticket_id: null, ticket_number: null, type: 'sla_breach', message: 'orphan alert', read: 1, created_at: new Date().toISOString() },
+        ],
+      }),
+    })
+    render(<NotificationBell unreadCount={1} />)
+    fireEvent.click(bell())
+    const link = (await screen.findByText('2 canary questions are failing')).closest('a') as HTMLElement
+    expect(link.getAttribute('href')).toBe('/kb?tab=canaries')
+    expect(screen.getByText('orphan alert').closest('a')).toBeNull()
+    fireEvent.click(link)
+    expect(screen.queryByText('2 canary questions are failing')).toBeNull()
   })
 })

@@ -69,6 +69,8 @@ interface Body {
   articles: Record<string, string>
   limit: number
   canManage: boolean
+  holdAutoReplies: boolean
+  pinQuestion?: string | null
 }
 const body = (over: Partial<Body> = {}): Body => ({
   canaries: [],
@@ -76,6 +78,7 @@ const body = (over: Partial<Body> = {}): Body => ({
   articles: { '7': 'Refund policy' },
   limit: 25,
   canManage: true,
+  holdAutoReplies: false,
   ...over,
 })
 
@@ -99,9 +102,12 @@ const calls = (method: string, url: string) =>
   h.fetchMock.mock.calls.filter(([u, init]) => u === url && ((init as RequestInit | undefined)?.method ?? 'GET') === method)
 const getCount = () => calls('GET', '/api/kb/canaries').length
 
-async function renderTab(onCountsChange?: (c: { failing: number }) => void) {
+async function renderTab(
+  onCountsChange?: (c: { failing: number }) => void,
+  pin?: { pinArticleId: number | null; onPinHandled?: () => void }
+) {
   const { CanaryTab } = await import('@/app/(dashboard)/kb/canary-tab')
-  return render(<CanaryTab onCountsChange={onCountsChange} />)
+  return render(<CanaryTab onCountsChange={onCountsChange} pinArticleId={pin?.pinArticleId} onPinHandled={pin?.onPinHandled} />)
 }
 
 const row = (question: string) => screen.getByText(question).closest('li') as HTMLElement
@@ -123,6 +129,17 @@ describe('isFailing', () => {
     expect(isFailing(canary({ lastResult: result({ outcome: 'error' }) }))).toBe(true)
     expect(isFailing(canary({ lastResult: result({ outcome: 'fail', editedSince: true }) }))).toBe(false)
     expect(isFailing(canary({ lastResult: result({ outcome: 'error', editedSince: true }) }))).toBe(false)
+  })
+})
+
+describe('isFailingCheck', () => {
+  it('counts only a fail that still applies: not error, pass, unchecked or edited-since', async () => {
+    const { isFailingCheck } = await import('@/app/(dashboard)/kb/canary-tab')
+    expect(isFailingCheck(canary())).toBe(false)
+    expect(isFailingCheck(canary({ lastResult: result({ outcome: 'pass' }) }))).toBe(false)
+    expect(isFailingCheck(canary({ lastResult: result({ outcome: 'fail' }) }))).toBe(true)
+    expect(isFailingCheck(canary({ lastResult: result({ outcome: 'error' }) }))).toBe(false)
+    expect(isFailingCheck(canary({ lastResult: result({ outcome: 'fail', editedSince: true }) }))).toBe(false)
   })
 })
 
@@ -488,5 +505,352 @@ describe('CanaryTab: cap and permissions', () => {
     expect(await screen.findByText('Failing')).toBeInTheDocument()
     expect(screen.queryByRole('button')).toBeNull()
     expect(screen.queryByText(/the most a workspace can keep/)).toBeNull()
+  })
+})
+
+describe('CanaryTab: holding automatic replies', () => {
+  const HOLD = 'Hold automatic replies while a canary question is failing'
+  const MEMBER_LINE = 'Automatic replies are held for review whenever a canary question is failing.'
+  const settingsCalls = () => calls('PATCH', '/api/kb/canaries/settings')
+  const sent = (i = 0) => JSON.parse((settingsCalls()[i][1] as RequestInit).body as string)
+
+  it('shows a manager the setting, off by default, with its explanation', async () => {
+    serve(() => body({ canaries: [canary()] }))
+    await renderTab()
+    const box = await screen.findByRole('checkbox', { name: HOLD })
+    expect(box).not.toBeChecked()
+    expect(box).toBeEnabled()
+    expect(box).toHaveAccessibleDescription(/Off by default/)
+    expect(screen.queryByText(MEMBER_LINE)).toBeNull()
+  })
+
+  it('reflects a hold that is already on', async () => {
+    serve(() => body({ canaries: [canary()], holdAutoReplies: true }))
+    await renderTab()
+    expect(await screen.findByRole('checkbox', { name: HOLD })).toBeChecked()
+  })
+
+  it('turns on straight away, PATCHes the setting, and locks the box until the save returns', async () => {
+    let answer!: (r: Response) => void
+    serve(() => body({ canaries: [canary()] }), (url, init) => {
+      if (url === '/api/kb/canaries/settings' && init?.method === 'PATCH') return new Promise<Response>((r) => { answer = r })
+    })
+    await renderTab()
+    const user = userEvent.setup()
+    const box = await screen.findByRole('checkbox', { name: HOLD })
+    await user.click(box)
+    expect(box).toBeChecked()
+    expect(box).toBeDisabled()
+    expect(settingsCalls()).toHaveLength(1)
+    expect(sent()).toEqual({ holdAutoReplies: true })
+    expect((settingsCalls()[0][1] as RequestInit).headers).toEqual({ 'Content-Type': 'application/json' })
+
+    await act(async () => answer(new Response(JSON.stringify({ ok: true }), { status: 200 })))
+    expect(box).toBeChecked()
+    expect(box).toBeEnabled()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('turns off and sends false', async () => {
+    serve(() => body({ canaries: [canary()], holdAutoReplies: true }))
+    await renderTab()
+    const box = await screen.findByRole('checkbox', { name: HOLD })
+    await userEvent.setup().click(box)
+    await waitFor(() => expect(box).toBeEnabled())
+    expect(box).not.toBeChecked()
+    expect(sent()).toEqual({ holdAutoReplies: false })
+  })
+
+  it("puts the box back and shows the server's message when the save is refused", async () => {
+    serve(() => body({ canaries: [canary()] }), (url) => {
+      if (url === '/api/kb/canaries/settings') return json({ error: 'Only owners and admins can change this.' }, 403)
+    })
+    await renderTab()
+    const box = await screen.findByRole('checkbox', { name: HOLD })
+    await userEvent.setup().click(box)
+    expect(await screen.findByText('Only owners and admins can change this.')).toBeInTheDocument()
+    expect(box).not.toBeChecked()
+    expect(box).toBeEnabled()
+  })
+
+  it('falls back to a generic message when a refused save has no error body', async () => {
+    serve(() => body({ canaries: [canary()], holdAutoReplies: true }), (url) => {
+      if (url === '/api/kb/canaries/settings') return Promise.resolve(new Response('not json', { status: 500 }))
+    })
+    await renderTab()
+    const box = await screen.findByRole('checkbox', { name: HOLD })
+    await userEvent.setup().click(box)
+    expect(await screen.findByText('Could not change the setting.')).toBeInTheDocument()
+    expect(box).toBeChecked()
+  })
+
+  it('puts the box back when the request never reaches the server', async () => {
+    serve(() => body({ canaries: [canary()] }), (url) => {
+      if (url === '/api/kb/canaries/settings') return Promise.reject(new TypeError('Failed to fetch'))
+    })
+    await renderTab()
+    const box = await screen.findByRole('checkbox', { name: HOLD })
+    await userEvent.setup().click(box)
+    expect(await screen.findByText('Could not reach the server.')).toBeInTheDocument()
+    expect(box).not.toBeChecked()
+    expect(box).toBeEnabled()
+  })
+
+  it('clears an earlier notice when the setting is changed again', async () => {
+    let refuse = true
+    serve(() => body({ canaries: [canary()] }), (url) => {
+      if (url === '/api/kb/canaries/settings') return refuse ? json({ error: 'Try later.' }, 500) : json({ ok: true })
+    })
+    await renderTab()
+    const user = userEvent.setup()
+    const box = await screen.findByRole('checkbox', { name: HOLD })
+    await user.click(box)
+    expect(await screen.findByText('Try later.')).toBeInTheDocument()
+    refuse = false
+    await user.click(box)
+    await waitFor(() => expect(box).toBeEnabled())
+    expect(box).toBeChecked()
+    expect(screen.queryByText('Try later.')).toBeNull()
+  })
+
+  it('shows a member a read-only line when the hold is on, and no checkbox', async () => {
+    serve(() => body({ canManage: false, canaries: [canary()], holdAutoReplies: true }))
+    await renderTab()
+    expect(await screen.findByText(MEMBER_LINE)).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+
+  it('shows a member nothing about the hold when it is off', async () => {
+    serve(() => body({ canManage: false, canaries: [canary()], holdAutoReplies: false }))
+    await renderTab()
+    await screen.findByText('How long do refunds take?')
+    expect(screen.queryByText(MEMBER_LINE)).toBeNull()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+})
+
+describe('CanaryTab: held replies banner', () => {
+  const banner = () => screen.queryByText(/^Automatic replies are being held for review/)
+  const failing = (id: number) => canary({ id, question: `Fail ${id}`, lastResult: result({ outcome: 'fail', missing: ['x'] }) })
+
+  it('says one canary is failing when the hold is on and one fails', async () => {
+    serve(() => body({ holdAutoReplies: true, canaries: [failing(1), canary({ id: 2, question: 'ok', lastResult: result() })] }))
+    await renderTab()
+    await screen.findByText('Fail 1')
+    expect(banner()).toHaveTextContent(
+      'Automatic replies are being held for review because a canary question is failing. They start again on their own once every canary passes.'
+    )
+  })
+
+  it('counts several failing canaries', async () => {
+    serve(() => body({ holdAutoReplies: true, canaries: [failing(1), failing(2), failing(3)] }))
+    await renderTab()
+    await screen.findByText('Fail 1')
+    expect(banner()).toHaveTextContent('because 3 canary questions are failing.')
+  })
+
+  it('leaves out canaries that could not be checked and ones edited since', async () => {
+    serve(() =>
+      body({
+        holdAutoReplies: true,
+        canaries: [
+          failing(1),
+          canary({ id: 2, question: 'err', lastResult: result({ outcome: 'error' }) }),
+          canary({ id: 3, question: 'edited', lastResult: result({ outcome: 'fail', editedSince: true }) }),
+        ],
+      })
+    )
+    await renderTab()
+    await screen.findByText('Fail 1')
+    expect(banner()).toHaveTextContent('because a canary question is failing.')
+  })
+
+  it('does not show when only error canaries are not passing', async () => {
+    serve(() => body({ holdAutoReplies: true, canaries: [canary({ lastResult: result({ outcome: 'error' }) })] }))
+    await renderTab()
+    await screen.findByText("Couldn't check")
+    expect(banner()).toBeNull()
+  })
+
+  it('does not show when the hold is off, even with a failing canary', async () => {
+    serve(() => body({ holdAutoReplies: false, canaries: [failing(1)] }))
+    await renderTab()
+    await screen.findByText('Fail 1')
+    expect(banner()).toBeNull()
+  })
+
+  it('does not show when the hold is on but everything passes', async () => {
+    serve(() => body({ holdAutoReplies: true, canaries: [canary({ lastResult: result() })] }))
+    await renderTab()
+    await screen.findByText('Passing')
+    expect(banner()).toBeNull()
+  })
+
+  it('appears as soon as a manager turns the hold on, and goes when the save is refused', async () => {
+    let answer!: (r: Response) => void
+    serve(() => body({ canaries: [failing(1)] }), (url) => {
+      if (url === '/api/kb/canaries/settings') return new Promise<Response>((r) => { answer = r })
+    })
+    await renderTab()
+    const box = await screen.findByRole('checkbox', { name: /Hold automatic replies/ })
+    expect(banner()).toBeNull()
+    await userEvent.setup().click(box)
+    expect(banner()).not.toBeNull()
+    await act(async () => answer(new Response(JSON.stringify({ error: 'No.' }), { status: 500 })))
+    expect(await screen.findByText('No.')).toBeInTheDocument()
+    expect(banner()).toBeNull()
+  })
+
+  it('shows a member the banner too', async () => {
+    serve(() => body({ canManage: false, holdAutoReplies: true, canaries: [failing(1)] }))
+    await renderTab()
+    await screen.findByText('Fail 1')
+    expect(banner()).not.toBeNull()
+  })
+})
+
+describe('CanaryTab: Pin as canary', () => {
+  const PIN_URL = '/api/kb/canaries?pin=5'
+  const pinCalls = () => calls('GET', PIN_URL)
+
+  /** Serve the plain list, and the pinned request with `pin` (a body or a response). */
+  function servePin(list: Body, pin: Body | (() => Promise<Response>)) {
+    serve(() => list, (url, init) => {
+      if (url === PIN_URL && (init?.method ?? 'GET') === 'GET') return typeof pin === 'function' ? pin() : json(pin)
+    })
+  }
+
+  it("opens the add form with the article's question and tells the page once", async () => {
+    const list = body({ canaries: [canary()] })
+    servePin(list, { ...list, pinQuestion: 'Can I change my billing date?' })
+    const onPinHandled = vi.fn()
+    await renderTab(undefined, { pinArticleId: 5, onPinHandled })
+    expect(await screen.findByLabelText('Question')).toHaveValue('Can I change my billing date?')
+    // The phrases are left for the owner to fill in.
+    expect(screen.getByLabelText('Must include')).toHaveValue('')
+    expect(screen.getByLabelText('Must not include (optional)')).toHaveValue('')
+    expect(screen.getByLabelText('Note (optional)')).toHaveValue('')
+    await waitFor(() => expect(onPinHandled).toHaveBeenCalledTimes(1))
+    expect(pinCalls()).toHaveLength(1)
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('posts the prefilled question when the owner adds phrases and saves', async () => {
+    const list = body({ canaries: [canary()] })
+    servePin(list, { ...list, pinQuestion: 'Can I change my billing date?' })
+    await renderTab(undefined, { pinArticleId: 5, onPinHandled: vi.fn() })
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Must include'), 'any day')
+    const form = screen.getByLabelText('Question').closest('form') as HTMLElement
+    await user.click(within(form).getByRole('button', { name: 'Add question' }))
+    await waitFor(() => expect(calls('POST', '/api/kb/canaries')).toHaveLength(1))
+    expect(JSON.parse((calls('POST', '/api/kb/canaries')[0][1] as RequestInit).body as string)).toMatchObject({
+      question: 'Can I change my billing date?',
+      mustInclude: ['any day'],
+    })
+  })
+
+  it('opens the form from the empty state too', async () => {
+    servePin(body(), body({ pinQuestion: 'First one?' }))
+    await renderTab(undefined, { pinArticleId: 5, onPinHandled: vi.fn() })
+    expect(await screen.findByLabelText('Question')).toHaveValue('First one?')
+    expect(screen.queryByText('No canary questions yet')).toBeNull()
+  })
+
+  it('cuts a long question to 300 characters', async () => {
+    const long = 'a'.repeat(299) + 'bcdef'
+    servePin(body(), body({ pinQuestion: long }))
+    await renderTab(undefined, { pinArticleId: 5, onPinHandled: vi.fn() })
+    const input = await screen.findByLabelText('Question')
+    expect((input as HTMLInputElement).value).toHaveLength(300)
+    expect(input).toHaveValue('a'.repeat(299) + 'b')
+  })
+
+  it('explains the cap instead of opening the form when the workspace is full', async () => {
+    const full = body({ canaries: [canary({ id: 1, question: 'a' }), canary({ id: 2, question: 'b' })], limit: 2 })
+    servePin(full, { ...full, pinQuestion: 'Would be pinned?' })
+    const onPinHandled = vi.fn()
+    await renderTab(undefined, { pinArticleId: 5, onPinHandled })
+    expect(
+      await screen.findByText('You have 2 canary questions, the most a workspace can keep. Delete one to pin another.')
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText('Question')).toBeNull()
+    await waitFor(() => expect(onPinHandled).toHaveBeenCalledTimes(1))
+  })
+
+  it("says so when the article isn't in this workspace any more", async () => {
+    const list = body({ canaries: [canary()] })
+    servePin(list, { ...list, pinQuestion: null })
+    const onPinHandled = vi.fn()
+    await renderTab(undefined, { pinArticleId: 5, onPinHandled })
+    expect(
+      await screen.findByText("That article isn't in this workspace's knowledge base any more, so nothing was filled in.")
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText('Question')).toBeNull()
+    await waitFor(() => expect(onPinHandled).toHaveBeenCalledTimes(1))
+  })
+
+  it('does nothing for a member except tell the page it was handled', async () => {
+    const list = body({ canManage: false, canaries: [canary()] })
+    servePin(list, { ...list, pinQuestion: 'Should not open' })
+    const onPinHandled = vi.fn()
+    await renderTab(undefined, { pinArticleId: 5, onPinHandled })
+    await waitFor(() => expect(onPinHandled).toHaveBeenCalledTimes(1))
+    expect(screen.queryByLabelText('Question')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByText('How long do refunds take?')).toBeInTheDocument()
+  })
+
+  it('still tells the page once when the pinned request fails', async () => {
+    servePin(body({ canaries: [canary()] }), () => Promise.reject(new TypeError('Failed to fetch')))
+    const onPinHandled = vi.fn()
+    await renderTab(undefined, { pinArticleId: 5, onPinHandled })
+    await waitFor(() => expect(onPinHandled).toHaveBeenCalledTimes(1))
+    expect(screen.queryByLabelText('Question')).toBeNull()
+    expect(await screen.findByText(/Could not load that article to pin it/)).toBeInTheDocument()
+    expect(screen.getByText('How long do refunds take?')).toBeInTheDocument()
+  })
+
+  it('does not ask for a pin, or call back, without an article id', async () => {
+    serve(() => body({ canaries: [canary()] }))
+    const onPinHandled = vi.fn()
+    await renderTab(undefined, { pinArticleId: null, onPinHandled })
+    await screen.findByText('How long do refunds take?')
+    expect(h.fetchMock.mock.calls.some(([u]) => String(u).includes('pin='))).toBe(false)
+    expect(onPinHandled).not.toHaveBeenCalled()
+  })
+
+  it('does not ask again on a re-render with the same article', async () => {
+    const list = body({ canaries: [canary()] })
+    servePin(list, { ...list, pinQuestion: 'Once?' })
+    const onPinHandled = vi.fn()
+    const { CanaryTab } = await import('@/app/(dashboard)/kb/canary-tab')
+    const view = render(<CanaryTab pinArticleId={5} onPinHandled={onPinHandled} />)
+    await screen.findByLabelText('Question')
+    view.rerender(<CanaryTab pinArticleId={5} onPinHandled={onPinHandled} />)
+    await act(async () => {})
+    expect(pinCalls()).toHaveLength(1)
+    expect(onPinHandled).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts the add form empty again after Cancel and Add question', async () => {
+    const list = body({ canaries: [canary()] })
+    servePin(list, { ...list, pinQuestion: 'Pinned question?' })
+    await renderTab(undefined, { pinArticleId: 5, onPinHandled: vi.fn() })
+    const user = userEvent.setup()
+    expect(await screen.findByLabelText('Question')).toHaveValue('Pinned question?')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.click(screen.getByRole('button', { name: 'Add question' }))
+    expect(screen.getByLabelText('Question')).toHaveValue('')
+  })
+
+  it('starts the add form empty again from the empty state', async () => {
+    servePin(body(), body({ pinQuestion: 'Pinned question?' }))
+    await renderTab(undefined, { pinArticleId: 5, onPinHandled: vi.fn() })
+    const user = userEvent.setup()
+    expect(await screen.findByLabelText('Question')).toHaveValue('Pinned question?')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.click(screen.getByRole('button', { name: 'Add your first question' }))
+    expect(screen.getByLabelText('Question')).toHaveValue('')
   })
 })

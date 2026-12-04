@@ -7,8 +7,11 @@ import {
   canarySummaryLine,
   containsPhrase,
   judgeCanary,
+  nextDriftState,
   normalizeForMatch,
+  pinnableQuestion,
   validateCanaryInput,
+  type CanaryDriftState,
   type CanaryRunSummary,
 } from '@/lib/kb/canary'
 
@@ -181,5 +184,81 @@ describe('canarySummaryLine', () => {
       'Canary questions were not checked: no AI provider'
     )
     expect(canarySummaryLine(summary({ status: 'failed', passed: 0 }))).toBe('Canary questions could not be checked this time.')
+  })
+})
+
+describe('nextDriftState', () => {
+  const states: CanaryDriftState[] = ['new', 'passing', 'alerted']
+  const outcomes = ['pass', 'fail', 'error'] as const
+
+  // Every state x outcome x automatic combination, spelled out so a change to
+  // any one rule fails exactly one row.
+  const table: [CanaryDriftState, (typeof outcomes)[number], boolean, CanaryDriftState, boolean][] = [
+    ['new', 'pass', true, 'passing', false],
+    ['new', 'pass', false, 'passing', false],
+    ['new', 'fail', true, 'new', false],
+    ['new', 'fail', false, 'new', false],
+    ['new', 'error', true, 'new', false],
+    ['new', 'error', false, 'new', false],
+    ['passing', 'pass', true, 'passing', false],
+    ['passing', 'pass', false, 'passing', false],
+    ['passing', 'fail', true, 'alerted', true],
+    ['passing', 'fail', false, 'passing', false],
+    ['passing', 'error', true, 'passing', false],
+    ['passing', 'error', false, 'passing', false],
+    ['alerted', 'pass', true, 'passing', false],
+    ['alerted', 'pass', false, 'passing', false],
+    ['alerted', 'fail', true, 'alerted', false],
+    ['alerted', 'fail', false, 'alerted', false],
+    ['alerted', 'error', true, 'alerted', false],
+    ['alerted', 'error', false, 'alerted', false],
+  ]
+
+  it('covers every combination exactly once', () => {
+    expect(table).toHaveLength(states.length * outcomes.length * 2)
+    const keys = new Set(table.map(([s, o, a]) => `${s}/${o}/${a}`))
+    expect(keys.size).toBe(table.length)
+  })
+
+  for (const [state, outcome, automatic, next, alert] of table) {
+    it(`${state} + ${outcome} (${automatic ? 'automatic' : 'manual'}) -> ${next}${alert ? ', alerts' : ''}`, () => {
+      expect(nextDriftState(state, outcome, automatic)).toEqual({ state: next, alert })
+    })
+  }
+
+  it('alerts only for a failure after a pass on an automatic check', () => {
+    const alerting = table.filter(([, , , , alert]) => alert)
+    expect(alerting).toEqual([['passing', 'fail', true, 'alerted', true]])
+  })
+
+  it('raises one alert per drift: a second automatic failure says nothing until it passes again', () => {
+    let s: CanaryDriftState = 'passing'
+    const alerts: boolean[] = []
+    for (const outcome of ['fail', 'fail', 'error', 'fail', 'pass', 'fail'] as const) {
+      const next = nextDriftState(s, outcome, true)
+      alerts.push(next.alert)
+      s = next.state
+    }
+    expect(alerts).toEqual([true, false, false, false, false, true])
+    expect(s).toBe('alerted')
+  })
+
+  it('a manual check that fails leaves the canary armed for the next automatic one', () => {
+    const manual = nextDriftState('passing', 'fail', false)
+    expect(manual).toEqual({ state: 'passing', alert: false })
+    expect(nextDriftState(manual.state, 'fail', true)).toEqual({ state: 'alerted', alert: true })
+  })
+})
+
+describe('pinnableQuestion', () => {
+  it.each([
+    ['How long do refunds take?', 'How long do refunds take?'],
+    ['refund-policy › How long do refunds take?', 'How long do refunds take?'],
+    ['docs › Billing › Can I pay yearly?', 'Can I pay yearly?'],
+    ['  spaced  ›  out heading  ', 'out heading'],
+    ['A › ', 'A ›'],
+    ['Pricing>Pro', 'Pricing>Pro'],
+  ])('%j becomes %j', (title, question) => {
+    expect(pinnableQuestion(title)).toBe(question)
   })
 })

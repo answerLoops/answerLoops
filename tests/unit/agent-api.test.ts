@@ -197,9 +197,9 @@ describe('app/api/v1/agent/openapi.json/route: GET', () => {
     expect(s).toContain("scheme: 'bearer'")
   })
 
-  it('documents exactly the 4 real REST paths this PR ships — not aspirational ones', () => {
+  it('documents exactly the 5 real REST paths — not aspirational ones', () => {
     const s = src()
-    for (const p of ['/api/v1/agent/kb/search', '/api/v1/agent/faq', '/api/v1/agent/tickets', '/api/v1/agent/answers']) {
+    for (const p of ['/api/v1/agent/kb/search', '/api/v1/agent/kb/canaries', '/api/v1/agent/faq', '/api/v1/agent/tickets', '/api/v1/agent/answers']) {
       expect(s, p).toContain(`'${p}'`)
     }
   })
@@ -210,7 +210,7 @@ describe('app/api/v1/agent/openapi.json/route: GET', () => {
     const body = await res.json()
     expect(body.openapi).toBe('3.1.0')
     expect(Object.keys(body.paths).sort()).toEqual(
-      ['/api/v1/agent/answers', '/api/v1/agent/faq', '/api/v1/agent/kb/search', '/api/v1/agent/tickets'].sort()
+      ['/api/v1/agent/answers', '/api/v1/agent/faq', '/api/v1/agent/kb/canaries', '/api/v1/agent/kb/search', '/api/v1/agent/tickets'].sort()
     )
   })
 })
@@ -292,6 +292,8 @@ describe('least-privilege scopes: every agent operation declares the one scope i
   it('each REST route passes its required scope to authenticateAgentRequest', () => {
     expect(readSrc('app/api/v1/agent/kb/search/route.ts')).toContain("authenticateAgentRequest(req, 'kb:read')")
     expect(readSrc('app/api/v1/agent/faq/route.ts')).toContain("authenticateAgentRequest(req, 'faq:read')")
+    // get_canaries shares the tool scope table, which maps it to kb:read.
+    expect(readSrc('app/api/v1/agent/kb/canaries/route.ts')).toContain('authenticateAgentRequest(req, TOOL_SCOPES.get_canaries)')
     expect(readSrc('app/api/v1/agent/answers/route.ts')).toContain("authenticateAgentRequest(req, 'answers:write')")
     const tickets = readSrc('app/api/v1/agent/tickets/route.ts')
     expect(tickets).toContain("authenticateAgentRequest(req, 'tickets:read')")
@@ -302,6 +304,8 @@ describe('least-privilege scopes: every agent operation declares the one scope i
     const mod = await import('../../app/api/v1/agent/openapi.json/route')
     const spec = await (await mod.GET()).json()
     expect(spec.paths['/api/v1/agent/kb/search'].get.security).toEqual([{ bearerAuth: ['kb:read'] }])
+    expect(spec.paths['/api/v1/agent/kb/canaries'].get.security).toEqual([{ bearerAuth: ['kb:read'] }])
+    expect(spec.paths['/api/v1/agent/kb/canaries'].get.operationId).toBe('getCanaries')
     expect(spec.paths['/api/v1/agent/tickets'].post.security).toEqual([{ bearerAuth: ['tickets:write'] }])
     expect(Object.keys(spec['x-api-scopes']).sort()).toEqual(
       ['answers:write', 'faq:read', 'kb:read', 'tickets:read', 'tickets:write'].sort()
@@ -330,7 +334,7 @@ describe('least-privilege scopes: every agent operation declares the one scope i
 
   it('each MCP tool definition carries its required scope in _meta', () => {
     const s = readSrc('lib/mcp/tools.ts')
-    for (const tool of ['search_kb', 'get_faq', 'get_tickets', 'create_ticket', 'generate_answer']) {
+    for (const tool of ['search_kb', 'get_canaries', 'get_faq', 'get_tickets', 'create_ticket', 'generate_answer']) {
       expect(s, tool).toContain(`_meta: { requiredScope: TOOL_SCOPES.${tool} }`)
     }
   })

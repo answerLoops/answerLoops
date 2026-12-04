@@ -34,6 +34,32 @@ describe('PromoteKBButton', () => {
     expect(screen.queryByText(/only owners and admins/i)).toBeNull()
   })
 
+  it('offers "Pin as canary" beside the knowledge base link to someone who can publish', async () => {
+    const { PromoteKBButton } = await import('@/components/tickets/promote-kb-button')
+    render(<PromoteKBButton ticketId={3} articleId={9} canPromote />)
+    expect(screen.getByRole('link', { name: /in knowledge base/i }).getAttribute('href')).toBe('/kb')
+    expect(screen.getByRole('link', { name: 'Pin as canary' }).getAttribute('href')).toBe('/kb?tab=canaries&pin=9')
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('offers "Pin as canary" by default, since canPromote defaults to true', async () => {
+    const { PromoteKBButton } = await import('@/components/tickets/promote-kb-button')
+    render(<PromoteKBButton ticketId={3} articleId={12} />)
+    expect(screen.getByRole('link', { name: 'Pin as canary' }).getAttribute('href')).toBe('/kb?tab=canaries&pin=12')
+  })
+
+  it('does not offer "Pin as canary" to a member', async () => {
+    const { PromoteKBButton } = await import('@/components/tickets/promote-kb-button')
+    render(<PromoteKBButton ticketId={3} articleId={9} canPromote={false} />)
+    expect(screen.queryByRole('link', { name: 'Pin as canary' })).toBeNull()
+  })
+
+  it('does not offer "Pin as canary" before the ticket is in the knowledge base', async () => {
+    const { PromoteKBButton } = await import('@/components/tickets/promote-kb-button')
+    render(<PromoteKBButton ticketId={3} canPromote />)
+    expect(screen.queryByRole('link', { name: 'Pin as canary' })).toBeNull()
+  })
+
   it('shows the button when canPromote is explicitly true', async () => {
     const { PromoteKBButton } = await import('@/components/tickets/promote-kb-button')
     render(<PromoteKBButton ticketId={3} canPromote />)

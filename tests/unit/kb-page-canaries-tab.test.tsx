@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   replace: vi.fn(),
   params: { current: new URLSearchParams() },
   onCountsChange: { current: null as null | ((c: { failing: number }) => void) },
+  pinProps: { current: null as null | { pinArticleId?: number | null; onPinHandled?: () => void } },
+  articles: { current: [] as unknown[] },
 }))
 
 vi.mock('next/navigation', () => ({
@@ -29,15 +31,20 @@ vi.mock('@/app/(dashboard)/kb/canary-tab', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/app/(dashboard)/kb/canary-tab')>()
   return {
     ...actual,
-    CanaryTab: (props: { onCountsChange?: (c: { failing: number }) => void }) => {
+    CanaryTab: (props: {
+      onCountsChange?: (c: { failing: number }) => void
+      pinArticleId?: number | null
+      onPinHandled?: () => void
+    }) => {
       h.onCountsChange.current = props.onCountsChange ?? null
+      h.pinProps.current = { pinArticleId: props.pinArticleId, onPinHandled: props.onPinHandled }
       return <div data-testid="canary-tab" />
     },
   }
 })
 vi.mock('@/components/dashboard/notion-kb-section', () => ({ NotionKBSection: () => <div /> }))
 vi.mock('@/components/dashboard/add-knowledge-section', () => ({ AddKnowledgeSection: () => <div /> }))
-vi.mock('@/lib/actions/kb', () => ({ getTicketDraftAction: vi.fn() }))
+vi.mock('@/lib/actions/kb', () => ({ getTicketDraftAction: vi.fn(), verifyArticleAction: vi.fn() }))
 vi.mock('@/lib/actions/ingest-url', () => ({ ingestUrlAction: vi.fn() }))
 vi.mock('@/lib/kb/sync-client', () => ({ runKbSync: vi.fn() }))
 
@@ -69,7 +76,8 @@ function route(canaries: () => Promise<Response>) {
     if (url === '/api/kb/canaries') return canaries()
     if (url === '/api/kb/flags?limit=0') return json({ counts: { open: 0, resolved: 0, dismissed: 0 } })
     if (url === '/api/kb/review?limit=0') return json({ counts: { pending: 0 } })
-    if (url === '/api/kb' || url === '/api/kb/sources') return json([])
+    if (url === '/api/kb') return json(h.articles.current)
+    if (url === '/api/kb/sources') return json([])
     return json({})
   })
 }
@@ -89,6 +97,9 @@ beforeEach(() => {
   cleanup()
   vi.clearAllMocks()
   h.onCountsChange.current = null
+  h.pinProps.current = null
+  h.articles.current = []
+  window.history.replaceState({}, '', '/kb')
   route(() => json({ canaries: [] }))
 })
 
@@ -150,5 +161,98 @@ describe('KB page: Canary questions tab', () => {
     await waitFor(() => expect(tab(/^Canary questions\s*3$/)).toBeTruthy())
     act(() => h.onCountsChange.current?.({ failing: 0 }))
     await waitFor(() => expect(tab('Canary questions')).toBeTruthy())
+  })
+})
+
+const article = (id: number, question: string, over: Record<string, unknown> = {}) => ({
+  id,
+  question,
+  answer: `Answer to ${question}`,
+  source_ticket_id: null,
+  source_ticket_number: null,
+  source_id: null,
+  source_page: null,
+  published: 1,
+  created_at: '2026-10-01T00:00:00.000Z',
+  updated_at: '2026-10-01T00:00:00.000Z',
+  ...over,
+})
+
+describe('KB page: pinning an article as a canary', () => {
+  it('passes a numeric ?pin= to the Canary questions tab', async () => {
+    await renderPage('tab=canaries&pin=42')
+    expect(h.pinProps.current?.pinArticleId).toBe(42)
+    expect(typeof h.pinProps.current?.onPinHandled).toBe('function')
+  })
+
+  it('passes no pin without ?pin=', async () => {
+    await renderPage('tab=canaries')
+    expect(h.pinProps.current?.pinArticleId).toBeNull()
+  })
+
+  it.each(['abc', '0', '-3', '1.5', '01', '4e2', ' 7', '12345678901', ''])('ignores ?pin=%j', async (pin) => {
+    await renderPage(`tab=canaries&pin=${encodeURIComponent(pin)}`)
+    expect(h.pinProps.current?.pinArticleId).toBeNull()
+  })
+
+  it('drops pin from the address once the tab has used it, keeping the tab', async () => {
+    window.history.replaceState({}, '', '/kb?tab=canaries&pin=42')
+    await renderPage('tab=canaries&pin=42')
+    act(() => h.pinProps.current?.onPinHandled?.())
+    expect(h.replace).toHaveBeenCalledWith('/kb?tab=canaries', { scroll: false })
+  })
+
+  it('goes back to plain /kb when pin was the only parameter', async () => {
+    window.history.replaceState({}, '', '/kb?pin=42')
+    await renderPage('tab=canaries&pin=42')
+    act(() => h.pinProps.current?.onPinHandled?.())
+    expect(h.replace).toHaveBeenCalledWith('/kb', { scroll: false })
+  })
+
+  it('leaves the address alone when pin is already gone', async () => {
+    window.history.replaceState({}, '', '/kb?tab=canaries')
+    await renderPage('tab=canaries&pin=42')
+    act(() => h.pinProps.current?.onPinHandled?.())
+    expect(h.replace).not.toHaveBeenCalled()
+  })
+
+  it('offers "Pin as canary" on each article to someone who can manage canaries', async () => {
+    h.articles.current = [article(11, 'How do refunds work?'), article(12, 'Where is my invoice?', { source_ticket_number: 88 })]
+    route(() => json({ canaries: [], canManage: true }))
+    await renderPage('')
+    await screen.findByRole('heading', { name: 'How do refunds work?' })
+    const links = await screen.findAllByRole('link', { name: 'Pin as canary' })
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/kb?tab=canaries&pin=11', '/kb?tab=canaries&pin=12'])
+    // The ticket link stays alongside it.
+    expect(screen.getByRole('link', { name: /From ticket #88/ }).getAttribute('href')).toBe('/tickets/88')
+  })
+
+  it('offers no pin link to a member', async () => {
+    h.articles.current = [article(11, 'How do refunds work?')]
+    route(() => json({ canaries: [], canManage: false }))
+    await renderPage('')
+    await screen.findByRole('heading', { name: 'How do refunds work?' })
+    expect(screen.queryByRole('link', { name: 'Pin as canary' })).toBeNull()
+  })
+
+  it('offers no pin link when the canary request is refused or fails', async () => {
+    h.articles.current = [article(11, 'How do refunds work?')]
+    route(() => json({ error: 'nope' }, false))
+    await renderPage('')
+    await screen.findByRole('heading', { name: 'How do refunds work?' })
+    expect(screen.queryByRole('link', { name: 'Pin as canary' })).toBeNull()
+    cleanup()
+    route(() => Promise.reject(new TypeError('Failed to fetch')))
+    await renderPage('')
+    await screen.findByRole('heading', { name: 'How do refunds work?' })
+    expect(screen.queryByRole('link', { name: 'Pin as canary' })).toBeNull()
+  })
+
+  it('treats a canManage that is not exactly true as a member', async () => {
+    h.articles.current = [article(11, 'How do refunds work?')]
+    route(() => json({ canaries: [], canManage: 'yes' }))
+    await renderPage('')
+    await screen.findByRole('heading', { name: 'How do refunds work?' })
+    expect(screen.queryByRole('link', { name: 'Pin as canary' })).toBeNull()
   })
 })

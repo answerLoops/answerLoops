@@ -132,6 +132,16 @@ const cases: Case[] = [
     says: ['jane@customer.test', 'Do you support SSO?', 'https://app.test/leads'],
   },
   {
+    name: 'canary drift',
+    send: async () =>
+      (await import('@/lib/email/canary-drift')).sendCanaryDriftEmail(['owner@acme.test'], {
+        workspaceName: 'Acme',
+        canariesUrl: 'https://app.test/kb?tab=canaries',
+        items: [{ question: `Refunds for ${HOSTILE}?`, missing: ['14 days'], stale: [{ phrase: '30 days', articleTitle: 'Old refund policy' }] }],
+      }),
+    says: ['A canary question stopped passing', '“30 days” is still in “Old refund policy”.', 'https://app.test/kb?tab=canaries'],
+  },
+  {
     name: 'newsletter confirmation',
     send: async () => (await import('@/lib/email/send')).sendNewsletterConfirmation('reader@acme.test', 'tok'),
     says: ['Nathan, Founder of answerLoops', 'https://app.test/unsubscribe?token=tok'],

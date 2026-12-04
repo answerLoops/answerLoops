@@ -45,4 +45,38 @@ describe('reviewNoticeFor', () => {
       reviewNoticeFor({ sourcePlatform: 'slack', autoDeflected: true, sourceIntegration: { auto_deflect_enabled: 0 } })
     ).toBeNull()
   })
+
+  describe('held while a canary question was failing', () => {
+    const CANARY = 'This answer was held because a canary question was failing when it was written, and your workspace holds automatic replies while one fails. Nothing was sent to the customer. Check Knowledge Base → Canary questions, then approve and send the draft below, or reply manually.'
+
+    it('explains the canary hold when the channel had Automatic Deflections on', () => {
+      expect(
+        reviewNoticeFor({ sourcePlatform: 'slack', autoDeflected: false, heldReason: 'canary_failing', sourceIntegration: { auto_deflect_enabled: 1 } })
+      ).toBe(CANARY)
+    })
+
+    it('explains the canary hold for GitHub, which has no integration row', () => {
+      expect(reviewNoticeFor({ sourcePlatform: 'github', autoDeflected: false, heldReason: 'canary_failing', sourceIntegration: null })).toBe(CANARY)
+    })
+
+    it('prefers the canary reason over the toggle line when both could apply', () => {
+      expect(
+        reviewNoticeFor({ sourcePlatform: 'slack', autoDeflected: false, heldReason: 'canary_failing', sourceIntegration: { auto_deflect_enabled: 0 } })
+      ).toBe(CANARY)
+    })
+
+    it('says nothing once the answer was actually sent', () => {
+      expect(
+        reviewNoticeFor({ sourcePlatform: 'slack', autoDeflected: true, heldReason: 'canary_failing', sourceIntegration: { auto_deflect_enabled: 1 } })
+      ).toBeNull()
+    })
+
+    it('falls back to the old behaviour when no reason was recorded', () => {
+      for (const heldReason of [null, undefined]) {
+        expect(
+          reviewNoticeFor({ sourcePlatform: 'slack', autoDeflected: false, heldReason, sourceIntegration: { auto_deflect_enabled: 1 } })
+        ).toBeNull()
+      }
+    })
+  })
 })

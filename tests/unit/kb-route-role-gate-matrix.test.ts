@@ -56,6 +56,8 @@ vi.mock('@/lib/db/queries/kb-canaries', () => ({
   deleteCanary: h.sideEffects,
   listCanariesWithResults: h.sideEffects,
   getCanaryArticleTitles: h.sideEffects,
+  getCanaryHoldSetting: h.sideEffects,
+  setCanaryHoldSetting: h.sideEffects,
 }))
 vi.mock('@/lib/kb/canary-runner', () => ({ runCanaries: h.sideEffects }))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
@@ -73,6 +75,7 @@ const cases: Case[] = [
   { name: 'POST /api/kb/canaries', call: async () => (await import('@/app/api/kb/canaries/route')).POST(json('POST', canaryBody)) },
   { name: 'PATCH /api/kb/canaries/[id]', call: async () => (await import('@/app/api/kb/canaries/[id]/route')).PATCH(json('PATCH', canaryBody), ctx()) },
   { name: 'DELETE /api/kb/canaries/[id]', call: async () => (await import('@/app/api/kb/canaries/[id]/route')).DELETE(json('DELETE'), ctx()) },
+  { name: 'PATCH /api/kb/canaries/settings', call: async () => (await import('@/app/api/kb/canaries/settings/route')).PATCH(json('PATCH', { holdAutoReplies: true })) },
   { name: 'POST /api/kb/canaries/run', call: async () => (await import('@/app/api/kb/canaries/run/route')).POST(json('POST')) },
   { name: 'GET /api/kb/review', call: async () => (await import('@/app/api/kb/review/route')).GET(new NextRequest(url)) },
   { name: 'PATCH /api/kb/review/[id]', call: async () => (await import('@/app/api/kb/review/[id]/route')).PATCH(json('PATCH', { action: 'reject' }), ctx()) },
