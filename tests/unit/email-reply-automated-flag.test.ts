@@ -75,11 +75,7 @@ beforeEach(() => {
   getValidGmailAccessToken.mockResolvedValue('<gmail-access-token>')
   sendGmail.mockResolvedValue({ success: true })
   getValidOutlookAccessToken.mockResolvedValue('<outlook-access-token>')
-  sendOutlook.mockResolvedValue({
-    success: true,
-    rfcMessageId: '<outlook-sent@acme.test>',
-    providerMessageId: 'graph-id-1',
-  })
+  sendOutlook.mockResolvedValue({ success: true })
 })
 
 afterEach(() => {

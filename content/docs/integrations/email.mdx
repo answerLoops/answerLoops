@@ -112,10 +112,16 @@ If the consent screen completes but the settings page does not show the mailbox 
 
 If the connection is ever revoked (password change, admin revocation, long inactivity), answerLoops detects it the next time it tries to send, emails your org's admins the same day with a reconnect link, and falls replies back to the platform default in the meantime — nothing is silently dropped. The Email card shows a distinct "connection lost — reconnect" state until you reconnect.
 
+A brief problem on the provider's side, such as an outage or a network error while renewing access, does not disconnect the mailbox. That reply goes out from the platform default, and the next one tries your mailbox again. When your provider issues a new refresh token, answerLoops stores it, so the connection keeps working without you reconnecting.
+
+If your mailbox provider accepts a reply but never confirms it was sent, answerLoops does not resend it from another address, because the customer could get it twice. It reports the reply as not sent instead, so someone on your team can check whether it arrived.
+
+Every reply carries a `Reply-To` header set to the address the customer originally wrote to, so their answer comes back into answerLoops even when the reply went out from your connected mailbox or the platform default. It is left off when that address is the sending address itself.
+
 Removing the connection reverts sending to the platform default.
 
 <Note>
-  Outlook-sent replies thread slightly differently than platform- or Gmail-sent ones in the customer's own mail client — Microsoft Graph's sending API can't carry a `References` header the way the other paths can, so only partial thread context (`In-Reply-To`) comes through. answerLoops's own internal ticket-threading is unaffected either way.
+  Outlook-sent replies go out in a single send request using only the `Mail.Send` permission, and carry `In-Reply-To` and `References` so the customer's reply lands in the same ticket. If Outlook refuses those headers for a message, the reply still goes out without them, and the customer's mail client may show a little less thread context.
 </Note>
 
 ---
@@ -154,3 +160,9 @@ The webhook signing secret is used only by the platform endpoint. Customers do n
     Confirm you clicked **Update** after toggling — the setting only takes effect after the form is saved, and the read-only summary view on the card won't reflect an unsaved change. Also note it only changes what happens on **high-confidence** answers; low-confidence answers always go to the draft queue regardless of this setting.
   </Accordion>
 </AccordionGroup>
+
+---
+
+## Related
+
+- [Walkthrough: Turning a support inbox into a ticket queue an AI can actually work](/blog/email-support-automation)

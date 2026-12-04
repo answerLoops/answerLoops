@@ -112,7 +112,7 @@ describe('lib/email/outlook.ts', () => {
       })
 
       expect(result).toBe('new-token')
-      expect(updateOauthAccessToken).toHaveBeenCalledWith(5, 'new-token', expect.any(String))
+      expect(updateOauthAccessToken).toHaveBeenCalledWith(5, 'new-token', expect.any(String), null)
     })
 
     it('returns reauth_required when the refresh token is dead', async () => {
@@ -129,12 +129,8 @@ describe('lib/email/outlook.ts', () => {
   })
 
   describe('sendOutlook', () => {
-    it('creates a draft, sends it, then reads back the real internetMessageId', async () => {
-      const fetchMock = vi.fn()
-        .mockResolvedValueOnce(jsonResponse({ id: 'draft-id-1' })) // POST /me/messages
-        .mockResolvedValueOnce(jsonResponse({ id: 'msg-1' })) // PATCH extended property (In-Reply-To)
-        .mockResolvedValueOnce(jsonResponse({})) // POST /send
-        .mockResolvedValueOnce(jsonResponse({ internetMessageId: '<real-id@outlook.com>' })) // GET read-back
+    it('sends in one sendMail call with Reply-To and the threading headers as extended properties', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 202, json: async () => ({}), text: async () => '' })
       vi.stubGlobal('fetch', fetchMock)
 
       const { sendOutlook } = await import('@/lib/email/outlook')
@@ -144,38 +140,44 @@ describe('lib/email/outlook.ts', () => {
         subject: 'Re: hello',
         text: 'hi there',
         inReplyTo: '<prior@example.com>',
+        references: '<first@example.com> <prior@example.com>',
+        replyTo: 'support@acme.test',
       })
 
-      expect(result).toEqual({ success: true, rfcMessageId: '<real-id@outlook.com>', providerMessageId: 'draft-id-1' })
-      // draft creation must not hit the single-call sendMail convenience endpoint
-      expect(fetchMock.mock.calls[0][0]).toContain('/me/messages')
-      expect(fetchMock.mock.calls[0][0]).not.toContain('sendMail')
+      expect(result).toEqual({ success: true })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      const [url, init] = fetchMock.mock.calls[0]
+      expect(url).toBe('https://graph.microsoft.com/v1.0/me/sendMail')
+      expect(init.headers).toMatchObject({ Authorization: 'Bearer access-token' })
+      const { message, saveToSentItems } = JSON.parse(init.body as string)
+      expect(saveToSentItems).toBe(true)
+      expect(message).toMatchObject({
+        subject: 'Re: hello',
+        body: { contentType: 'Text', content: 'hi there' },
+        toRecipients: [{ emailAddress: { address: 'customer@example.com' } }],
+        replyTo: [{ emailAddress: { address: 'support@acme.test' } }],
+      })
+      expect(message.singleValueExtendedProperties).toEqual([
+        { id: 'String 0x1042', value: '<prior@example.com>' },
+        { id: 'String 0x1039', value: '<first@example.com> <prior@example.com>' },
+      ])
     })
 
-    it('falls back to a synthesized id when internetMessageId cannot be read back, but still succeeds', async () => {
-      const fetchMock = vi.fn()
-        .mockResolvedValueOnce(jsonResponse({ id: 'draft-id-2' })) // draft
-        .mockResolvedValueOnce(jsonResponse({})) // send (no inReplyTo this time, so no PATCH call)
-        .mockResolvedValue(jsonResponse({}, false)) // every read-back retry fails
+    it('leaves out Reply-To and extended properties it has no values for', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 202, json: async () => ({}), text: async () => '' })
       vi.stubGlobal('fetch', fetchMock)
-
       const { sendOutlook } = await import('@/lib/email/outlook')
-      const result = await sendOutlook('access-token', {
-        to: 'customer@example.com',
-        from: 'org@outlook.com',
-        subject: 'Re: hello',
-        text: 'hi there',
-      })
+      await sendOutlook('access-token', { to: 'a@b.com', from: 'org@outlook.com', subject: 's', text: 't' })
+      const { message } = JSON.parse(fetchMock.mock.calls[0][1].body as string)
+      expect(message).not.toHaveProperty('replyTo')
+      expect(message).not.toHaveProperty('singleValueExtendedProperties')
+    })
 
-      expect(result).toMatchObject({ success: true, providerMessageId: 'draft-id-2' })
-      if ('rfcMessageId' in result) expect(result.rfcMessageId).toContain('draft-id-2')
-    }, 10000)
-
-    it('returns an error when draft creation fails, without attempting to send', async () => {
+    it('returns a not_sent error on a refused send instead of throwing', async () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({}, false)))
       const { sendOutlook } = await import('@/lib/email/outlook')
       const result = await sendOutlook('bad-token', { to: 'a@b.com', from: 'org@outlook.com', subject: 's', text: 't' })
-      expect(result).toEqual({ error: expect.any(String) })
+      expect(result).toEqual({ error: expect.any(String), outcome: 'not_sent' })
     })
   })
 

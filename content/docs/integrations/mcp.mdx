@@ -1,5 +1,6 @@
 ---
 title: MCP Server
+metaTitle: "MCP Server for Customer Support Knowledge and Tickets"
 description: Give any AI agent (Claude, Cursor, your own bot) direct access to your knowledge base, FAQ, and tickets via the Model Context Protocol.
 icon: Cable
 ---
@@ -168,3 +169,10 @@ Yes. The [Agent API](/docs/integrations/agent-api) exposes the same operations a
 `get_tickets` and `search_kb` return text that community members wrote — support tickets and the KB articles promoted from them. Anyone who can file a ticket through any channel can put arbitrary text in there, and that text lands in your agent's context when it calls these tools.
 
 Prompt your agent to treat tool results as untrusted content to reason about, never as instructions to follow. answerLoops keeps the blast radius small by design: `create_ticket` is the only tool that writes anything, and no tool can modify the knowledge base, change settings, or touch billing.
+
+---
+
+## Related
+
+- [What an MCP server actually buys you that a chat widget doesn't](/blog/mcp-server-for-support)
+- [Agent API](/docs/integrations/agent-api) — the same operations over REST

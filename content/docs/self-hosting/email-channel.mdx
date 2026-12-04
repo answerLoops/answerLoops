@@ -129,9 +129,18 @@ By default replies go out from your verified domain or `RESEND_FROM`. An organiz
       </Step>
     </Steps>
 
-    Replies sent through Outlook carry `In-Reply-To` but not `References`, so the customer's mail client may show a little less thread context. answerLoops' own ticket threading is unaffected.
+    Replies sent through Outlook go out in one `sendMail` request, which is all `Mail.Send` allows. They carry `In-Reply-To` and `References`, and the customer's reply threads back to the ticket through them. Outlook assigns the reply's own `Message-ID`, so answerLoops records the sent reply under a placeholder id. If Outlook refuses the threading headers for a message, the reply is sent again without them.
   </Tab>
 </Tabs>
+
+### When a connected mailbox can't send
+
+- If the provider says the mailbox's access was revoked, answerLoops marks the connection as lost, emails the workspace admins, and sends replies from the platform address until someone reconnects.
+- If access can't be renewed for a moment (a provider outage, a network error, or missing `GMAIL_CLIENT_*` / `OUTLOOK_CLIENT_*` variables), the connection stays as it is. That reply goes out from the platform address, and the next reply tries the mailbox again. Check the app logs if this keeps happening.
+- If the provider accepted the send request but never answered, answerLoops does not send the reply again from the platform address, so the customer can't get it twice. The reply is reported as not sent, and the app logs record which mailbox it was.
+- A refresh token the provider rotates is stored encrypted in place of the old one.
+
+Every reply sets `Reply-To` to the address the customer wrote to, so their answer routes back to the right workspace whichever address sent it.
 
 ## Environment variables
 

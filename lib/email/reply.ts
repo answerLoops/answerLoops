@@ -10,6 +10,8 @@ import { collectThreadIds } from '@/lib/email/inbound'
 import { getValidGmailAccessToken, sendGmail } from '@/lib/email/gmail'
 import { getValidOutlookAccessToken, sendOutlook } from '@/lib/email/outlook'
 import { notifyAdminsOauthDisconnected } from '@/lib/email/send'
+import { isReservedPlatformDomain } from '@/lib/email/platform-domains'
+import type { TokenFailure } from '@/lib/email/send-outcome'
 import { logger } from '@/lib/logger'
 
 const MOD = 'email/reply'
@@ -38,6 +40,28 @@ function buildThreadingHeaders(fromDomain: string, thread: Thread) {
 // channelId for email = "{toAddress}|{messageId}" — legacy fallback only, used
 // when there's no ticketId (or no recorded inbound thread) to resolve from.
 const SIMPLE_EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/
+
+/**
+ * The address a customer's reply should go to: the one they wrote to in the
+ * first place, so it comes back into answerLoops whichever mailbox sent the
+ * reply. Null when it is unknown, malformed, the sending address itself, or
+ * one of the platform's own domains (which never route to a workspace).
+ */
+function replyToAddress(thread: Thread, fromAddress: string): string | null {
+  const address = thread?.to_addr?.trim().toLowerCase()
+  if (!address || !SIMPLE_EMAIL_RE.test(address)) return null
+  if (address === fromAddress.trim().toLowerCase()) return null
+  if (isReservedPlatformDomain(address.split('@')[1])) return null
+  return address
+}
+
+/**
+ * How a connected-mailbox send ended: the reply's Message-ID when it went
+ * out, 'fallback' when it certainly did not (so the platform address may send
+ * it), or 'stop' when it may have gone out (so sending it again could deliver
+ * it twice).
+ */
+type MailboxSendResult = { rfcMessageId: string } | 'fallback' | 'stop'
 
 export async function sendEmailReply(
   channelId: string,
@@ -74,7 +98,19 @@ export async function sendEmailReply(
         connection.provider === 'outlook'
           ? await sendViaOutlook(connection, toAddress, subject, content, thread, orgId, ticketId, automated)
           : await sendViaGmail(connection, toAddress, subject, content, thread, orgId, ticketId, automated)
-      if (sent) return sent
+      if (sent === 'stop') {
+        // The mailbox may already have delivered it. Sending it again from the
+        // platform address could reach the customer twice, so this reply is
+        // reported as not sent and left for a person to check.
+        logger.error('connected mailbox did not confirm the reply — not resending from another address', {
+          module: MOD,
+          orgId,
+          ticketId,
+          provider: connection.provider,
+        })
+        return null
+      }
+      if (sent !== 'fallback') return sent.rfcMessageId
     } else {
       logger.warn('email_send_method is oauth but no connected mailbox — falling back', { module: MOD, orgId })
     }
@@ -103,6 +139,7 @@ export async function sendEmailReply(
   }
   const fromDomain = fromAddress.split('@')[1] ?? DEFAULT_DOMAIN
   const { rfcMessageId, headers, references } = buildThreadingHeaders(fromDomain, thread)
+  const replyTo = replyToAddress(thread, fromAddress)
 
   try {
     const resend = new Resend(apiKey)
@@ -112,6 +149,7 @@ export async function sendEmailReply(
       subject,
       text: content,
       headers,
+      ...(replyTo ? { replyTo } : {}),
     })
 
     if (error) {
@@ -141,6 +179,23 @@ export async function sendEmailReply(
   }
 }
 
+/**
+ * What a failed token refresh means for this send. A grant the provider says
+ * is gone marks the connection disconnected and tells the admins to
+ * reconnect; a temporary failure leaves the connection alone. Either way this
+ * reply falls back to the platform address, because nothing was sent yet.
+ */
+async function handleTokenFailure(failure: TokenFailure, orgId: number, provider: 'gmail' | 'outlook'): Promise<'fallback'> {
+  if (failure.error === 'reauth_required') {
+    await markEmailOauthDisconnected(orgId)
+    await notifyAdminsOauthDisconnected(orgId, provider)
+    logger.warn('mailbox reauth required — falling back to platform address', { module: MOD, orgId, provider })
+  } else {
+    logger.warn('mailbox token unavailable for now — falling back to platform address for this reply', { module: MOD, orgId, provider })
+  }
+  return 'fallback'
+}
+
 async function sendViaGmail(
   connection: EmailOauthConnection,
   toAddress: string,
@@ -150,17 +205,14 @@ async function sendViaGmail(
   orgId: number,
   ticketId: number | undefined,
   automated: boolean
-): Promise<string | null> {
+): Promise<MailboxSendResult> {
   const token = await getValidGmailAccessToken(connection)
-  if (typeof token !== 'string') {
-    await markEmailOauthDisconnected(orgId)
-    await notifyAdminsOauthDisconnected(orgId, 'gmail')
-    logger.warn('Gmail reauth required — falling back to platform address', { module: MOD, orgId })
-    return null
-  }
+  if (typeof token !== 'string') return handleTokenFailure(token, orgId, 'gmail')
 
   const fromDomain = connection.mailbox_address.split('@')[1] ?? DEFAULT_DOMAIN
   const { rfcMessageId, headers, references } = buildThreadingHeaders(fromDomain, thread)
+  const replyTo = replyToAddress(thread, connection.mailbox_address)
+  if (replyTo) headers['Reply-To'] = replyTo
 
   const result = await sendGmail(token, {
     to: toAddress,
@@ -170,8 +222,8 @@ async function sendViaGmail(
     headers,
   })
   if ('error' in result) {
-    logger.error('Gmail reply failed', { module: MOD, orgId, ticketId, error: result.error })
-    return null
+    logger.error('Gmail reply failed', { module: MOD, orgId, ticketId, error: result.error, outcome: result.outcome })
+    return result.outcome === 'unknown' ? 'stop' : 'fallback'
   }
 
   if (ticketId) {
@@ -189,14 +241,15 @@ async function sendViaGmail(
     })
   }
 
-  return rfcMessageId
+  return { rfcMessageId }
 }
 
-// Outlook (Microsoft Graph) can't mint its own Message-ID client-side the
-// way Resend/Gmail do — it can only set In-Reply-To (via a MAPI extended
-// property, best-effort) and has no way to carry References at all. The
-// real RFC Message-ID is read back from Graph after sending and used as
-// rfcMessageId, same role Resend's/Gmail's minted id plays elsewhere.
+// Outlook's sendMail call (the one the Mail.Send permission allows) cannot
+// set the Message-ID and does not report the one Exchange assigns. The reply
+// carries In-Reply-To and References, so the customer's answer still threads
+// back to this ticket through the customer's own Message-ID in References.
+// The row is recorded under a placeholder id on the reserved .invalid domain,
+// which can never collide with a real Message-ID.
 async function sendViaOutlook(
   connection: EmailOauthConnection,
   toAddress: string,
@@ -206,34 +259,35 @@ async function sendViaOutlook(
   orgId: number,
   ticketId: number | undefined,
   automated: boolean
-): Promise<string | null> {
+): Promise<MailboxSendResult> {
   const token = await getValidOutlookAccessToken(connection)
-  if (typeof token !== 'string') {
-    await markEmailOauthDisconnected(orgId)
-    await notifyAdminsOauthDisconnected(orgId, 'outlook')
-    logger.warn('Outlook reauth required — falling back to platform address', { module: MOD, orgId })
-    return null
-  }
+  if (typeof token !== 'string') return handleTokenFailure(token, orgId, 'outlook')
 
+  const fromDomain = connection.mailbox_address.split('@')[1] ?? DEFAULT_DOMAIN
+  const { headers, references } = buildThreadingHeaders(fromDomain, thread)
+  const replyTo = replyToAddress(thread, connection.mailbox_address)
   const result = await sendOutlook(token, {
     to: toAddress,
     from: connection.mailbox_address,
     subject,
     text: content,
-    inReplyTo: isSafeMessageId(thread?.rfc_message_id) ? thread?.rfc_message_id : undefined,
+    ...(headers['In-Reply-To'] ? { inReplyTo: headers['In-Reply-To'] } : {}),
+    ...(references ? { references } : {}),
+    ...(replyTo ? { replyTo } : {}),
   })
   if ('error' in result) {
-    logger.error('Outlook reply failed', { module: MOD, orgId, ticketId, error: result.error })
-    return null
+    logger.error('Outlook reply failed', { module: MOD, orgId, ticketId, error: result.error, outcome: result.outcome })
+    return result.outcome === 'unknown' ? 'stop' : 'fallback'
   }
 
+  const rfcMessageId = newMessageId('outlook.invalid')
   if (ticketId) {
     await recordOutboundEmail({
       orgId,
-      rfcMessageId: result.rfcMessageId,
-      providerMessageId: result.providerMessageId,
+      rfcMessageId,
+      providerMessageId: null,
       inReplyTo: thread?.rfc_message_id ?? null,
-      references: null,
+      references,
       ticketId,
       fromAddr: connection.mailbox_address,
       toAddr: toAddress,
@@ -242,5 +296,5 @@ async function sendViaOutlook(
     })
   }
 
-  return result.rfcMessageId
+  return { rfcMessageId }
 }
