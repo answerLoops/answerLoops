@@ -20,6 +20,7 @@ export type AIDraftSkipReason =
   | 'ai_unavailable'
   | 'bug_or_feature'
   | 'unverified_sender'
+  | 'reply_limit_reached'
   | 'draft_failed'
 
 export type SourcePlatform = 'discord' | 'slack' | 'telegram' | 'email' | 'github' | 'mcp' | 'google_chat' | 'discourse' | 'circle'

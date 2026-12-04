@@ -43,7 +43,9 @@ export async function sendEmailReply(
   channelId: string,
   content: string,
   orgId: number,
-  ticketId?: number
+  ticketId?: number,
+  /** True when answerLoops sends this by itself, not a team member sending or approving it. */
+  automated = false
 ): Promise<string | null> {
   const [fallbackToAddress] = channelId.split('|')
 
@@ -70,8 +72,8 @@ export async function sendEmailReply(
     if (connection?.status === 'connected') {
       const sent =
         connection.provider === 'outlook'
-          ? await sendViaOutlook(connection, toAddress, subject, content, thread, orgId, ticketId)
-          : await sendViaGmail(connection, toAddress, subject, content, thread, orgId, ticketId)
+          ? await sendViaOutlook(connection, toAddress, subject, content, thread, orgId, ticketId, automated)
+          : await sendViaGmail(connection, toAddress, subject, content, thread, orgId, ticketId, automated)
       if (sent) return sent
     } else {
       logger.warn('email_send_method is oauth but no connected mailbox — falling back', { module: MOD, orgId })
@@ -128,6 +130,7 @@ export async function sendEmailReply(
         fromAddr: fromAddress,
         toAddr: toAddress,
         subject,
+        automated,
       })
     }
 
@@ -145,7 +148,8 @@ async function sendViaGmail(
   content: string,
   thread: Thread,
   orgId: number,
-  ticketId?: number
+  ticketId: number | undefined,
+  automated: boolean
 ): Promise<string | null> {
   const token = await getValidGmailAccessToken(connection)
   if (typeof token !== 'string') {
@@ -181,6 +185,7 @@ async function sendViaGmail(
       fromAddr: connection.mailbox_address,
       toAddr: toAddress,
       subject,
+      automated,
     })
   }
 
@@ -199,7 +204,8 @@ async function sendViaOutlook(
   content: string,
   thread: Thread,
   orgId: number,
-  ticketId?: number
+  ticketId: number | undefined,
+  automated: boolean
 ): Promise<string | null> {
   const token = await getValidOutlookAccessToken(connection)
   if (typeof token !== 'string') {
@@ -232,6 +238,7 @@ async function sendViaOutlook(
       fromAddr: connection.mailbox_address,
       toAddr: toAddress,
       subject,
+      automated,
     })
   }
 

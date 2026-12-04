@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({
   recordCustomerReply: vi.fn(),
   getTicketById: vi.fn(),
   createNotification: vi.fn(),
-  recordInboundEmail: vi.fn(async () => ({ id: 1 })),
+  claimInboundEmail: vi.fn(async () => ({ id: 1 })),
   findTicketByMessageIds: vi.fn(),
   updateTicketAIDraftStatus: vi.fn(),
 }))
@@ -28,11 +28,11 @@ vi.mock('@/lib/db/queries/tickets', () => ({
 }))
 vi.mock('@/lib/db/queries/notifications', () => ({ createNotification: h.createNotification }))
 vi.mock('@/lib/db/queries/email-messages', () => ({
-  recordInboundEmail: h.recordInboundEmail,
+  claimInboundEmail: h.claimInboundEmail,
   updateEmailMessageStatus: vi.fn(),
   setEmailMessageTicket: vi.fn(),
   findTicketByMessageIds: h.findTicketByMessageIds,
-  countRecentOutboundToSender: vi.fn(async () => 0),
+  countRecentAutomatedRepliesTo: vi.fn(async () => 0),
   markStatusByProviderMessageId: vi.fn(),
 }))
 vi.mock('@/lib/ratelimit', () => ({ rateLimitShared: vi.fn(async () => ({ ok: true })) }))
@@ -62,7 +62,7 @@ describe('email ingest — threading by sender', () => {
     h.getIntegrationByBotSecret.mockResolvedValue({ org_id: 3, platform: 'email', enabled: 1 })
     h.findTicketByMessageIds.mockResolvedValue(77)
     h.getTicketById.mockResolvedValue({ id: 77, org_ticket_number: 12, source_author_id: 'customer@example.com' })
-    h.recordInboundEmail.mockResolvedValue({ id: 1 })
+    h.claimInboundEmail.mockResolvedValue({ id: 1 })
   })
 
   it('looks the secret up for the email platform only', async () => {
@@ -98,7 +98,7 @@ describe('email ingest — threading by sender', () => {
     })
     const res = await POST(big as never)
     expect(res.status).toBe(413)
-    expect(h.recordInboundEmail).not.toHaveBeenCalled()
+    expect(h.claimInboundEmail).not.toHaveBeenCalled()
   })
 })
 
@@ -110,7 +110,7 @@ describe('email ingest — sender verification', () => {
     h.getIntegrationByBotSecret.mockResolvedValue({ org_id: 3, platform: 'email', enabled: 1 })
     h.findTicketByMessageIds.mockResolvedValue(77)
     h.getTicketById.mockResolvedValue({ id: 77, org_ticket_number: 12, source_author_id: 'customer@example.com' })
-    h.recordInboundEmail.mockResolvedValue({ id: 1 })
+    h.claimInboundEmail.mockResolvedValue({ id: 1 })
     h.processCommunityMessage.mockResolvedValue({ ticket_id: 500 })
   })
 
@@ -161,7 +161,7 @@ describe('email ingest — sender verification', () => {
   it('stores a bounded copy of the payload', async () => {
     const { POST } = await import('@/app/api/email/ingest/route')
     await POST(inbound('Customer <customer@example.com>', { text: 'z'.repeat(1_500_000), extra: 'q'.repeat(10_000) }) as never)
-    const stored = (h.recordInboundEmail.mock.calls as unknown as [{ rawPayload: unknown }][])[0][0].rawPayload
+    const stored = (h.claimInboundEmail.mock.calls as unknown as [{ rawPayload: unknown }][])[0][0].rawPayload
     expect(Buffer.byteLength(JSON.stringify(stored))).toBeLessThanOrEqual(64 * 1024)
     expect(stored).not.toHaveProperty('extra')
   })
