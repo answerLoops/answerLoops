@@ -5,6 +5,7 @@ import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
 import { PLANS } from '@/lib/billing/plans'
 import { formatPrice } from '@/lib/marketing/pricing'
+import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What Zendesk lists on zendesk.com/pricing, read December 3, 2026. Kept in
 // cents so the page formats them the same way as our own prices.
@@ -16,13 +17,13 @@ const ZENDESK_COMMITTED_RESOLUTION_CENTS = 150
 const ZENDESK_PAYG_RESOLUTION_CENTS = 200
 const ZENDESK_COPILOT_CENTS = 5000
 
-const { standard, pro } = PLANS
+const { standard } = PLANS
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'Zendesk AI Alternatives: answerLoops vs Zendesk AI',
   description:
-    'Looking for a Zendesk AI alternative? Compare per-agent seats and per-resolution AI charges with a flat answerLoops plan, plus Zendesk vs Intercom Fin.',
+    'Looking for a Zendesk AI alternative? Compare per-agent seats and per-resolution AI charges with an answerLoops workspace plan, plus Zendesk vs Intercom Fin.',
   path: '/vs/zendesk-ai',
 })
 export default function Page() {
@@ -46,7 +47,7 @@ export default function Page() {
         },
         {
           feature: 'Pricing model',
-          us: `Flat monthly plan per workspace: ${formatPrice(standard.priceMonthly)} for an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies, or ${formatPrice(pro.priceMonthly)} for ${(pro.deflectionsPerMonth ?? 0).toLocaleString('en-US')}. No per-seat charge.`,
+          us: OUR_PRICING_MODEL,
           them: `Per agent per month, billed annually: Suite Team at ${formatPrice(ZENDESK_SUITE_TEAM_CENTS)} and Suite Professional at ${formatPrice(ZENDESK_SUITE_PROFESSIONAL_CENTS)}, with higher prices billed monthly.`,
         },
         {

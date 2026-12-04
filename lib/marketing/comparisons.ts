@@ -36,7 +36,7 @@ export const COMPARISONS: readonly ComparisonEntry[] = [
     slug: 'kapa-ai',
     name: 'Kapa.ai',
     summary:
-      'Kapa.ai is a hosted answer bot for technical documentation, built for Discord, Slack, and a website widget.',
+      'Kapa.ai is a hosted AI support agent for technical products, answering on websites, support forms, Zendesk, Slack, and Discord.',
   },
   {
     slug: 'chatbase',
@@ -48,7 +48,7 @@ export const COMPARISONS: readonly ComparisonEntry[] = [
     slug: 'helpcrunch',
     name: 'HelpCrunch',
     summary:
-      'HelpCrunch bundles live chat, a shared inbox, chatbots, a help center, and email tools in one customer messaging product.',
+      'HelpCrunch bundles live chat, a shared inbox, chatbots, AI agents, a help center, and email tools in one customer messaging product.',
   },
   {
     slug: 'olark',
