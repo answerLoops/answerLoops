@@ -164,6 +164,94 @@ export function buildAgentOpenApiSpec(origin = 'https://answerloops.com') {
           },
         },
       },
+      '/api/v1/agent/kb/canaries': {
+        get: {
+          operationId: 'getCanaries',
+          summary: "List the organization's canary questions and each one's latest result",
+          description:
+            "A canary is a question pinned with the phrases its answer must and must not contain. It is re-checked against the knowledge base after every sync, after an embedding model change, and on request from the dashboard. After changing docs, every canary should be 'passing'.",
+          security: scoped('kb:read'),
+          responses: {
+            '200': {
+              description: 'Canary questions with their latest results',
+              headers: rateLimitHeaders,
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      summary: {
+                        type: 'object',
+                        properties: {
+                          total: { type: 'integer' },
+                          passing: { type: 'integer' },
+                          failing: { type: 'integer' },
+                          could_not_check: { type: 'integer' },
+                          not_checked: { type: 'integer' },
+                          edited: { type: 'integer', description: 'Canaries changed since their last check' },
+                        },
+                      },
+                      latest_run: {
+                        type: 'object',
+                        nullable: true,
+                        properties: {
+                          trigger: { type: 'string', enum: ['sync', 'embedding_change', 'manual'] },
+                          status: { type: 'string', enum: ['running', 'completed', 'skipped', 'failed'] },
+                          skip_reason: { type: 'string', nullable: true },
+                          total: { type: 'integer' },
+                          passed: { type: 'integer' },
+                          failed: { type: 'integer' },
+                          errored: { type: 'integer' },
+                          started_at: { type: 'string', format: 'date-time' },
+                          finished_at: { type: 'string', format: 'date-time', nullable: true },
+                        },
+                      },
+                      canaries: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            id: { type: 'integer' },
+                            question: { type: 'string' },
+                            must_include: { type: 'array', items: { type: 'string' } },
+                            must_not_include: { type: 'array', items: { type: 'string' } },
+                            note: { type: 'string', nullable: true },
+                            status: { type: 'string', enum: ['passing', 'failing', 'could_not_check', 'not_checked', 'edited'] },
+                            last_result: {
+                              type: 'object',
+                              nullable: true,
+                              properties: {
+                                outcome: { type: 'string', enum: ['pass', 'fail', 'error'] },
+                                checked_at: { type: 'string', format: 'date-time' },
+                                missing: { type: 'array', items: { type: 'string' }, description: 'Must-include phrases no retrieved article contains' },
+                                stale: {
+                                  type: 'array',
+                                  description: 'Must-not-include phrases still present, with the article holding each',
+                                  items: {
+                                    type: 'object',
+                                    properties: {
+                                      phrase: { type: 'string' },
+                                      article_id: { type: 'integer' },
+                                      article_title: { type: 'string', nullable: true },
+                                    },
+                                  },
+                                },
+                                article_ids: { type: 'array', items: { type: 'integer' }, description: 'The articles retrieval returned for the question' },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { description: 'Missing/invalid/revoked API key', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+            '403': { $ref: '#/components/responses/InsufficientScope' },
+          },
+        },
+      },
       '/api/v1/agent/faq': {
         get: {
           operationId: 'getFaq',

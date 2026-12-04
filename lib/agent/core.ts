@@ -7,6 +7,7 @@ import { searchArticles, getKBContext } from '@/lib/db/queries/kb'
 import { ANSWER_CONTEXT_ARTICLES } from '@/lib/kb/answer-context'
 import { referenceMessage } from '@/lib/ai/reference-block'
 import { getLatestFAQ } from '@/lib/db/queries/faq'
+import { getCanaryArticleTitles, listCanariesWithResults } from '@/lib/db/queries/kb-canaries'
 import { getTickets, encodeTicketCursor, decodeTicketCursor } from '@/lib/db/queries/tickets'
 import { processCommunityMessage } from '@/lib/ingest/pipeline'
 import { assessAnswer, shouldAutoDeflect } from '@/lib/ai/assess'
@@ -122,6 +123,102 @@ export async function getFaqCore(orgId: number): Promise<CoreResult<FaqResult>> 
     week_end: faq.week_end,
     ticket_count: faq.ticket_count,
     content: faq.content,
+  })
+}
+
+// ── get_canaries ─────────────────────────────────────────────────────────
+
+export interface CanaryReport {
+  id: number
+  question: string
+  must_include: string[]
+  must_not_include: string[]
+  note: string | null
+  /** 'not_checked' until a check has run; 'edited' when the canary changed after its last check. */
+  status: 'passing' | 'failing' | 'could_not_check' | 'not_checked' | 'edited'
+  last_result: {
+    outcome: 'pass' | 'fail' | 'error'
+    checked_at: string
+    missing: string[]
+    stale: { phrase: string; article_id: number; article_title: string | null }[]
+    article_ids: number[]
+  } | null
+}
+
+export interface CanariesResult {
+  summary: { total: number; passing: number; failing: number; could_not_check: number; not_checked: number; edited: number }
+  latest_run: {
+    trigger: 'sync' | 'embedding_change' | 'manual'
+    status: 'running' | 'completed' | 'skipped' | 'failed'
+    skip_reason: string | null
+    total: number
+    passed: number
+    failed: number
+    errored: number
+    started_at: string
+    finished_at: string | null
+  } | null
+  canaries: CanaryReport[]
+}
+
+/**
+ * The workspace's canary questions with each one's latest result, so an agent
+ * can check whether a docs change landed: after a sync, every canary should be
+ * passing. Read-only; checks run after syncs and from the dashboard.
+ */
+export async function getCanariesCore(orgId: number): Promise<CoreResult<CanariesResult>> {
+  const { canaries, latestRun } = await listCanariesWithResults(orgId)
+  const titles = await getCanaryArticleTitles(
+    orgId,
+    canaries.flatMap((c) => c.lastResult?.stale.map((s) => s.articleId) ?? [])
+  )
+  const summary = { total: canaries.length, passing: 0, failing: 0, could_not_check: 0, not_checked: 0, edited: 0 }
+  const reports = canaries.map((c): CanaryReport => {
+    const r = c.lastResult
+    const status: CanaryReport['status'] = !r
+      ? 'not_checked'
+      : r.editedSince
+        ? 'edited'
+        : r.outcome === 'pass'
+          ? 'passing'
+          : r.outcome === 'fail'
+            ? 'failing'
+            : 'could_not_check'
+    summary[status]++
+    return {
+      id: c.id,
+      question: c.question,
+      must_include: c.mustInclude,
+      must_not_include: c.mustNotInclude,
+      note: c.note,
+      status,
+      last_result: r
+        ? {
+            outcome: r.outcome,
+            checked_at: r.checkedAt,
+            missing: r.missing,
+            stale: r.stale.map((s) => ({ phrase: s.phrase, article_id: s.articleId, article_title: titles[s.articleId] ?? null })),
+            article_ids: r.articleIds,
+          }
+        : null,
+    }
+  })
+  return ok({
+    summary,
+    latest_run: latestRun
+      ? {
+          trigger: latestRun.trigger,
+          status: latestRun.status,
+          skip_reason: latestRun.skipReason,
+          total: latestRun.total,
+          passed: latestRun.passed,
+          failed: latestRun.failed,
+          errored: latestRun.errored,
+          started_at: latestRun.startedAt,
+          finished_at: latestRun.finishedAt,
+        }
+      : null,
+    canaries: reports,
   })
 }
 

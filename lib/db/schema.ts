@@ -146,6 +146,9 @@ export const orgs = pgTable('orgs', {
   kbRetitleLeaseUntil: timestamp('kb_retitle_lease_until', { withTimezone: true }),
   kbRetitleAttemptedAt: timestamp('kb_retitle_attempted_at', { withTimezone: true }),
   kbRetitleFailures: integer('kb_retitle_failures').notNull().default(0),
+  // The owner's choice to hold every automatic reply for review while any
+  // canary question is failing (migration 0103). Off unless switched on.
+  canaryHoldsAutoReplies: boolean('canary_holds_auto_replies').notNull().default(false),
   createdAt: text('created_at').notNull().default(now),
 })
 
@@ -488,8 +491,15 @@ export const aiAssessments = pgTable('ai_assessments', {
   autoDeflected: integer('auto_deflected').notNull().default(0),
   reasoning: text('reasoning'),
   model: text('model'),
+  // Why a confident answer was held for review when the channel's own
+  // Automatic Deflections switch was on (migration 0103). 'canary_failing'
+  // when the workspace holds automatic replies while a canary question fails.
+  // NULL otherwise.
+  heldReason: text('held_reason').$type<AssessmentHeldReason>(),
   createdAt: text('created_at').notNull().default(now),
 })
+
+export type AssessmentHeldReason = 'canary_failing'
 
 export const kbSources = pgTable(
   'kb_sources',
@@ -587,6 +597,8 @@ export const kbSyncJobs = pgTable(
 )
 
 // Canary questions (#712, drizzle/0102): questions a workspace pins with the
+export type CanaryDriftState = 'new' | 'passing' | 'alerted'
+
 // phrases their answer material must and must not contain, re-checked after
 // every sync, after an embedding change, and on demand (lib/kb/canary-runner.ts).
 export const kbCanaryQuestions = pgTable(
@@ -601,6 +613,10 @@ export const kbCanaryQuestions = pgTable(
     createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    // Whether a failure may raise an alert (migration 0103): 'new' until it
+    // first passes, 'passing' while armed, 'alerted' once its drift alert went
+    // out. See lib/kb/canary-alerts.ts.
+    driftState: text('drift_state').$type<CanaryDriftState>().notNull().default('new'),
   },
   (t) => [index('idx_kb_canary_questions_org').on(t.orgId, t.id)]
 )

@@ -1,6 +1,7 @@
 import type {
   AgentApiErrorBody,
   AgentApiErrorCode,
+  CanariesResponse,
   CreateTicketParams,
   CreateTicketResponse,
   FaqResult,
@@ -60,6 +61,15 @@ export class AgentClient {
     const query = new URLSearchParams({ query: params.query });
     if (params.limit !== undefined) query.set("limit", String(params.limit));
     return this.request("GET", `/api/v1/agent/kb/search?${query}`);
+  }
+
+  /**
+   * GET /api/v1/agent/kb/canaries — requires the `kb:read` scope. The
+   * workspace's canary questions and each one's latest result; after a docs
+   * change, every canary should be "passing".
+   */
+  getCanaries(): Promise<CanariesResponse> {
+    return this.request("GET", "/api/v1/agent/kb/canaries");
   }
 
   /** GET /api/v1/agent/faq — requires the `faq:read` scope. */

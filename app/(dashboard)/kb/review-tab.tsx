@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { LockedFeature } from '@/components/billing/locked-feature'
 import type { PlanId } from '@/lib/billing/plans'
@@ -134,7 +135,14 @@ function ReviewCard({
           )}
           {item.answer && <p className="whitespace-pre-wrap break-words text-sm text-slate-600">{item.answer}</p>}
           {item.status === 'approved' ? (
-            <p className="text-xs text-emerald-700">Published to the knowledge base.</p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <p className="text-xs text-emerald-700">Published to the knowledge base.</p>
+              {item.article_id != null && (
+                <Link href={`/kb?tab=canaries&pin=${item.article_id}`} className="text-xs font-medium text-brand-600 hover:underline">
+                  Pin as canary
+                </Link>
+              )}
+            </div>
           ) : (
             <Button size="sm" variant="secondary" onClick={() => act('reopen')} disabled={busy !== null}>
               {busy === 'reopen' ? 'Reopening…' : 'Move back to review'}

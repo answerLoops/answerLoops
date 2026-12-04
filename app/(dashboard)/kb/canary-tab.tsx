@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useState } from 'react'
 import Link from 'next/link'
+import { MAX_CANARY_QUESTION_CHARS } from '@/lib/kb/canary'
 
 interface StaleHit {
   phrase: string
@@ -46,6 +47,10 @@ interface CanariesResponse {
   articles: Record<string, string>
   limit: number
   canManage: boolean
+  /** Whether automatic replies are held for review while a canary fails. */
+  holdAutoReplies: boolean
+  /** With ?pin=<articleId>: that article's question, or null when it isn't one of this workspace's. */
+  pinQuestion?: string | null
 }
 
 export interface CanaryCounts {
@@ -61,6 +66,15 @@ const TRIGGER_LABEL: Record<Run['trigger'], string> = {
 function formatTime(iso: string): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+/**
+ * Whether a canary's latest check found the wrong answer, and that result still
+ * applies. This is what holds automatic replies; a canary that couldn't be
+ * checked doesn't.
+ */
+export function isFailingCheck(c: Canary): boolean {
+  return !!c.lastResult && !c.lastResult.editedSince && c.lastResult.outcome === 'fail'
 }
 
 /** Whether a canary's latest result counts as failing right now. */
@@ -228,8 +242,8 @@ function CanaryForm({
 
 const RUNNING_POLL_MS = 5_000
 
-async function fetchCanaries(): Promise<CanariesResponse> {
-  const res = await fetch('/api/kb/canaries')
+async function fetchCanaries(pinArticleId?: number | null): Promise<CanariesResponse> {
+  const res = await fetch(pinArticleId ? `/api/kb/canaries?pin=${pinArticleId}` : '/api/kb/canaries')
   if (!res.ok) throw new Error(`canaries request failed: ${res.status}`)
   return (await res.json()) as CanariesResponse
 }
@@ -260,10 +274,22 @@ async function saveCanary(url: string, method: 'POST' | 'PATCH', values: FormVal
  * request, so a docs change is only done once the assistant still finds the
  * right answer.
  */
-export function CanaryTab({ onCountsChange }: { onCountsChange?: (counts: CanaryCounts) => void }) {
+export function CanaryTab({
+  onCountsChange,
+  pinArticleId,
+  onPinHandled,
+}: {
+  onCountsChange?: (counts: CanaryCounts) => void
+  /** An article to start a canary from ("Pin as canary"): its question fills in the add form. */
+  pinArticleId?: number | null
+  /** Called once the pin request has been used, so the page can drop it from the address. */
+  onPinHandled?: () => void
+}) {
   const [data, setData] = useState<CanariesResponse | null>(null)
   const [failed, setFailed] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [addInitial, setAddInitial] = useState<FormValues>(EMPTY_FORM)
+  const [savingHold, setSavingHold] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
   const [running, setRunning] = useState(false)
@@ -293,6 +319,61 @@ export function CanaryTab({ onCountsChange }: { onCountsChange?: (counts: Canary
       .catch(() => { if (!cancelled) setFailed(true) })
     return () => { cancelled = true }
   }, [apply])
+
+  // "Pin as canary" lands here with an article id: open the add form with that
+  // article's question filled in. The phrases are left for the owner, since
+  // only they know which fact matters.
+  useEffect(() => {
+    if (!pinArticleId) return
+    let cancelled = false
+    fetchCanaries(pinArticleId)
+      .then((body) => {
+        if (cancelled) return
+        apply(body)
+        if (!body.canManage) return
+        if (body.canaries.length >= body.limit) {
+          setNotice(`You have ${body.limit} canary questions, the most a workspace can keep. Delete one to pin another.`)
+        } else if (typeof body.pinQuestion === 'string') {
+          setAddInitial({ ...EMPTY_FORM, question: body.pinQuestion.slice(0, MAX_CANARY_QUESTION_CHARS) })
+          setEditingId(null)
+          setAdding(true)
+        } else {
+          setNotice("That article isn't in this workspace's knowledge base any more, so nothing was filled in.")
+        }
+      })
+      .catch(() => {
+        if (cancelled) return
+        // With the list already showing, the full-page alert never appears,
+        // so say why the form didn't open instead of doing nothing.
+        setFailed(true)
+        setNotice('Could not load that article to pin it. Use "Pin as canary" again to retry.')
+      })
+      .finally(() => { if (!cancelled) onPinHandled?.() })
+    return () => { cancelled = true }
+  }, [pinArticleId, apply, onPinHandled])
+
+  const changeHold = async (on: boolean) => {
+    if (!data) return
+    setSavingHold(true)
+    setNotice(null)
+    setData({ ...data, holdAutoReplies: on })
+    try {
+      const res = await fetch('/api/kb/canaries/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ holdAutoReplies: on }),
+      })
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string }
+        setData((d) => (d ? { ...d, holdAutoReplies: !on } : d))
+        setNotice(body.error ?? 'Could not change the setting.')
+      }
+    } catch {
+      setData((d) => (d ? { ...d, holdAutoReplies: !on } : d))
+      setNotice('Could not reach the server.')
+    }
+    setSavingHold(false)
+  }
 
   // A check started by a sync (or another admin) shows as running; look again
   // shortly so its results replace the spinner without a page refresh.
@@ -334,8 +415,9 @@ export function CanaryTab({ onCountsChange }: { onCountsChange?: (counts: Canary
   }
   if (!data) return <p className="py-10 text-center text-sm text-slate-400">Loading…</p>
 
-  const { canaries, latestRun, articles, limit, canManage } = data
+  const { canaries, latestRun, articles, limit, canManage, holdAutoReplies } = data
   const atCap = canaries.length >= limit
+  const failingChecks = canaries.filter(isFailingCheck).length
   const summary = runSummary(latestRun)
   const checking = running || latestRun?.status === 'running'
 
@@ -360,7 +442,7 @@ export function CanaryTab({ onCountsChange }: { onCountsChange?: (counts: Canary
             </button>
             <button
               type="button"
-              onClick={() => { setAdding(true); setEditingId(null) }}
+              onClick={() => { setAddInitial(EMPTY_FORM); setAdding(true); setEditingId(null) }}
               disabled={atCap || adding}
               className="rounded-lg bg-[#082e50] px-3 py-2 text-sm font-medium text-white disabled:opacity-60"
             >
@@ -370,6 +452,38 @@ export function CanaryTab({ onCountsChange }: { onCountsChange?: (counts: Canary
         )}
       </div>
 
+      {holdAutoReplies && failingChecks > 0 && (
+        <output className="block rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Automatic replies are being held for review because {failingChecks === 1 ? 'a canary question is' : `${failingChecks} canary questions are`} failing. They start again on their own once every canary passes.
+        </output>
+      )}
+
+      {canManage ? (
+        <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+          <input
+            id="canary-hold-auto-replies"
+            aria-describedby="canary-hold-auto-replies-help"
+            type="checkbox"
+            checked={holdAutoReplies}
+            disabled={savingHold}
+            onChange={(e) => changeHold(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300"
+          />
+          <div className="min-w-0">
+            <label htmlFor="canary-hold-auto-replies" className="block text-sm font-medium text-slate-800">
+              Hold automatic replies while a canary question is failing
+            </label>
+            <p id="canary-hold-auto-replies-help" className="mt-0.5 text-xs text-slate-500">
+              Off by default. When on, answers that would have been sent automatically wait for a person to approve them, on every channel, for as long as any canary fails. Answers given on the spot, in AI Chat on your website, Discord&apos;s /ask and the Agent API, aren&apos;t affected.
+            </p>
+          </div>
+        </div>
+      ) : (
+        holdAutoReplies && (
+          <p className="text-xs text-slate-500">Automatic replies are held for review whenever a canary question is failing.</p>
+        )
+      )}
+
       {notice && <output className="block rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">{notice}</output>}
       {canManage && atCap && (
         <p className="text-sm text-slate-500">You have {limit} canary questions, the most a workspace can keep. Delete one to add another.</p>
@@ -377,7 +491,8 @@ export function CanaryTab({ onCountsChange }: { onCountsChange?: (counts: Canary
 
       {adding && (
         <CanaryForm
-          initial={EMPTY_FORM}
+          key={addInitial.question}
+          initial={addInitial}
           submitLabel="Add question"
           onCancel={() => setAdding(false)}
           onSubmit={async (values) => {
@@ -398,7 +513,7 @@ export function CanaryTab({ onCountsChange }: { onCountsChange?: (counts: Canary
             Add a question customers ask, with the fact its answer must contain, like &ldquo;How long do refunds take?&rdquo; must include &ldquo;14 days&rdquo;.
           </p>
           {canManage ? (
-            <button type="button" onClick={() => setAdding(true)} className="mt-4 rounded-lg bg-[#082e50] px-3 py-2 text-sm font-medium text-white">
+            <button type="button" onClick={() => { setAddInitial(EMPTY_FORM); setAdding(true) }} className="mt-4 rounded-lg bg-[#082e50] px-3 py-2 text-sm font-medium text-white">
               Add your first question
             </button>
           ) : (

@@ -51,6 +51,7 @@ workspace's `*.answerloops.com` URL.
 | Tool | Scope | Use it for |
 |---|---|---|
 | `search_kb` | `kb:read` | Semantic search over published KB articles. Cap `query` at 2000 chars; `limit` maxes at 20. |
+| `get_canaries` | `kb:read` | Canary questions and each one's latest result, no arguments. After a docs change and its sync, every canary should be `passing`. |
 | `get_faq` | `faq:read` | The latest generated FAQ digest, no arguments. |
 | `get_tickets` | `tickets:read` | List tickets, optionally filtered by `status`/`priority`/`category`, up to `limit` 20. |
 | `create_ticket` | `tickets:write` | Open a ticket — runs the same triage/answer pipeline as any other channel. |

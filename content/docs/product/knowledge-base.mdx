@@ -291,6 +291,8 @@ For example, the question **How long do refunds take?** with **14 days** under *
   </Step>
 </Steps>
 
+You can also start from an article you already have. **Pin as canary** appears under each article on the **Sources** tab, under an approved question in the **Review** queue, and on a ticket's page once the ticket is in the knowledge base. It opens the **Canary questions** tab with the add form filled in with that article's question, ready for you to add the phrases that matter.
+
 ### How a canary is checked
 
 Each canary goes through the same search the assistant uses for a real question. It is matched against the published articles that search returns, the same ones (up to three) the assistant would be given as reference material. Unpublished, superseded and not-yet-embedded articles are never counted.
@@ -311,7 +313,28 @@ Each canary shows its latest result:
 
 A sync's result notice ends with how the canaries did, such as **3 of 4 canary questions pass** or **1 of 4 canary questions fails**, so a failure shows up right where you started the sync. The tab's badge shows how many canaries are failing. If no AI provider is available when a check runs, the canaries are not checked and the notice and tab say why.
 
-Any member of the workspace can see the canaries and their results. Owners and admins can add, edit, delete and run them. A workspace can keep up to 25 canaries, each with up to 10 phrases per list, and **Check now** can be used 10 times an hour. Syncs that change nothing do not trigger a check.
+### When a canary stops passing
+
+When a canary that passed its last check fails after a sync or an embedding change, answerLoops tells you once:
+
+- A notification appears in the bell, and opens the **Canary questions** tab.
+- Owners and admins get an email listing each canary that stopped passing and why, such as the phrase that's missing or the article that still has the old wording.
+
+You won't be told again about the same canary until it passes and then stops passing again. A canary that has never passed doesn't send anything, and neither does a failure you find with **Check now**, since you're already looking. That canary still reports the next time a sync finds it failing. Editing a canary resets it, so it has to pass again before a failure counts.
+
+The GitHub and Notion cards on the **Integrations** page also show how the canaries did on their latest check, with a link to the tab.
+
+### Holding automatic replies while a canary fails
+
+On the **Canary questions** tab, owners and admins can turn on **Hold automatic replies while a canary question is failing**. It's off by default.
+
+While it's on and any canary is **Failing**, every answer that would have been sent automatically waits for a person instead, on every channel, even where Automatic Deflections is on. The customer still gets the usual note that a team member will follow up, but never the held answer itself. The tab says when replies are being held. The ticket's page explains that the answer was held because a canary was failing, so you can approve and send the draft or reply yourself. Automatic replies start again on their own once every canary passes. A canary that only shows **Couldn't check** doesn't hold anything.
+
+Answers given on the spot aren't held: AI Chat on your website, Discord's `/ask`, and answers generated through the Agent API and MCP.
+
+### Who can do what
+
+Any member of the workspace can see the canaries and their results. Owners and admins can add, edit, delete and run them, pin articles as canaries, and change the hold setting. Agents can read the results with the MCP tool [`get_canaries`](/docs/integrations/mcp) or [`GET /api/v1/agent/kb/canaries`](/docs/integrations/agent-api), using a key with the `kb:read` scope. A workspace can keep up to 25 canaries, each with up to 10 phrases per list, and **Check now** can be used 10 times an hour. Syncs that change nothing do not trigger a check.
 
 To see whether a fuller answer still reads well, try the question in [Simulation](/docs/product/simulation).
 
@@ -513,7 +536,7 @@ Anything short of every target is a no-go, with what is missing listed. Until a 
     The question, reply and note of a flag are removed 90 days after it was made, and at once when you dismiss it. The flag, its reason and the articles it cited stay, so the counts and the grouping still make sense. A workspace can collect at most 200 flags a day.
   </Accordion>
   <Accordion title="Where the data lives (self-hosted)">
-    Articles and source chunks are stored in the `kb_articles` and `kb_sources` tables in PostgreSQL. Questions waiting in the review queue are stored in `kb_review_items` until they are approved or rejected, and the per-article answer counts are stored in `kb_article_usage`. Canary questions, their checks and results are in `kb_canary_questions`, `kb_canary_runs` and `kb_canary_results`. They persist across Docker restarts as long as you retain the `postgres-data` volume.
+    Articles and source chunks are stored in the `kb_articles` and `kb_sources` tables in PostgreSQL. Questions waiting in the review queue are stored in `kb_review_items` until they are approved or rejected, and the per-article answer counts are stored in `kb_article_usage`. Canary questions, their checks and results are in `kb_canary_questions`, `kb_canary_runs` and `kb_canary_results`, and the hold setting is `orgs.canary_holds_auto_replies`. They persist across Docker restarts as long as you retain the `postgres-data` volume.
   </Accordion>
 </Accordions>
 

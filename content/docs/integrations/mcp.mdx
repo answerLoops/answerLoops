@@ -23,6 +23,7 @@ icon: Cable
   ]}
   outcomes={[
     { tone: 'post', title: 'Search the knowledge base', text: 'search_kb returns the closest published articles with a relevance score.' },
+    { tone: 'post', title: 'Check canary questions', text: 'get_canaries returns each canary question and its latest result, so an agent can confirm a docs change landed.' },
     { tone: 'post', title: 'Read the FAQ and tickets', text: 'get_faq returns the latest published FAQ digest, and get_tickets lists tickets, filtered by status, priority, or category.' },
     { tone: 'post', title: 'Open a ticket', text: 'create_ticket runs the new ticket through triage and auto-draft. Replies are saved on the ticket for the agent to read back with get_tickets.' },
     { tone: 'post', title: 'Generate an answer', text: 'generate_answer returns a source-grounded answer with a confidence score, without opening a ticket.' },
@@ -85,6 +86,7 @@ Each tool requires one scope, shared with the matching REST endpoint — see the
 | Tool | Required scope | Purpose |
 |---|---|---|
 | `search_kb` | `kb:read` | Semantic search over published KB articles (promoted from resolved tickets) |
+| `get_canaries` | `kb:read` | List the workspace's canary questions and each one's latest result |
 | `get_faq` | `faq:read` | Fetch the most recently published FAQ digest |
 | `get_tickets` | `tickets:read` | List tickets, optionally filtered by `status`, `priority`, or `category` |
 | `create_ticket` | `tickets:write` | Open a new ticket — runs through the same AI triage pipeline as every other channel |
@@ -97,6 +99,16 @@ Each tool requires one scope, shared with the matching REST endpoint — see the
 ```
 
 `query` is capped at 2000 characters. Returns up to `limit` (max 20) matches: `{ question, answer, score }[]`.
+
+### get_canaries
+
+```json
+{ "name": "get_canaries", "arguments": {} }
+```
+
+No arguments. Returns the workspace's [canary questions](/docs/product/knowledge-base#canary-questions) with each one's latest result: a `summary` of how many are passing, failing, couldn't be checked, haven't been checked yet, or were edited since their last check; the `latest_run` (what started it and how it went); and each canary's `status`, phrases and `last_result`. A failing result lists the `missing` phrases, and any ruled-out phrase still present in `stale`, with the article that holds it.
+
+Canaries are checked after every sync that changes the knowledge base, so after an agent changes docs and the sync finishes, every canary should be `passing`. This tool only reads results; checks run on their own after a sync, or from the dashboard.
 
 ### get_faq
 

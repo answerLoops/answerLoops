@@ -27,6 +27,7 @@ import { referenceMessage } from '@/lib/ai/reference-block'
 import { createEvidenceCollector } from '@/lib/ai/assess-evidence'
 import { pickWorkaround } from '@/lib/ai/workaround'
 import type { Match } from '@/lib/ai/related'
+import { canaryHoldActive } from '@/lib/db/queries/kb-canaries'
 
 const MOD = 'ai/agent'
 
@@ -231,7 +232,7 @@ export async function runAIAgent(
   // leaving a human to approve and send from the dashboard. GitHub has no
   // `integrations` row (see the `integration` fetch above), so its toggle
   // lives on the repo's own auto_deflect_enabled column instead.
-  const autoDeflectEnabled = await (async () => {
+  const channelAutoDeflect = await (async () => {
     if (platform === 'mcp') return false // no live channel regardless
     if (platform === 'github') {
       const [owner, repo] = channelId.split('/')
@@ -242,6 +243,20 @@ export async function runAIAgent(
     }
     return integration?.auto_deflect_enabled === 1
   })()
+
+  // A workspace can choose to hold every automatic reply for review while one
+  // of its canary questions is failing (Knowledge Base → Canary questions).
+  // Checked only when the channel would otherwise send. If the check itself
+  // fails, the channel's own switch decides, as it did before the setting.
+  let heldByCanary = false
+  if (channelAutoDeflect) {
+    try {
+      heldByCanary = await canaryHoldActive(orgId)
+    } catch (err) {
+      logger.error('canary hold check failed — using the channel setting', { module: MOD, ticketId, orgId, error: err })
+    }
+  }
+  const autoDeflectEnabled = channelAutoDeflect && !heldByCanary
 
   // Bug reports and feature requests are not KB-deflectable — the fix or feature
   // doesn't exist yet, so a generated "answer" would either hallucinate a
@@ -325,7 +340,9 @@ export async function runAIAgent(
         slackChannelId,
         slackThreadTs,
         true, // this ack is always a static template, never AI-drafted content — safe to post as-is when Automatic Deflections is on
-        autoDeflectEnabled, // off means no channel post at all, not even the generic ack
+        // The channel's own setting, not autoDeflectEnabled: the canary hold
+        // holds knowledge-base answers, not this fixed acknowledgement.
+        channelAutoDeflect, // off means no channel post at all, not even the generic ack
         'bug_or_feature',
         replyToMessageId
       )
@@ -485,6 +502,7 @@ Guidelines:
       answeredFully: assessment.answered_fully,
       reasoning: assessment.reasoning,
       model: ASSESS_MODEL,
+      heldReason: heldByCanary && meetsConfidenceBar ? ('canary_failing' as const) : null,
     }
 
     // Only the auto-deflect path counts against the plan's monthly limit, so
@@ -523,7 +541,9 @@ Guidelines:
       // confusing; "ready to send, just waiting on the toggle" isn't.
       const heldByToggleOnly = meetsConfidenceBar && !autoDeflectEnabled
       const notificationText = heldByToggleOnly
-        ? `Ready to send (${pct}%) — Automatic Deflections is off — ticket #${orgTicketNumber}`
+        ? heldByCanary
+          ? `Ready to send (${pct}%) — held while a canary question is failing — ticket #${orgTicketNumber}`
+          : `Ready to send (${pct}%) — Automatic Deflections is off — ticket #${orgTicketNumber}`
         : `Needs human review (${pct}%) — ticket #${orgTicketNumber}`
       await createNotification('ai_draft_ready', notificationText, ticketId, orgId)
       await postNeedsHumanReview(
@@ -541,7 +561,9 @@ Guidelines:
         slackChannelId,
         slackThreadTs,
         false, // never post the unreviewed AI draft publicly — a generic ack goes out instead, see postNeedsHumanReview's doc comment
-        autoDeflectEnabled, // Automatic Deflections off means no channel post at all, not even the generic ack
+        // The channel's own setting, not autoDeflectEnabled: an answer held by
+        // the canary hold still gets the generic ack rather than silence.
+        channelAutoDeflect, // Automatic Deflections off means no channel post at all, not even the generic ack
         undefined,
         replyToMessageId
       )

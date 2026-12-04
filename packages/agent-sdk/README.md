@@ -59,6 +59,12 @@ const ticket = await client.createTicket({ content: "My webhook stopped firing."
 const { tickets, next_cursor } = await client.getTickets({ status: "open", limit: 10 });
 // next_cursor is non-null while more tickets remain — pass it back as `cursor` to keep paging:
 // await client.getTickets({ status: "open", limit: 10, cursor: next_cursor });
+
+// After a docs change: did the answers that matter still land?
+const { summary, canaries } = await client.getCanaries();
+if (summary.failing > 0) {
+  console.log(canaries.filter((c) => c.status === "failing"));
+}
 ```
 
 Every key carries least-privilege scopes (`kb:read`, `faq:read`, `tickets:read`, `tickets:write`, `answers:write`) set in **Settings → API Keys**. A call against a scope the key doesn't have throws `AgentApiError` with `status === 403`.

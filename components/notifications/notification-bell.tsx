@@ -7,6 +7,17 @@ import type { Notification } from '@/types'
 
 type Item = Notification & { ticket_number: number | null }
 
+/**
+ * Where a notification leads: its ticket, or for a notification about the
+ * workspace rather than a ticket, the page that deals with it. Null when there
+ * is nowhere to go.
+ */
+export function notificationHref(n: Pick<Item, 'type' | 'ticket_number'>): string | null {
+  if (n.ticket_number) return `/tickets/${n.ticket_number}`
+  if (n.type === 'kb_canary_failing') return '/kb?tab=canaries'
+  return null
+}
+
 function timeAgo(iso: string, now = Date.now()): string {
   const t = Date.parse(iso)
   if (Number.isNaN(t)) return ''
@@ -137,10 +148,11 @@ export function NotificationBell({ unreadCount }: { unreadCount: number }) {
                       </span>
                     </>
                   )
+                  const href = notificationHref(n)
                   return (
                     <li key={n.id}>
-                      {n.ticket_number ? (
-                        <Link href={`/tickets/${n.ticket_number}`} onClick={() => setOpen(false)} className="block px-3 py-2.5 hover:bg-gray-50">
+                      {href ? (
+                        <Link href={href} onClick={() => setOpen(false)} className="block px-3 py-2.5 hover:bg-gray-50">
                           {body}
                         </Link>
                       ) : (
