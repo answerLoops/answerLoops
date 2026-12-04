@@ -198,6 +198,9 @@ describe('lib/email/send.ts: sendNewsletterConfirmation', () => {
     const src = read('lib/email/send.ts')
     const fnIdx = src.indexOf('export async function sendNewsletterConfirmation')
     const fnSrc = src.slice(fnIdx, src.indexOf('\n}', fnIdx))
-    expect(fnSrc).toContain('if (MOCK_EXTERNALS || !process.env.RESEND_API_KEY) return')
+    // sendSystemEmail sends nothing without an API key or in mock mode; that
+    // behaviour is tested directly in email-system-send.test.ts.
+    expect(fnSrc).toContain('sendSystemEmail(')
+    expect(fnSrc).toContain("variant: 'personal'")
   })
 })
