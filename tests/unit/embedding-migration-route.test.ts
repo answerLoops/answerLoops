@@ -5,6 +5,12 @@ import fs from 'fs'
 // lists workspaces that need re-embedding and runs each, so model config
 // lives only in the app service.
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/api/kb/embedding-migration/run/route')
+
 describe('POST /api/kb/embedding-migration/run', () => {
   it('401 without the bot secret', async () => {
     vi.resetModules()

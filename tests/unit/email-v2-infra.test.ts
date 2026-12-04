@@ -17,6 +17,14 @@ function readSrc(relPath: string): string {
   return fs.readFileSync(absPath, 'utf-8')
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('../../lib/db/schema')
+await import('../../lib/db/queries/email-messages')
+await import('../../lib/db/queries/tickets')
+
 describe('schema: email_messages', () => {
   it('defines the emailMessages table with the threading/idempotency columns', async () => {
     const { emailMessages } = await import('../../lib/db/schema')

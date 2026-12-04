@@ -87,6 +87,15 @@ const content = (text: string) => ({ data: { type: 'file', content: Buffer.from(
 
 const LIVE = { id: 100, published: 1, chunk_count: 20 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/github/kb-sync')
+await import('@/lib/kb-sync/errors')
+await import('@/lib/ai/models')
+await import('@/lib/github/sync-summary')
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.resetModules()

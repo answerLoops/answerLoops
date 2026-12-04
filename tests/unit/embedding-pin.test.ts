@@ -51,6 +51,14 @@ const OWN_ADA = {
   embedding_provider: 'openai', embedding_model: 'text-embedding-ada-002', embedding_api_key: null, embedding_base_url: null,
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/ai/errors')
+await import('@/lib/ai/models')
+await import('@/lib/ai/embedding-pin')
+
 beforeEach(() => vi.resetModules())
 
 describe('embeddingTargetFor', () => {
