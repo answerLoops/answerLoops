@@ -67,6 +67,9 @@ The diagram shows the key relationships only. The link from an article to its im
 | `kb_support_flags` | A team member's agreement or disagreement with a finding, with an optional note of up to 500 characters. Kept apart from the findings, which a flag never changes. |
 | `kb_article_usage` | A daily count, per article, of the answers it was supplied to as context. Counts only: no question text, visitor or ticket is stored. |
 | `kb_review_items` | Unseen questions waiting for a person to review, edit and approve them into articles. |
+| `kb_canary_questions` | Canary questions a workspace pinned: the question, the phrases its answer must and must not include, an optional note, and who added it. Up to 25 per workspace. |
+| `kb_canary_runs` | Each check of a workspace's canaries: what started it (a sync, an embedding change, or a person), the sync job behind it, whether it completed, was skipped (with the reason) or did not finish, and how many passed, failed or could not be checked. Only one runs per workspace at a time, and the newest 20 are kept. |
+| `kb_canary_results` | One row per canary per run: pass, fail or error, the missing phrases, any ruled-out phrase still present with the article holding it, and the articles retrieval returned. Removed with its run or its canary. |
 | `ticket_embeddings` | Search representations associated with tickets. |
 | `faq_snapshots` | Generated FAQ content. |
 

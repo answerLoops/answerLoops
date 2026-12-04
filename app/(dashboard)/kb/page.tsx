@@ -23,6 +23,7 @@ import { ArticleReviewStateControl, type ReplacementOption } from '@/components/
 import { ReviewTab } from './review-tab'
 import { FlagsTab } from './flags-tab'
 import { GapsTab } from './gaps-tab'
+import { CanaryTab, isFailing, type Canary, type CanaryCounts } from './canary-tab'
 import type { ReviewCounts } from '@/lib/db/queries/kb-review'
 import type { FlagCounts } from '@/lib/db/queries/widget-answer-flags'
 import { Page, PageHeader } from '@/components/dashboard/page-shell'
@@ -758,6 +759,7 @@ const KB_TABS = [
   { id: 'review', label: 'Review' },
   { id: 'flags', label: 'Flagged answers' },
   { id: 'gaps', label: 'Knowledge gaps' },
+  { id: 'canaries', label: 'Canary questions' },
 ] as const
 type KBTabId = (typeof KB_TABS)[number]['id']
 
@@ -772,7 +774,9 @@ export default function KBPage() {
   const router = useRouter()
   const tabParam = searchParams.get('tab')
   const activeTab: KBTabId =
-    tabParam === 'coverage' || tabParam === 'review' || tabParam === 'flags' || tabParam === 'gaps' ? tabParam : 'manage'
+    tabParam === 'coverage' || tabParam === 'review' || tabParam === 'flags' || tabParam === 'gaps' || tabParam === 'canaries'
+      ? tabParam
+      : 'manage'
   // How many unseen questions are waiting in the review queue; stays null for
   // workspaces without the feature, so no badge shows.
   const [pendingReview, setPendingReview] = useState<number | null>(null)
@@ -780,6 +784,20 @@ export default function KBPage() {
   // The same for answers visitors flagged as wrong.
   const [openFlags, setOpenFlags] = useState<number | null>(null)
   const handleFlagCounts = useCallback((c: FlagCounts) => setOpenFlags(c.open), [])
+  // Canary questions whose latest check did not pass.
+  const [failingCanaries, setFailingCanaries] = useState<number | null>(null)
+  const handleCanaryCounts = useCallback((c: CanaryCounts) => setFailingCanaries(c.failing), [])
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/kb/canaries')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { canaries?: Canary[] } | null) => {
+        if (!cancelled && Array.isArray(data?.canaries)) setFailingCanaries(data.canaries.filter(isFailing).length)
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -1078,6 +1096,11 @@ export default function KBPage() {
                 {openFlags}
               </span>
             )}
+            {tab.id === 'canaries' && failingCanaries !== null && failingCanaries > 0 && (
+              <span className="ml-1.5 rounded-full bg-red-600 px-1.5 py-0.5 text-[0.625rem] font-semibold tabular-nums text-white">
+                {failingCanaries}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -1090,6 +1113,8 @@ export default function KBPage() {
         <FlagsTab onCountsChange={handleFlagCounts} />
       ) : activeTab === 'gaps' ? (
         <GapsTab />
+      ) : activeTab === 'canaries' ? (
+        <CanaryTab onCountsChange={handleCanaryCounts} />
       ) : (
         <>
 

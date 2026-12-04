@@ -88,7 +88,7 @@ describe('Ingest pipeline threads orgId into dedupe and the AI agent', () => {
 
   it('KB context and prior answers are looked up within the org', () => {
     const src = read('lib/ingest/pipeline.ts')
-    expect(src).toContain('getKBContext(vector, 3, orgId)')
+    expect(src).toContain('getKBContext(vector, ANSWER_CONTEXT_ARTICLES, orgId)')
     expect(src).toContain('getPriorAnswers(related.map((m) => m.related_id), orgId)')
   })
 })
