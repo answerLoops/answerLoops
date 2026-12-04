@@ -31,6 +31,12 @@ const networkFailure: Reply = () => { throw new TypeError('network unavailable')
 const timeout: Reply = () => { throw new DOMException('request timed out', 'TimeoutError') }
 const invalidJson: Reply = () => new Response('{', { headers: { 'content-type': 'application/json' } })
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/auth')
+
 beforeEach(async () => {
   vi.resetModules()
   vi.stubEnv('AUTH_URL', 'https://auth.example.test')

@@ -44,6 +44,15 @@ const patchReq = (body: unknown) =>
   })
 const approve = { action: 'approve', question: 'How do I reset my password?', answer: 'Use the reset link on the sign-in page.' }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/api/kb/review/route')
+await import('@/app/api/kb/review/[id]/route')
+await import('@/lib/db/queries/kb-article-cap')
+await import('@/lib/ai/errors')
+
 beforeEach(() => {
   vi.clearAllMocks()
   h.requireOrgAccess.mockResolvedValue({ ok: true, orgId: 7, userId: 3, role: 'admin' })

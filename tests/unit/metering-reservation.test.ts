@@ -92,6 +92,13 @@ const txCalls = () => calls.filter((c) => c.handle === 'tx')
 const poolCalls = () => calls.filter((c) => c.handle === 'pool')
 const find = (needle: string) => calls.filter((c) => c.sql.includes(needle))
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('drizzle-orm/pg-proxy')
+await import('@/lib/billing/usage')
+
 beforeEach(() => {
   calls.length = 0
   txOpens.count = 0

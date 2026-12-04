@@ -87,6 +87,12 @@ async function renderWidget(fake: ReturnType<typeof makeFakeAgent>) {
   )
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/widget/[widgetToken]/widget-chat')
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.resetModules()
@@ -331,7 +337,7 @@ describe('WidgetChat: rich cards', () => {
   it('registers renderers for the whole card catalog and a silent fallback for anything else', async () => {
     await renderWidget(makeFakeAgent())
     expect(new Set(h2.registered)).toEqual(
-      new Set(['show_steps', 'show_checklist', 'show_key_facts', 'show_timeline', 'show_comparison', 'show_code_snippet', 'show_choices', 'show_callout', 'show_link_card', 'show_contact_options', 'show_follow_ups', '*'])
+      new Set(['show_steps', 'show_checklist', 'show_key_facts', 'show_timeline', 'show_comparison', 'show_code_snippet', 'show_table', 'show_diagram', 'show_choices', 'show_callout', 'show_link_card', 'show_contact_options', 'show_follow_ups', '*'])
     )
   })
 

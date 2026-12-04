@@ -58,6 +58,12 @@ function call(method: 'POST' | 'PATCH', body: Record<string, unknown>) {
 const answerToken = () =>
   mintAnswerToken(W, { answerId: ANSWER_ID, question: 'how do I export?', answer: 'Use Settings > Export.' })
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/api/widget/flag/route')
+
 beforeEach(() => {
   vi.clearAllMocks()
   process.env.AUTH_SECRET = 'test-auth-secret-value'

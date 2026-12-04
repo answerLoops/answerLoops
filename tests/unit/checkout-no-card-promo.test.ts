@@ -29,6 +29,14 @@ const promo = (coupon: Record<string, unknown> | string | null) => ({
   data: [{ id: 'promo_1', promotion: { type: 'coupon', coupon } }],
 })
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/billing/checkout')
+await import('stripe')
+await import('@/lib/billing/promo')
+
 beforeEach(() => {
   vi.resetModules()
   vi.useFakeTimers()

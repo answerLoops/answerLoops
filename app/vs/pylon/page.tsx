@@ -3,14 +3,11 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
-import { PLANS } from '@/lib/billing/plans'
-import { formatPrice } from '@/lib/marketing/pricing'
+import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What Pylon lists on usepylon.com/pricing, read December 3, 2026.
 const PYLON_PROFESSIONAL_SEAT_DOLLARS = 89
 const PYLON_ADVANCED_SEAT_DOLLARS = 139
-
-const { standard, pro } = PLANS
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
@@ -40,7 +37,7 @@ export default function Page() {
         },
         {
           feature: 'Pricing model',
-          us: `Flat monthly plan per workspace: ${formatPrice(standard.priceMonthly)} for an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies, or ${formatPrice(pro.priceMonthly)} for ${(pro.deflectionsPerMonth ?? 0).toLocaleString('en-US')}. No per-seat charge.`,
+          us: OUR_PRICING_MODEL,
           them: `Per seat on an annual contract: Professional at $${PYLON_PROFESSIONAL_SEAT_DOLLARS} and Advanced at $${PYLON_ADVANCED_SEAT_DOLLARS} per seat, with Enterprise quoted. Pylon lists a minimum seat count for new customers.`,
         },
         {
@@ -82,7 +79,7 @@ export default function Page() {
         },
         {
           question: 'Is answerLoops priced per seat like Pylon?',
-          answer: `No. answerLoops plans are a flat monthly price per workspace, starting at ${formatPrice(standard.priceMonthly)} a month, and the price depends on how many AI replies you need rather than how many people are on your team.`,
+          answer: `No. ${OUR_PER_SEAT_ANSWER}`,
         },
         {
           question: 'Can I self-host a Pylon alternative?',

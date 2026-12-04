@@ -84,6 +84,13 @@ function formData(fields: Record<string, string>): FormData {
   return fd
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/actions/tickets')
+await import('@/lib/db/queries/tickets')
+
 describe('updateAIDraftAction: approve now sends on every platform, not just GitHub', () => {
   beforeEach(() => vi.clearAllMocks())
 

@@ -57,6 +57,12 @@ async function renderPage() {
   await act(async () => {})
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/(dashboard)/kb/page')
+
 beforeEach(() => {
   cleanup()
   vi.clearAllMocks()
