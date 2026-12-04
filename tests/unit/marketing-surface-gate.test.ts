@@ -160,12 +160,16 @@ describe('the marketing pages themselves are gated', () => {
       'app/self-hosting-proof/page.tsx',
       'app/support-example/page.tsx',
       'app/support-workflow/page.tsx',
+      'app/vs/ada/page.tsx',
       'app/vs/chatbase/page.tsx',
+      'app/vs/forethought/page.tsx',
       'app/vs/helpcrunch/page.tsx',
       'app/vs/intercom/page.tsx',
       'app/vs/olark/page.tsx',
       'app/vs/plain/page.tsx',
       'app/vs/pylon/page.tsx',
+      'app/vs/respond-io/page.tsx',
+      'app/vs/ticketcord/page.tsx',
       'app/vs/zendesk-ai/page.tsx',
     ]
     for (const file of files) {

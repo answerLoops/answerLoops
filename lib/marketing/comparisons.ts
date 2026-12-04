@@ -69,6 +69,30 @@ export const COMPARISONS: readonly ComparisonEntry[] = [
       'Pylon combines B2B support with customer context, AI agents, and account and product intelligence.',
   },
   {
+    slug: 'ticketcord',
+    name: 'TicketCord',
+    summary:
+      'TicketCord is a hosted Discord ticket bot with ModMail, ticket panels, and an AI assistant on its paid AI plans.',
+  },
+  {
+    slug: 'respond-io',
+    name: 'respond.io',
+    summary:
+      'respond.io is a business messaging inbox for B2C sales and support teams, with AI agents across WhatsApp, social, email, and calls.',
+  },
+  {
+    slug: 'ada',
+    name: 'Ada',
+    summary:
+      'Ada is an AI customer service agent for enterprise teams, working across voice, email, and messaging alongside an existing helpdesk.',
+  },
+  {
+    slug: 'forethought',
+    name: 'Forethought',
+    summary:
+      'Forethought, now part of Zendesk, offers AI agents that resolve, triage, and draft replies for enterprise support teams on top of their helpdesk.',
+  },
+  {
     slug: 'zendesk-ai',
     name: 'Zendesk AI',
     summary:
