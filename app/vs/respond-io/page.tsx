@@ -3,8 +3,9 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
-import { PLANS, TRIAL_DAYS } from '@/lib/billing/plans'
+import { TRIAL_DAYS } from '@/lib/billing/plans'
 import { formatPrice } from '@/lib/marketing/pricing'
+import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What respond.io lists on respond.io/pricing, read December 3, 2026. Monthly
 // prices are for monthly billing; respond.io lists lower prices billed yearly.
@@ -18,13 +19,11 @@ const RESPOND_TRIAL_DAYS = 7
 // figure as /vs/zendesk-ai; keep the two in step.
 const ZENDESK_SUITE_TEAM_CENTS = 5500
 
-const { standard, pro } = PLANS
-
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'respond.io Alternatives: answerLoops vs respond.io',
   description:
-    'Looking for a respond.io alternative? Compare business messaging priced per active contact with flat-priced AI answers for community channels, plus respond.io vs Zendesk.',
+    'Looking for a respond.io alternative? Compare business messaging priced per active contact with workspace-priced AI answers for community channels, plus respond.io vs Zendesk.',
   path: '/vs/respond-io',
 })
 export default function Page() {
@@ -48,7 +47,7 @@ export default function Page() {
         },
         {
           feature: 'Pricing model',
-          us: `Flat monthly plan per workspace: ${formatPrice(standard.priceMonthly)} for an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies, or ${formatPrice(pro.priceMonthly)} for ${(pro.deflectionsPerMonth ?? 0).toLocaleString('en-US')}. No per-seat or per-contact charge.`,
+          us: OUR_PRICING_MODEL,
           them: `Priced by monthly active contacts: Starter at ${formatPrice(RESPOND_STARTER_CENTS)}, Growth at ${formatPrice(RESPOND_GROWTH_CENTS)}, and Advanced at ${formatPrice(RESPOND_ADVANCED_CENTS)} a month billed monthly, with a set number of users and paid extra users. WhatsApp fees are separate.`,
         },
         {
@@ -73,7 +72,7 @@ export default function Page() {
         },
       ]}
       bestFor={{
-        us: 'Your customers ask in Discord, Slack, Discourse, Circle, GitHub, or on your website, and you want documentation-based answers at a flat price.',
+        us: 'Your customers ask in Discord, Slack, Discourse, Circle, GitHub, or on your website, and you want documentation-based answers at a monthly workspace price.',
         them: 'You sell and support consumers over WhatsApp, Instagram, Messenger, and TikTok and want one inbox with AI agents for sales and support.',
       }}
       featuredAlternatives={['zendesk-ai', 'chatbase', 'intercom', 'helpcrunch']}
@@ -89,7 +88,7 @@ export default function Page() {
         },
         {
           question: 'Does answerLoops charge per contact like respond.io?',
-          answer: `No. answerLoops plans are a flat monthly price per workspace, starting at ${formatPrice(standard.priceMonthly)} a month, and the price depends on how many AI replies you need rather than how many people write to you or how many teammates you add.`,
+          answer: `No. answerLoops does not charge per contact. ${OUR_PER_SEAT_ANSWER}`,
         },
         {
           question: 'Can I try respond.io or answerLoops for free?',

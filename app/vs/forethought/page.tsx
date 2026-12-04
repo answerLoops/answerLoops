@@ -3,19 +3,16 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
-import { PLANS } from '@/lib/billing/plans'
-import { formatPrice } from '@/lib/marketing/pricing'
+import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What Forethought says on forethought.ai/pricing and its platform pages, read
 // December 3, 2026. Every plan is "Get a Quote"; no prices are published.
-
-const { standard, pro } = PLANS
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'Forethought Alternatives: answerLoops vs Forethought',
   description:
-    'Looking for a Forethought alternative? Compare quoted, outcome-based AI agents for enterprise support with flat-priced AI answers for community channels, plus Forethought and Zendesk.',
+    'Looking for a Forethought alternative? Compare quoted, outcome-based AI agents for enterprise support with published, workspace-priced AI answers for community channels, plus Forethought and Zendesk.',
   path: '/vs/forethought',
 })
 export default function Page() {
@@ -39,7 +36,7 @@ export default function Page() {
         },
         {
           feature: 'Pricing model',
-          us: `Published flat monthly plans per workspace: ${formatPrice(standard.priceMonthly)} for an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies, or ${formatPrice(pro.priceMonthly)} for ${(pro.deflectionsPerMonth ?? 0).toLocaleString('en-US')}.`,
+          us: OUR_PRICING_MODEL,
           them: 'Team, Professional, and Enterprise plans, each quoted on request. Forethought describes a platform fee combined with outcome-based pricing.',
         },
         {

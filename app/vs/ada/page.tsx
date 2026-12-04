@@ -3,8 +3,8 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
-import { PLANS } from '@/lib/billing/plans'
 import { formatPrice } from '@/lib/marketing/pricing'
+import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What Ada says on ada.cx/platform and ada.cx/pricing, read December 3, 2026.
 // Ada publishes no prices: its pricing page books a demo.
@@ -15,13 +15,11 @@ const ADA_LANGUAGES = 60
 const ZENDESK_SUITE_TEAM_CENTS = 5500
 const ZENDESK_PAYG_RESOLUTION_CENTS = 200
 
-const { standard, pro } = PLANS
-
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'Ada Alternatives: answerLoops vs Ada',
   description:
-    'Looking for an Ada alternative? Compare an enterprise AI customer service agent sold by demo with published, flat-priced AI answers for community channels, plus Ada vs Zendesk.',
+    'Looking for an Ada alternative? Compare an enterprise AI customer service agent sold by demo with published, workspace-priced AI answers for community channels, plus Ada vs Zendesk.',
   path: '/vs/ada',
 })
 export default function Page() {
@@ -45,7 +43,7 @@ export default function Page() {
         },
         {
           feature: 'Pricing model',
-          us: `Published flat monthly plans per workspace: ${formatPrice(standard.priceMonthly)} for an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies, or ${formatPrice(pro.priceMonthly)} for ${(pro.deflectionsPerMonth ?? 0).toLocaleString('en-US')}.`,
+          us: OUR_PRICING_MODEL,
           them: 'No published prices. Ada describes conversation-based pricing, with resolution-based pricing for some enterprises, and quotes after a demo.',
         },
         {

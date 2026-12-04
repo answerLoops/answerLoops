@@ -3,8 +3,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
-import { PLANS } from '@/lib/billing/plans'
-import { formatPrice } from '@/lib/marketing/pricing'
+import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What TicketCord lists on ticketcord.com/pricing and its AI help pages, read
 // December 3, 2026. Prices are in euros, billed monthly.
@@ -15,8 +14,6 @@ const TICKETCORD_PRO_MONTHLY_ANSWERS = 710
 const TICKETCORD_ENTERPRISE_MONTHLY_ANSWERS = 2100
 const TICKETCORD_PRO_SOURCES = 2
 const TICKETCORD_ENTERPRISE_SOURCES = 15
-
-const { standard, pro } = PLANS
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
@@ -46,7 +43,7 @@ export default function Page() {
         },
         {
           feature: 'Pricing model',
-          us: `Flat monthly plan per workspace: ${formatPrice(standard.priceMonthly)} for an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies, or ${formatPrice(pro.priceMonthly)} for ${(pro.deflectionsPerMonth ?? 0).toLocaleString('en-US')}.`,
+          us: OUR_PRICING_MODEL,
           them: `Free, Basic at ${TICKETCORD_BASIC_EUROS}, Pro at ${TICKETCORD_PRO_EUROS}, and Enterprise at ${TICKETCORD_ENTERPRISE_EUROS} a month, with lower yearly prices.`,
         },
         {
