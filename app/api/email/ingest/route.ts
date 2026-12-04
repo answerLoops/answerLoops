@@ -11,11 +11,12 @@ import { processCommunityMessage } from '@/lib/ingest/pipeline'
 import { recordCustomerReply, getTicketById, updateTicketAIDraftStatus } from '@/lib/db/queries/tickets'
 import { createNotification } from '@/lib/db/queries/notifications'
 import {
-  recordInboundEmail,
+  claimInboundEmail,
+  releaseInboundEmail,
   updateEmailMessageStatus,
   setEmailMessageTicket,
   findTicketByMessageIds,
-  countRecentOutboundToSender,
+  countRecentAutomatedRepliesTo,
   markStatusByProviderMessageId,
   type EmailMessageStatus,
 } from '@/lib/db/queries/email-messages'
@@ -39,8 +40,65 @@ import { parseSender } from '@/lib/email/parse-sender'
 
 const MOD = 'api/email/ingest'
 const MAX_BODY_BYTES = 2_000_000
-const REPLY_THROTTLE_WINDOW_MS = 60 * 60 * 1000
-const REPLY_THROTTLE_MAX = 5
+// Backstop for a mail loop that slips past header detection: once
+// answerLoops has automatically answered this many of a sender's emails
+// within the window, a new email from them still becomes a ticket but is held for a
+// person instead of being answered again.
+const AUTOMATED_REPLY_WINDOW_MS = 60 * 60 * 1000
+const AUTOMATED_REPLY_MAX = 5
+
+type EmailIntegration = NonNullable<Awaited<ReturnType<typeof getIntegration>>>
+
+/** The addresses an email was sent to: its To, Cc and Bcc recipients, lower-cased, without duplicates. */
+function recipientAddresses(event: Record<string, unknown>): string[] {
+  const addresses = new Set<string>()
+  for (const field of ['to', 'cc', 'bcc']) {
+    const value = event[field]
+    const entries = Array.isArray(value) ? value : typeof value === 'string' && value ? [value] : []
+    for (const entry of entries) {
+      const { email } = parseSender(String(entry))
+      if (email.includes('@')) addresses.add(email)
+    }
+  }
+  return [...addresses]
+}
+
+/**
+ * Which workspaces an email is for, from every address it was sent to. A
+ * workspace receives it when one of the recipients is on a domain it has
+ * verified, so a customer who writes to someone else and copies the support
+ * address still reaches support. Each workspace gets the email once, with
+ * the first of its addresses as the recipient.
+ */
+async function resolveRecipientWorkspaces(recipients: string[]): Promise<{ orgId: number; recipient: string }[]> {
+  const routes: { orgId: number; recipient: string }[] = []
+  const lookedUp = new Map<string, number | null>()
+  for (const recipient of recipients) {
+    const recipientDomain = recipient.split('@').pop()!.toLowerCase()
+    if (!lookedUp.has(recipientDomain)) {
+      // A platform domain never routes to a single workspace.
+      const domain = isReservedPlatformDomain(recipientDomain) ? null : await getEmailDomainByDomain(recipientDomain)
+      lookedUp.set(recipientDomain, domain && domain.status === 'verified' ? domain.org_id : null)
+    }
+    const orgId = lookedUp.get(recipientDomain)
+    if (orgId != null && !routes.some((r) => r.orgId === orgId)) routes.push({ orgId, recipient })
+  }
+  return routes
+}
+
+/**
+ * One answer for the provider when an email went to several workspaces: a
+ * failure wins, so the provider retries. A workspace that already finished
+ * the email treats the retry as a duplicate and does nothing.
+ */
+function combineResponses(responses: Response[]): Response {
+  return (
+    responses.find((r) => r.status >= 500) ??
+    responses.find((r) => r.status === 429) ??
+    responses.find((r) => !r.ok) ??
+    Response.json({ ok: true })
+  )
+}
 
 // Resend's outbound delivery-status webhooks reference their own internal id
 // (not our RFC Message-ID) — that's why outbound sends persist provider_message_id.
@@ -71,11 +129,6 @@ export async function POST(req: NextRequest) {
   const svixSignature = req.headers.get('svix-signature')
   const isResendWebhook = !!(resendSecret && svixId && svixSignature)
 
-  let orgId: number
-  let integration: Awaited<ReturnType<typeof getIntegration>>
-  let data: Record<string, unknown>
-  let headersRaw: unknown
-
   if (isResendWebhook) {
     // Counted in bytes as the body streams, not trusted from Content-Length.
     const rawBody = await readBodyCapped(req, MAX_BODY_BYTES)
@@ -104,13 +157,9 @@ export async function POST(req: NextRequest) {
 
     if (eventType !== 'email.received') return Response.json({ ok: true })
 
-    const recipientList = Array.isArray(eventData['to']) ? eventData['to'].map(String) : []
-    const recipient = recipientList[0] ?? ''
-    const recipientDomain = recipient.includes('@') ? recipient.split('@').pop()!.toLowerCase() : ''
-    // A platform domain never routes to a single workspace.
-    const domain = recipientDomain && !isReservedPlatformDomain(recipientDomain) ? await getEmailDomainByDomain(recipientDomain) : null
-    if (!domain || domain.status !== 'verified') {
-      logger.warn('received email has no verified answerLoops domain', { module: MOD, recipientDomain })
+    const routes = await resolveRecipientWorkspaces(recipientAddresses(eventData))
+    if (routes.length === 0) {
+      logger.warn('received email has no verified answerLoops domain among its recipients', { module: MOD })
       return Response.json({ ok: true })
     }
 
@@ -130,10 +179,7 @@ export async function POST(req: NextRequest) {
       return new Response('Unable to retrieve received email', { status: 502 })
     }
 
-    orgId = domain.org_id
-    integration = await getIntegration(orgId, 'email')
-    if (!integration || integration.enabled !== 1) return Response.json({ ok: true })
-    data = {
+    const data: Record<string, unknown> = {
       from: received.from,
       to: received.to,
       subject: received.subject,
@@ -142,7 +188,15 @@ export async function POST(req: NextRequest) {
       message_id: received.message_id,
       headers: received.headers ?? {},
     }
-    headersRaw = received.headers ?? {}
+    const headersRaw = received.headers ?? {}
+
+    const responses: Response[] = []
+    for (const route of routes) {
+      const integration = await getIntegration(route.orgId, 'email')
+      if (!integration || integration.enabled !== 1) continue
+      responses.push(await ingestForWorkspace({ orgId: route.orgId, integration, data, headersRaw, toAddress: route.recipient }))
+    }
+    return combineResponses(responses)
   } else {
     // Legacy BYO-provider path: shared secret header (SendGrid, Mailgun, Postmark, etc).
     const secret = req.headers.get('x-email-webhook-secret')
@@ -155,9 +209,10 @@ export async function POST(req: NextRequest) {
       logger.warn('email ingest secret did not match any org', { module: MOD })
       return new Response('Unauthorized', { status: 401 })
     }
-    integration = matched
-    orgId = integration.org_id
+    const integration = matched
+    const orgId = integration.org_id
 
+    let data: Record<string, unknown>
     const ct = req.headers.get('content-type') ?? ''
     const bytes = await readBodyBytesCapped(req, MAX_BODY_BYTES)
     if (bytes === null) {
@@ -177,8 +232,28 @@ export async function POST(req: NextRequest) {
         return new Response('Bad Request', { status: 400 })
       }
     }
-    headersRaw = extractHeaderPairs(data)
+    const rawTo = data['to'] ?? data['To'] ?? ''
+    const firstTo = Array.isArray(rawTo) ? String(rawTo[0] ?? '') : String(rawTo)
+    const toAddress = firstTo ? parseSender(firstTo).email : ''
+    return ingestForWorkspace({ orgId, integration, data, headersRaw: extractHeaderPairs(data), toAddress })
   }
+}
+
+/**
+ * Turns one received email into a ticket (or a reply on one) for one
+ * workspace. The email is claimed before any work starts and only marked
+ * finished at the end. If anything fails part way, the claim is released and
+ * the provider is told to retry, so the email is processed again instead of
+ * being lost.
+ */
+async function ingestForWorkspace(input: {
+  orgId: number
+  integration: EmailIntegration
+  data: Record<string, unknown>
+  headersRaw: unknown
+  toAddress: string
+}): Promise<Response> {
+  const { orgId, integration, data, headersRaw, toAddress } = input
 
   // Per-org rate limit — a compromised/misbehaving upstream account shouldn't
   // be able to burn this org's LLM spend or bury the ticket queue.
@@ -189,8 +264,6 @@ export async function POST(req: NextRequest) {
   }
 
   const rawFrom = String(data['from'] ?? data['From'] ?? '')
-  const rawTo = data['to'] ?? data['To'] ?? ''
-  const toAddress = Array.isArray(rawTo) ? String(rawTo[0] ?? '') : String(rawTo)
   const subject = String(data['subject'] ?? data['Subject'] ?? '(no subject)')
   const rawText = String(data['text'] ?? data['Text'] ?? data['plain'] ?? '')
   const rawHtml = String(data['html'] ?? data['Html'] ?? '')
@@ -212,29 +285,13 @@ export async function POST(req: NextRequest) {
   const inReplyToHeader = headers.get('in-reply-to')
   const referencesHeader = headers.get('references')
 
-  // --- Guard chain: loop detection first — never persist/reply to a loop. ---
   const loopReason = detectAutoResponse(headers, senderEmail)
-  if (loopReason) {
-    logger.info('inbound email rejected: loop guard', { module: MOD, orgId, senderEmail, reason: loopReason })
-    const rec = await recordInboundEmail({
-      orgId,
-      rfcMessageId,
-      inReplyTo: inReplyToHeader,
-      references: referencesHeader,
-      fromAddr: senderEmail,
-      toAddr: toAddress || undefined,
-      subject,
-      rawPayload: compactRawPayload(data, headersRaw),
-    })
-    if (rec) await updateEmailMessageStatus(rec.id, 'rejected_loop')
-    return Response.json({ ok: true })
-  }
-
   const spamVerdict = extractSpamVerdict(headers, data)
 
   // Idempotency gate — must happen before any expensive work. A provider
-  // retry lands here and is dropped by the unique constraint on rfc_message_id.
-  const recorded = await recordInboundEmail({
+  // retry of a finished message gets null here and is dropped; a retry of one
+  // that failed part way gets it back and finishes it.
+  const claimed = await claimInboundEmail({
     orgId,
     rfcMessageId,
     inReplyTo: inReplyToHeader,
@@ -245,14 +302,61 @@ export async function POST(req: NextRequest) {
     spamVerdict,
     rawPayload: compactRawPayload(data, headersRaw),
   })
-  if (!recorded) {
+  if (!claimed) {
     logger.debug('duplicate inbound email — already recorded', { module: MOD, orgId, rfcMessageId })
+    return Response.json({ ok: true })
+  }
+
+  try {
+    return await processClaimedEmail({
+      orgId, integration, data, headersRaw, emailId: claimed.id, rfcMessageId,
+      inReplyToHeader, referencesHeader, senderName, senderEmail, subject, rawText, rawHtml,
+      loopReason, spamVerdict,
+    })
+  } catch (error) {
+    logger.error('inbound email processing failed — left for the provider to retry', { module: MOD, orgId, rfcMessageId, error })
+    try {
+      await releaseInboundEmail(claimed.id)
+    } catch (releaseError) {
+      // The claim goes stale on its own, so a later retry still picks it up.
+      logger.error('could not release the inbound email claim', { module: MOD, orgId, rfcMessageId, error: releaseError })
+    }
+    return new Response('Processing failed', { status: 500 })
+  }
+}
+
+async function processClaimedEmail(input: {
+  orgId: number
+  integration: EmailIntegration
+  data: Record<string, unknown>
+  headersRaw: unknown
+  emailId: number
+  rfcMessageId: string
+  inReplyToHeader: string | null
+  referencesHeader: string | null
+  senderName: string
+  senderEmail: string
+  subject: string
+  rawText: string
+  rawHtml: string
+  loopReason: string | null
+  spamVerdict: string | null
+}): Promise<Response> {
+  const {
+    orgId, integration, data, headersRaw, emailId, rfcMessageId, inReplyToHeader, referencesHeader,
+    senderName, senderEmail, subject, rawText, rawHtml, loopReason, spamVerdict,
+  } = input
+
+  // Loop detection first — never reply to a loop.
+  if (loopReason) {
+    logger.info('inbound email rejected: loop guard', { module: MOD, orgId, senderEmail, reason: loopReason })
+    await updateEmailMessageStatus(emailId, 'rejected_loop')
     return Response.json({ ok: true })
   }
 
   if (spamVerdict) {
     logger.info('inbound email rejected: spam', { module: MOD, orgId, senderEmail, spamVerdict })
-    await updateEmailMessageStatus(recorded.id, 'rejected_spam')
+    await updateEmailMessageStatus(emailId, 'rejected_spam')
     return Response.json({ ok: true })
   }
 
@@ -261,24 +365,9 @@ export async function POST(req: NextRequest) {
     const allowed = allowedSenders.some((s) => senderEmail === s || senderEmail.endsWith(`@${s}`))
     if (!allowed) {
       logger.debug('email from non-monitored sender — skipping', { module: MOD, orgId, senderEmail })
-      await updateEmailMessageStatus(recorded.id, 'rejected_filter')
+      await updateEmailMessageStatus(emailId, 'rejected_filter')
       return Response.json({ ok: true })
     }
-  }
-
-  // Backstop throttle: cap automated replies to a single sender per window,
-  // in case a loop slips past header-based detection.
-  const sinceIso = new Date(Date.now() - REPLY_THROTTLE_WINDOW_MS).toISOString()
-  const recentReplies = await countRecentOutboundToSender(orgId, senderEmail, sinceIso)
-  if (recentReplies >= REPLY_THROTTLE_MAX) {
-    logger.warn('reply throttle exceeded — dropping to avoid mail loop', {
-      module: MOD,
-      orgId,
-      senderEmail,
-      recentReplies,
-    })
-    await updateEmailMessageStatus(recorded.id, 'rejected_filter')
-    return Response.json({ ok: true })
   }
 
   const bodyText = rawText.trim() ? rawText : rawHtml ? htmlToText(rawHtml) : ''
@@ -286,7 +375,7 @@ export async function POST(req: NextRequest) {
   const content = subject !== '(no subject)' ? `${subject}\n\n${cleanText}` : cleanText
 
   if (content.trim().length < 10) {
-    await updateEmailMessageStatus(recorded.id, 'processed')
+    await updateEmailMessageStatus(emailId, 'processed')
     return Response.json({ ok: true })
   }
 
@@ -314,8 +403,8 @@ export async function POST(req: NextRequest) {
       messageId: rfcMessageId,
     })
     if (stored !== null) {
-      await setEmailMessageTicket(recorded.id, existingTicketId)
-      await updateEmailMessageStatus(recorded.id, 'processed')
+      await setEmailMessageTicket(emailId, existingTicketId)
+      await updateEmailMessageStatus(emailId, 'processed')
       if (stored) await notifyTicketActivity({
         ticket: existingTicket,
         authorName: senderName,
@@ -326,6 +415,12 @@ export async function POST(req: NextRequest) {
       return Response.json({ ok: true })
     }
   }
+
+  // A new conversation can be answered automatically, so the loop backstop
+  // applies here: past the limit the ticket is still created, but held.
+  const sinceIso = new Date(Date.now() - AUTOMATED_REPLY_WINDOW_MS).toISOString()
+  const recentAutomatedReplies = await countRecentAutomatedRepliesTo(orgId, senderEmail, sinceIso)
+  const replyLimitReached = recentAutomatedReplies >= AUTOMATED_REPLY_MAX
 
   logger.info('email ingest received', { module: MOD, orgId, senderEmail, subject })
 
@@ -341,9 +436,11 @@ export async function POST(req: NextRequest) {
     orgId
   )
 
-  if (!senderCheck.verified && !result.duplicate) {
-    // The ticket is held for a person before any answer is drafted or sent:
-    // the enrichment job runs after this response and stops on this status.
+  // The ticket is held for a person before any answer is drafted or sent: the
+  // enrichment job runs after this response and stops on this status. A
+  // duplicate result here is this same email, created by an earlier delivery
+  // that failed before it finished, so the hold still applies.
+  if (!senderCheck.verified) {
     await updateTicketAIDraftStatus(result.ticket_id, 'needs_human', undefined, 'unverified_sender')
     await createNotification(
       'new_question',
@@ -352,10 +449,25 @@ export async function POST(req: NextRequest) {
       orgId
     )
     logger.info('inbound email held for review: sender not verified', { module: MOD, orgId, ticketId: result.ticket_id, source: senderCheck.source })
+  } else if (replyLimitReached) {
+    await updateTicketAIDraftStatus(result.ticket_id, 'needs_human', undefined, 'reply_limit_reached')
+    await createNotification(
+      'new_question',
+      `Email from ${senderEmail} is waiting for review: answerLoops already answered ${recentAutomatedReplies} emails from this sender automatically in the last hour`,
+      result.ticket_id,
+      orgId
+    )
+    logger.warn('inbound email held for review: automated reply limit reached', {
+      module: MOD,
+      orgId,
+      senderEmail,
+      ticketId: result.ticket_id,
+      recentAutomatedReplies,
+    })
   }
 
-  await setEmailMessageTicket(recorded.id, result.ticket_id)
-  await updateEmailMessageStatus(recorded.id, 'processed')
+  await setEmailMessageTicket(emailId, result.ticket_id)
+  await updateEmailMessageStatus(emailId, 'processed')
 
   return Response.json({ ok: true })
 }

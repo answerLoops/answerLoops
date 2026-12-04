@@ -16,7 +16,7 @@ icon: Mail
     text: 'Your managed email service notifies answerLoops the moment a message arrives, and answerLoops retrieves the full message. There is no inbox polling.',
   }}
   steps={[
-    { title: 'Filter and thread', text: 'Spam, automatic replies, no-reply senders, and senders outside your Allowed senders list are skipped. A customer reply to an existing conversation is added to that ticket for your team instead of triggering a new answer.' },
+    { title: 'Filter and thread', text: 'Spam, automatic replies, no-reply senders, and senders outside your Allowed senders list are skipped. Mail counts as yours when any recipient, including Cc, is on your verified domain. A customer reply to an existing conversation is added to that ticket for your team instead of triggering a new answer.' },
     { title: 'Find the answer', text: 'answerLoops searches your knowledge base for what is relevant to the question and drafts an answer grounded in it.' },
     { title: 'Review confidence', text: 'A separate AI reviews the draft and scores how confident it is. Your confidence threshold, 0.8 by default, decides which path the answer takes.' },
   ]}
@@ -74,7 +74,7 @@ Click **Check verification status** after DNS propagation. Once the domain is ve
 support@yourdomain.com
 ```
 
-The managed email service delivers signed received-mail events to `POST https://yourapp.com/api/email/ingest`. answerLoops verifies the event, resolves the organization from the recipient domain, retrieves the full message, and sends it through the normal ticket pipeline.
+The managed email service delivers signed received-mail events to `POST https://yourapp.com/api/email/ingest`. answerLoops verifies the event, resolves the organization from the domains of the To, Cc and Bcc recipients, retrieves the full message, and sends it through the normal ticket pipeline.
 
 <Note>
   Full self-hosting details, including a deeper reliability writeup (loop detection, idempotency, spam handling) live on the [Email Channel Setup](/docs/self-hosting/email-channel) page.
@@ -112,10 +112,16 @@ If the consent screen completes but the settings page does not show the mailbox 
 
 If the connection is ever revoked (password change, admin revocation, long inactivity), answerLoops detects it the next time it tries to send, emails your org's admins the same day with a reconnect link, and falls replies back to the platform default in the meantime — nothing is silently dropped. The Email card shows a distinct "connection lost — reconnect" state until you reconnect.
 
+A brief problem on the provider's side, such as an outage or a network error while renewing access, does not disconnect the mailbox. That reply goes out from the platform default, and the next one tries your mailbox again. When your provider issues a new refresh token, answerLoops stores it, so the connection keeps working without you reconnecting.
+
+If your mailbox provider accepts a reply but never confirms it was sent, answerLoops does not resend it from another address, because the customer could get it twice. It reports the reply as not sent instead, so someone on your team can check whether it arrived.
+
+Every reply carries a `Reply-To` header set to the address the customer originally wrote to, so their answer comes back into answerLoops even when the reply went out from your connected mailbox or the platform default. It is left off when that address is the sending address itself.
+
 Removing the connection reverts sending to the platform default.
 
 <Note>
-  Outlook-sent replies thread slightly differently than platform- or Gmail-sent ones in the customer's own mail client — Microsoft Graph's sending API can't carry a `References` header the way the other paths can, so only partial thread context (`In-Reply-To`) comes through. answerLoops's own internal ticket-threading is unaffected either way.
+  Outlook-sent replies go out in a single send request using only the `Mail.Send` permission, and carry `In-Reply-To` and `References` so the customer's reply lands in the same ticket. If Outlook refuses those headers for a message, the reply still goes out without them, and the customer's mail client may show a little less thread context.
 </Note>
 
 ---

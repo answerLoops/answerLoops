@@ -50,7 +50,8 @@ async function dispatch(
     if (!ticket) return null
     return postReplyToGithub(ticket, content, orgId)
   }
-  return postReply(channelId, content, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
+  // Everything this file posts is sent by answerLoops itself.
+  return postReply(channelId, content, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId, true)
 }
 
 // After answerLoops posts a reply to a ticket's channel: remember the message
