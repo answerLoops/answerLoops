@@ -5,6 +5,7 @@ import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
 import { PLANS } from '@/lib/billing/plans'
 import { formatPrice } from '@/lib/marketing/pricing'
+import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What Fin lists on fin.ai/pricing, read November 17, 2026. Kept as numbers so
 // the example below is arithmetic rather than a retyped total.
@@ -17,7 +18,7 @@ const standard = PLANS.standard
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Intercom Fin Alternative: answerLoops vs Intercom Fin',
+  title: 'Intercom Fin Alternatives: answerLoops vs Intercom Fin',
   description:
     'Intercom Fin vs answerLoops: compare cost per answered question, channels, the helpdesk you already use, and whether you want to run it yourself (AGPL-3.0).',
   path: '/vs/intercom',
@@ -43,7 +44,7 @@ export default function Page() {
         },
         {
           feature: 'Pricing model',
-          us: 'Flat monthly plan, with an estimated number of AI replies included based on the pricing tier.',
+          us: OUR_PRICING_MODEL,
           them: `Fin lists ${formatPrice(FIN_CENTS_PER_OUTCOME)} per outcome: a resolution, or a handoff you configure Fin to make. One outcome is billed per conversation, and Fin lists no setup or platform fees.`,
         },
         {
@@ -68,7 +69,7 @@ export default function Page() {
         },
       ]}
       bestFor={{
-        us: 'You want documentation-based answers across community channels, a flat monthly price instead of a per-resolution charge, control over automatic replies, and the option to operate the AGPL-3.0 application yourself.',
+        us: 'You want documentation-based answers across community channels, a monthly workspace price instead of a per-resolution charge, control over automatic replies, and the option to operate the AGPL-3.0 application yourself.',
         them: 'You need a helpdesk and AI customer agent together, want to add Fin to an existing helpdesk, or prefer to pay only when Fin resolves a conversation.',
       }}
       featuredAlternatives={['zendesk-ai', 'pylon', 'plain', 'chatbase']}
@@ -84,7 +85,7 @@ export default function Page() {
         },
         {
           question: 'Is answerLoops priced per seat?',
-          answer: `No. answerLoops plans are a flat monthly price per workspace, starting at ${formatPrice(standard.priceMonthly)} a month, and the price depends on how many AI replies you need rather than how many people are on your team.`,
+          answer: `No. ${OUR_PER_SEAT_ANSWER}`,
         },
         {
           question: 'Can I self-host an Intercom Fin alternative?',

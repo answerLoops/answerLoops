@@ -5,6 +5,7 @@ import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
 import { PLANS } from '@/lib/billing/plans'
 import { formatPrice } from '@/lib/marketing/pricing'
+import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What Olark lists on olark.com/pricing, read December 3, 2026.
 const OLARK_AI_AGENT_ANNUAL_DOLLARS = 400
@@ -16,7 +17,7 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'Olark Alternatives: answerLoops vs Olark',
   description:
-    'Looking for an Olark alternative? Compare answerLoops and Olark on where customers ask, flat vs per-agent pricing, AI handoff, and self-hosting.',
+    'Looking for an Olark alternative? Compare answerLoops and Olark on where customers ask, per-workspace vs per-agent pricing, AI handoff, and self-hosting.',
   path: '/vs/olark',
 })
 export default function Page() {
@@ -50,7 +51,7 @@ export default function Page() {
         },
         {
           feature: 'Pricing model',
-          us: `Flat monthly plan per workspace: ${formatPrice(standard.priceMonthly)} for an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies, or ${formatPrice(pro.priceMonthly)} for ${(pro.deflectionsPerMonth ?? 0).toLocaleString('en-US')}. No per-seat charge.`,
+          us: OUR_PRICING_MODEL,
           them: `The AI Website Agent is $${OLARK_AI_AGENT_ANNUAL_DOLLARS} a month billed annually, with one human seat included and more at $${OLARK_SEAT_DOLLARS} per agent per month. Live chat without AI is $${OLARK_SEAT_DOLLARS} per agent per month, and custom packages are quoted.`,
         },
         {
@@ -77,7 +78,7 @@ export default function Page() {
         },
         {
           question: 'Is answerLoops priced per agent like Olark?',
-          answer: `No. Olark charges $${OLARK_SEAT_DOLLARS} per human agent a month beyond the seat its AI plan includes. answerLoops plans are a flat monthly price per workspace, starting at ${formatPrice(standard.priceMonthly)} a month, and the price depends on how many AI replies you need rather than how many people are on your team.`,
+          answer: `No. Olark charges $${OLARK_SEAT_DOLLARS} per human agent a month beyond the seat its AI plan includes. ${OUR_PER_SEAT_ANSWER}`,
         },
         {
           question: 'How does Olark’s AI agent pricing compare?',

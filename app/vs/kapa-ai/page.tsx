@@ -5,6 +5,7 @@ import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
 import { PLANS } from '@/lib/billing/plans'
 import { formatPrice } from '@/lib/marketing/pricing'
+import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // kapa.ai/pricing, read December 3, 2026, publishes no prices. It says Growth
 // is a platform fee plus a committed monthly answer volume, with overages at
@@ -17,7 +18,7 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'Kapa.ai Alternatives: answerLoops vs Kapa.ai',
   description:
-    'Looking for a Kapa.ai alternative? Compare answerLoops and Kapa.ai on channels, per-answer vs flat pricing, published prices, and self-hosting.',
+    'Looking for a Kapa.ai alternative? Compare answerLoops and Kapa.ai on channels, per-answer vs workspace pricing, published prices, and self-hosting.',
   path: '/vs/kapa-ai',
 })
 export default function Page() {
@@ -46,7 +47,7 @@ export default function Page() {
         },
         {
           feature: 'Pricing model',
-          us: `Flat monthly plan per workspace: ${formatPrice(standard.priceMonthly)} for an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies, or ${formatPrice(pro.priceMonthly)} for ${(pro.deflectionsPerMonth ?? 0).toLocaleString('en-US')}. No per-seat charge.`,
+          us: OUR_PRICING_MODEL,
           them: 'Per answer, with unlimited seats. Kapa’s pricing page publishes no prices: Growth is a platform fee plus a monthly answer volume you commit to, with overages at the same rate, and Enterprise is by demo. Starter is free for 14 days.',
         },
         {
@@ -72,7 +73,7 @@ export default function Page() {
         },
         {
           question: 'Is answerLoops priced per seat?',
-          answer: `No. answerLoops plans are a flat monthly price per workspace, starting at ${formatPrice(standard.priceMonthly)} a month, and the price depends on how many AI replies you need rather than how many people are on your team.`,
+          answer: `No. ${OUR_PER_SEAT_ANSWER}`,
         },
         {
           question: 'Can I self-host a Kapa.ai alternative?',

@@ -5,6 +5,7 @@ import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
 import { PLANS } from '@/lib/billing/plans'
 import { formatPrice } from '@/lib/marketing/pricing'
+import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // Khoros publishes no prices: khoros.com/pricing redirects to khoros.ai/pricing,
 // which (read December 3, 2026) lists no plans or prices, only demo requests.
@@ -46,7 +47,7 @@ export default function Page() {
         },
         {
           feature: 'Pricing model',
-          us: `Flat monthly plan per workspace: ${formatPrice(standard.priceMonthly)} for an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies, or ${formatPrice(pro.priceMonthly)} for ${(pro.deflectionsPerMonth ?? 0).toLocaleString('en-US')}. No per-seat charge.`,
+          us: OUR_PRICING_MODEL,
           them: 'Pricing on request. Khoros’s pricing page lists no plans or prices and asks you to request a demo.',
         },
         {
@@ -72,7 +73,7 @@ export default function Page() {
         },
         {
           question: 'Is answerLoops priced per seat?',
-          answer: `No. answerLoops plans are a flat monthly price per workspace, starting at ${formatPrice(standard.priceMonthly)} a month, and the price depends on how many AI replies you need rather than how many people are on your team.`,
+          answer: `No. ${OUR_PER_SEAT_ANSWER}`,
         },
         {
           question: 'Can I self-host a Khoros alternative?',

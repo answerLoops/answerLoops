@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
 import { PLANS } from '@/lib/billing/plans'
-import { formatPrice } from '@/lib/marketing/pricing'
+import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What HelpCrunch lists on helpcrunch.com/pricing.html, read December 3, 2026.
 // Basic and Pro are shown for one team member; "annual" is billed yearly.
@@ -23,7 +23,7 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'HelpCrunch Alternatives: answerLoops vs HelpCrunch',
   description:
-    'Looking for a HelpCrunch alternative? Compare answerLoops and HelpCrunch on channels, per-member vs flat pricing, AI conversation limits, and self-hosting.',
+    'Looking for a HelpCrunch alternative? Compare answerLoops and HelpCrunch on channels, per-member vs workspace pricing, AI conversation limits, and self-hosting.',
   path: '/vs/helpcrunch',
 })
 export default function Page() {
@@ -47,7 +47,7 @@ export default function Page() {
         },
         {
           feature: 'Pricing model',
-          us: `Flat monthly plan per workspace: ${formatPrice(standard.priceMonthly)} for an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies, or ${formatPrice(pro.priceMonthly)} for ${(pro.deflectionsPerMonth ?? 0).toLocaleString('en-US')}. No per-seat charge.`,
+          us: OUR_PRICING_MODEL,
           them: `Priced by team members and email volume: Basic at $${HELPCRUNCH_BASIC_MONTHLY_DOLLARS} a month and Pro at $${HELPCRUNCH_PRO_MONTHLY_DOLLARS} for one team member ($${HELPCRUNCH_BASIC_ANNUAL_DOLLARS} and $${HELPCRUNCH_PRO_ANNUAL_DOLLARS} billed yearly). Unlimited, with unlimited team members, is $${HELPCRUNCH_UNLIMITED_MONTHLY_DOLLARS} a month ($${HELPCRUNCH_UNLIMITED_ANNUAL_DOLLARS} billed yearly).`,
         },
         {
@@ -84,7 +84,7 @@ export default function Page() {
         },
         {
           question: 'Is answerLoops priced per seat like HelpCrunch?',
-          answer: `No. HelpCrunch’s Basic and Pro plans are priced by the number of team members. answerLoops plans are a flat monthly price per workspace, starting at ${formatPrice(standard.priceMonthly)} a month, and the price depends on how many AI replies you need.`,
+          answer: `No. HelpCrunch’s Basic and Pro plans are priced by the number of team members. ${OUR_PER_SEAT_ANSWER}`,
         },
         {
           question: 'How many AI answers are included?',

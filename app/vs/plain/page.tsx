@@ -3,8 +3,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
-import { PLANS } from '@/lib/billing/plans'
-import { formatPrice } from '@/lib/marketing/pricing'
+import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What Plain lists on plain.com/pricing, read December 3, 2026.
 const PLAIN_FOUNDATION_ANNUAL_DOLLARS = 45
@@ -15,13 +14,11 @@ const PLAIN_FOUNDATION_CREDITS = 1000
 const PLAIN_HORIZON_CREDITS = 2500
 const PLAIN_CREDITS_PER_RESOLUTION = 100
 
-const { standard, pro } = PLANS
-
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'Plain Alternatives: answerLoops vs Plain',
   description:
-    'Looking for a Plain alternative? Compare answerLoops and Plain on channels, per-user vs flat pricing, AI credits, and self-hosting, plus Plain vs Pylon.',
+    'Looking for a Plain alternative? Compare answerLoops and Plain on channels, per-user vs workspace pricing, AI credits, and self-hosting, plus Plain vs Pylon.',
   path: '/vs/plain',
 })
 export default function Page() {
@@ -45,7 +42,7 @@ export default function Page() {
         },
         {
           feature: 'Pricing model',
-          us: `Flat monthly plan per workspace: ${formatPrice(standard.priceMonthly)} for an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies, or ${formatPrice(pro.priceMonthly)} for ${(pro.deflectionsPerMonth ?? 0).toLocaleString('en-US')}. No per-seat charge.`,
+          us: OUR_PRICING_MODEL,
           them: `Per user per month: Foundation at $${PLAIN_FOUNDATION_ANNUAL_DOLLARS} billed annually ($${PLAIN_FOUNDATION_MONTHLY_DOLLARS} monthly) and Horizon at $${PLAIN_HORIZON_ANNUAL_DOLLARS} billed annually ($${PLAIN_HORIZON_MONTHLY_DOLLARS} monthly), with Frontier quoted.`,
         },
         {
@@ -87,7 +84,7 @@ export default function Page() {
         },
         {
           question: 'Is answerLoops priced per user like Plain?',
-          answer: `No. answerLoops plans are a flat monthly price per workspace, starting at ${formatPrice(standard.priceMonthly)} a month, and the price depends on how many AI replies you need rather than how many people are on your team.`,
+          answer: `No. ${OUR_PER_SEAT_ANSWER}`,
         },
         {
           question: 'Can I self-host a Plain alternative?',

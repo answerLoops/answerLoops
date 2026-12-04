@@ -5,6 +5,7 @@ import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
 import { PLANS } from '@/lib/billing/plans'
 import { formatPrice } from '@/lib/marketing/pricing'
+import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What Bettermode lists on bettermode.com/pricing, read December 3, 2026.
 // Monthly-equivalent prices: "annual" is billed yearly, "monthly" billed monthly.
@@ -16,7 +17,7 @@ const BETTERMODE_TOGGY_CORE_DOLLARS = 750
 const BETTERMODE_TOGGY_CORE_CREDITS = 2000
 const BETTERMODE_TOGGY_EXTRA_CREDIT_CENTS = 30
 
-const { standard, pro } = PLANS
+const { standard } = PLANS
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
@@ -46,8 +47,8 @@ export default function Page() {
         },
         {
           feature: 'Pricing model',
-          us: `Flat monthly plan per workspace: ${formatPrice(standard.priceMonthly)} for an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies, or ${formatPrice(pro.priceMonthly)} for ${(pro.deflectionsPerMonth ?? 0).toLocaleString('en-US')}. No per-seat charge.`,
-          them: `Flat platform price with member and collaborator limits: Starter at $${BETTERMODE_STARTER_ANNUAL_DOLLARS} a month billed yearly ($${BETTERMODE_STARTER_MONTHLY_DOLLARS} billed monthly), Growth at $${BETTERMODE_GROWTH_ANNUAL_DOLLARS.toLocaleString('en-US')} billed yearly ($${BETTERMODE_GROWTH_MONTHLY_DOLLARS.toLocaleString('en-US')} billed monthly), and Premium quoted by sales.`,
+          us: OUR_PRICING_MODEL,
+          them: `Platform price with member and collaborator limits: Starter at $${BETTERMODE_STARTER_ANNUAL_DOLLARS} a month billed yearly ($${BETTERMODE_STARTER_MONTHLY_DOLLARS} billed monthly), Growth at $${BETTERMODE_GROWTH_ANNUAL_DOLLARS.toLocaleString('en-US')} billed yearly ($${BETTERMODE_GROWTH_MONTHLY_DOLLARS.toLocaleString('en-US')} billed monthly), and Premium quoted by sales.`,
         },
         {
           feature: 'AI usage',
@@ -82,7 +83,7 @@ export default function Page() {
         },
         {
           question: 'Is answerLoops priced per seat?',
-          answer: `No. answerLoops plans are a flat monthly price per workspace, starting at ${formatPrice(standard.priceMonthly)} a month, and the price depends on how many AI replies you need rather than how many people are on your team.`,
+          answer: `No. ${OUR_PER_SEAT_ANSWER}`,
         },
         {
           question: 'Can I self-host a Bettermode alternative?',
