@@ -141,6 +141,10 @@ const GROUPS = [
       ['Chatbase', '/vs/chatbase'],
       ['Pylon', '/vs/pylon'],
       ['Plain', '/vs/plain'],
+      ['TicketCord', '/vs/ticketcord'],
+      ['respond.io', '/vs/respond-io'],
+      ['Ada', '/vs/ada'],
+      ['Forethought', '/vs/forethought'],
     ],
   },
   {

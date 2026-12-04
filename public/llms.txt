@@ -88,8 +88,10 @@ Every new hosted account gets one 14-day trial with every feature included and n
 - /support-example: https://answerloops.com/support-example
 - /support-workflow: https://answerloops.com/support-workflow
 - Terms of service: https://answerloops.com/terms
+- answerLoops vs Ada: https://answerloops.com/vs/ada
 - answerLoops vs Bettermode: https://answerloops.com/vs/bettermode
 - answerLoops vs Chatbase: https://answerloops.com/vs/chatbase
+- answerLoops vs Forethought: https://answerloops.com/vs/forethought
 - answerLoops vs HelpCrunch: https://answerloops.com/vs/helpcrunch
 - answerLoops vs Intercom Fin: https://answerloops.com/vs/intercom
 - answerLoops vs Kapa.ai: https://answerloops.com/vs/kapa-ai
@@ -97,6 +99,8 @@ Every new hosted account gets one 14-day trial with every feature included and n
 - answerLoops vs Olark: https://answerloops.com/vs/olark
 - answerLoops vs Plain: https://answerloops.com/vs/plain
 - answerLoops vs Pylon: https://answerloops.com/vs/pylon
+- answerLoops vs respond.io: https://answerloops.com/vs/respond-io
+- answerLoops vs TicketCord: https://answerloops.com/vs/ticketcord
 - answerLoops vs Zendesk AI: https://answerloops.com/vs/zendesk-ai
 <!-- END GENERATED PUBLIC LINKS -->
 - Documentation: https://answerloops.com/docs

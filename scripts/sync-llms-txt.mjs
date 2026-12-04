@@ -29,8 +29,10 @@ const LABELS = {
   '/changelog': 'Changelog',
   '/privacy': 'Privacy policy',
   '/terms': 'Terms of service',
+  '/vs/ada': 'answerLoops vs Ada',
   '/vs/bettermode': 'answerLoops vs Bettermode',
   '/vs/chatbase': 'answerLoops vs Chatbase',
+  '/vs/forethought': 'answerLoops vs Forethought',
   '/vs/helpcrunch': 'answerLoops vs HelpCrunch',
   '/vs/intercom': 'answerLoops vs Intercom Fin',
   '/vs/kapa-ai': 'answerLoops vs Kapa.ai',
@@ -38,6 +40,8 @@ const LABELS = {
   '/vs/olark': 'answerLoops vs Olark',
   '/vs/plain': 'answerLoops vs Plain',
   '/vs/pylon': 'answerLoops vs Pylon',
+  '/vs/respond-io': 'answerLoops vs respond.io',
+  '/vs/ticketcord': 'answerLoops vs TicketCord',
   '/vs/zendesk-ai': 'answerLoops vs Zendesk AI',
 }
 
