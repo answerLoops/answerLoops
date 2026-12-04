@@ -71,6 +71,27 @@ export default function Page() {
         us: 'You want documentation-based answers across community channels, a flat monthly price instead of a per-resolution charge, control over automatic replies, and the option to operate the AGPL-3.0 application yourself.',
         them: 'You need a helpdesk and AI customer agent together, want to add Fin to an existing helpdesk, or prefer to pay only when Fin resolves a conversation.',
       }}
+      featuredAlternatives={['zendesk-ai', 'pylon', 'plain', 'chatbase']}
+      faq={[
+        {
+          question: 'What is the best Intercom Fin alternative for community support?',
+          answer:
+            'If your customers ask questions in Discord, Discourse, Circle, Slack, GitHub, or Telegram, answerLoops answers them there from your documentation, has a second AI check each draft, and sends anything it can’t answer to a shared ticket queue. Fin is built around Intercom’s helpdesk and its chat, email, voice, and social channels.',
+        },
+        {
+          question: 'How does Fin’s per-outcome pricing compare with answerLoops?',
+          answer: `Fin lists ${formatPrice(FIN_CENTS_PER_OUTCOME)} per outcome, so ${EXAMPLE_ANSWERED_QUESTIONS} resolutions a month come to ${formatPrice(EXAMPLE_ANSWERED_QUESTIONS * FIN_CENTS_PER_OUTCOME)} before any helpdesk seats. answerLoops Standard is ${formatPrice(standard.priceMonthly)} a month for an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies. AI replies are not the same as confirmed resolutions, so compare them with your own volumes.`,
+        },
+        {
+          question: 'Is answerLoops priced per seat?',
+          answer: `No. answerLoops plans are a flat monthly price per workspace, starting at ${formatPrice(standard.priceMonthly)} a month, and the price depends on how many AI replies you need rather than how many people are on your team.`,
+        },
+        {
+          question: 'Can I self-host an Intercom Fin alternative?',
+          answer:
+            'Yes. answerLoops is open source under AGPL-3.0, so you can run the full application on your own infrastructure with your own AI provider, or use a managed plan instead.',
+        },
+      ]}
     />
   )
 }
