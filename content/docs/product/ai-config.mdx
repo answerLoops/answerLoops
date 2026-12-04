@@ -161,7 +161,7 @@ To run a model on your own hardware, follow the [Ollama guide](/docs/integration
 **Reset to platform default** deletes your workspace's AI settings. A hosted workspace falls back to included usage (or, once the limit is reached, to no AI until next month). A self-hosted deployment falls back to its configured server-default chat provider and matching environment key.
 
 <Callout type="info">
-  If your embedding model changes, either because you switch it here or because answerLoops changes the included one, your knowledge base is re-embedded in the background from what you already added. Search keeps working throughout, and you do not need to re-upload anything.
+  If your embedding model changes, either because you switch it here or because answerLoops changes the included one, your knowledge base is re-embedded in the background from what you already added. Search keeps working throughout, and you do not need to re-upload anything. When the switch is complete, your [canary questions](/docs/product/knowledge-base#canary-questions) are checked against the new embeddings.
 </Callout>
 
 ## Where to go next

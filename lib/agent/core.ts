@@ -4,6 +4,7 @@ import { chatModel, DEFAULT_CHAT_MODEL, NoAIProviderConfiguredError } from '@/li
 import { aiUnavailableMessage } from '@/lib/ai/errors'
 import { embedText } from '@/lib/ai/embed'
 import { searchArticles, getKBContext } from '@/lib/db/queries/kb'
+import { ANSWER_CONTEXT_ARTICLES } from '@/lib/kb/answer-context'
 import { referenceMessage } from '@/lib/ai/reference-block'
 import { getLatestFAQ } from '@/lib/db/queries/faq'
 import { getTickets, encodeTicketCursor, decodeTicketCursor } from '@/lib/db/queries/tickets'
@@ -306,7 +307,7 @@ export async function generateAnswerCore(
   const answerId = newAnswerId()
   try {
     const vector = await embedText(question, orgId)
-    const priorAnswers = await getKBContext(vector, 3, orgId)
+    const priorAnswers = await getKBContext(vector, ANSWER_CONTEXT_ARTICLES, orgId)
     groundingContext = priorAnswers
     gradingSources = priorAnswers.map((p) => ({ question: p.summary, answer: p.answer }))
     // Knowledge base text goes in a user message ahead of the question, never

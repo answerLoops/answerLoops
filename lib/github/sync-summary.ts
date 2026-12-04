@@ -61,3 +61,12 @@ export function describeRepoSync(result: RepoSyncResult, discussions: number | n
   for (const folder of result.missingFolders) line += `. ${missingFolderLine(folder)}`
   return line
 }
+
+/**
+ * Whether a repository files sync changed what the knowledge base holds: any
+ * file added, updated or removed, or, for a full rebuild, any file synced.
+ */
+export function repoSyncChanged(result: RepoSyncResult): boolean {
+  if (result.updated === undefined) return result.synced > 0
+  return result.updated + (result.added ?? 0) + (result.removed ?? 0) > 0
+}

@@ -10,7 +10,9 @@ import { KbSyncUserError, KbSyncLeaseLostError, KB_SYNC_GENERIC_FAILURE } from '
 import { throttleProgress } from '@/lib/kb-sync/progress'
 import { getRepoById } from '@/lib/db/queries/github'
 import { syncNotionToKB } from '@/lib/notion/kb-sync'
-import { syncRepoToKB, syncDiscussionsToKB, describeRepoSync } from '@/lib/github/kb-sync'
+import { syncRepoToKB, syncDiscussionsToKB, describeRepoSync, repoSyncChanged } from '@/lib/github/kb-sync'
+import { runCanaries } from '@/lib/kb/canary-runner'
+import { canarySummaryLine } from '@/lib/kb/canary'
 import { NoAIProviderConfiguredError } from '@/lib/ai/models'
 import { aiUnavailableMessage } from '@/lib/ai/errors'
 import { isPlatformBotRequest } from '@/lib/http/bearer-auth'
@@ -83,10 +85,14 @@ export async function POST(request: Request) {
   try {
     let syncedCount = 0
     let detail = ''
+    // Whether this run changed what the knowledge base holds; only then are
+    // the workspace's canary questions re-checked.
+    let changed = false
 
     if (job.kind === 'notion') {
       const res = await syncNotionToKB(job.org_id, { onProgress: progress })
       syncedCount = res.synced
+      changed = res.changed
       const notes: string[] = []
       if (res.truncated) notes.push('the knowledge-base article cap was hit')
       if (res.pagesCapped) notes.push('the page limit was hit')
@@ -109,6 +115,7 @@ export async function POST(request: Request) {
           guard: (tx) => assertKbSyncJobOwned(tx, jobId, attempt),
         })
         syncedCount = docs.chunks
+        changed = repoSyncChanged(docs.result)
         detail = describeRepoSync(docs.result, null)
       } else {
         // Sequential: both paths read-modify-write the repo's kbChunkCount.
@@ -123,12 +130,23 @@ export async function POST(request: Request) {
           onProgress: (d, t) => progress(filesTotal + d, filesTotal + t),
         })
         syncedCount = docs.chunks + discussions
+        // The Discussions pass rebuilds its articles every run.
+        changed = repoSyncChanged(docs.result) || discussions > 0
         detail = describeRepoSync(docs.result, discussions)
       }
     } else {
       throw new Error(`unknown kb sync job kind: ${job.kind}`)
     }
 
+    if (leaseLost) throw new KbSyncLeaseLostError(jobId)
+    // The new content is live, and the job is still ours (the heartbeat keeps
+    // running), so the canaries check what customers now get, and their result
+    // joins the sync's one-line summary. runCanaries never throws, so the sync
+    // is recorded as it went whatever happens here.
+    if (changed) {
+      const canaryLine = canarySummaryLine(await runCanaries(job.org_id, { trigger: 'sync', syncJobId: jobId }))
+      if (canaryLine) detail = `${detail}. ${canaryLine}`
+    }
     if (leaseLost) throw new KbSyncLeaseLostError(jobId)
     const recorded = await finishKbSyncJob(jobId, attempt, { status: 'succeeded', detail, syncedCount }, FOLLOW_UP_DELAY_MS)
     if (!recorded) {

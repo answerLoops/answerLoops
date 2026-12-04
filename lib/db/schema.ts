@@ -586,6 +586,72 @@ export const kbSyncJobs = pgTable(
   ]
 )
 
+// Canary questions (#712, drizzle/0102): questions a workspace pins with the
+// phrases their answer material must and must not contain, re-checked after
+// every sync, after an embedding change, and on demand (lib/kb/canary-runner.ts).
+export const kbCanaryQuestions = pgTable(
+  'kb_canary_questions',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    question: text('question').notNull(),
+    mustInclude: jsonb('must_include').$type<string[]>().notNull().default([]),
+    mustNotInclude: jsonb('must_not_include').$type<string[]>().notNull().default([]),
+    note: text('note'),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_kb_canary_questions_org').on(t.orgId, t.id)]
+)
+
+export const kbCanaryRuns = pgTable(
+  'kb_canary_runs',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    trigger: text('trigger').$type<'sync' | 'embedding_change' | 'manual'>().notNull(),
+    syncJobId: integer('sync_job_id').references(() => kbSyncJobs.id, { onDelete: 'set null' }),
+    status: text('status').$type<'running' | 'completed' | 'skipped' | 'failed'>().notNull().default('running'),
+    skipReason: text('skip_reason'),
+    total: integer('total').notNull().default(0),
+    passed: integer('passed').notNull().default(0),
+    failed: integer('failed').notNull().default(0),
+    errored: integer('errored').notNull().default(0),
+    startedBy: integer('started_by').references(() => users.id, { onDelete: 'set null' }),
+    startedAt: timestamp('started_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true, mode: 'string' }),
+  },
+  (t) => [
+    index('idx_kb_canary_runs_org').on(t.orgId, t.id),
+    uniqueIndex('kb_canary_runs_one_running').on(t.orgId).where(sql`status = 'running'`),
+  ]
+)
+
+export interface CanaryStaleHit {
+  phrase: string
+  articleId: number
+}
+
+export const kbCanaryResults = pgTable(
+  'kb_canary_results',
+  {
+    id: serial('id').primaryKey(),
+    runId: integer('run_id').notNull().references(() => kbCanaryRuns.id, { onDelete: 'cascade' }),
+    canaryId: integer('canary_id').notNull().references(() => kbCanaryQuestions.id, { onDelete: 'cascade' }),
+    orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    outcome: text('outcome').$type<'pass' | 'fail' | 'error'>().notNull(),
+    missing: jsonb('missing').$type<string[]>().notNull().default([]),
+    stale: jsonb('stale').$type<CanaryStaleHit[]>().notNull().default([]),
+    articleIds: jsonb('article_ids').$type<number[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('kb_canary_results_run_id_canary_id_key').on(t.runId, t.canaryId),
+    index('idx_kb_canary_results_canary').on(t.canaryId, t.runId),
+  ]
+)
+
 // A connected Notion workspace, one row per org. The pasted internal
 // integration token is encrypted at rest (lib/crypto/tokens.ts). Notion has no
 // app-private-key path like GitHub, so the token must be persisted. Not read by
