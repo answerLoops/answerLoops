@@ -200,23 +200,23 @@ describe('widget chat route: genui tools are grounded in the same context block 
     },
   ]
 
-  it('registers exactly the ten display-only tools and the knowledge-base search', async () => {
+  it('registers exactly the twelve display-only tools and the knowledge-base search', async () => {
     const res = await callRoute('tools question')
     await drain(res)
     expect(Object.keys(h.agentConfigs[0].tools).sort()).toEqual(
-      ['search_knowledge_base', 'show_callout', 'show_checklist', 'show_choices', 'show_code_snippet', 'show_comparison', 'show_contact_options', 'show_key_facts', 'show_link_card', 'show_steps', 'show_timeline'].sort()
+      ['search_knowledge_base', 'show_callout', 'show_checklist', 'show_choices', 'show_code_snippet', 'show_comparison', 'show_contact_options', 'show_diagram', 'show_key_facts', 'show_link_card', 'show_steps', 'show_table', 'show_timeline'].sort()
     )
   })
 
   describe('follow-up suggestions', () => {
-    const TEN = ['search_knowledge_base', 'show_callout', 'show_checklist', 'show_choices', 'show_code_snippet', 'show_comparison', 'show_contact_options', 'show_key_facts', 'show_link_card', 'show_steps', 'show_timeline']
+    const TWELVE = ['search_knowledge_base', 'show_callout', 'show_checklist', 'show_choices', 'show_code_snippet', 'show_comparison', 'show_contact_options', 'show_diagram', 'show_key_facts', 'show_link_card', 'show_steps', 'show_table', 'show_timeline']
 
-    it('on a plan that includes them, adds the eleventh tool and tells the assistant about it', async () => {
+    it('on a plan that includes them, adds the thirteenth tool and tells the assistant about it', async () => {
       h.orgHasFeature.mockResolvedValue(true)
       const res = await callRoute('follow ups on')
       await drain(res)
       const config = h.agentConfigs[0]
-      expect(Object.keys(config.tools).sort()).toEqual([...TEN, 'show_follow_ups'].sort())
+      expect(Object.keys(config.tools).sort()).toEqual([...TWELVE, 'show_follow_ups'].sort())
       expect(config.instructions).toContain('show_follow_ups')
       expect(h.orgHasFeature).toHaveBeenCalledWith(77, 'white_label_widget')
     })
