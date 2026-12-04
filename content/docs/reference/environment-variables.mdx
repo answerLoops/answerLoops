@@ -173,7 +173,7 @@ Optional, and mainly for self-hosted instances. Each sets one of AI Chat's [rate
 | Variable | Description |
 |---|---|
 | `RESEND_API_KEY` | Resend API key for outbound transactional email and the email ingest channel |
-| `RESEND_FROM` | Default sender address for transactional email, e.g. `support@answerloops.com` |
+| `RESEND_FROM` | Default sender address for transactional email (notifications, invitations, account and trial emails), e.g. `support@answerloops.com`. Every one of these emails is sent with both an HTML and a plain-text version |
 | `RESEND_NEWSLETTER_FROM` | Sender address for blog newsletter signup confirmations (can match `RESEND_FROM`) |
 | `RESEND_WEBHOOK_SECRET` | Required for inbound email through Resend, and for bounce and complaint tracking. Signing secret (`whsec_...`) of your Resend webhook. Without it, Resend's events are not accepted; outbound replies still send |
 | `EMAIL_TRUSTED_AUTHSERV_IDS` | Optional. Comma-separated host names of the mail servers that receive your inbound email, as they appear at the start of their `Authentication-Results` header (for example `mx.google.com`). When set, answerLoops reads sender checks only from those servers. Leave it unset unless you run your own inbound mail |
