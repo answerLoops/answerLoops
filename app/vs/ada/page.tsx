@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'Ada Alternatives: answerLoops vs Ada',
   description:
-    'Looking for an Ada alternative? Compare an enterprise AI customer service agent sold by demo with published, workspace-priced AI answers for community channels, plus Ada vs Zendesk.',
+    'Ada alternative: compare an enterprise AI agent sold by demo with published plans for AI answers in community channels, plus how Ada compares with Zendesk.',
   path: '/vs/ada',
 })
 export default function Page() {

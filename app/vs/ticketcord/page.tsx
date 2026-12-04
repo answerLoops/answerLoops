@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'TicketCord Alternatives: answerLoops vs TicketCord',
   description:
-    'Looking for a TicketCord alternative? Compare Discord AI answers, which plans include AI drafts, knowledge sources, confidence thresholds, and escalation to your team.',
+    'TicketCord alternative: compare Discord AI answers, which plans include AI drafts, knowledge sources, and the confidence rules for escalating to staff.',
   path: '/vs/ticketcord',
 })
 export default function Page() {
