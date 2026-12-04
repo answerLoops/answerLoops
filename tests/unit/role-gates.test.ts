@@ -106,6 +106,23 @@ const form = (o: Record<string, string>) => {
   return f
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/actions/invitations')
+await import('@/lib/actions/sla')
+await import('@/lib/actions/roi')
+await import('@/lib/actions/notion')
+await import('@/lib/actions/onboarding')
+await import('@/lib/actions/ingest-url')
+await import('@/lib/actions/feedback')
+await import('@/app/api/integrations/route')
+await import('@/app/api/team/invites/route')
+await import('@/app/api/discord/guilds/route')
+await import('@/app/api/billing/portal/route')
+await import('@/app/api/billing/checkout/route')
+
 beforeEach(() => {
   vi.clearAllMocks()
   h.dbRows.length = 0

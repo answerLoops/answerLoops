@@ -94,6 +94,13 @@ async function callRoute(query = 'how do I reset my password?') {
 
 const textDelta = (text: string) => ({ type: 'text-delta', payload: { id: 't1', text }, runId: 'r', from: 'AGENT' })
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/api/widget/chat/route')
+await import('@/lib/widget/embed-cache')
+
 beforeEach(async () => {
   vi.clearAllMocks()
   h.agentConfigs.length = 0

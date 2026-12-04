@@ -33,6 +33,13 @@ function withEnv(vars: Partial<Record<(typeof ENV_KEYS)[number], string>>) {
   }
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/email/gmail')
+await import('@/lib/db/queries/email-oauth')
+
 describe('lib/email/gmail.ts', () => {
   beforeEach(() => {
     vi.clearAllMocks()

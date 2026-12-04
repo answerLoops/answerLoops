@@ -53,6 +53,12 @@ const existing = (over: Record<string, unknown> = {}) => ({
   platform: 'circle', org_id: 6, bot_token: 'stored-api-token', bot_secret: 'saved-webhook-token', team_id: 'https://community.example', ...over,
 })
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/actions/integrations')
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.unstubAllEnvs()

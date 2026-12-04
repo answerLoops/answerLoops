@@ -14,6 +14,13 @@ function readSrc(relPath: string): string {
   return fs.readFileSync(absPath, 'utf-8')
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('../../lib/email/outlook')
+await import('../../lib/db/queries/email-oauth')
+
 describe('outlook OAuth + send wrapper (lib/email/outlook.ts)', () => {
   it('exports buildOutlookAuthUrl, exchangeOutlookCode, getValidOutlookAccessToken, sendOutlook, revokeOutlookToken', async () => {
     const mod = await import('../../lib/email/outlook')

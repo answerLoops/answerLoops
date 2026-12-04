@@ -3,6 +3,15 @@ import { describe, it, expect } from 'vitest'
 // Schema-level assertions for columns added on feat/email-channel.
 // Imports lib/db/schema — no DB connection needed.
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('../../lib/db/schema')
+await import('../../lib/db/queries/orgs')
+await import('../../lib/db/queries/integrations')
+await import('../../lib/db/queries/tickets')
+
 describe('orgs table: ROI config columns', () => {
   it('orgs table defines roiMinutesPerTicket', async () => {
     const { orgs } = await import('../../lib/db/schema')

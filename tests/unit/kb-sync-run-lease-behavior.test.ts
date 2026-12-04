@@ -41,6 +41,12 @@ const run = async () => {
 }
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/api/kb/sync-jobs/run/route')
+
 beforeEach(() => {
   vi.clearAllMocks()
   h.getKbSyncJob.mockResolvedValue({ id: 5, status: 'running', attempts: 2, kind: 'notion', org_id: 7, repo_id: null })

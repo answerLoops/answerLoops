@@ -50,6 +50,13 @@ function ingestResponse() {
   return { ok: true, json: async () => ({ ok: true, ticket_id: 1 }) } as Response
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('drizzle-orm/pg-proxy')
+await import('@/lib/slack/poller')
+
 beforeEach(() => {
   calls.length = 0
   rowsFor.cursorRows = []

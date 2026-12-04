@@ -51,6 +51,12 @@ function formWith(mode: unknown): FormData {
   return fd
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/actions/widget')
+
 beforeEach(() => {
   vi.clearAllMocks()
   h.ensureWidgetToken.mockResolvedValue({ token: 'a'.repeat(48), expiresAt: '2099-01-01T00:00:00.000Z' })

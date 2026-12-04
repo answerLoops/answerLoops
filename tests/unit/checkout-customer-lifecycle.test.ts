@@ -28,6 +28,12 @@ vi.mock('@/lib/db/drizzle', () => {
 const FIXED_NOW = 1_700_000_000_000 // bucket 5666666
 const EXPECTED_BUCKET_KEY = 'checkout:42:standard:monthly:5666666'
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/billing/checkout')
+
 beforeEach(() => {
   vi.resetModules()
   vi.useFakeTimers()

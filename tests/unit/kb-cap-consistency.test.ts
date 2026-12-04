@@ -92,6 +92,15 @@ vi.mock('@/lib/db/drizzle', () => {
   }
 })
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/db/queries/kb')
+await import('@/lib/db/queries/kb-article-cap')
+await import('@/lib/agent/core')
+await import('@/lib/ai/reference-block')
+
 describe('createArticle with an article limit', () => {
   const input = { question: 'q', answer: 'a', embedding: [0.1, 0.2], model: 'm' }
 

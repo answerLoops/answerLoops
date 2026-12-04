@@ -76,6 +76,13 @@ async function run(orgId = 7, opts?: { onProgress?: (d: number, t: number) => vo
   return syncNotionToKB(orgId, opts)
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/notion/kb-sync')
+await import('@/lib/kb-sync/errors')
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.resetModules()
