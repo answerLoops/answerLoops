@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { getDb } from '../drizzle'
-import { aiAssessments } from '../schema'
+import { aiAssessments, type AssessmentHeldReason } from '../schema'
 import type { AIAssessment } from '@/types'
 
 type Writer = Pick<ReturnType<typeof getDb>, 'insert'>
@@ -13,6 +13,7 @@ function toAssessment(row: typeof aiAssessments.$inferSelect): AIAssessment {
     auto_deflected: row.autoDeflected as 0 | 1,
     reasoning: row.reasoning,
     model: row.model,
+    held_reason: row.heldReason ?? null,
     created_at: row.createdAt,
   }
 }
@@ -25,6 +26,8 @@ export async function saveAssessment(
     autoDeflected: boolean
     reasoning: string
     model: string
+    /** Why a confident answer was held although the channel's switch was on; omit or null otherwise. */
+    heldReason?: AssessmentHeldReason | null
   },
   db: Writer = getDb()
 ): Promise<void> {
@@ -37,6 +40,7 @@ export async function saveAssessment(
       autoDeflected: input.autoDeflected ? 1 : 0,
       reasoning: input.reasoning,
       model: input.model,
+      heldReason: input.heldReason ?? null,
     })
     .onConflictDoUpdate({
       target: aiAssessments.ticketId,
@@ -46,6 +50,7 @@ export async function saveAssessment(
         autoDeflected: input.autoDeflected ? 1 : 0,
         reasoning: input.reasoning,
         model: input.model,
+        heldReason: input.heldReason ?? null,
       },
     })
 }

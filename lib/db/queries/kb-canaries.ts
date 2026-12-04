@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm'
 import { getDb } from '../drizzle'
-import { kbArticles, kbCanaryQuestions, kbCanaryResults, kbCanaryRuns, type CanaryStaleHit } from '../schema'
-import { MAX_CANARIES_PER_ORG, type CanaryInput } from '@/lib/kb/canary'
+import { kbArticles, kbCanaryQuestions, kbCanaryResults, kbCanaryRuns, orgs, type CanaryStaleHit } from '../schema'
+import { MAX_CANARIES_PER_ORG, nextDriftState, type CanaryDriftState, type CanaryInput } from '@/lib/kb/canary'
 
 // Serialises canary creation per workspace so two requests can't both pass the cap.
 const CANARY_CAP_LOCK_CLASS = 8461
@@ -23,6 +23,7 @@ export interface CanaryRow {
   note: string | null
   createdAt: string
   updatedAt: string
+  driftState: CanaryDriftState
 }
 
 export interface CanaryLastResult {
@@ -57,6 +58,7 @@ const canaryColumns = {
   note: kbCanaryQuestions.note,
   createdAt: kbCanaryQuestions.createdAt,
   updatedAt: kbCanaryQuestions.updatedAt,
+  driftState: kbCanaryQuestions.driftState,
 }
 
 const runColumns = {
@@ -163,11 +165,15 @@ export async function createCanaryWithinCap(
   })
 }
 
-/** Replaces a canary's fields. Null when it doesn't exist in this workspace. */
+/**
+ * Replaces a canary's fields. Null when it doesn't exist in this workspace.
+ * An edited canary is checking something new, so it has to pass again before
+ * a failure counts as drift.
+ */
 export async function updateCanary(orgId: number, id: number, input: CanaryInput): Promise<CanaryRow | null> {
   const [row] = await getDb()
     .update(kbCanaryQuestions)
-    .set({ ...input, updatedAt: sql`now()` })
+    .set({ ...input, driftState: 'new', updatedAt: sql`now()` })
     .where(and(eq(kbCanaryQuestions.id, id), eq(kbCanaryQuestions.orgId, orgId)))
     .returning(canaryColumns)
   return row ?? null
@@ -293,4 +299,79 @@ export async function getCanaryArticleTitles(orgId: number, ids: number[]): Prom
     .from(kbArticles)
     .where(and(eq(kbArticles.orgId, orgId), inArray(kbArticles.id, unique)))
   return Object.fromEntries(rows.map((r) => [r.id, r.question]))
+}
+
+/**
+ * Moves one canary's alert state after a judged result (see nextDriftState)
+ * and returns whether this call raised the drift alert. The update only
+ * applies while the canary still has the state and the edit time the check
+ * started from, so a canary edited during the run is left alone and two
+ * checks can never both claim the same alert.
+ */
+export async function applyCanaryDrift(
+  orgId: number,
+  canary: Pick<CanaryRow, 'id' | 'driftState' | 'updatedAt'>,
+  outcome: CanaryOutcome,
+  automatic: boolean
+): Promise<boolean> {
+  const next = nextDriftState(canary.driftState, outcome, automatic)
+  if (next.state === canary.driftState) return false
+  const rows = await getDb()
+    .update(kbCanaryQuestions)
+    .set({ driftState: next.state })
+    .where(
+      and(
+        eq(kbCanaryQuestions.id, canary.id),
+        eq(kbCanaryQuestions.orgId, orgId),
+        eq(kbCanaryQuestions.driftState, canary.driftState),
+        sql`${kbCanaryQuestions.updatedAt} = ${canary.updatedAt}::timestamptz`
+      )
+    )
+    .returning({ id: kbCanaryQuestions.id })
+  return next.alert && rows.length > 0
+}
+
+/** Whether the workspace holds automatic replies while a canary question fails. */
+export async function getCanaryHoldSetting(orgId: number): Promise<boolean> {
+  const [row] = await getDb().select({ on: orgs.canaryHoldsAutoReplies }).from(orgs).where(eq(orgs.id, orgId))
+  return row?.on ?? false
+}
+
+export async function setCanaryHoldSetting(orgId: number, on: boolean): Promise<void> {
+  await getDb().update(orgs).set({ canaryHoldsAutoReplies: on }).where(eq(orgs.id, orgId))
+}
+
+/**
+ * The canaries whose latest result is a failure that still applies (recorded
+ * after the canary's last edit). A result that could not be checked does not
+ * count.
+ */
+const failingNow = (orgId: number) => sql`
+  SELECT 1
+  FROM kb_canary_questions q
+  JOIN LATERAL (
+    SELECT r.outcome, r.created_at
+    FROM kb_canary_results r
+    WHERE r.canary_id = q.id
+    ORDER BY r.run_id DESC
+    LIMIT 1
+  ) latest ON true
+  WHERE q.org_id = ${orgId}
+    AND latest.outcome = 'fail'
+    AND latest.created_at >= q.updated_at
+`
+
+/**
+ * Whether automatic replies are being held right now: the workspace switched
+ * the hold on and at least one canary question is failing. One query, run
+ * once per ticket on the reply path.
+ */
+export async function canaryHoldActive(orgId: number): Promise<boolean> {
+  const rows = await getDb().execute(sql`
+    SELECT (o.canary_holds_auto_replies AND EXISTS (${failingNow(orgId)})) AS held
+    FROM orgs o
+    WHERE o.id = ${orgId}
+  `)
+  const first = (rows as unknown as { held: boolean | null }[])[0]
+  return first?.held === true
 }

@@ -51,7 +51,7 @@ A full machine-readable spec is published at both `/openapi.json` and `/api/v1/a
 
 ## Node / TypeScript SDK
 
-For Node and browser callers, [`@answerloops/agent-sdk`](https://www.npmjs.com/package/@answerloops/agent-sdk) is a typed client over these same five endpoints — no need to hand-roll `fetch` calls or generate a client from the OpenAPI spec yourself.
+For Node and browser callers, [`@answerloops/agent-sdk`](https://www.npmjs.com/package/@answerloops/agent-sdk) is a typed client over these same endpoints — no need to hand-roll `fetch` calls or generate a client from the OpenAPI spec yourself.
 
 ```bash
 npm install @answerloops/agent-sdk
@@ -73,7 +73,7 @@ Every key carries a set of least-privilege scopes. Each operation requires exact
 
 | Scope | Grants | Operations |
 |---|---|---|
-| `kb:read` | Search the knowledge base | `GET /api/v1/agent/kb/search`, MCP `search_kb` |
+| `kb:read` | Search the knowledge base and read canary question results | `GET /api/v1/agent/kb/search`, `GET /api/v1/agent/kb/canaries`, MCP `search_kb`, MCP `get_canaries` |
 | `faq:read` | Read the latest published FAQ digest | `GET /api/v1/agent/faq`, MCP `get_faq` |
 | `tickets:read` | List support tickets | `GET /api/v1/agent/tickets`, MCP `get_tickets` |
 | `tickets:write` | Open tickets on behalf of a user | `POST /api/v1/agent/tickets`, MCP `create_ticket` |
@@ -90,6 +90,7 @@ All paths below are relative to your base URL: `https://answerloops.com` on the 
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/v1/agent/kb/search` | Semantic search over published KB articles |
+| `GET` | `/api/v1/agent/kb/canaries` | List canary questions and each one's latest result |
 | `GET` | `/api/v1/agent/faq` | Fetch the most recently published FAQ digest |
 | `GET` | `/api/v1/agent/tickets` | List tickets, optionally filtered |
 | `POST` | `/api/v1/agent/tickets` | Open a new ticket — runs the same AI triage pipeline as every other channel |
@@ -107,6 +108,41 @@ curl -H "Authorization: Bearer al_live_..." \
 ```json
 { "results": [{ "question": "...", "answer": "...", "score": 0.91 }] }
 ```
+
+### GET /api/v1/agent/kb/canaries
+
+```bash
+curl -H "Authorization: Bearer al_live_..." \
+  https://your-instance.example.com/api/v1/agent/kb/canaries
+```
+
+No parameters. Returns the workspace's [canary questions](/docs/product/knowledge-base#canary-questions) and each one's latest result. After a docs change and its sync, every canary should be `passing`.
+
+```json
+{
+  "summary": { "total": 2, "passing": 1, "failing": 1, "could_not_check": 0, "not_checked": 0, "edited": 0 },
+  "latest_run": { "trigger": "sync", "status": "completed", "skip_reason": null, "total": 2, "passed": 1, "failed": 1, "errored": 0, "started_at": "...", "finished_at": "..." },
+  "canaries": [
+    {
+      "id": 4,
+      "question": "How long do refunds take?",
+      "must_include": ["14 days"],
+      "must_not_include": ["30 days"],
+      "note": null,
+      "status": "failing",
+      "last_result": {
+        "outcome": "fail",
+        "checked_at": "...",
+        "missing": [],
+        "stale": [{ "phrase": "30 days", "article_id": 81, "article_title": "Refund policy" }],
+        "article_ids": [81, 12]
+      }
+    }
+  ]
+}
+```
+
+`status` is `passing`, `failing`, `could_not_check`, `not_checked`, or `edited` (the canary changed after its last check). In the SDK, this is `client.getCanaries()`.
 
 ### GET /api/v1/agent/faq
 

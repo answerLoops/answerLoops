@@ -165,7 +165,7 @@ export interface RepoSyncResult {
 export interface Notification {
   id: number
   ticket_id: number | null
-  type: 'new_question' | 'sla_breach' | 'ai_draft_ready' | 'ticket_activity'
+  type: 'new_question' | 'sla_breach' | 'ai_draft_ready' | 'ticket_activity' | 'kb_canary_failing'
   message: string
   read: 0 | 1
   created_at: string
@@ -186,6 +186,8 @@ export interface AIAssessment {
   auto_deflected: 0 | 1
   reasoning: string | null
   model: string | null
+  /** Why a confident answer was held although the channel would have sent it ('canary_failing'), or null. */
+  held_reason: 'canary_failing' | null
   created_at: string
 }
 

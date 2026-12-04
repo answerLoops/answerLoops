@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
   recordCanaryResult: vi.fn(),
   finishCanaryRun: vi.fn(),
   pruneCanaryRuns: vi.fn(),
+  applyCanaryDrift: vi.fn(),
+  alertCanaryDrift: vi.fn(),
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }))
 
@@ -27,7 +29,9 @@ vi.mock('@/lib/db/queries/kb-canaries', () => ({
   recordCanaryResult: h.recordCanaryResult,
   finishCanaryRun: h.finishCanaryRun,
   pruneCanaryRuns: h.pruneCanaryRuns,
+  applyCanaryDrift: h.applyCanaryDrift,
 }))
+vi.mock('@/lib/kb/canary-alerts', () => ({ alertCanaryDrift: h.alertCanaryDrift }))
 vi.mock('@/lib/logger', () => ({ logger: h.logger }))
 
 import { runCanaries } from '@/lib/kb/canary-runner'
@@ -43,6 +47,7 @@ const canary = (id: number, question: string, mustInclude: string[] = [], mustNo
   note: null,
   createdAt: '2026-12-01T00:00:00Z',
   updatedAt: '2026-12-01T00:00:00Z',
+  driftState: 'passing' as const,
 })
 
 const article = (articleId: number, summary: string, answer: string) => ({ articleId, summary, answer })
@@ -59,6 +64,8 @@ beforeEach(() => {
   h.recordCanaryResult.mockResolvedValue(undefined)
   h.finishCanaryRun.mockResolvedValue(undefined)
   h.pruneCanaryRuns.mockResolvedValue(undefined)
+  h.applyCanaryDrift.mockResolvedValue(false)
+  h.alertCanaryDrift.mockResolvedValue(undefined)
 })
 
 describe('runCanaries — nothing to do', () => {
@@ -314,5 +321,132 @@ describe('runCanaries — errors', () => {
     expect(await runCanaries(ORG, { trigger: 'manual' })).toMatchObject({ status: 'failed', runId: RUN })
     expect(h.finishCanaryRun).toHaveBeenCalledWith(RUN, ORG, expect.objectContaining({ status: 'failed' }))
     expect(h.embedText).not.toHaveBeenCalled()
+  })
+})
+
+describe('runCanaries — drift alerts', () => {
+  // Canary 1 fails (stale phrase), canary 2 passes, canary 3 fails (missing).
+  const three = () => [
+    canary(1, 'How long do refunds take?', ['14 days'], ['30 days']),
+    canary(2, 'Do you support SSO?', ['SAML']),
+    canary(3, 'Where is the API key?', ['Settings']),
+  ]
+  const retrieval = async (vector: number[]) => {
+    if (vector[0] === 'How long do refunds take?'.length) return [article(10, 'Refunds', 'Paid within 14 days, or 30 days for wire.')]
+    if (vector[0] === 'Do you support SSO?'.length) return [article(20, 'SSO', 'SAML on every plan.')]
+    return [article(30, 'Keys', 'Open the console.')]
+  }
+  // Mirrors the real rule closely enough to drive the runner: a failure from
+  // 'passing' on an automatic check claims the alert.
+  const claimOnFail = async (_org: number, c: { driftState: string }, outcome: string, automatic: boolean) =>
+    c.driftState === 'passing' && outcome === 'fail' && automatic
+
+  beforeEach(() => {
+    h.listCanaries.mockResolvedValue(three())
+    h.getKBContext.mockImplementation(retrieval)
+  })
+
+  it('applies the drift rule to every judged canary with its outcome, as automatic for a sync', async () => {
+    await runCanaries(ORG, { trigger: 'sync', syncJobId: 3 })
+    expect(h.applyCanaryDrift).toHaveBeenCalledTimes(3)
+    const [c1, c2, c3] = three()
+    expect(h.applyCanaryDrift).toHaveBeenCalledWith(ORG, c1, 'fail', true)
+    expect(h.applyCanaryDrift).toHaveBeenCalledWith(ORG, c2, 'pass', true)
+    expect(h.applyCanaryDrift).toHaveBeenCalledWith(ORG, c3, 'fail', true)
+  })
+
+  it('treats an embedding change as automatic and a manual run as not', async () => {
+    await runCanaries(ORG, { trigger: 'embedding_change' })
+    expect(h.applyCanaryDrift.mock.calls.every((c) => c[3] === true)).toBe(true)
+    h.applyCanaryDrift.mockClear()
+    await runCanaries(ORG, { trigger: 'manual', startedBy: 9 })
+    expect(h.applyCanaryDrift).toHaveBeenCalledTimes(3)
+    expect(h.applyCanaryDrift.mock.calls.every((c) => c[3] === false)).toBe(true)
+  })
+
+  it('alerts once, after the run, with every canary that drifted and why', async () => {
+    h.applyCanaryDrift.mockImplementation(claimOnFail)
+    const summary = await runCanaries(ORG, { trigger: 'sync', syncJobId: 3 })
+    expect(summary).toMatchObject({ status: 'completed', passed: 1, failed: 2 })
+    expect(h.alertCanaryDrift).toHaveBeenCalledExactlyOnceWith(ORG, [
+      { canaryId: 1, question: 'How long do refunds take?', missing: [], stale: [{ phrase: '30 days', articleId: 10 }] },
+      { canaryId: 3, question: 'Where is the API key?', missing: ['Settings'], stale: [] },
+    ])
+    expect(h.alertCanaryDrift.mock.invocationCallOrder[0]).toBeGreaterThan(h.finishCanaryRun.mock.invocationCallOrder[0])
+  })
+
+  it('a manual run never alerts, even when canaries that were passing now fail', async () => {
+    h.applyCanaryDrift.mockImplementation(claimOnFail)
+    await runCanaries(ORG, { trigger: 'manual', startedBy: 9 })
+    expect(h.alertCanaryDrift).toHaveBeenCalledExactlyOnceWith(ORG, [])
+  })
+
+  it('leaves out a canary whose alert another check already claimed', async () => {
+    h.applyCanaryDrift.mockImplementation(async (_o: number, c: { id: number }, outcome: string) => outcome === 'fail' && c.id === 3)
+    await runCanaries(ORG, { trigger: 'sync' })
+    expect(h.alertCanaryDrift.mock.calls[0][1].map((d: { canaryId: number }) => d.canaryId)).toEqual([3])
+  })
+
+  it('leaves the drift state of a canary that could not be checked alone, and never alerts for it', async () => {
+    h.applyCanaryDrift.mockImplementation(claimOnFail)
+    h.embedText.mockImplementation(async (q: string) => {
+      if (q === 'Do you support SSO?') throw new Error('provider timed out')
+      return vectorFor(q)
+    })
+    h.listCanaries.mockResolvedValue([canary(2, 'Do you support SSO?', ['SAML'])])
+    await runCanaries(ORG, { trigger: 'sync' })
+    // An error changes nothing (nextDriftState), so no transition is attempted.
+    expect(h.recordCanaryResult).toHaveBeenCalledWith(expect.objectContaining({ canaryId: 2, outcome: 'error' }))
+    expect(h.applyCanaryDrift).not.toHaveBeenCalled()
+    expect(h.alertCanaryDrift).toHaveBeenCalledExactlyOnceWith(ORG, [])
+  })
+
+  it('a drift bookkeeping error never changes the run outcome, and the rest still alert', async () => {
+    h.applyCanaryDrift.mockImplementation(async (o: number, c: { id: number; driftState: string }, outcome: string, automatic: boolean) => {
+      if (c.id === 1) throw new Error('deadlock detected')
+      return claimOnFail(o, c, outcome, automatic)
+    })
+    const summary = await runCanaries(ORG, { trigger: 'sync', syncJobId: 3 })
+    expect(summary).toEqual({ runId: RUN, status: 'completed', total: 3, passed: 1, failed: 2, errored: 0, reason: null })
+    expect(h.recordCanaryResult).toHaveBeenCalledTimes(3)
+    expect(h.finishCanaryRun).toHaveBeenCalledWith(RUN, ORG, { status: 'completed', total: 3, passed: 1, failed: 2, errored: 0 })
+    expect(h.logger.warn).toHaveBeenCalledWith('canary alert state could not be updated', expect.objectContaining({ canaryId: 1 }))
+    expect(h.alertCanaryDrift.mock.calls[0][1].map((d: { canaryId: number }) => d.canaryId)).toEqual([3])
+  })
+
+  it('still sends the alerts it claimed when the provider goes away part way through', async () => {
+    h.applyCanaryDrift.mockImplementation(claimOnFail)
+    h.embedText.mockImplementation(async (q: string) => {
+      if (q === 'Do you support SSO?') throw new NoAIProviderConfiguredError(ORG)
+      return vectorFor(q)
+    })
+    const summary = await runCanaries(ORG, { trigger: 'sync' })
+    expect(summary).toMatchObject({ status: 'skipped', failed: 1 })
+    expect(h.alertCanaryDrift).toHaveBeenCalledExactlyOnceWith(ORG, [expect.objectContaining({ canaryId: 1 })])
+  })
+
+  it('still sends the alerts it claimed when the run fails part way through', async () => {
+    h.applyCanaryDrift.mockImplementation(claimOnFail)
+    h.getKBContext.mockImplementation(async (vector: number[]) => {
+      if (vector[0] === 'Do you support SSO?'.length) throw new Error('connection reset')
+      return retrieval(vector)
+    })
+    const summary = await runCanaries(ORG, { trigger: 'sync' })
+    expect(summary).toMatchObject({ status: 'failed' })
+    expect(h.alertCanaryDrift).toHaveBeenCalledExactlyOnceWith(ORG, [expect.objectContaining({ canaryId: 1 })])
+  })
+
+  it('still sends the alerts it claimed when closing the run fails', async () => {
+    h.applyCanaryDrift.mockImplementation(claimOnFail)
+    h.finishCanaryRun.mockRejectedValue(new Error('write failed'))
+    await expect(runCanaries(ORG, { trigger: 'sync' })).resolves.toMatchObject({ status: 'failed' })
+    expect(h.alertCanaryDrift.mock.calls[0][1]).toHaveLength(2)
+  })
+
+  it('applies no drift and sends an empty alert list when the run is skipped before judging', async () => {
+    h.assertEmbeddingAvailable.mockRejectedValue(new NoAIProviderConfiguredError(ORG))
+    await runCanaries(ORG, { trigger: 'sync' })
+    expect(h.applyCanaryDrift).not.toHaveBeenCalled()
+    expect(h.alertCanaryDrift).toHaveBeenCalledExactlyOnceWith(ORG, [])
   })
 })

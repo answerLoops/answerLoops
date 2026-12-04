@@ -596,7 +596,10 @@ function ArticlesList({
   replacementPool,
   onDeleted,
   onVerified,
+  canPin = false,
 }: {
+  /** Whether the viewer can add canary questions, so each article offers "Pin as canary". */
+  canPin?: boolean
   articles: (Article | KBSearchResult)[]
   /** Every listed article that could replace another: not superseded. */
   replacementPool: ReplacementOption[]
@@ -700,10 +703,19 @@ function ArticlesList({
                 )}
               </div>
               <p className="text-sm text-gray-700 whitespace-pre-wrap">{a.answer}</p>
-              {a.source_ticket_number != null && (
-                <Link href={`/tickets/${a.source_ticket_number}`} className="mt-2 inline-block text-xs text-brand-600 hover:underline">
-                  From ticket #{a.source_ticket_number} →
-                </Link>
+              {(a.source_ticket_number != null || canPin) && (
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                  {a.source_ticket_number != null && (
+                    <Link href={`/tickets/${a.source_ticket_number}`} className="text-xs text-brand-600 hover:underline">
+                      From ticket #{a.source_ticket_number} →
+                    </Link>
+                  )}
+                  {canPin && (
+                    <Link href={`/kb?tab=canaries&pin=${a.id}`} className="text-xs text-brand-600 hover:underline">
+                      Pin as canary
+                    </Link>
+                  )}
+                </div>
               )}
               {isResolution(a) && <ResolutionSavedLine updatedAt={a.updated_at} />}
               {a.related_docs_changed && <RelatedDocsNotice change={a.related_docs_changed} />}
@@ -787,13 +799,17 @@ export default function KBPage() {
   // Canary questions whose latest check did not pass.
   const [failingCanaries, setFailingCanaries] = useState<number | null>(null)
   const handleCanaryCounts = useCallback((c: CanaryCounts) => setFailingCanaries(c.failing), [])
+  // Whether this viewer can add canary questions; the same request answers it.
+  const [canManageCanaries, setCanManageCanaries] = useState(false)
 
   useEffect(() => {
     let cancelled = false
     fetch('/api/kb/canaries')
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { canaries?: Canary[] } | null) => {
-        if (!cancelled && Array.isArray(data?.canaries)) setFailingCanaries(data.canaries.filter(isFailing).length)
+      .then((data: { canaries?: Canary[]; canManage?: boolean } | null) => {
+        if (cancelled) return
+        if (Array.isArray(data?.canaries)) setFailingCanaries(data.canaries.filter(isFailing).length)
+        setCanManageCanaries(data?.canManage === true)
       })
       .catch(() => {})
     return () => { cancelled = true }
@@ -856,6 +872,19 @@ export default function KBPage() {
     const qs = params.toString()
     router.replace(qs ? `/kb?${qs}` : '/kb', { scroll: false })
   }
+
+  // "Pin as canary" links here with an article id; the Canary questions tab
+  // fills in its add form from it, then the id is dropped from the address so
+  // a refresh doesn't open the form again.
+  const pinParam = searchParams.get('pin')
+  const pinArticleId = pinParam !== null && /^[1-9]\d{0,9}$/.test(pinParam) ? Number(pinParam) : null
+  const clearPin = useCallback(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (!params.has('pin')) return
+    params.delete('pin')
+    const qs = params.toString()
+    router.replace(qs ? `/kb?${qs}` : '/kb', { scroll: false })
+  }, [router])
 
   function setTab(id: KBTabId) {
     const params = new URLSearchParams(searchParams.toString())
@@ -1114,7 +1143,7 @@ export default function KBPage() {
       ) : activeTab === 'gaps' ? (
         <GapsTab />
       ) : activeTab === 'canaries' ? (
-        <CanaryTab onCountsChange={handleCanaryCounts} />
+        <CanaryTab onCountsChange={handleCanaryCounts} pinArticleId={pinArticleId} onPinHandled={clearPin} />
       ) : (
         <>
 
@@ -1232,6 +1261,7 @@ export default function KBPage() {
               replacementPool={replacementPool}
               onDeleted={loadAll}
               onVerified={loadAll}
+              canPin={canManageCanaries}
             />
           )}
         </>

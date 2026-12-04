@@ -172,6 +172,36 @@ describe('ReviewTab', () => {
     expect(screen.queryByRole('button', { name: /approve and add/i })).toBeNull()
   })
 
+  it('offers "Pin as canary" on an approved item that became an article', async () => {
+    const user = userEvent.setup()
+    h.fetchMock.mockImplementation((url: string) =>
+      url.includes('status=approved')
+        ? json({ items: [item({ id: 1, status: 'approved', article_id: 3, question: 'Has article' }), item({ id: 2, status: 'approved', article_id: null, question: 'No article' })], counts })
+        : json({ items: [], counts })
+    )
+    await renderTab()
+    await user.click(await screen.findByRole('tab', { name: /approved/i }))
+    await screen.findByText('Has article')
+    const links = screen.getAllByRole('link', { name: 'Pin as canary' })
+    expect(links).toHaveLength(1)
+    expect(links[0].getAttribute('href')).toBe('/kb?tab=canaries&pin=3')
+  })
+
+  it('offers no pin link on a pending or rejected item, even with an article id', async () => {
+    const user = userEvent.setup()
+    h.fetchMock.mockImplementation((url: string) =>
+      url.includes('status=rejected')
+        ? json({ items: [item({ id: 9, status: 'rejected', article_id: 4, question: 'Rejected one' })], counts })
+        : json({ items: [item({ article_id: 5 })], counts })
+    )
+    await renderTab()
+    await screen.findByDisplayValue('Do you ship to Canada?')
+    expect(screen.queryByRole('link', { name: 'Pin as canary' })).toBeNull()
+    await user.click(screen.getByRole('tab', { name: /rejected/i }))
+    await screen.findByText('Rejected one')
+    expect(screen.queryByRole('link', { name: 'Pin as canary' })).toBeNull()
+  })
+
   it('shows the upgrade prompt, not the queue, when the plan lacks the feature', async () => {
     h.fetchMock.mockImplementation(() => json({ error: 'nope', locked: true, requiredPlan: 'pro' }, 402))
     await renderTab()

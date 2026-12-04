@@ -224,3 +224,46 @@ describe('GitHubIntegrationCard — knowledge base', () => {
     expect(await screen.findByText(/Synced 3 docs files/)).toBeTruthy()
   })
 })
+
+describe('GitHubIntegrationCard — canary status line', () => {
+  const canaries = (outcomes: ('pass' | 'fail')[]) =>
+    outcomes.map((outcome, i) => ({ id: i + 1, lastResult: { outcome, editedSince: false } }))
+
+  /** route() plus a canary list for /api/kb/canaries. */
+  function routeWithCanaries(repos: unknown[], list: () => unknown) {
+    route(repos)
+    const base = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url === '/api/kb/canaries' ? json({ canaries: list() }) : base(url, init)
+    )
+  }
+  const canaryGets = () => fetchMock.mock.calls.filter(([u]) => u === '/api/kb/canaries').length
+
+  it('shows how the canaries did when a repo feeds the knowledge base', async () => {
+    routeWithCanaries([repo({ kb_enabled: 1, kb_paths: ['docs'] })], () => canaries(['fail', 'pass']))
+    render(<GitHubIntegrationCard />)
+    const link = await screen.findByRole('link', { name: 'See what changed' })
+    expect(link.getAttribute('href')).toBe('/kb?tab=canaries')
+    expect(link.closest('p')?.textContent).toContain('1 of 2 canary questions is failing')
+  })
+
+  it('shows no canary line when no repo has Knowledge Base on', async () => {
+    routeWithCanaries([repo({ kb_enabled: 0 })], () => canaries(['fail']))
+    render(<GitHubIntegrationCard />)
+    await screen.findByRole('button', { name: /Set up Knowledge Base/ })
+    expect(screen.queryByText(/canary question/)).toBeNull()
+    expect(canaryGets()).toBe(0)
+  })
+
+  it('checks the canaries again after a sync from the card finishes', async () => {
+    let list = canaries(['pass'])
+    routeWithCanaries([repo({ kb_enabled: 1, kb_paths: ['docs'], kb_chunk_count: 3 })], () => list)
+    render(<GitHubIntegrationCard />)
+    await screen.findByRole('link', { name: 'View canary questions' })
+    const before = canaryGets()
+    list = canaries(['fail'])
+    await userEvent.click(screen.getByRole('button', { name: 'Sync now' }))
+    expect(await screen.findByRole('link', { name: 'See what changed' })).toBeTruthy()
+    expect(canaryGets()).toBeGreaterThan(before)
+  })
+})

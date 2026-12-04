@@ -1,6 +1,7 @@
 'use client'
 
 import { RepoSyncStatus } from '@/components/kb/repo-sync-status'
+import { CanaryStatusLine } from '@/components/kb/canary-status-line'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import type { GitHubRepo } from '@/types'
@@ -16,6 +17,8 @@ import { PROVIDER_HOSTS, redirectToProvider } from '@/lib/url/provider-redirect'
 export function GitHubIntegrationCard() {
   const [repos, setRepos] = useState<GitHubRepo[]>([])
   const [connecting, setConnecting] = useState(false)
+  // Bumped when a sync finishes, so the canary line shows the check that followed it.
+  const [canaryRefresh, setCanaryRefresh] = useState(0)
   // Per repo, the label of a sync in progress ("Queued…", "Syncing: …").
   const [syncLabels, setSyncLabels] = useState<Record<number, string>>({})
   // The repo whose docs folder picker is open. Switching Knowledge Base on
@@ -110,6 +113,7 @@ export function GitHubIntegrationCard() {
     if (stopped.current) return
     showToast(`${repo.owner}/${repo.repo}: ${result.detail}`, result.ok ? 'success' : 'error')
     reload()
+    setCanaryRefresh((n) => n + 1)
     setLabel(repo.id, null)
   }
 
@@ -331,6 +335,8 @@ export function GitHubIntegrationCard() {
               </div>
             ))}
           </div>
+
+          {repos.some((r) => r.kb_enabled === 1) && <CanaryStatusLine refreshKey={canaryRefresh} />}
 
           <Button variant="secondary" size="sm" onClick={connect} disabled={connecting}>
             {connecting ? 'Redirecting…' : '+ Add more repos'}

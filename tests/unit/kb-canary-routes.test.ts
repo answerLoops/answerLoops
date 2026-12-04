@@ -17,6 +17,8 @@ const h = vi.hoisted(() => ({
   deleteCanary: vi.fn(),
   runCanaries: vi.fn(),
   rateLimitShared: vi.fn(),
+  getCanaryHoldSetting: vi.fn(),
+  setCanaryHoldSetting: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/org', () => ({
@@ -29,6 +31,8 @@ vi.mock('@/lib/auth/org', () => ({
 vi.mock('@/lib/db/queries/kb-canaries', () => ({
   listCanariesWithResults: h.listCanariesWithResults,
   getCanaryArticleTitles: h.getCanaryArticleTitles,
+  getCanaryHoldSetting: h.getCanaryHoldSetting,
+  setCanaryHoldSetting: h.setCanaryHoldSetting,
   createCanaryWithinCap: h.createCanaryWithinCap,
   updateCanary: h.updateCanary,
   deleteCanary: h.deleteCanary,
@@ -45,6 +49,7 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) })
 const collection = () => import('@/app/api/kb/canaries/route')
 const item = () => import('@/app/api/kb/canaries/[id]/route')
 const runRoute = () => import('@/app/api/kb/canaries/run/route')
+const settingsRoute = () => import('@/app/api/kb/canaries/settings/route')
 
 const validBody = { question: 'How long do refunds take?', mustInclude: ['14 days'], mustNotInclude: ['30 days'], note: null }
 const row = {
@@ -66,6 +71,8 @@ beforeEach(() => {
   h.updateCanary.mockResolvedValue(row)
   h.deleteCanary.mockResolvedValue(true)
   h.rateLimitShared.mockResolvedValue({ ok: true })
+  h.getCanaryHoldSetting.mockResolvedValue(false)
+  h.setCanaryHoldSetting.mockResolvedValue(undefined)
   h.runCanaries.mockResolvedValue({ runId: 1, status: 'completed', total: 1, passed: 1, failed: 0, errored: 0, reason: null })
 })
 
@@ -289,5 +296,128 @@ describe('POST /api/kb/canaries/run', () => {
     const res = await post()
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ran: false })
+  })
+})
+
+describe('GET /api/kb/canaries — reply hold and pin', () => {
+  const get = async (query = '') => (await collection()).GET(new Request(`${url}${query}`))
+
+  it('returns the workspace hold setting to anyone who can read', async () => {
+    h.role = 'member'
+    h.getCanaryHoldSetting.mockResolvedValue(true)
+    const body = await (await get()).json()
+    expect(body.holdAutoReplies).toBe(true)
+    expect(h.getCanaryHoldSetting).toHaveBeenCalledWith(7)
+  })
+
+  it('reports the hold as off when it is off', async () => {
+    h.role = 'owner'
+    expect((await (await get()).json()).holdAutoReplies).toBe(false)
+  })
+
+  for (const role of ['owner', 'admin'] as const) {
+    it(`returns the pinned article's question to an ${role}, looked up in this workspace`, async () => {
+      h.role = role
+      h.getCanaryArticleTitles.mockImplementation(async (_org: number, ids: number[]) => (ids.includes(42) ? { 42: 'How long do refunds take?' } : {}))
+      const body = await (await get('?pin=42')).json()
+      expect(body.pinQuestion).toBe('How long do refunds take?')
+      expect(h.getCanaryArticleTitles).toHaveBeenCalledWith(7, [42])
+    })
+  }
+
+  it("drops an imported article's page or file name from the pinned question", async () => {
+    h.role = 'owner'
+    h.getCanaryArticleTitles.mockResolvedValue({ 42: 'refund-policy › How long do refunds take?' })
+    const body = await (await get('?pin=42')).json()
+    expect(body.pinQuestion).toBe('How long do refunds take?')
+  })
+
+  it('returns null for an article that is not in this workspace', async () => {
+    h.role = 'owner'
+    h.getCanaryArticleTitles.mockResolvedValue({})
+    const res = await get('?pin=999')
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body).toHaveProperty('pinQuestion', null)
+    expect(h.getCanaryArticleTitles).toHaveBeenCalledWith(7, [999])
+  })
+
+  it('never looks the article up for a member, and leaves pinQuestion out', async () => {
+    h.role = 'member'
+    h.getCanaryArticleTitles.mockResolvedValue({ 42: 'secret' })
+    const body = await (await get('?pin=42')).json()
+    expect(body).not.toHaveProperty('pinQuestion')
+    expect(h.getCanaryArticleTitles).not.toHaveBeenCalledWith(7, [42])
+  })
+
+  it('leaves pinQuestion out without ?pin', async () => {
+    h.role = 'owner'
+    const body = await (await get()).json()
+    expect(body).not.toHaveProperty('pinQuestion')
+    expect(h.getCanaryArticleTitles).toHaveBeenCalledTimes(1)
+  })
+
+  for (const bad of ['abc', '0', '-3', '1.5', '']) {
+    it(`ignores the pin id "${bad}"`, async () => {
+      h.role = 'owner'
+      const body = await (await get(`?pin=${bad}`)).json()
+      expect(body).not.toHaveProperty('pinQuestion')
+      expect(h.getCanaryArticleTitles).toHaveBeenCalledTimes(1)
+    })
+  }
+})
+
+describe('PATCH /api/kb/canaries/settings', () => {
+  const patch = async (body: unknown) => (await settingsRoute()).PATCH(json('PATCH', body))
+
+  it('answers 401 to a caller with no workspace and saves nothing', async () => {
+    h.role = null
+    const res = await patch({ holdAutoReplies: true })
+    expect(res.status).toBe(401)
+    expect(h.setCanaryHoldSetting).not.toHaveBeenCalled()
+  })
+
+  it('refuses a member and saves nothing', async () => {
+    h.role = 'member'
+    const res = await patch({ holdAutoReplies: true })
+    expect(res.status).toBe(403)
+    expect(h.setCanaryHoldSetting).not.toHaveBeenCalled()
+  })
+
+  for (const role of ['owner', 'admin'] as const) {
+    for (const on of [true, false]) {
+      it(`lets an ${role} turn the hold ${on ? 'on' : 'off'} for their workspace`, async () => {
+        h.role = role
+        const res = await patch({ holdAutoReplies: on })
+        expect(res.status).toBe(200)
+        expect(await res.json()).toEqual({ holdAutoReplies: on })
+        expect(h.setCanaryHoldSetting).toHaveBeenCalledExactlyOnceWith(7, on)
+      })
+    }
+  }
+
+  for (const bad of [{}, { holdAutoReplies: 'true' }, { holdAutoReplies: 1 }, { holdAutoReplies: null }, null, [], 'true']) {
+    it(`answers 400 for the body ${JSON.stringify(bad)} and saves nothing`, async () => {
+      h.role = 'owner'
+      const res = await patch(bad)
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'Send holdAutoReplies as true or false.' })
+      expect(h.setCanaryHoldSetting).not.toHaveBeenCalled()
+    })
+  }
+
+  it('answers 400 for a body that is not JSON', async () => {
+    h.role = 'owner'
+    const res = await (await settingsRoute()).PATCH(new Request(url, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{nope' }))
+    expect(res.status).toBe(400)
+    expect(h.setCanaryHoldSetting).not.toHaveBeenCalled()
+  })
+
+  it('answers 500 without detail when saving fails', async () => {
+    h.role = 'owner'
+    h.setCanaryHoldSetting.mockRejectedValue(new Error('column canary_holds_auto_replies does not exist'))
+    const res = await patch({ holdAutoReplies: true })
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'Internal server error' })
   })
 })

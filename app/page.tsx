@@ -289,6 +289,7 @@ export default function LandingPage() {
                 'generate_answer',
                 'Generate a source-grounded, reviewed answer',
               ],
+              ['get_canaries', 'Check the answers that matter still hold'],
               ['get_faq', 'Read your latest FAQ'],
               ['get_tickets', 'Retrieve support tickets'],
               ['create_ticket', 'Hand a question to your support workflow'],

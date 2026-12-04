@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef, useActionState, useTransition } from 'react'
+import { CanaryStatusLine } from '@/components/kb/canary-status-line'
 import { useRouter } from 'next/navigation'
 import { saveNotionConnectionAction, deleteNotionConnectionAction } from '@/lib/actions/notion'
 import { runKbSync, pollKbSyncJob, type KbSyncJobStatus } from '@/lib/kb/sync-client'
@@ -16,6 +17,8 @@ export function NotionIntegrationCard() {
   const [connection, setConnection] = useState<NotionConnection | null | undefined>(undefined)
   const [editing, setEditing] = useState(false)
   const [syncing, setSyncing] = useState(false)
+  // Bumped when a sync finishes, so the canary line shows the check that followed it.
+  const [canaryRefresh, setCanaryRefresh] = useState(0)
   const [syncLabel, setSyncLabel] = useState('Sync now')
   const [syncElapsed, setSyncElapsed] = useState(0)
   const { toastMessage, toastKind, showToast } = useToast()
@@ -70,6 +73,7 @@ export function NotionIntegrationCard() {
           if (cancelled) return
           showToastRef.current(result.detail, result.ok ? 'success' : 'error')
           if (result.ok) reload()
+          setCanaryRefresh((n) => n + 1)
           setSyncing(false)
           setSyncLabel('Sync now')
         })
@@ -110,6 +114,7 @@ export function NotionIntegrationCard() {
       const result = await runKbSync('/api/notion/sync-kb', '/api/kb/sync-jobs?kind=notion', setSyncLabel, () => stoppedRef.current)
       showToast(result.detail, result.ok ? 'success' : 'error')
       if (result.ok) await reload()
+      setCanaryRefresh((n) => n + 1)
     } finally {
       setSyncing(false)
       setSyncLabel('Sync now')
@@ -157,6 +162,7 @@ export function NotionIntegrationCard() {
               <ReadOnlyRow label="Last synced" value={connection.kb_last_synced ? new Date(connection.kb_last_synced).toLocaleString() : 'Never'} />
               <ReadOnlyRow label="Chunks" value={String(connection.kb_chunk_count)} />
             </div>
+            <CanaryStatusLine refreshKey={canaryRefresh} />
             <div className="rounded-md bg-neutral-50 border border-neutral-200 p-3 space-y-2">
               <p className="text-xs text-neutral-600">
                 Share the Notion pages and databases you want synced with your connection, then run a sync. Imported content stays unpublished until you publish it on the Knowledge Base page.

@@ -5,7 +5,7 @@ import { getTableColumns } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { kbCanaryQuestions, kbCanaryResults, kbCanaryRuns } from '@/lib/db/schema'
+import { aiAssessments, kbCanaryQuestions, kbCanaryResults, kbCanaryRuns, orgs } from '@/lib/db/schema'
 import { MAX_CANARIES_PER_ORG } from '@/lib/kb/canary'
 
 /**
@@ -14,6 +14,10 @@ import { MAX_CANARIES_PER_ORG } from '@/lib/kb/canary'
  * holds under concurrent requests, only one run per workspace is ever
  * 'running' (and an abandoned one is reclaimed), and old runs and deleted
  * canaries take their results with them.
+ *
+ * Drift alerts and the review hold (drizzle/0103): the drift_state backfill,
+ * applyCanaryDrift claiming each alert once, updateCanary re-arming a canary,
+ * and canaryHoldActive only holding for a current failure in its own workspace.
  */
 
 const h = vi.hoisted(() => ({ getDb: vi.fn() }))
@@ -22,6 +26,9 @@ vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: 
 
 const migrationName = '0102_kb_canary_questions.sql'
 const migrationSql = fs.readFileSync(path.resolve('drizzle', migrationName), 'utf8')
+const alertsMigrationName = '0103_kb_canary_alerts.sql'
+const alertsMigrationSql = fs.readFileSync(path.resolve('drizzle', alertsMigrationName), 'utf8')
+const statements = (sql: string) => sql.split('--> statement-breakpoint').filter((part) => part.trim())
 const url = process.env.TEST_ACTIVITY_DATABASE_URL
 const schema = `kb_canaries_${randomUUID().replaceAll('-', '')}`
 
@@ -37,6 +44,12 @@ function migrationColumns(table: string): string[] {
     .map((line) => line.split(' ')[0])
 }
 
+/** Column names the alerts migration adds to a table with ALTER TABLE ... ADD COLUMN. */
+function addedColumns(table: string): string[] {
+  const re = new RegExp(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ([a-z_]+) `, 'g')
+  return [...alertsMigrationSql.matchAll(re)].map((m) => m[1])
+}
+
 describe('canary questions migration', () => {
   it('is selected by the PostgreSQL CI job', () => {
     expect(import.meta.url).toMatch(/\.postgres\.test\.ts$/)
@@ -48,15 +61,29 @@ describe('canary questions migration', () => {
     expect(migrations).toEqual([migrationName])
   })
 
-  it('creates exactly the columns the schema declares for each table', () => {
+  it('is the only 0103 migration', () => {
+    const migrations = fs.readdirSync(path.resolve('drizzle')).filter((f) => f.startsWith('0103_'))
+    expect(migrations).toEqual([alertsMigrationName])
+  })
+
+  it('creates exactly the columns the schema declares for each table, once 0103 has added its own', () => {
     for (const [table, def] of [
       ['kb_canary_questions', kbCanaryQuestions],
       ['kb_canary_runs', kbCanaryRuns],
       ['kb_canary_results', kbCanaryResults],
     ] as const) {
       const declared = Object.values(getTableColumns(def)).map((c) => c.name)
-      expect(migrationColumns(table).sort(), table).toEqual([...declared].sort())
+      expect([...migrationColumns(table), ...addedColumns(table)].sort(), table).toEqual([...declared].sort())
     }
+    expect(addedColumns('kb_canary_questions')).toEqual(['drift_state'])
+  })
+
+  it('adds the hold setting and the held reason under the names the schema uses', () => {
+    expect(addedColumns('orgs')).toEqual([getTableColumns(orgs).canaryHoldsAutoReplies.name])
+    expect(addedColumns('ai_assessments')).toEqual([getTableColumns(aiAssessments).heldReason.name])
+    expect(alertsMigrationSql).toContain('canary_holds_auto_replies BOOLEAN NOT NULL DEFAULT FALSE')
+    expect(alertsMigrationSql).toContain("drift_state TEXT NOT NULL DEFAULT 'new'")
+    expect(alertsMigrationSql).toContain("CHECK (drift_state IN ('new', 'passing', 'alerted'))")
   })
 
   it('declares the one-running index and the per-run uniqueness the queries rely on', () => {
@@ -106,12 +133,16 @@ describe.skipIf(!url)('canary questions on PostgreSQL', () => {
         question TEXT NOT NULL,
         answer TEXT NOT NULL
       );
+      CREATE TABLE ai_assessments (id SERIAL PRIMARY KEY, ticket_id INTEGER NOT NULL UNIQUE);
     `)
-    for (const statement of migrationSql.split('--> statement-breakpoint').filter((part) => part.trim())) {
+    for (const statement of statements(migrationSql)) {
       await client.unsafe(statement)
     }
     // Running it a second time changes nothing.
     await client.unsafe(migrationSql)
+    for (const statement of statements(alertsMigrationSql)) {
+      await client.unsafe(statement)
+    }
   })
 
   afterAll(async () => {
@@ -121,7 +152,7 @@ describe.skipIf(!url)('canary questions on PostgreSQL', () => {
   })
 
   beforeEach(async () => {
-    await client`TRUNCATE kb_canary_results, kb_canary_runs, kb_canary_questions, kb_articles, kb_sync_jobs, users, orgs RESTART IDENTITY CASCADE`
+    await client`TRUNCATE kb_canary_results, kb_canary_runs, kb_canary_questions, kb_articles, kb_sync_jobs, ai_assessments, users, orgs RESTART IDENTITY CASCADE`
     await client`INSERT INTO orgs (name) VALUES ('Acme'), ('Globex')`
     await client`INSERT INTO users (email) VALUES ('owner@acme.example')`
   })
@@ -415,6 +446,257 @@ describe.skipIf(!url)('canary questions on PostgreSQL', () => {
         await client`INSERT INTO kb_canary_results (run_id, canary_id, org_id, outcome) VALUES (${r.id}, ${c.id}, 1, ${outcome})`
       }
       expect(await count('kb_canary_results')).toBe(3)
+    })
+  })
+
+  describe('drift alerts and the review hold (0103)', () => {
+    /** Inserts a canary with explicit timestamps and drift state; returns its id. */
+    const addCanary = async (orgId: number, question: string, driftState = 'new', updatedAgo = '10 minutes') => {
+      const [row] = await client`
+        INSERT INTO kb_canary_questions (org_id, question, must_include, drift_state, created_at, updated_at)
+        VALUES (${orgId}, ${question}, '["14 days"]'::jsonb, ${driftState}, now() - ${updatedAgo}::interval, now() - ${updatedAgo}::interval)
+        RETURNING id`
+      return row.id as number
+    }
+    /** Records one result in its own completed run, created `ago` before now. */
+    const addResult = async (orgId: number, canaryId: number, outcome: string, ago: string) => {
+      const [run] = await client`INSERT INTO kb_canary_runs (org_id, trigger, status) VALUES (${orgId}, 'sync', 'completed') RETURNING id`
+      await client`
+        INSERT INTO kb_canary_results (run_id, canary_id, org_id, outcome, created_at)
+        VALUES (${run.id}, ${canaryId}, ${orgId}, ${outcome}, now() - ${ago}::interval)`
+    }
+    const stateOf = async (id: number) => (await client`SELECT drift_state FROM kb_canary_questions WHERE id = ${id}`)[0].drift_state as string
+    const rowOf = async (id: number) => {
+      const { listCanaries } = await q()
+      const [orgId] = (await client`SELECT org_id FROM kb_canary_questions WHERE id = ${id}`).map((r) => r.org_id as number)
+      const row = (await listCanaries(orgId)).find((c) => c.id === id)
+      if (!row) throw new Error('canary not found')
+      return row
+    }
+
+    it('applies twice cleanly, leaving one check constraint and the columns in place', async () => {
+      await client.unsafe(alertsMigrationSql)
+      await client.unsafe(alertsMigrationSql)
+      const constraints = await client`SELECT conname FROM pg_constraint WHERE conname = 'kb_canary_questions_drift_state_check' AND conrelid = ${`${schema}.kb_canary_questions`}::regclass`
+      expect(constraints).toHaveLength(1)
+      const cols = await client`
+        SELECT table_name, column_name, is_nullable, column_default FROM information_schema.columns
+        WHERE table_schema = ${schema} AND column_name IN ('drift_state', 'canary_holds_auto_replies', 'held_reason')
+        ORDER BY table_name`
+      expect(cols.map((c) => [c.table_name, c.column_name, c.is_nullable])).toEqual([
+        ['ai_assessments', 'held_reason', 'YES'],
+        ['kb_canary_questions', 'drift_state', 'NO'],
+        ['orgs', 'canary_holds_auto_replies', 'NO'],
+      ])
+    })
+
+    it('defaults new canaries to new, workspaces to no hold, and assessments to no held reason', async () => {
+      const { createCanaryWithinCap, getCanaryHoldSetting } = await q()
+      const c = await createCanaryWithinCap(1, input('Refunds?'), 1)
+      if (!c.ok) throw new Error('setup failed')
+      expect(c.canary.driftState).toBe('new')
+      expect(await getCanaryHoldSetting(1)).toBe(false)
+      await client`INSERT INTO ai_assessments (ticket_id) VALUES (1)`
+      expect((await client`SELECT held_reason FROM ai_assessments`)[0].held_reason).toBeNull()
+    })
+
+    it('rejects an unknown drift state', async () => {
+      const id = await addCanary(1, 'Q')
+      await expect(client`UPDATE kb_canary_questions SET drift_state = 'paused' WHERE id = ${id}`).rejects.toThrow(/check constraint/)
+      await expect(client`INSERT INTO kb_canary_questions (org_id, question, drift_state) VALUES (1, 'Q2', 'firing')`).rejects.toThrow(/check constraint/)
+      for (const state of ['new', 'passing', 'alerted']) {
+        await client`UPDATE kb_canary_questions SET drift_state = ${state} WHERE id = ${id}`
+      }
+    })
+
+    describe('the backfill', () => {
+      it('arms only canaries whose latest decided result is a pass recorded after their last edit', async () => {
+        // Latest decided result is a pass after the edit: armed.
+        const passed = await addCanary(1, 'passed', 'new', '10 minutes')
+        await addResult(1, passed, 'fail', '8 minutes')
+        await addResult(1, passed, 'pass', '5 minutes')
+        // A later error does not count as decided, so the pass before it is still the latest decided result.
+        const passedThenError = await addCanary(1, 'passed then error', 'new', '10 minutes')
+        await addResult(1, passedThenError, 'pass', '6 minutes')
+        await addResult(1, passedThenError, 'error', '2 minutes')
+        // Latest decided result is a failure: stays new.
+        const failed = await addCanary(1, 'failed', 'new', '10 minutes')
+        await addResult(1, failed, 'pass', '8 minutes')
+        await addResult(1, failed, 'fail', '5 minutes')
+        // Passed, but edited since: stays new.
+        const editedSince = await addCanary(1, 'edited since', 'new', '1 minute')
+        await addResult(1, editedSince, 'pass', '5 minutes')
+        // Never checked, or only errors: stays new.
+        const never = await addCanary(1, 'never checked', 'new', '10 minutes')
+        const onlyErrors = await addCanary(2, 'only errors', 'new', '10 minutes')
+        await addResult(2, onlyErrors, 'error', '5 minutes')
+        // Already alerted: the backfill never touches a canary that is not new.
+        const alerted = await addCanary(2, 'alerted', 'alerted', '10 minutes')
+        await addResult(2, alerted, 'pass', '5 minutes')
+
+        await client.unsafe(alertsMigrationSql)
+
+        expect(await stateOf(passed)).toBe('passing')
+        expect(await stateOf(passedThenError)).toBe('passing')
+        expect(await stateOf(failed)).toBe('new')
+        expect(await stateOf(editedSince)).toBe('new')
+        expect(await stateOf(never)).toBe('new')
+        expect(await stateOf(onlyErrors)).toBe('new')
+        expect(await stateOf(alerted)).toBe('alerted')
+      })
+
+      it('orders by run, not by timestamp, to find the latest result', async () => {
+        // The later run holds the failure even though its timestamp is older.
+        const id = await addCanary(1, 'ordered by run', 'new', '10 minutes')
+        await addResult(1, id, 'pass', '2 minutes')
+        await addResult(1, id, 'fail', '3 minutes')
+        await client.unsafe(alertsMigrationSql)
+        expect(await stateOf(id)).toBe('new')
+      })
+    })
+
+    describe('applyCanaryDrift', () => {
+      it('moves passing to alerted on an automatic failure and claims the alert', async () => {
+        const { applyCanaryDrift } = await q()
+        const id = await addCanary(1, 'Q', 'passing')
+        expect(await applyCanaryDrift(1, await rowOf(id), 'fail', true)).toBe(true)
+        expect(await stateOf(id)).toBe('alerted')
+      })
+
+      it('claims no alert for a transition that is not drift, but still records it', async () => {
+        const { applyCanaryDrift } = await q()
+        const fresh = await addCanary(1, 'new', 'new')
+        expect(await applyCanaryDrift(1, await rowOf(fresh), 'pass', true)).toBe(false)
+        expect(await stateOf(fresh)).toBe('passing')
+        const alerted = await addCanary(1, 'alerted', 'alerted')
+        expect(await applyCanaryDrift(1, await rowOf(alerted), 'pass', false)).toBe(false)
+        expect(await stateOf(alerted)).toBe('passing')
+        const manual = await addCanary(1, 'manual', 'passing')
+        expect(await applyCanaryDrift(1, await rowOf(manual), 'fail', false)).toBe(false)
+        expect(await stateOf(manual)).toBe('passing')
+      })
+
+      it('claims an alert once when two checks race for it', async () => {
+        const { applyCanaryDrift } = await q()
+        const id = await addCanary(1, 'Q', 'passing')
+        const row = await rowOf(id)
+        const claims = await Promise.all([applyCanaryDrift(1, row, 'fail', true), applyCanaryDrift(1, row, 'fail', true)])
+        expect(claims.filter(Boolean)).toHaveLength(1)
+        expect(await stateOf(id)).toBe('alerted')
+        // A third check that read the old state claims nothing either.
+        expect(await applyCanaryDrift(1, row, 'fail', true)).toBe(false)
+      })
+
+      it('leaves a canary edited during the run alone', async () => {
+        const { applyCanaryDrift, updateCanary } = await q()
+        const id = await addCanary(1, 'Q', 'passing')
+        const seen = await rowOf(id)
+        await updateCanary(1, id, input('Q, reworded'))
+        // The edit re-armed it as new; put it back to passing so only the edit time differs.
+        await client`UPDATE kb_canary_questions SET drift_state = 'passing' WHERE id = ${id}`
+        expect(await applyCanaryDrift(1, seen, 'fail', true)).toBe(false)
+        expect(await stateOf(id)).toBe('passing')
+      })
+
+      it('never moves another workspace’s canary', async () => {
+        const { applyCanaryDrift } = await q()
+        const id = await addCanary(2, 'Globex', 'passing')
+        expect(await applyCanaryDrift(1, await rowOf(id), 'fail', true)).toBe(false)
+        expect(await stateOf(id)).toBe('passing')
+      })
+    })
+
+    it('updateCanary re-arms a canary as new', async () => {
+      const { updateCanary } = await q()
+      for (const state of ['passing', 'alerted']) {
+        const id = await addCanary(1, `Q ${state}`, state)
+        const updated = await updateCanary(1, id, input('Edited?'))
+        expect(updated?.driftState).toBe('new')
+        expect(await stateOf(id)).toBe('new')
+      }
+      // Another workspace's edit attempt changes nothing.
+      const theirs = await addCanary(2, 'Globex', 'alerted')
+      expect(await updateCanary(1, theirs, input('hijack'))).toBeNull()
+      expect(await stateOf(theirs)).toBe('alerted')
+    })
+
+    describe('the review hold', () => {
+      it('saves the setting per workspace', async () => {
+        const { getCanaryHoldSetting, setCanaryHoldSetting } = await q()
+        await setCanaryHoldSetting(1, true)
+        expect(await getCanaryHoldSetting(1)).toBe(true)
+        expect(await getCanaryHoldSetting(2)).toBe(false)
+        await setCanaryHoldSetting(1, false)
+        expect(await getCanaryHoldSetting(1)).toBe(false)
+        expect(await getCanaryHoldSetting(999)).toBe(false)
+      })
+
+      it('holds only with the setting on and a current failure', async () => {
+        const { canaryHoldActive, setCanaryHoldSetting } = await q()
+        const id = await addCanary(1, 'Q', 'alerted', '10 minutes')
+        await addResult(1, id, 'fail', '5 minutes')
+        expect(await canaryHoldActive(1)).toBe(false)
+        await setCanaryHoldSetting(1, true)
+        expect(await canaryHoldActive(1)).toBe(true)
+      })
+
+      it('does not hold for a canary that could not be checked', async () => {
+        const { canaryHoldActive, setCanaryHoldSetting } = await q()
+        await setCanaryHoldSetting(1, true)
+        const id = await addCanary(1, 'Q', 'passing', '10 minutes')
+        await addResult(1, id, 'fail', '6 minutes')
+        await addResult(1, id, 'error', '5 minutes')
+        expect(await canaryHoldActive(1)).toBe(false)
+      })
+
+      it('does not hold once the canary passes again', async () => {
+        const { canaryHoldActive, setCanaryHoldSetting } = await q()
+        await setCanaryHoldSetting(1, true)
+        const id = await addCanary(1, 'Q', 'passing', '10 minutes')
+        await addResult(1, id, 'fail', '6 minutes')
+        await addResult(1, id, 'pass', '5 minutes')
+        expect(await canaryHoldActive(1)).toBe(false)
+      })
+
+      it('does not hold for a failure recorded before the canary was edited', async () => {
+        const { canaryHoldActive, setCanaryHoldSetting } = await q()
+        await setCanaryHoldSetting(1, true)
+        const id = await addCanary(1, 'Q', 'new', '1 minute')
+        await addResult(1, id, 'fail', '5 minutes')
+        expect(await canaryHoldActive(1)).toBe(false)
+      })
+
+      it('holds when any one canary is failing', async () => {
+        const { canaryHoldActive, setCanaryHoldSetting } = await q()
+        await setCanaryHoldSetting(1, true)
+        const ok = await addCanary(1, 'ok', 'passing', '10 minutes')
+        await addResult(1, ok, 'pass', '5 minutes')
+        const bad = await addCanary(1, 'bad', 'alerted', '10 minutes')
+        await addResult(1, bad, 'fail', '5 minutes')
+        expect(await canaryHoldActive(1)).toBe(true)
+      })
+
+      it('is scoped to its workspace both ways', async () => {
+        const { canaryHoldActive, setCanaryHoldSetting } = await q()
+        // Workspace 2 fails but has the hold off; workspace 1 has it on with nothing failing.
+        await setCanaryHoldSetting(1, true)
+        const theirs = await addCanary(2, 'Globex', 'alerted', '10 minutes')
+        await addResult(2, theirs, 'fail', '5 minutes')
+        const mine = await addCanary(1, 'Acme', 'passing', '10 minutes')
+        await addResult(1, mine, 'pass', '5 minutes')
+        expect(await canaryHoldActive(1)).toBe(false)
+        expect(await canaryHoldActive(2)).toBe(false)
+        await setCanaryHoldSetting(2, true)
+        expect(await canaryHoldActive(2)).toBe(true)
+        expect(await canaryHoldActive(1)).toBe(false)
+        expect(await canaryHoldActive(999)).toBe(false)
+      })
+
+      it('does not hold with no canaries at all', async () => {
+        const { canaryHoldActive, setCanaryHoldSetting } = await q()
+        await setCanaryHoldSetting(1, true)
+        expect(await canaryHoldActive(1)).toBe(false)
+      })
     })
   })
 })

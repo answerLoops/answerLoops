@@ -42,6 +42,7 @@ vi.mock('@/lib/db/queries/integrations', () => ({ getIntegration: h.getIntegrati
 vi.mock('@/lib/logger', () => ({ logger: h.logger }))
 vi.mock('@/lib/ai/workaround', () => ({ pickWorkaround: h.pickWorkaround }))
 vi.mock('@/lib/kb/usage', () => ({ countArticleUsage: vi.fn(), newAnswerId: () => '2f1c9a7e-6b1d-4e0a-9a52-0c3d1a7b8e44', recordAnswerSources: vi.fn() }))
+vi.mock('@/lib/db/queries/kb-canaries', () => ({ canaryHoldActive: vi.fn(async () => false) }))
 
 import { runAIAgent } from '@/lib/ai/agent'
 

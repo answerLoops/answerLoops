@@ -153,3 +153,43 @@ export function canarySummaryLine(summary: CanaryRunSummary | null): string | nu
   }
   return `${notPassing} of ${summary.total} canary question${summary.total === 1 ? '' : 's'} ${notPassing === 1 ? 'fails' : 'fail'}. See Knowledge Base → Canary questions`
 }
+
+// One definition, on the table that stores it (type-only, so nothing is loaded).
+export type { CanaryDriftState } from '@/lib/db/schema'
+import type { CanaryDriftState } from '@/lib/db/schema'
+
+// What an import puts between the page or file name and a section heading
+// ("Pricing › Pro"; see chunkMarkdown and lib/ingest/url.ts).
+const IMPORTED_TITLE_SEPARATOR = ' › '
+
+/**
+ * The question "Pin as canary" fills in for an article. An imported section's
+ * title carries its page or file in front ("refund-policy › How long do refunds
+ * take?"), which a customer would never type, so only the heading is kept. A
+ * title without that part is used as it is.
+ */
+export function pinnableQuestion(title: string): string {
+  const at = title.lastIndexOf(IMPORTED_TITLE_SEPARATOR)
+  const heading = at === -1 ? title : title.slice(at + IMPORTED_TITLE_SEPARATOR.length)
+  return heading.trim() || title.trim()
+}
+
+/**
+ * How one judged result moves a canary's alert state, and whether it raises a
+ * drift alert. Only a failure after a pass is drift, so a canary that has never
+ * passed stays quiet. Only a check that followed a change to the knowledge base
+ * (a sync or an embedding change) raises the alert: a person who clicked Check
+ * now is already looking, and the canary stays armed so the next automatic
+ * check still reports it. One alert per drift: once alerted, later failures say
+ * nothing until the canary passes again. A result that could not be checked
+ * changes nothing.
+ */
+export function nextDriftState(
+  state: CanaryDriftState,
+  outcome: 'pass' | 'fail' | 'error',
+  automatic: boolean
+): { state: CanaryDriftState; alert: boolean } {
+  if (outcome === 'pass') return { state: 'passing', alert: false }
+  if (outcome === 'fail' && state === 'passing' && automatic) return { state: 'alerted', alert: true }
+  return { state, alert: false }
+}
