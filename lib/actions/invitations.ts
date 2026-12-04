@@ -5,7 +5,6 @@ import { z } from 'zod'
 import { eq, and } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
 import { refresh } from 'next/cache'
-import { Resend } from 'resend'
 import { auth, unstable_update } from '@/auth'
 import { requireOrgAccess } from '@/lib/auth/org'
 import { getDb } from '@/lib/db/drizzle'
@@ -17,7 +16,7 @@ import {
 } from '@/lib/db/queries/invitations'
 import { isMember, joinOrgFromInvitation, removeMember } from '@/lib/db/queries/members'
 import { rateLimitShared } from '@/lib/ratelimit'
-import { sanitizeSubject } from '@/lib/email/headers'
+import { sendSystemEmail, systemEmailConfigured } from '@/lib/email/system'
 
 const INVITE_TTL_DAYS = 7
 
@@ -26,15 +25,6 @@ const INVITE_LIMITS: [string, number, number][] = [
   ['invite-org-hour', 20, 60 * 60_000],
   ['invite-org-day', 60, 24 * 60 * 60_000],
 ]
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
 
 const InviteSchema = z.object({
   email: z.string().email('Valid email required'),
@@ -84,42 +74,36 @@ export async function sendInviteAction(
   const baseUrl = process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? 'http://localhost:3000'
   const inviteUrl = `${baseUrl}/invite/${token}`
 
-  if (process.env.RESEND_API_KEY) {
-    const resend = new Resend(process.env.RESEND_API_KEY)
+  if (systemEmailConfigured()) {
     const [org] = await db.select({ name: orgs.name }).from(orgs).where(eq(orgs.id, orgId)).limit(1)
     const [inviter] = await db
       .select({ name: users.name, email: users.email })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1)
-    const rawOrgName = org?.name ?? 'a workspace'
-    const rawInviterName = inviter?.name ?? inviter?.email ?? 'Someone'
-    const orgName = escapeHtml(rawOrgName)
-    const inviterName = escapeHtml(rawInviterName)
-    const fromAddress = process.env.RESEND_FROM ?? 'invites@yourdomain.com'
+    const orgName = org?.name ?? 'a workspace'
+    const inviterName = inviter?.name ?? inviter?.email ?? 'Someone'
 
-    await resend.emails.send({
-      from: fromAddress,
+    // Best-effort: the invite link is returned either way, so the inviter can
+    // share it by hand if the email does not go out.
+    await sendSystemEmail({
+      label: 'invitation',
+      logContext: { orgId },
       to: email,
-      subject: sanitizeSubject(`${rawInviterName} invited you to ${rawOrgName}`),
-      html: `
-        <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px 24px">
-          <h2 style="font-size:20px;font-weight:600;color:#111827;margin-bottom:8px">
-            You're invited to join ${orgName}
-          </h2>
-          <p style="color:#6b7280;font-size:14px;margin-bottom:24px">
-            ${inviterName} has invited you to join their workspace on answerLoops as a <strong>${role}</strong>.
-            This invite expires in ${INVITE_TTL_DAYS} days.
-          </p>
-          <a href="${inviteUrl}"
-             style="display:inline-block;background:#4f46e5;color:#fff;font-size:14px;font-weight:500;padding:10px 20px;border-radius:8px;text-decoration:none">
-            Accept invitation
-          </a>
-          <p style="color:#9ca3af;font-size:12px;margin-top:24px">
-            Or copy this link: ${inviteUrl}
-          </p>
-        </div>
-      `,
+      subject: `${inviterName} invited you to ${orgName}`,
+      blocks: [
+        { type: 'heading', text: `You're invited to join ${orgName}` },
+        {
+          type: 'paragraph',
+          content: [
+            `${inviterName} has invited you to join their workspace on answerLoops as a `,
+            { strong: role },
+            `. This invite expires in ${INVITE_TTL_DAYS} days.`,
+          ],
+        },
+        { type: 'button', label: 'Accept invitation', href: inviteUrl },
+        { type: 'smallprint', content: `Or copy this link: ${inviteUrl}` },
+      ],
     })
   }
 
