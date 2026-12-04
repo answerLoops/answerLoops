@@ -23,7 +23,7 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'respond.io Alternatives: answerLoops vs respond.io',
   description:
-    'Looking for a respond.io alternative? Compare business messaging priced per active contact with workspace-priced AI answers for community channels, plus respond.io vs Zendesk.',
+    'respond.io alternative: compare messaging priced per active contact with AI answers for community channels from your docs, plus respond.io vs Zendesk.',
   path: '/vs/respond-io',
 })
 export default function Page() {

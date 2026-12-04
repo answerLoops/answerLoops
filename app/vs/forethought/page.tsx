@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'Forethought Alternatives: answerLoops vs Forethought',
   description:
-    'Looking for a Forethought alternative? Compare quoted, outcome-based AI agents for enterprise support with published, workspace-priced AI answers for community channels, plus Forethought and Zendesk.',
+    'Forethought alternative: compare quoted, outcome-based AI agents, now part of Zendesk, with published plans for AI answers in community channels.',
   path: '/vs/forethought',
 })
 export default function Page() {
