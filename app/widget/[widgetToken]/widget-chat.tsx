@@ -19,6 +19,8 @@ import {
   timelineSchema,
   comparisonSchema,
   codeSnippetSchema,
+  tableSchema,
+  diagramSchema,
   sourceLinksSchema,
   SOURCE_LINKS_TOOL_NAME,
   type SourceLinksData,
@@ -36,9 +38,11 @@ import {
   TimelineCard,
   ComparisonCard,
   CodeSnippetCard,
+  TableCard,
   SourceLinksRow,
   WidgetActionsProvider,
 } from './genui-cards'
+import { DiagramCard } from './diagram-card'
 import { ChatMarkdown } from './chat-markdown'
 import { QuestionBox, hasFinePointer } from './question-box'
 import { useFollowLatest } from './use-follow-latest'
@@ -191,6 +195,30 @@ function useGenuiRenderers() {
         if (status !== 'complete') return <CardSkeleton />
         const data = parseGenuiResult(result, codeSnippetSchema)
         return data ? <CodeSnippetCard data={data} /> : null
+      },
+    },
+    []
+  )
+  useRenderTool(
+    {
+      name: GENUI_TOOL_NAMES.table,
+      parameters: tableSchema,
+      render: ({ status, result }) => {
+        if (status !== 'complete') return <CardSkeleton />
+        const data = parseGenuiResult(result, tableSchema)
+        return data ? <TableCard data={data} /> : null
+      },
+    },
+    []
+  )
+  useRenderTool(
+    {
+      name: GENUI_TOOL_NAMES.diagram,
+      parameters: diagramSchema,
+      render: ({ status, result }) => {
+        if (status !== 'complete') return <CardSkeleton />
+        const data = parseGenuiResult(result, diagramSchema)
+        return data ? <DiagramCard data={data} /> : null
       },
     },
     []
@@ -1093,6 +1121,7 @@ function WidgetChatBody({
     </output>
     <div
       className="flex flex-col h-screen bg-white font-sans text-sm"
+      data-widget-root=""
       // Only generated #rrggbb tokens from brandPalette() reach this style.
       style={brandStyle ? (brandStyle as CSSProperties) : undefined}
       data-brand-colored={brandStyle ? 'true' : undefined}
@@ -1156,7 +1185,7 @@ function WidgetChatBody({
           {/* Messages. The wrapper positions "Jump to latest" over the bottom of
               the conversation, just above the question box. */}
           <div className="relative flex min-h-0 flex-1 flex-col">
-          <div ref={setThreadEl} className="flex-1 overflow-y-auto px-4 py-4" data-testid="chat-thread">
+          <div ref={setThreadEl} className="flex-1 overflow-y-auto overscroll-contain px-4 py-4" data-testid="chat-thread">
             {messages.length === 0 && (
               <WelcomeCard welcome={welcome} logoUrl={logoUrl} starterQuestions={starterQuestions} onPick={sendMessage} disabled={isLoading} />
             )}
