@@ -79,6 +79,8 @@ describe.skipIf(!url)('widget daily limit events on PostgreSQL', () => {
         status TEXT NOT NULL DEFAULT 'open',
         sla_response_met INTEGER,
         sla_resolve_met INTEGER,
+        sla_response_deadline TEXT,
+        sla_resolve_deadline TEXT,
         resolved_at TEXT,
         created_at TEXT NOT NULL DEFAULT now()
       );

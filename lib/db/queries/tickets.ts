@@ -1,5 +1,6 @@
 import { eq, and, or, inArray, sql, desc, lt, ne, isNotNull, isNull, gt, gte, getTableColumns, type SQL } from 'drizzle-orm'
 import { isSourcePlatform } from '@/lib/tickets/platform-label'
+import { slaAnyBreachedSql } from '@/lib/sla/breach-sql'
 import { ticketActivityMessage } from '@/lib/tickets/activity'
 import { getDb } from '../drizzle'
 import { lockTicketActivity } from '../locks'
@@ -227,9 +228,11 @@ export const ticketCardConditions: Record<TicketCardFilter, SQL> = {
     WHERE a.ticket_id = ${tickets.id} AND a.auto_deflected = 0
   )`,
   pendingDraft: sql`${tickets.status} = 'open' AND ${tickets.aiDraftStatus} = 'pending'`,
-  slaBreached: sql`(${tickets.slaResponseMet} = 0 OR ${tickets.slaResolveMet} = 0) AND ${tickets.status} != 'duplicate'`,
+  // Breached is decided from the deadline as well as the met flags, because
+  // the flags are only written when a new ticket arrives (lib/sla/breach-sql.ts).
+  slaBreached: sql`${slaAnyBreachedSql} AND ${tickets.status} != 'duplicate'`,
   // Still unresolved and past its response or resolve target.
-  pastTarget: sql`${tickets.status} IN ('open', 'in_progress') AND (${tickets.slaResponseMet} = 0 OR ${tickets.slaResolveMet} = 0)`,
+  pastTarget: sql`${tickets.status} IN ('open', 'in_progress') AND ${slaAnyBreachedSql}`,
 }
 
 async function countTicketsMatching(filter: TicketCardFilter, orgId: number): Promise<number> {
@@ -693,7 +696,7 @@ export async function getTicketStatusCounts(orgId: number): Promise<Record<Ticke
 export async function getSLABreachedTickets(orgId: number): Promise<Ticket[]> {
   const rows = await getDb().execute(sql`
     SELECT * FROM tickets
-    WHERE (sla_response_met = 0 OR sla_resolve_met = 0)
+    WHERE ${slaAnyBreachedSql}
       AND status NOT IN ('resolved', 'closed', 'duplicate')
       AND org_id = ${orgId}
     ORDER BY created_at ASC
