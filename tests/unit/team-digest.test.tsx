@@ -173,6 +173,60 @@ describe('Team, daily email, seen by an owner', () => {
   })
 })
 
+describe('Team, daily email, while a change is saving', () => {
+  it('shows Saving and disables Approve until the action returns', async () => {
+    let resolve!: (v: unknown) => void
+    h.setMemberDigestApprovedAction.mockReturnValue(new Promise((r) => (resolve = r)))
+    const user = userEvent.setup()
+    await renderAs(1)
+    const approve = await waitFor(() => rowOf('Linus').getByRole('button', { name: 'Add Linus to the daily email' }))
+
+    await user.click(approve)
+
+    await waitFor(() => expect(approve).toHaveTextContent('Saving…'))
+    expect(approve).toBeDisabled()
+    // Other rows are not affected.
+    expect(rowOf('Margaret').getByRole('button', { name: 'Remove Margaret from the daily email' })).toBeEnabled()
+
+    resolve({ ok: true })
+    await waitFor(() => expect(rowOf('Linus').getByText('Approved')).toBeInTheDocument())
+  })
+
+  it('disables the switch until the action returns', async () => {
+    let resolve!: (v: unknown) => void
+    h.setMyDigestOptOutAction.mockReturnValue(new Promise((r) => (resolve = r)))
+    const user = userEvent.setup()
+    await renderAs(4)
+    const toggle = await waitFor(() => rowOf('Margaret').getByRole('switch', { name: 'Daily email' }))
+
+    await user.click(toggle)
+
+    await waitFor(() => expect(toggle).toBeDisabled())
+    // It does not flip until the save comes back.
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+
+    resolve({ ok: true })
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'))
+    expect(toggle).toBeEnabled()
+  })
+
+  it('shows a clear message when the action cannot reach the server', async () => {
+    h.setMemberDigestApprovedAction.mockRejectedValue(new Error('network'))
+    const user = userEvent.setup()
+    await renderAs(1)
+    const approve = await waitFor(() => rowOf('Linus').getByRole('button', { name: 'Add Linus to the daily email' }))
+
+    await user.click(approve)
+
+    await waitFor(() =>
+      expect(rowOf('Linus').getByRole('alert')).toHaveTextContent(
+        'We could not save that change. Check your connection and try again.',
+      ),
+    )
+    expect(approve).toBeEnabled()
+  })
+})
+
 describe('Team, daily email, seen by an admin who is not the owner', () => {
   it('can approve and remove members, but gets no switch or Approve on the owner row', async () => {
     await renderAs(2)

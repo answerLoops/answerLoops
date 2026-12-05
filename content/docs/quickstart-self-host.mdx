@@ -238,7 +238,7 @@ docker compose up --build
 
 This starts:
 - **app** on `http://localhost:3000`
-- **bot**, which runs the background jobs (knowledge-base syncs, draft retries, Slack polling, the daily email) and connects to Discord once a Discord connection is saved
+- **bot**, which runs the background jobs (knowledge-base syncs, draft retries, Slack polling, the [daily email](/docs/product/daily-email)) and connects to Discord once a Discord connection is saved
 - **postgres** on `localhost:5432` (data persisted in a named volume)
 
 Drizzle migrations run automatically on first start — no manual migration step. The default compose file sets the database address itself, so the app and bot use this Postgres whatever `DATABASE_URL` says.

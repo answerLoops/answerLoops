@@ -107,6 +107,7 @@ function DigestControl({
           type="button"
           size="sm"
           variant="ghost"
+          className="min-h-11 sm:min-h-0"
           disabled={pending}
           aria-label={`Remove ${label} from the daily email`}
           onClick={() => run(() => setMemberDigestApprovedAction(member.user_id, false), { digest_approved: false })}
@@ -119,6 +120,7 @@ function DigestControl({
         type="button"
         size="sm"
         variant="secondary"
+        className="min-h-11 sm:min-h-0"
         disabled={pending}
         aria-label={`Add ${label} to the daily email`}
         onClick={() => run(() => setMemberDigestApprovedAction(member.user_id, true), { digest_approved: true })}

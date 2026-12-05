@@ -38,9 +38,36 @@ describe('digestLink', () => {
     expect(() => digestLink(Number.NaN, '/tickets')).toThrow()
   })
 
-  it('throws when the app origin is not configured', () => {
+  it('falls back to AUTH_URL when the app origin is not set, as the other system emails do', () => {
     appOrigin.mockReturnValue(null)
+    vi.stubEnv('AUTH_URL', 'https://self-hosted.example/some/path')
+    vi.stubEnv('NEXTAUTH_URL', '')
+    expect(digestLink(7, '/tickets')).toBe('https://self-hosted.example/go/7?to=%2Ftickets')
+    vi.unstubAllEnvs()
+  })
+
+  it('falls back to NEXTAUTH_URL when AUTH_URL is not set', () => {
+    appOrigin.mockReturnValue(null)
+    vi.stubEnv('AUTH_URL', undefined)
+    vi.stubEnv('NEXTAUTH_URL', 'https://older.example')
+    expect(digestLink(7, '/leads')).toBe('https://older.example/go/7?to=%2Fleads')
+    vi.unstubAllEnvs()
+  })
+
+  it('prefers the app origin over AUTH_URL', () => {
+    vi.stubEnv('AUTH_URL', 'https://self-hosted.example')
+    expect(digestLink(7, '/tickets')).toBe('https://app.example/go/7?to=%2Ftickets')
+    vi.unstubAllEnvs()
+  })
+
+  it('throws when no public URL is configured, or the value is not a URL', () => {
+    appOrigin.mockReturnValue(null)
+    vi.stubEnv('AUTH_URL', undefined)
+    vi.stubEnv('NEXTAUTH_URL', undefined)
     expect(() => digestLink(7, '/tickets')).toThrow()
+    vi.stubEnv('AUTH_URL', 'not a url')
+    expect(() => digestLink(7, '/tickets')).toThrow()
+    vi.unstubAllEnvs()
   })
 })
 

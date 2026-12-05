@@ -149,6 +149,78 @@ describe('daily email schedule', () => {
     expect(screen.getByText('Only owners and admins can change this.')).toBeInTheDocument()
   })
 
+  it('shows Loading until the settings arrive', async () => {
+    let resolve!: (v: unknown) => void
+    h.getDigestScheduleAction.mockReturnValue(new Promise((r) => (resolve = r)))
+    render(<DigestScheduleSection />)
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Every day')).toBeNull()
+
+    resolve(loaded(true))
+    await waitFor(() => expect(everyDay().checked).toBe(true))
+    expect(screen.queryByText('Loading…')).toBeNull()
+  })
+
+  it('shows Saving and disables the button while the save is in flight, then Saved', async () => {
+    h.getDigestScheduleAction.mockResolvedValue(loaded(true))
+    let resolve!: (v: unknown) => void
+    h.updateDigestScheduleAction.mockReturnValue(new Promise((r) => (resolve = r)))
+    const user = userEvent.setup()
+    render(<DigestScheduleSection />)
+    await waitFor(() => expect(everyDay().checked).toBe(true))
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    const saving = await screen.findByRole('button', { name: 'Saving…' })
+    expect(saving).toBeDisabled()
+    expect(screen.queryByRole('status')).toBeNull()
+
+    resolve({ ok: true })
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'))
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
+  it('clears an earlier error when the next save succeeds', async () => {
+    h.getDigestScheduleAction.mockResolvedValue(loaded(true))
+    h.updateDigestScheduleAction
+      .mockResolvedValueOnce({ ok: false, error: 'Pick Every day or Weekdays.' })
+      .mockResolvedValueOnce({ ok: true })
+    const user = userEvent.setup()
+    render(<DigestScheduleSection />)
+    await waitFor(() => expect(everyDay().checked).toBe(true))
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('hides an error once the choice changes again', async () => {
+    h.getDigestScheduleAction.mockResolvedValue(loaded(true))
+    h.updateDigestScheduleAction.mockResolvedValue({ ok: false, error: 'Pick Every day or Weekdays.' })
+    const user = userEvent.setup()
+    render(<DigestScheduleSection />)
+    await waitFor(() => expect(everyDay().checked).toBe(true))
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
+
+    await user.click(weekdays())
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('says so when loading the settings fails outright', async () => {
+    h.getDigestScheduleAction.mockRejectedValue(new Error('network'))
+    render(<DigestScheduleSection />)
+    await waitFor(() =>
+      expect(
+        screen.getByText('We could not load the daily email settings. Refresh the page to try again.'),
+      ).toBeInTheDocument(),
+    )
+  })
+
   it('says so when the settings cannot be loaded', async () => {
     h.getDigestScheduleAction.mockResolvedValue(null)
     render(<DigestScheduleSection />)
