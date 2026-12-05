@@ -142,6 +142,28 @@ const cases: Case[] = [
     says: ['A canary question stopped passing', '“30 days” is still in “Old refund policy”.', 'https://app.test/kb?tab=canaries'],
   },
   {
+    name: 'daily digest',
+    send: async () => {
+      const { dailyDigestEmail } = await import('@/lib/email/daily-digest')
+      const { sendSystemEmail } = await import('@/lib/email/system')
+      const email = dailyDigestEmail({
+        orgId: 7,
+        orgName: HOSTILE,
+        kind: 'member',
+        counts: { pastTarget: 3, waiting: 0, resolved: 2, leads: 1, canaries: 0, limitEvents: 0, mailboxDisconnected: 0 },
+      })
+      return sendSystemEmail({ label: 'daily digest', to: 'member@acme.test', subject: email!.subject, blocks: email!.blocks })
+    },
+    says: [
+      'what needs you today',
+      '☐ 3 tickets past target',
+      'https://app.test/go/7?to=%2Ftickets%3FpastTarget%3D1',
+      'https://app.test/go/7?to=%2Fleads',
+      '✓ 2 tickets resolved',
+      'You can change it in Settings → Team.',
+    ],
+  },
+  {
     name: 'newsletter confirmation',
     send: async () => (await import('@/lib/email/send')).sendNewsletterConfirmation('reader@acme.test', 'tok'),
     says: ['Nathan, Founder of answerLoops', 'https://app.test/unsubscribe?token=tok'],
