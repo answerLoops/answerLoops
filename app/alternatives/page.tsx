@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'Compare answerLoops',
   description:
-    'Compare answerLoops with Intercom Fin, Khoros Aurora AI, Bettermode, Kapa.ai, Chatbase, HelpCrunch, Olark, Plain, Pylon, TicketCord, respond.io, Ada, Forethought, and Zendesk AI.',
+    'Compare answerLoops with Intercom Fin, Zendesk AI, Pylon, Plain, Kapa.ai, Chatbase, Ada, Forethought, respond.io, TicketCord, and other AI support tools.',
   path: '/alternatives',
 })
 export default function AlternativesPage() {
