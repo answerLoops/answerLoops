@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
  * lib/actions/digest.ts: the daily email settings. Any member can read the
- * schedule; only owners and admins can change it or add members to the email.
+ * schedule (which days it goes out); only owners and admins can change it or
+ * add members to the email. The send time is fixed, so only days can be set.
  * Anyone can turn it off for themselves. Every write is scoped to the session's
  * workspace, and the target user for an approval must belong to it. Server
  * actions are public endpoints, so the arguments are checked at runtime too.
@@ -12,7 +13,7 @@ const h = vi.hoisted(() => ({
   requireOrgAccess: vi.fn(),
   getDigestSchedule: vi.fn(),
   getMembershipDigestState: vi.fn(),
-  updateDigestSchedule: vi.fn(),
+  updateDigestDays: vi.fn(),
   setMemberDigestApproved: vi.fn(),
   setMyDigestOptOut: vi.fn(),
   refresh: vi.fn(),
@@ -23,7 +24,7 @@ vi.mock('@/lib/auth/org', () => ({ requireOrgAccess: h.requireOrgAccess }))
 vi.mock('@/lib/db/queries/digest-settings', () => ({
   getDigestSchedule: h.getDigestSchedule,
   getMembershipDigestState: h.getMembershipDigestState,
-  updateDigestSchedule: h.updateDigestSchedule,
+  updateDigestDays: h.updateDigestDays,
   setMemberDigestApproved: h.setMemberDigestApproved,
   setMyDigestOptOut: h.setMyDigestOptOut,
 }))
@@ -50,16 +51,16 @@ const form = (fields: Record<string, string>) => {
 const actions = () => import('@/lib/actions/digest')
 
 const NO_WRITES = () => {
-  expect(h.updateDigestSchedule).not.toHaveBeenCalled()
+  expect(h.updateDigestDays).not.toHaveBeenCalled()
   expect(h.setMemberDigestApproved).not.toHaveBeenCalled()
   expect(h.setMyDigestOptOut).not.toHaveBeenCalled()
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  h.getDigestSchedule.mockResolvedValue({ timeZone: 'America/New_York', hour: 9, days: 'every_day' })
+  h.getDigestSchedule.mockResolvedValue({ days: 'every_day' })
   h.getMembershipDigestState.mockResolvedValue({ role: 'member', digestApproved: false, digestOptedOut: false })
-  h.updateDigestSchedule.mockResolvedValue(true)
+  h.updateDigestDays.mockResolvedValue(true)
   h.setMemberDigestApproved.mockResolvedValue(true)
   h.setMyDigestOptOut.mockResolvedValue(true)
 })
@@ -69,14 +70,12 @@ describe('getDigestScheduleAction', () => {
     asRole('member')
     h.getMembershipDigestState.mockResolvedValue({ role: 'member', digestApproved: true, digestOptedOut: false })
     const { getDigestScheduleAction } = await actions()
-    const { DIGEST_TIME_ZONES } = await import('@/lib/digest/schedule')
 
     const result = await getDigestScheduleAction()
 
     expect(result).toEqual({
-      schedule: { timeZone: 'America/New_York', hour: 9, days: 'every_day' },
+      schedule: { days: 'every_day' },
       canManage: false,
-      timeZones: DIGEST_TIME_ZONES,
       me: { userId: CALLER_ID, role: 'member', digestApproved: true, digestOptedOut: false },
     })
     expect(h.getDigestSchedule).toHaveBeenCalledWith(ORG_ID)
@@ -108,7 +107,7 @@ describe('getDigestScheduleAction', () => {
 })
 
 describe('updateDigestScheduleAction', () => {
-  const valid = { timeZone: 'America/Chicago', hour: '7', days: 'weekdays' }
+  const valid = { days: 'weekdays' }
 
   it('refuses a member and writes nothing', async () => {
     asRole('member')
@@ -120,33 +119,28 @@ describe('updateDigestScheduleAction', () => {
     NO_WRITES()
   })
 
-  it.each(['owner', 'admin'] as const)('saves the schedule for an %s, for their own workspace', async (role) => {
+  it.each(['owner', 'admin'] as const)('saves the days for an %s, for their own workspace', async (role) => {
     asRole(role)
     const { updateDigestScheduleAction } = await actions()
     expect(await updateDigestScheduleAction(null, form(valid))).toEqual({ ok: true })
-    expect(h.updateDigestSchedule).toHaveBeenCalledTimes(1)
-    expect(h.updateDigestSchedule).toHaveBeenCalledWith(ORG_ID, {
-      timeZone: 'America/Chicago',
-      hour: 7,
-      days: 'weekdays',
-    })
+    expect(h.updateDigestDays).toHaveBeenCalledTimes(1)
+    expect(h.updateDigestDays).toHaveBeenCalledWith(ORG_ID, 'weekdays')
     expect(h.refresh).toHaveBeenCalled()
   })
 
-  it('refuses a time zone that is not in the list and writes nothing', async () => {
-    asRole('admin')
+  it('saves only the days, ignoring any time or zone a caller sends', async () => {
+    asRole('owner')
     const { updateDigestScheduleAction } = await actions()
-    expect(await updateDigestScheduleAction(null, form({ ...valid, timeZone: 'Mars/Base' }))).toEqual({
-      ok: false,
-      error: 'Pick a time zone from the list.',
-    })
-    NO_WRITES()
+    expect(
+      await updateDigestScheduleAction(null, form({ days: 'every_day', hour: '3', timeZone: 'Asia/Tokyo' }))
+    ).toEqual({ ok: true })
+    expect(h.updateDigestDays).toHaveBeenCalledWith(ORG_ID, 'every_day')
   })
 
   it.each([
-    ['an hour out of range', { ...valid, hour: '24' }],
-    ['a fractional hour', { ...valid, hour: '7.5' }],
-    ['an unknown days value', { ...valid, days: 'monthly' }],
+    ['an unknown days value', { days: 'monthly' }],
+    ['the label instead of the value', { days: 'Every day' }],
+    ['an empty days value', { days: '' }],
   ])('refuses %s and writes nothing', async (_label, fields) => {
     asRole('owner')
     const { updateDigestScheduleAction } = await actions()
@@ -159,8 +153,8 @@ describe('updateDigestScheduleAction', () => {
   it('refuses a missing field and writes nothing', async () => {
     asRole('owner')
     const { updateDigestScheduleAction } = await actions()
-    const result = await updateDigestScheduleAction(null, form({ timeZone: 'UTC', hour: '9' }))
-    expect(result.ok).toBe(false)
+    const result = await updateDigestScheduleAction(null, form({}))
+    expect(result).toEqual({ ok: false, error: 'Pick Every day or Weekdays.' })
     NO_WRITES()
   })
 
@@ -174,7 +168,7 @@ describe('updateDigestScheduleAction', () => {
 
   it('reports a failed write without the details', async () => {
     asRole('owner')
-    h.updateDigestSchedule.mockRejectedValue(new Error('connection reset'))
+    h.updateDigestDays.mockRejectedValue(new Error('connection reset'))
     const { updateDigestScheduleAction } = await actions()
     const result = await updateDigestScheduleAction(null, form(valid))
     expect(result.ok).toBe(false)
@@ -184,7 +178,7 @@ describe('updateDigestScheduleAction', () => {
 
   it('reports a workspace row that was not updated', async () => {
     asRole('owner')
-    h.updateDigestSchedule.mockResolvedValue(false)
+    h.updateDigestDays.mockResolvedValue(false)
     const { updateDigestScheduleAction } = await actions()
     expect((await updateDigestScheduleAction(null, form(valid))).ok).toBe(false)
   })
@@ -315,7 +309,7 @@ describe('an unauthenticated caller', () => {
     unauthenticated()
     const mod = await actions()
     const results = await Promise.all([
-      mod.updateDigestScheduleAction(null, form({ timeZone: 'UTC', hour: '9', days: 'every_day' })),
+      mod.updateDigestScheduleAction(null, form({ days: 'every_day' })),
       mod.setMemberDigestApprovedAction(TARGET_ID, true),
       mod.setMyDigestOptOutAction(true),
     ])

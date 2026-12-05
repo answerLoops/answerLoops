@@ -8,10 +8,10 @@ import { memberships, orgs } from '@/lib/db/schema'
 
 /**
  * Daily email schedule and recipient columns (drizzle/0104) against a real
- * PostgreSQL: a new workspace gets the default schedule and starts counting
- * from its creation, the schedule CHECKs refuse values the app never writes,
- * a new membership is neither approved nor opted out, and the migration can
- * be applied twice.
+ * PostgreSQL: a new workspace gets every day by default and starts counting
+ * from its creation, the days CHECK refuses values the app never writes, a
+ * new membership is neither approved nor opted out, and the migration can be
+ * applied twice.
  */
 
 const migrationName = '0104_daily_digest_settings.sql'
@@ -41,23 +41,19 @@ describe('daily digest settings migration', () => {
   it('adds the columns under the names the schema uses', () => {
     const o = getTableColumns(orgs)
     const m = getTableColumns(memberships)
-    expect(addedColumns('orgs')).toEqual([
-      o.digestTimeZone.name,
-      o.digestHour.name,
-      o.digestDays.name,
-      o.digestSince.name,
-    ])
+    expect(addedColumns('orgs')).toEqual([o.digestDays.name, o.digestSince.name])
     expect(addedColumns('memberships')).toEqual([m.digestApproved.name, m.digestOptedOut.name])
   })
 
+  it('adds no send time or time zone column: the send time is fixed in code', () => {
+    expect(migrationSql).not.toMatch(/digest_time_zone|digest_hour/)
+  })
+
   it('declares the defaults and checks the schema expects', () => {
-    expect(migrationSql).toContain("digest_time_zone TEXT NOT NULL DEFAULT 'America/New_York'")
-    expect(migrationSql).toContain('digest_hour INTEGER NOT NULL DEFAULT 9')
     expect(migrationSql).toContain("digest_days TEXT NOT NULL DEFAULT 'every_day'")
     expect(migrationSql).toContain('digest_since TIMESTAMPTZ NOT NULL DEFAULT now()')
     expect(migrationSql).toContain('digest_approved BOOLEAN NOT NULL DEFAULT FALSE')
     expect(migrationSql).toContain('digest_opted_out BOOLEAN NOT NULL DEFAULT FALSE')
-    expect(migrationSql).toContain('CHECK (digest_hour BETWEEN 0 AND 23)')
     expect(migrationSql).toContain("CHECK (digest_days IN ('every_day', 'weekdays'))")
   })
 })
@@ -97,33 +93,25 @@ describe.skipIf(!url)('daily digest settings on PostgreSQL', () => {
     await admin?.end()
   })
 
-  it('gives a new workspace the default schedule, counting from its creation', async () => {
-    const [row] = await client<
-      { digest_time_zone: string; digest_hour: number; digest_days: string; digest_since: Date; now: Date }[]
-    >`
+  it('gives a new workspace every day by default, counting from its creation', async () => {
+    const [row] = await client<{ digest_days: string; digest_since: Date; now: Date }[]>`
       INSERT INTO orgs (name) VALUES ('Acme')
-      RETURNING digest_time_zone, digest_hour, digest_days, digest_since, clock_timestamp() AS now
+      RETURNING digest_days, digest_since, clock_timestamp() AS now
     `
-    expect(row.digest_time_zone).toBe('America/New_York')
-    expect(row.digest_hour).toBe(9)
     expect(row.digest_days).toBe('every_day')
     expect(Math.abs(row.now.getTime() - row.digest_since.getTime())).toBeLessThan(5_000)
     expect(Math.abs(Date.now() - row.digest_since.getTime())).toBeLessThan(5_000)
   })
 
-  it.each([
-    ['digest_hour', 24],
-    ['digest_hour', -1],
-    ['digest_days', 'monthly'],
-  ] as const)('refuses %s = %s', async (column, value) => {
+  it.each(['monthly', 'Every day', ''])('refuses digest_days = %j', async (value) => {
     await expect(
-      client.unsafe(`INSERT INTO orgs (name, ${column}) VALUES ('Bad', $1)`, [value])
+      client.unsafe(`INSERT INTO orgs (name, digest_days) VALUES ('Bad', $1)`, [value])
     ).rejects.toMatchObject({ code: '23514' })
   })
 
-  it('accepts the edges of the hour range and both day options', async () => {
-    await client`INSERT INTO orgs (name, digest_hour, digest_days) VALUES ('Early', 0, 'weekdays')`
-    await client`INSERT INTO orgs (name, digest_hour, digest_days) VALUES ('Late', 23, 'every_day')`
+  it('accepts both day options', async () => {
+    await client`INSERT INTO orgs (name, digest_days) VALUES ('Weekdays', 'weekdays')`
+    await client`INSERT INTO orgs (name, digest_days) VALUES ('Every day', 'every_day')`
   })
 
   it('starts a new membership neither approved nor opted out', async () => {
@@ -145,6 +133,6 @@ describe.skipIf(!url)('daily digest settings on PostgreSQL', () => {
       WHERE conrelid = 'orgs'::regclass AND contype = 'c'
       ORDER BY conname
     `
-    expect(checks.map((c) => c.conname)).toEqual(['orgs_digest_days_check', 'orgs_digest_hour_check'])
+    expect(checks.map((c) => c.conname)).toEqual(['orgs_digest_days_check'])
   })
 })

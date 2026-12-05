@@ -44,8 +44,6 @@ describe.skipIf(!url)('daily digest settings queries on PostgreSQL', () => {
 
   interface OrgRow {
     id: number
-    digest_time_zone: string
-    digest_hour: number
     digest_days: string
   }
 
@@ -55,7 +53,7 @@ describe.skipIf(!url)('daily digest settings queries on PostgreSQL', () => {
       FROM memberships ORDER BY org_id, user_id
     `
   const orgRows = () =>
-    client<OrgRow[]>`SELECT id, digest_time_zone, digest_hour, digest_days FROM orgs ORDER BY id`
+    client<OrgRow[]>`SELECT id, digest_days FROM orgs ORDER BY id`
 
   async function addUser(email: string): Promise<number> {
     const [row] = await client<{ id: number }[]>`
@@ -123,7 +121,7 @@ describe.skipIf(!url)('daily digest settings queries on PostgreSQL', () => {
 
   beforeEach(async () => {
     await client`UPDATE memberships SET digest_approved = FALSE, digest_opted_out = FALSE`
-    await client`UPDATE orgs SET digest_time_zone = 'America/New_York', digest_hour = 9, digest_days = 'every_day'`
+    await client`UPDATE orgs SET digest_days = 'every_day'`
   })
 
   afterAll(async () => {
@@ -134,25 +132,25 @@ describe.skipIf(!url)('daily digest settings queries on PostgreSQL', () => {
 
   it('reads the default schedule, and null for a workspace that does not exist', async () => {
     const { getDigestSchedule } = await q()
-    expect(await getDigestSchedule(ids.org)).toEqual({ timeZone: 'America/New_York', hour: 9, days: 'every_day' })
+    expect(await getDigestSchedule(ids.org)).toEqual({ days: 'every_day' })
     expect(await getDigestSchedule(999_999)).toBeNull()
   })
 
-  it('updates the schedule on this workspace only', async () => {
-    const { updateDigestSchedule, getDigestSchedule } = await q()
+  it('updates the days on this workspace only', async () => {
+    const { updateDigestDays, getDigestSchedule } = await q()
     const before = await orgRows()
 
-    expect(await updateDigestSchedule(ids.org, { timeZone: 'America/Chicago', hour: 7, days: 'weekdays' })).toBe(true)
+    expect(await updateDigestDays(ids.org, 'weekdays')).toBe(true)
 
-    expect(await getDigestSchedule(ids.org)).toEqual({ timeZone: 'America/Chicago', hour: 7, days: 'weekdays' })
+    expect(await getDigestSchedule(ids.org)).toEqual({ days: 'weekdays' })
     const after = await orgRows()
     expect(after.filter((o) => o.id !== ids.org)).toEqual(before.filter((o) => o.id !== ids.org))
   })
 
-  it('reports false for a schedule update on a workspace that does not exist', async () => {
-    const { updateDigestSchedule } = await q()
+  it('reports false for a days update on a workspace that does not exist', async () => {
+    const { updateDigestDays } = await q()
     const before = await orgRows()
-    expect(await updateDigestSchedule(999_999, { timeZone: 'UTC', hour: 1, days: 'weekdays' })).toBe(false)
+    expect(await updateDigestDays(999_999, 'weekdays')).toBe(false)
     expect(await orgRows()).toEqual(before)
   })
 

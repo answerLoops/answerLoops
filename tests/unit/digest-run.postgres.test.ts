@@ -14,8 +14,8 @@ import type { SystemEmail } from '@/lib/email/system'
  * local date however many sweeps race, counts frozen when the run is built,
  * a failed send retried for that person only and never more often than the
  * retry gap, nobody emailed after they left or opted out, nothing lost when a
- * day is missed or nobody could receive it, and a build that crashes leaves
- * nothing behind.
+ * day is missed or nobody could receive it, a build that crashes leaves
+ * nothing behind, and `retryPending` tells the bot whether to call again.
  */
 
 type CountsHook = (orgId: number) => Promise<void>
@@ -76,7 +76,7 @@ const schema = `digest_run_${randomUUID().replaceAll('-', '')}`
 
 const runner = () => import('@/lib/digest/run')
 
-// December in New York is UTC-5, so 9:00 there is 14:00Z.
+// December in New York is UTC-5, so 9:00 there is 14:00Z. The send time is 8:45.
 const MIN = 60 * 1000
 const at = (iso: string) => new Date(iso)
 const DEC_07_9AM = at('2026-12-07T14:05:00.000Z')
@@ -94,7 +94,6 @@ describe('daily digest runner', () => {
     const {
       MAX_DIGEST_ATTEMPTS,
       DIGEST_RETRY_GAP_MS,
-      DIGEST_MIN_GAP_MS,
       DIGEST_SWEEP_BUDGET_MS,
       DIGEST_SEND_INTERVAL_MS,
       DIGEST_COMMIT_LAG_MS,
@@ -104,7 +103,6 @@ describe('daily digest runner', () => {
     expect(DIGEST_COMMIT_LAG_MS).toBe(2 * 60 * 1000)
     expect(MAX_DIGEST_ATTEMPTS).toBe(5)
     expect(DIGEST_RETRY_GAP_MS).toBe(5 * 60 * 1000)
-    expect(DIGEST_MIN_GAP_MS).toBe(20 * 60 * 60 * 1000)
   })
 })
 
@@ -124,11 +122,11 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
 
   async function addOrg(
     name: string,
-    opts: { timeZone?: string; hour?: number; days?: string; since?: string; deleted?: boolean } = {}
+    opts: { days?: string; since?: string; deleted?: boolean } = {}
   ): Promise<number> {
     const [row] = await client<{ id: number }[]>`
-      INSERT INTO orgs (name, digest_time_zone, digest_hour, digest_days, digest_since, deleted_at)
-      VALUES (${name}, ${opts.timeZone ?? 'America/New_York'}, ${opts.hour ?? 9}, ${opts.days ?? 'every_day'},
+      INSERT INTO orgs (name, digest_days, digest_since, deleted_at)
+      VALUES (${name}, ${opts.days ?? 'every_day'},
         ${opts.since ?? '2026-12-01T00:00:00.000Z'}, ${opts.deleted ? '2026-12-02T00:00:00.000Z' : null})
       RETURNING id
     `
@@ -348,9 +346,60 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     expect(sentTo().sort()).toEqual(['a@example.com', 'b@example.com'])
     expect(results.reduce((n, r) => n + r.claimed, 0)).toBe(1)
     expect(results.reduce((n, r) => n + r.sent, 0)).toBe(2)
+    // Everything went out, so the next sweep finds nothing to do and does
+    // not ask the bot to come back.
+    h.send.mockClear()
+    expect(await runDailyDigests(new Date(DEC_07_9AM.getTime() + MIN), FAST)).toEqual({
+      claimed: 0,
+      built: 0,
+      sent: 0,
+      failed: 0,
+      skipped: 0,
+      retryPending: false,
+    })
+    expect(h.send).not.toHaveBeenCalled()
     expect((await deliveriesOf(runs[0].id)).map((d) => d.status)).toEqual(['sent', 'sent'])
     // A lost race is not an error.
     expect(h.logs.filter((l) => l.level === 'error')).toEqual([])
+  })
+
+  it('does not ask the bot back once every delivery is sent', async () => {
+    const { runDailyDigests } = await runner()
+    const org = await addOrg('Acme')
+    await addMember(org, 'a@example.com', 'owner')
+    await addMember(org, 'b@example.com', 'admin')
+    await addLead(org, 'lead@example.com')
+
+    expect(await runDailyDigests(DEC_07_9AM, FAST)).toEqual({
+      claimed: 1,
+      built: 1,
+      sent: 2,
+      failed: 0,
+      skipped: 0,
+      retryPending: false,
+    })
+  })
+
+  it('asks the bot back when a build lost to another sweep that has not built it either', async () => {
+    const { runDailyDigests } = await runner()
+    const org = await addOrg('Acme')
+    await addMember(org, 'owner@example.com', 'owner')
+    const lead = await addLead(org, 'lead@example.com')
+
+    // Between the count and the marking, another connection changes the lead
+    // the build is about to mark. The build is refused and rolls back whole,
+    // so nobody has built today's run yet.
+    h.afterCount = async () => {
+      h.afterCount = null
+      await side`UPDATE widget_leads SET email = 'changed@example.com' WHERE id = ${lead}`
+    }
+    const lost = await runDailyDigests(DEC_07_9AM, FAST)
+    expect(lost).toMatchObject({ claimed: 0, built: 0, sent: 0, retryPending: true })
+    expect(await runsOf(org)).toEqual([])
+
+    // The retry builds and sends it.
+    const retry = await runDailyDigests(new Date(DEC_07_9AM.getTime() + 5 * MIN), FAST)
+    expect(retry).toMatchObject({ claimed: 1, built: 1, sent: 1, retryPending: false })
   })
 
   it('retries a failed send for that person only, and not before the retry gap', async () => {
@@ -362,7 +411,7 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     failSendsTo('a@example.com', 2)
 
     const first = await runDailyDigests(DEC_07_9AM, FAST)
-    expect(first).toEqual({ claimed: 1, built: 1, sent: 1, failed: 1, skipped: 0 })
+    expect(first).toEqual({ claimed: 1, built: 1, sent: 1, failed: 1, skipped: 0, retryPending: true })
     const [run] = await runsOf(org)
     expect(await deliveryOf(run.id, a)).toMatchObject({ status: 'failed', attempts: 1, sent_at: null })
     expect(await deliveryOf(run.id, b)).toMatchObject({ status: 'sent', attempts: 1 })
@@ -371,18 +420,21 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     h.send.mockClear()
     const second = await runDailyDigests(new Date(DEC_07_9AM.getTime() + 6 * MIN), FAST)
     expect(sentTo()).toEqual(['a@example.com'])
-    expect(second).toEqual({ claimed: 0, built: 0, sent: 0, failed: 1, skipped: 0 })
+    expect(second).toEqual({ claimed: 0, built: 0, sent: 0, failed: 1, skipped: 0, retryPending: true })
 
-    // One minute after that is inside the retry gap: nobody.
+    // One minute after that is inside the retry gap: nobody, but A is still
+    // owed a try, so the bot is asked to come back.
     h.send.mockClear()
-    await runDailyDigests(new Date(DEC_07_9AM.getTime() + 7 * MIN), FAST)
+    const insideGap = await runDailyDigests(new Date(DEC_07_9AM.getTime() + 7 * MIN), FAST)
     expect(h.send).not.toHaveBeenCalled()
+    expect(insideGap.retryPending).toBe(true)
     expect(await deliveryOf(run.id, a)).toMatchObject({ status: 'failed', attempts: 2 })
 
     // Past the gap, A gets it and B is never sent a second copy.
     const later = await runDailyDigests(new Date(DEC_07_9AM.getTime() + 12 * MIN), FAST)
     expect(sentTo()).toEqual(['a@example.com'])
     expect(later.sent).toBe(1)
+    expect(later.retryPending).toBe(false)
     expect(await deliveryOf(run.id, a)).toMatchObject({ status: 'sent', attempts: 3 })
     expect(await deliveryOf(run.id, b)).toMatchObject({ status: 'sent', attempts: 1 })
 
@@ -397,10 +449,18 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     await addLead(org, 'lead@example.com')
     h.send.mockResolvedValue(false)
 
+    const results = []
     for (let i = 0; i < MAX_DIGEST_ATTEMPTS + 2; i++) {
-      await runDailyDigests(new Date(DEC_07_9AM.getTime() + i * 6 * MIN), FAST)
+      results.push(await runDailyDigests(new Date(DEC_07_9AM.getTime() + i * 6 * MIN), FAST))
     }
     expect(h.send).toHaveBeenCalledTimes(MAX_DIGEST_ATTEMPTS)
+    // The bot is asked back while tries are left, and not once they are used up.
+    expect(results.map((r) => r.retryPending)).toEqual([
+      ...Array.from({ length: MAX_DIGEST_ATTEMPTS - 1 }, () => true),
+      false,
+      false,
+      false,
+    ])
     const [run] = await runsOf(org)
     expect(await deliveryOf(run.id, a)).toMatchObject({ status: 'failed', attempts: MAX_DIGEST_ATTEMPTS })
   })
@@ -499,7 +559,7 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     const canary = await addCanary(org, 'alerted')
 
     const result = await runDailyDigests(DEC_07_9AM, FAST)
-    expect(result).toEqual({ claimed: 1, built: 0, sent: 0, failed: 0, skipped: 0 })
+    expect(result).toEqual({ claimed: 1, built: 0, sent: 0, failed: 0, skipped: 0, retryPending: false })
     const [run] = await runsOf(org)
     expect(run).toMatchObject({ status: 'no_recipients', counts: null, built_at: null })
     expect(await deliveriesOf(run.id)).toEqual([])
@@ -523,7 +583,7 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     await addMember(org, 'owner@example.com', 'owner')
 
     const result = await runDailyDigests(DEC_07_9AM, FAST)
-    expect(result).toEqual({ claimed: 1, built: 0, sent: 0, failed: 0, skipped: 0 })
+    expect(result).toEqual({ claimed: 1, built: 0, sent: 0, failed: 0, skipped: 0, retryPending: false })
     const [run] = await runsOf(org)
     expect(run).toMatchObject({ status: 'skipped_empty', counts: null, built_at: null })
     expect(run.window_start).toEqual(at('2026-12-01T00:00:00.000Z'))
@@ -593,28 +653,51 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     expect(await textOf(sentEmails()[0])).toContain('1 canary question stopped passing')
   })
 
-  it('does not send twice in one real day when the time zone changes', async () => {
-    const { runDailyDigests, DIGEST_MIN_GAP_MS } = await runner()
+  it('builds the next day at 8:45 after a run built the afternoon before, chaining the windows', async () => {
+    const { runDailyDigests } = await runner()
     const org = await addOrg('Acme')
     await addMember(org, 'owner@example.com', 'owner')
-    await addLead(org, 'one@example.com')
+    await addLead(org, 'first@example.com')
+
+    // Day N's run is built at 15:00 in New York (a first deploy in the
+    // afternoon, say), under 18 hours before day N+1's 8:45.
+    const dayNAfternoon = at('2026-12-06T20:00:00.000Z')
+    await runDailyDigests(dayNAfternoon, FAST)
+    await addLead(org, 'second@example.com')
+
+    // Day N+1 at 8:45 is built and sent.
+    const dayN1 = at('2026-12-07T13:45:00.000Z')
+    expect(await runDailyDigests(dayN1, FAST)).toMatchObject({ claimed: 1, built: 1, sent: 1, retryPending: false })
+    const runs = await runsOf(org)
+    expect(runs.map((r) => [r.local_date, r.status])).toEqual([
+      ['2026-12-06', 'built'],
+      ['2026-12-07', 'built'],
+    ])
+    expect(runs[1].counts?.leads).toBe(1)
+    expect(sentTo()).toEqual(['owner@example.com', 'owner@example.com'])
+
+    // No gap and no overlap between the two windows.
+    expect(runs[0].window_end).toEqual(new Date(dayNAfternoon.getTime() - 2 * MIN))
+    expect(runs[1].window_start).toEqual(runs[0].window_end)
+    expect(runs[1].window_end).toEqual(new Date(dayN1.getTime() - 2 * MIN))
+  })
+
+  it('never builds the same New York date twice', async () => {
+    const { runDailyDigests } = await runner()
+    const org = await addOrg('Acme')
+    await addMember(org, 'owner@example.com', 'owner')
+    await addLead(org, 'lead@example.com')
 
     await runDailyDigests(DEC_07_9AM, FAST)
-    await addLead(org, 'two@example.com')
-    // Two hours later the workspace moves to Tokyo, where it is already
-    // 12-08 01:05, past a midnight send hour.
-    await client`UPDATE orgs SET digest_time_zone = 'Asia/Tokyo', digest_hour = 0 WHERE id = ${org}`
+    await addLead(org, 'later@example.com')
     h.send.mockClear()
-    const twoHoursLater = new Date(DEC_07_9AM.getTime() + 2 * 60 * MIN)
-    expect(await runDailyDigests(twoHoursLater, FAST)).toMatchObject({ claimed: 0, sent: 0 })
-    expect(await runsOf(org)).toHaveLength(1)
-    expect(h.send).not.toHaveBeenCalled()
 
-    // Once 20 hours have passed it is due again (Tokyo 12-08 19:06).
-    await runDailyDigests(new Date(DEC_07_9AM.getTime() + DIGEST_MIN_GAP_MS + MIN), FAST)
-    const runs = await runsOf(org)
-    expect(runs.map((r) => r.local_date)).toEqual(['2026-12-07', '2026-12-08'])
-    expect(sentTo()).toEqual(['owner@example.com'])
+    // Later the same New York day, up to 23:59, nothing new is built or sent.
+    for (const iso of ['2026-12-07T19:00:00.000Z', '2026-12-08T04:59:00.000Z']) {
+      expect(await runDailyDigests(at(iso), FAST)).toMatchObject({ claimed: 0, built: 0, sent: 0, retryPending: false })
+    }
+    expect((await runsOf(org)).map((r) => r.local_date)).toEqual(['2026-12-07'])
+    expect(h.send).not.toHaveBeenCalled()
   })
 
   it('leaves no run behind when a build crashes, so the next sweep builds it', async () => {
@@ -625,7 +708,8 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     h.failNextCount = true
 
     const crashed = await runDailyDigests(DEC_07_9AM, FAST)
-    expect(crashed).toEqual({ claimed: 0, built: 0, sent: 0, failed: 0, skipped: 0 })
+    // The build rolled back, so the bot is asked to come back for it.
+    expect(crashed).toEqual({ claimed: 0, built: 0, sent: 0, failed: 0, skipped: 0, retryPending: true })
     expect(await runsOf(org)).toEqual([])
     expect(await leadNotifiedAt(lead)).toBeNull()
     expect(h.send).not.toHaveBeenCalled()
@@ -664,7 +748,14 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     const canary = await addCanary(org, 'alerted')
     h.configured.mockReturnValue(false)
 
-    expect(await runDailyDigests(DEC_07_9AM, FAST)).toEqual({ claimed: 0, built: 0, sent: 0, failed: 0, skipped: 0 })
+    expect(await runDailyDigests(DEC_07_9AM, FAST)).toEqual({
+      claimed: 0,
+      built: 0,
+      sent: 0,
+      failed: 0,
+      skipped: 0,
+      retryPending: false,
+    })
     expect(await runsOf(org)).toEqual([])
     expect(await leadNotifiedAt(lead)).toBeNull()
     expect(await canaryReportedAt(canary)).toBeNull()
@@ -693,21 +784,27 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     expect(h.send).not.toHaveBeenCalled()
   })
 
-  it('does nothing before the send hour', async () => {
+  it('does nothing before 8:45 in New York, and builds at 8:45', async () => {
     const { runDailyDigests } = await runner()
     const org = await addOrg('Acme')
     await addMember(org, 'owner@example.com', 'owner')
     await addLead(org, 'lead@example.com')
 
-    // 8:55 in New York.
-    expect(await runDailyDigests(at('2026-12-07T13:55:00.000Z'), FAST)).toEqual({
+    // 8:44:59 in New York.
+    expect(await runDailyDigests(at('2026-12-07T13:44:59.000Z'), FAST)).toEqual({
       claimed: 0,
       built: 0,
       sent: 0,
       failed: 0,
       skipped: 0,
+      retryPending: false,
     })
     expect(await runsOf(org)).toEqual([])
+
+    // 8:45:00 in New York.
+    await runDailyDigests(at('2026-12-07T13:45:00.000Z'), FAST)
+    expect((await runsOf(org)).map((r) => r.local_date)).toEqual(['2026-12-07'])
+    expect(sentTo()).toEqual(['owner@example.com'])
   })
 
   it('lets a failed delivery from yesterday expire, and lists its lead again today', async () => {
@@ -720,6 +817,9 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     await runDailyDigests(DEC_07_9AM, FAST)
     const [yesterday] = await runsOf(org)
     expect(await deliveryOf(yesterday.id, owner)).toMatchObject({ status: 'failed', attempts: 1 })
+    // Just before today's send time, yesterday's failed delivery has tries
+    // left but can no longer be sent, so the bot is not asked back for it.
+    expect((await runDailyDigests(at('2026-12-08T13:40:00.000Z'), FAST)).retryPending).toBe(false)
 
     h.send.mockClear()
     h.send.mockResolvedValue(true)
@@ -815,33 +915,34 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     expect(await canaryReportedAt(canary)).toEqual(DEC_07_9AM)
   })
 
-  it('closes a handed-back run for good, even when its date comes round again', async () => {
+  it('closes a handed-back run for good, even for a sweep that still reads its date as today', async () => {
     const { runDailyDigests } = await runner()
-    // UTC+14, sending at midnight.
-    const org = await addOrg('Acme', { timeZone: 'Pacific/Kiritimati', hour: 0 })
+    const org = await addOrg('Acme')
     const owner = await addMember(org, 'owner@example.com', 'owner')
     await addLead(org, 'lead@example.com')
     h.send.mockResolvedValue(false)
 
-    // R1 for 12-08 local; its send fails.
-    await runDailyDigests(at('2026-12-07T10:05:00.000Z'), FAST)
+    // R1 for 12-07; its send fails.
+    await runDailyDigests(DEC_07_9AM, FAST)
     const [r1] = await runsOf(org)
-    expect(r1.local_date).toBe('2026-12-08')
+    expect(r1.local_date).toBe('2026-12-07')
     expect(await deliveryOf(r1.id, owner)).toMatchObject({ status: 'failed', attempts: 1 })
 
-    // R2 for 12-09 local hands R1's lead back and closes R1.
+    // R2 for 12-08 hands R1's lead back and closes R1.
     h.send.mockResolvedValue(true)
-    await runDailyDigests(at('2026-12-08T10:05:00.000Z'), FAST)
+    await runDailyDigests(DEC_08_9AM, FAST)
     const runs = await runsOf(org)
-    expect(runs.map((r) => r.local_date)).toEqual(['2026-12-08', '2026-12-09'])
+    expect(runs.map((r) => r.local_date)).toEqual(['2026-12-07', '2026-12-08'])
     expect(runs[1].counts?.leads).toBe(1)
     expect(await deliveryOf(r1.id, owner)).toMatchObject({ status: 'skipped', attempts: 1 })
 
-    // The workspace moves to UTC-11, where it is 12-08 again. R1 sends nothing.
-    await client`UPDATE orgs SET digest_time_zone = 'Pacific/Pago_Pago' WHERE id = ${org}`
+    // A sweep whose clock still reads 12-07 (one that started just before
+    // midnight and finishes after R2's build) finds R1's date current and
+    // R1's delivery past the retry gap with tries left. It sends nothing.
     h.send.mockClear()
-    await runDailyDigests(at('2026-12-08T11:10:00.000Z'), FAST)
+    const late = await runDailyDigests(at('2026-12-08T04:59:00.000Z'), FAST)
     expect(h.send).not.toHaveBeenCalled()
+    expect(late).toMatchObject({ claimed: 0, sent: 0, failed: 0, retryPending: false })
     expect(await deliveryOf(r1.id, owner)).toMatchObject({ status: 'skipped', attempts: 1 })
     expect(await runsOf(org)).toHaveLength(2)
   })
@@ -983,7 +1084,8 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     // 75s; at 90s the budget is spent, so the other four wait.
     const first = await runDailyDigests(DEC_07_9AM, options)
     expect(DIGEST_SWEEP_BUDGET_MS).toBe(90_000)
-    expect(first).toMatchObject({ claimed: 3, built: 3, sent: 2 })
+    // Out of send time, so the bot is asked to come back.
+    expect(first).toMatchObject({ claimed: 3, built: 3, sent: 2, retryPending: true })
     expect(h.send).toHaveBeenCalledTimes(2)
 
     // A sweep with the builds taking longer: the third is left for later.
@@ -997,15 +1099,18 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     }
     const short = await runDailyDigests(DEC_07_9AM, options)
     // Builds start at 0s and 30s; at 60s half the budget has passed.
-    expect(short).toMatchObject({ claimed: 2, built: 2, sent: 2 })
+    expect(short).toMatchObject({ claimed: 2, built: 2, sent: 2, retryPending: true })
     expect((await runsOf(orgIds[2])).length).toBe(0)
 
     // The next sweeps finish the job: every recipient exactly once.
     h.afterCount = countHook
+    let last
     for (let i = 1; i <= 4; i++) {
       t = 0
-      await runDailyDigests(new Date(DEC_07_9AM.getTime() + i * 2 * MIN), options)
+      last = await runDailyDigests(new Date(DEC_07_9AM.getTime() + i * 2 * MIN), options)
     }
+    // With every email sent, the last sweep does not ask the bot back.
+    expect(last?.retryPending).toBe(false)
     for (const org of orgIds) {
       const [run] = await runsOf(org)
       expect(run.counts?.leads).toBe(1)
@@ -1078,18 +1183,30 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     expect(await canaryReportedAt(turnsAlerted)).toEqual(DEC_08_9AM)
   })
 
-  it('reads the day in each workspace’s own time zone', async () => {
+  it('reads the day in New York time for every workspace', async () => {
     const { runDailyDigests } = await runner()
-    const ny = await addOrg('New York')
-    await addMember(ny, 'ny@example.com', 'owner')
-    await addLead(ny, 'lead@example.com')
-    const tokyo = await addOrg('Tokyo', { timeZone: 'Asia/Tokyo', hour: 9 })
-    await addMember(tokyo, 'tokyo@example.com', 'owner')
-    await addLead(tokyo, 'lead@example.com')
+    const org = await addOrg('Acme')
+    await addMember(org, 'owner@example.com', 'owner')
+    await addLead(org, 'lead@example.com')
 
-    // 14:05Z is 9:05 in New York and 23:05 in Tokyo, both on 12-07.
-    await runDailyDigests(DEC_07_9AM, FAST)
-    expect((await runsOf(ny)).map((r) => r.local_date)).toEqual(['2026-12-07'])
-    expect((await runsOf(tokyo)).map((r) => r.local_date)).toEqual(['2026-12-07'])
+    // 03:30Z on 12-08 is 22:30 on 12-07 in New York.
+    await runDailyDigests(at('2026-12-08T03:30:00.000Z'), FAST)
+    expect((await runsOf(org)).map((r) => r.local_date)).toEqual(['2026-12-07'])
+  })
+
+  it('skips Saturday in New York for a weekdays workspace', async () => {
+    const { runDailyDigests } = await runner()
+    const weekdays = await addOrg('Weekdays', { days: 'weekdays' })
+    await addMember(weekdays, 'weekdays@example.com', 'owner')
+    await addLead(weekdays, 'lead@example.com')
+    const everyDay = await addOrg('Every day')
+    await addMember(everyDay, 'every@example.com', 'owner')
+    await addLead(everyDay, 'lead@example.com')
+
+    // 14:05Z on Sat 12-05 is 9:05 in New York.
+    await runDailyDigests(at('2026-12-05T14:05:00.000Z'), FAST)
+    expect(await runsOf(weekdays)).toEqual([])
+    expect((await runsOf(everyDay)).map((r) => r.local_date)).toEqual(['2026-12-05'])
+    expect(sentTo()).toEqual(['every@example.com'])
   })
 })

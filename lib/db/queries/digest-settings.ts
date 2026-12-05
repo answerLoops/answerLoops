@@ -19,23 +19,26 @@ export interface MembershipDigestState {
   digestOptedOut: boolean
 }
 
-/** The workspace's send schedule, or null when the workspace does not exist. */
+/**
+ * The workspace's schedule (which days it gets the email), or null when the
+ * workspace does not exist. The send time is the same for every workspace.
+ */
 export async function getDigestSchedule(orgId: number): Promise<DigestSchedule | null> {
   const [row] = await getDb()
-    .select({ timeZone: orgs.digestTimeZone, hour: orgs.digestHour, days: orgs.digestDays })
+    .select({ days: orgs.digestDays })
     .from(orgs)
     .where(eq(orgs.id, orgId))
     .limit(1)
   if (!row) return null
   // digest_days is limited to the DigestDays values by a CHECK constraint (migration 0104).
-  return { timeZone: row.timeZone, hour: row.hour, days: row.days as DigestDays }
+  return { days: row.days as DigestDays }
 }
 
-/** Saves a validated schedule on this workspace's row. */
-export async function updateDigestSchedule(orgId: number, schedule: DigestSchedule): Promise<boolean> {
+/** Saves validated days on this workspace's row. */
+export async function updateDigestDays(orgId: number, days: DigestDays): Promise<boolean> {
   const updated = await getDb()
     .update(orgs)
-    .set({ digestTimeZone: schedule.timeZone, digestHour: schedule.hour, digestDays: schedule.days })
+    .set({ digestDays: days })
     .where(eq(orgs.id, orgId))
     .returning({ id: orgs.id })
   return updated.length > 0

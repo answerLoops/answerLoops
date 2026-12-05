@@ -149,12 +149,9 @@ export const orgs = pgTable('orgs', {
   // The owner's choice to hold every automatic reply for review while any
   // canary question is failing (migration 0103). Off unless switched on.
   canaryHoldsAutoReplies: boolean('canary_holds_auto_replies').notNull().default(false),
-  // Daily email schedule (migration 0104). The IANA time zone the send hour is
-  // read in, the local hour (0-23, CHECK in the migration) it goes out at or
-  // after, and which days: 'every_day', or 'weekdays' for Monday to Friday in
-  // that time zone (CHECK in the migration). See lib/digest/schedule.ts.
-  digestTimeZone: text('digest_time_zone').notNull().default('America/New_York'),
-  digestHour: integer('digest_hour').notNull().default(9),
+  // Daily email days (migration 0104): 'every_day', or 'weekdays' for Monday
+  // to Friday in New York time (CHECK in the migration). The send time is
+  // fixed at 08:45 New York time; see lib/digest/schedule.ts.
   digestDays: text('digest_days').notNull().default('every_day'),
   // When the workspace's daily email starts counting; nothing before it is
   // reported. The migration time for existing workspaces, the creation time
@@ -1363,7 +1360,7 @@ export const digestRuns = pgTable(
   {
     id: serial('id').primaryKey(),
     orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
-    // 'YYYY-MM-DD' in the workspace's digest time zone.
+    // The New York date the run is for, as 'YYYY-MM-DD'.
     localDate: text('local_date').notNull(),
     // CHECK in the migration.
     status: text('status').$type<DigestRunStatus>().notNull().default('building'),

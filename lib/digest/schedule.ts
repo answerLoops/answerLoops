@@ -1,11 +1,16 @@
 /**
  * When a workspace's daily email is due.
  *
- * A workspace picks a time zone, a send hour (00–23) and either every day or
- * weekdays (Mon–Fri in its own time zone). The digest is due once the local
- * hour is at or past the send hour, so a sweep that runs late, or a send hour
- * that falls in a daylight-saving gap, still fires that same local day. The
- * caller records `localDate` so it sends at most once per local day.
+ * Every workspace's email goes out at 08:45 New York time
+ * (DIGEST_TIME_ZONE, DIGEST_SEND_HOUR, DIGEST_SEND_MINUTE), so it follows US
+ * daylight-saving changes. A workspace picks either every day or weekdays
+ * (Monday to Friday in New York). The digest is due once the New York time is
+ * at or past 08:45 on an allowed day, so a sweep that runs late still fires
+ * that same local day. The caller records `localDate` so it sends at most
+ * once per local day.
+ *
+ * nextDigestCheckAt gives the bot the next 08:45 to wake up at; the day rule
+ * is applied by digestDue in the runner, not there.
  *
  * Pure code: no database, Intl only.
  */
@@ -13,103 +18,134 @@
 export type DigestDays = 'every_day' | 'weekdays'
 
 export interface DigestSchedule {
-  timeZone: string
-  hour: number
   days: DigestDays
 }
 
 export const DIGEST_DAYS: readonly DigestDays[] = ['every_day', 'weekdays']
 
-export const DEFAULT_DIGEST_SCHEDULE: DigestSchedule = {
-  timeZone: 'America/New_York',
-  hour: 9,
-  days: 'every_day',
-}
+/** The time zone the send time is read in. */
+export const DIGEST_TIME_ZONE = 'America/New_York'
 
-const SUPPORTED_TIME_ZONES = Intl.supportedValuesOf('timeZone')
+/** The local hour (0-23) in DIGEST_TIME_ZONE the email goes out at or after. */
+export const DIGEST_SEND_HOUR = 8
 
-/** Every time zone the settings picker offers, with UTC included once. */
-export const DIGEST_TIME_ZONES: string[] = SUPPORTED_TIME_ZONES.includes('UTC')
-  ? [...SUPPORTED_TIME_ZONES]
-  : [...SUPPORTED_TIME_ZONES, 'UTC']
+/** The minute past DIGEST_SEND_HOUR the email goes out at or after. */
+export const DIGEST_SEND_MINUTE = 45
 
-const TIME_ZONE_SET: ReadonlySet<string> = new Set(DIGEST_TIME_ZONES)
+/** The send time in words, for the settings page. */
+export const DIGEST_SEND_TIME_LABEL = '8:45 AM Eastern'
 
-const TIME_ZONE_ERROR = 'Pick a time zone from the list.'
-const HOUR_ERROR = 'Pick an hour between 00:00 and 23:00.'
+export const DEFAULT_DIGEST_SCHEDULE: DigestSchedule = { days: 'every_day' }
+
 const DAYS_ERROR = 'Pick Every day or Weekdays.'
-
-function parseHour(raw: unknown): number | null {
-  let hour: number
-  if (typeof raw === 'number') {
-    hour = raw
-  } else if (typeof raw === 'string' && /^\d{1,2}$/.test(raw)) {
-    hour = Number(raw)
-  } else {
-    return null
-  }
-  return Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : null
-}
 
 function isDigestDays(raw: unknown): raw is DigestDays {
   return typeof raw === 'string' && (DIGEST_DAYS as readonly string[]).includes(raw)
 }
 
-export function validateDigestSchedule(
-  raw: unknown,
-): { ok: true; value: DigestSchedule } | { ok: false; error: string } {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    return { ok: false, error: TIME_ZONE_ERROR }
-  }
-  const input = raw as Record<string, unknown>
-
-  const timeZone = input.timeZone
-  if (typeof timeZone !== 'string' || !TIME_ZONE_SET.has(timeZone)) {
-    return { ok: false, error: TIME_ZONE_ERROR }
-  }
-
-  const hour = parseHour(input.hour)
-  if (hour === null) return { ok: false, error: HOUR_ERROR }
-
-  const days = input.days
-  if (!isDigestDays(days)) return { ok: false, error: DAYS_ERROR }
-
-  return { ok: true, value: { timeZone, hour, days } }
+/** Checks a days value from a form or a caller. */
+export function validateDigestDays(raw: unknown): { ok: true; value: DigestDays } | { ok: false; error: string } {
+  return isDigestDays(raw) ? { ok: true, value: raw } : { ok: false, error: DAYS_ERROR }
 }
 
-const formatters = new Map<string, Intl.DateTimeFormat>()
+const formatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: DIGEST_TIME_ZONE,
+  hourCycle: 'h23',
+  weekday: 'short',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+})
 
-function formatterFor(timeZone: string): Intl.DateTimeFormat {
-  let formatter = formatters.get(timeZone)
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      hourCycle: 'h23',
-      weekday: 'short',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-    })
-    formatters.set(timeZone, formatter)
-  }
-  return formatter
+interface LocalTime {
+  year: number
+  month: number
+  day: number
+  hour: number
+  minute: number
+  second: number
+  weekday: string
 }
+
+/** The wall-clock time in DIGEST_TIME_ZONE at `instant`. */
+function localTime(instant: Date): LocalTime {
+  const parts: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {}
+  for (const part of formatter.formatToParts(instant)) parts[part.type] = part.value
+
+  const { year, month, day, hour, minute, second, weekday } = parts
+  if (!year || !month || !day || !hour || !minute || !second || !weekday) {
+    throw new Error(`Could not read the local time in ${DIGEST_TIME_ZONE}`)
+  }
+  return {
+    year: Number(year),
+    month: Number(month),
+    day: Number(day),
+    hour: Number(hour),
+    minute: Number(minute),
+    second: Number(second),
+    weekday,
+  }
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
 
 const WEEKDAYS: ReadonlySet<string> = new Set(['Mon', 'Tue', 'Wed', 'Thu', 'Fri'])
 
+const SEND_MINUTE_OF_DAY = DIGEST_SEND_HOUR * 60 + DIGEST_SEND_MINUTE
+
 export function digestDue(now: Date, s: DigestSchedule): { due: boolean; localDate: string } {
-  const parts: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {}
-  for (const part of formatterFor(s.timeZone).formatToParts(now)) parts[part.type] = part.value
+  const local = localTime(now)
+  const localDate = `${local.year}-${pad(local.month)}-${pad(local.day)}`
+  const dayAllowed = s.days === 'every_day' || WEEKDAYS.has(local.weekday)
+  const pastSendTime = local.hour * 60 + local.minute >= SEND_MINUTE_OF_DAY
 
-  const { year, month, day, hour, weekday } = parts
-  if (!year || !month || !day || !hour || !weekday) {
-    throw new Error(`Could not read the local time in ${s.timeZone}`)
-  }
+  return { due: dayAllowed && pastSendTime, localDate }
+}
 
-  const localDate = `${year}-${month}-${day}`
-  const localHour = Number(hour)
-  const dayAllowed = s.days === 'every_day' || WEEKDAYS.has(weekday)
+/** How far DIGEST_TIME_ZONE's wall clock is ahead of UTC at `instantMs`, in milliseconds. */
+function zoneOffsetMs(instantMs: number): number {
+  const local = localTime(new Date(instantMs))
+  const wallMs = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute, local.second)
+  return wallMs - Math.floor(instantMs / 1000) * 1000
+}
 
-  return { due: dayAllowed && localHour >= s.hour, localDate }
+/**
+ * The instant it is 08:45 in DIGEST_TIME_ZONE on the given calendar date.
+ * Out-of-range days roll over (day 32 is the 1st of the next month). 08:45
+ * is never inside a daylight-saving jump in New York, which happens at 02:00,
+ * so the offset read at the result is the one in force at 08:45.
+ */
+function sendInstantOn(year: number, month: number, day: number): Date {
+  const wallMs = Date.UTC(year, month - 1, day, DIGEST_SEND_HOUR, DIGEST_SEND_MINUTE)
+  let instantMs = wallMs - zoneOffsetMs(wallMs)
+  // The first guess read the offset at the wrong instant when a change falls
+  // between it and the answer; one more pass settles it.
+  instantMs = wallMs - zoneOffsetMs(instantMs)
+  return new Date(instantMs)
+}
+
+/**
+ * The next instant that is 08:45 in New York, strictly after `now`, on any
+ * day of the week. The bot sleeps until then; the runner decides whether that
+ * day is one the workspace gets an email.
+ */
+export function nextDigestCheckAt(now: Date): Date {
+  const local = localTime(now)
+  const today = sendInstantOn(local.year, local.month, local.day)
+  if (today.getTime() > now.getTime()) return today
+  return sendInstantOn(local.year, local.month, local.day + 1)
+}
+
+/**
+ * The latest instant that is 08:45 in New York at or before `at`: the send
+ * time of the digest day `at` belongs to. Before 08:45 that is yesterday's.
+ */
+export function digestSendTimeAtOrBefore(at: Date): Date {
+  const local = localTime(at)
+  const today = sendInstantOn(local.year, local.month, local.day)
+  if (today.getTime() <= at.getTime()) return today
+  return sendInstantOn(local.year, local.month, local.day - 1)
 }

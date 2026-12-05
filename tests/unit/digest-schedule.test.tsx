@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-// The Daily email schedule in Settings, General: owners and admins pick the
-// hour, time zone and days the daily email goes out. Members see the same
-// values read-only. The time zone list always comes from the server.
+// The Daily email schedule in Settings, General: the send time is fixed and
+// shown as text; owners and admins pick the days. Members see the same choice
+// read-only.
 
 const h = vi.hoisted(() => ({
   getDigestScheduleAction: vi.fn(),
@@ -18,19 +18,14 @@ vi.mock('@/lib/actions/digest', () => h)
 
 import { DigestScheduleSection } from '@/components/settings/digest-schedule'
 
-const ZONES = ['America/Chicago', 'America/New_York', 'Europe/Berlin', 'UTC']
-
-function loaded(canManage: boolean, timeZones = ZONES) {
+function loaded(canManage: boolean, days: 'every_day' | 'weekdays' = 'every_day') {
   return {
-    schedule: { timeZone: 'America/New_York', hour: 9, days: 'every_day' as const },
+    schedule: { days },
     canManage,
-    timeZones,
     me: { userId: 1, role: canManage ? 'owner' : 'member', digestApproved: false, digestOptedOut: false },
   }
 }
 
-const hourSelect = () => screen.getByLabelText('Send at') as HTMLSelectElement
-const zoneSelect = () => screen.getByLabelText('Time zone') as HTMLSelectElement
 const everyDay = () => screen.getByLabelText('Every day') as HTMLInputElement
 const weekdays = () => screen.getByLabelText('Weekdays') as HTMLInputElement
 
@@ -39,83 +34,92 @@ beforeEach(() => {
 })
 
 describe('daily email schedule', () => {
-  it('shows the title, the helper and the saved values', async () => {
+  it('shows the title, the helper, the fixed send time and the saved days', async () => {
     h.getDigestScheduleAction.mockResolvedValue(loaded(true))
     render(<DigestScheduleSection />)
-    await waitFor(() => expect(hourSelect().value).toBe('9'))
+    await waitFor(() => expect(everyDay().checked).toBe(true))
     expect(screen.getByText('Daily email')).toBeInTheDocument()
     expect(
       screen.getByText("One email a day with what needs attention. Sent only when there's something in it."),
     ).toBeInTheDocument()
-    expect(zoneSelect().value).toBe('America/New_York')
-    expect(everyDay().checked).toBe(true)
+    expect(screen.getByText('Sent at 8:45 AM Eastern.')).toBeInTheDocument()
     expect(weekdays().checked).toBe(false)
-    const hours = Array.from(hourSelect().options)
-    expect(hours).toHaveLength(24)
-    expect(hours[0]).toHaveTextContent('00:00')
-    expect(hours[0].value).toBe('0')
-    expect(hours[23]).toHaveTextContent('23:00')
-    expect(hours[23].value).toBe('23')
+    expect(screen.getByRole('group', { name: 'Days' })).toBeInTheDocument()
   })
 
-  it('offers exactly the time zones the server sent', async () => {
-    h.getDigestScheduleAction.mockResolvedValue(loaded(true, ['America/New_York', 'Asia/Tokyo']))
+  it('offers no time or time zone picker', async () => {
+    h.getDigestScheduleAction.mockResolvedValue(loaded(true))
     render(<DigestScheduleSection />)
-    await waitFor(() => expect(zoneSelect().value).toBe('America/New_York'))
-    expect(Array.from(zoneSelect().options).map((o) => o.value)).toEqual(['America/New_York', 'Asia/Tokyo'])
+    await waitFor(() => expect(everyDay().checked).toBe(true))
+    expect(screen.queryByLabelText('Send at')).toBeNull()
+    expect(screen.queryByLabelText('Time zone')).toBeNull()
+    expect(screen.queryByRole('combobox')).toBeNull()
   })
 
-  it('saves the chosen hour, zone and days and says Saved', async () => {
+  it('shows weekdays when that is what was saved', async () => {
+    h.getDigestScheduleAction.mockResolvedValue(loaded(true, 'weekdays'))
+    render(<DigestScheduleSection />)
+    await waitFor(() => expect(weekdays().checked).toBe(true))
+    expect(everyDay().checked).toBe(false)
+  })
+
+  it('saves only the chosen days and says Saved', async () => {
     h.getDigestScheduleAction.mockResolvedValue(loaded(true))
     h.updateDigestScheduleAction.mockResolvedValue({ ok: true })
     const user = userEvent.setup()
     render(<DigestScheduleSection />)
-    await waitFor(() => expect(hourSelect().value).toBe('9'))
+    await waitFor(() => expect(everyDay().checked).toBe(true))
 
-    await user.selectOptions(hourSelect(), '7')
-    await user.selectOptions(zoneSelect(), 'America/Chicago')
     await user.click(weekdays())
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'))
     expect(h.updateDigestScheduleAction).toHaveBeenCalledTimes(1)
     const sent = h.updateDigestScheduleAction.mock.calls[0][1] as FormData
-    expect(sent.get('hour')).toBe('7')
-    expect(sent.get('timeZone')).toBe('America/Chicago')
+    expect([...sent.keys()]).toEqual(['days'])
     expect(sent.get('days')).toBe('weekdays')
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('keeps showing the chosen values after a successful save', async () => {
+  it('keeps showing the chosen days after a successful save', async () => {
     h.getDigestScheduleAction.mockResolvedValue(loaded(true))
     h.updateDigestScheduleAction.mockResolvedValue({ ok: true })
     const user = userEvent.setup()
     render(<DigestScheduleSection />)
-    await waitFor(() => expect(hourSelect().value).toBe('9'))
+    await waitFor(() => expect(everyDay().checked).toBe(true))
 
-    await user.selectOptions(hourSelect(), '18')
-    await user.selectOptions(zoneSelect(), 'Europe/Berlin')
     await user.click(weekdays())
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'))
 
-    expect(hourSelect().value).toBe('18')
-    expect(hourSelect().selectedOptions[0]).toHaveTextContent('18:00')
-    expect(zoneSelect().value).toBe('Europe/Berlin')
-    expect(zoneSelect().selectedOptions[0]).toHaveTextContent('Europe/Berlin')
     expect(weekdays().checked).toBe(true)
     expect(everyDay().checked).toBe(false)
   })
 
-  it('shows the error the action returns', async () => {
+  it('hides Saved once the choice changes again', async () => {
     h.getDigestScheduleAction.mockResolvedValue(loaded(true))
-    h.updateDigestScheduleAction.mockResolvedValue({ ok: false, error: 'Pick a time zone from the list.' })
+    h.updateDigestScheduleAction.mockResolvedValue({ ok: true })
     const user = userEvent.setup()
     render(<DigestScheduleSection />)
-    await waitFor(() => expect(hourSelect().value).toBe('9'))
+    await waitFor(() => expect(everyDay().checked).toBe(true))
+
+    await user.click(weekdays())
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'))
+
+    await user.click(everyDay())
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('shows the error the action returns', async () => {
+    h.getDigestScheduleAction.mockResolvedValue(loaded(true))
+    h.updateDigestScheduleAction.mockResolvedValue({ ok: false, error: 'Pick Every day or Weekdays.' })
+    const user = userEvent.setup()
+    render(<DigestScheduleSection />)
+    await waitFor(() => expect(everyDay().checked).toBe(true))
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Pick a time zone from the list.'))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Pick Every day or Weekdays.'))
     expect(screen.queryByText('Saved')).toBeNull()
   })
 
@@ -124,7 +128,7 @@ describe('daily email schedule', () => {
     h.updateDigestScheduleAction.mockRejectedValue(new Error('network'))
     const user = userEvent.setup()
     render(<DigestScheduleSection />)
-    await waitFor(() => expect(hourSelect().value).toBe('9'))
+    await waitFor(() => expect(everyDay().checked).toBe(true))
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() =>
@@ -134,16 +138,13 @@ describe('daily email schedule', () => {
     )
   })
 
-  it('is read-only for members, with no Save button', async () => {
+  it('is read-only for members, with no Save button, and still shows the send time', async () => {
     h.getDigestScheduleAction.mockResolvedValue(loaded(false))
     render(<DigestScheduleSection />)
-    await waitFor(() => expect(hourSelect().value).toBe('9'))
-    expect(hourSelect()).toBeDisabled()
-    expect(zoneSelect()).toBeDisabled()
+    await waitFor(() => expect(everyDay().checked).toBe(true))
     expect(everyDay()).toBeDisabled()
     expect(weekdays()).toBeDisabled()
-    expect(zoneSelect().value).toBe('America/New_York')
-    expect(everyDay().checked).toBe(true)
+    expect(screen.getByText('Sent at 8:45 AM Eastern.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
     expect(screen.getByText('Only owners and admins can change this.')).toBeInTheDocument()
   })
@@ -156,6 +157,6 @@ describe('daily email schedule', () => {
         screen.getByText('We could not load the daily email settings. Refresh the page to try again.'),
       ).toBeInTheDocument(),
     )
-    expect(screen.queryByLabelText('Send at')).toBeNull()
+    expect(screen.queryByLabelText('Every day')).toBeNull()
   })
 })

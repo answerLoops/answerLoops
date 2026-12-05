@@ -7,16 +7,17 @@ import {
   getMembershipDigestState,
   setMemberDigestApproved,
   setMyDigestOptOut,
-  updateDigestSchedule,
+  updateDigestDays,
 } from '@/lib/db/queries/digest-settings'
 import { DIGEST_ADMIN_ROLES } from '@/lib/digest/recipients'
-import { DIGEST_TIME_ZONES, validateDigestSchedule, type DigestSchedule } from '@/lib/digest/schedule'
+import { validateDigestDays, type DigestSchedule } from '@/lib/digest/schedule'
 import { logger } from '@/lib/logger'
 
 /**
- * The daily email settings: when it goes out (Settings, General) and who gets
- * it (Settings, Team). Any member can read them. Owners and admins set the
- * schedule and add members to the email. Anyone can turn it off for
+ * The daily email settings: which days it goes out (Settings, General) and
+ * who gets it (Settings, Team). The send time is the same for every
+ * workspace (lib/digest/schedule.ts). Any member can read them. Owners and
+ * admins pick the days and add members to the email. Anyone can turn it off for
  * themselves. Every write is scoped to the session's workspace.
  *
  * Server actions can be called directly by anyone with a session, so the
@@ -44,7 +45,6 @@ function isUserId(value: unknown): value is number {
 export async function getDigestScheduleAction(): Promise<{
   schedule: DigestSchedule
   canManage: boolean
-  timeZones: string[]
   me: { userId: number; role: string; digestApproved: boolean; digestOptedOut: boolean }
 } | null> {
   const access = await requireOrgAccess()
@@ -59,7 +59,6 @@ export async function getDigestScheduleAction(): Promise<{
   return {
     schedule,
     canManage: canManageDigest(access.role),
-    timeZones: DIGEST_TIME_ZONES,
     me: { userId: access.userId, role: me.role, digestApproved: me.digestApproved, digestOptedOut: me.digestOptedOut },
   }
 }
@@ -70,15 +69,11 @@ export async function updateDigestScheduleAction(_prev: unknown, form: FormData)
   if (!canManageDigest(access.role)) return { ok: false, error: NOT_MANAGER }
 
   if (!(form instanceof FormData)) return { ok: false, error: INVALID_INPUT }
-  const parsed = validateDigestSchedule({
-    timeZone: form.get('timeZone'),
-    hour: form.get('hour'),
-    days: form.get('days'),
-  })
+  const parsed = validateDigestDays(form.get('days'))
   if (!parsed.ok) return { ok: false, error: parsed.error }
 
   try {
-    if (!(await updateDigestSchedule(access.orgId, parsed.value))) return { ok: false, error: SAVE_FAILED }
+    if (!(await updateDigestDays(access.orgId, parsed.value))) return { ok: false, error: SAVE_FAILED }
   } catch (err) {
     logger.error('failed to save the daily email schedule', { module: MOD, orgId: access.orgId, error: err })
     return { ok: false, error: SAVE_FAILED }

@@ -2,8 +2,7 @@
 --
 -- digest_runs: one row per workspace per local date the daily email was due.
 --   org_id        the workspace. Deleted with it.
---   local_date    the date in the workspace's digest_time_zone the run is
---                 for, as 'YYYY-MM-DD'. UNIQUE with org_id, so only the first
+--   local_date    the New York date the run is for, as 'YYYY-MM-DD'. UNIQUE with org_id, so only the first
 --                 claim for a day (INSERT ... ON CONFLICT DO NOTHING) builds.
 --   status        'building' while the counts are worked out, 'built' once
 --                 they are stored and the deliveries are written,
@@ -18,8 +17,7 @@
 --                 window. The next run's window starts at the window_end of
 --                 the latest run that reached someone, so every row falls in
 --                 exactly one window. NULL until built.
---   built_at      when the counts were frozen. No second run of the
---                 workspace is built within 20 hours of it. NULL until built.
+--   built_at      when the counts were frozen. NULL until built.
 --   created_at    when the run was claimed.
 --
 -- digest_deliveries: one row per person a built run is sent to.

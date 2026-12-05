@@ -3,21 +3,16 @@
 import { startTransition, useActionState, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { getDigestScheduleAction, updateDigestScheduleAction, type DigestActionResult } from '@/lib/actions/digest'
-import type { DigestDays, DigestSchedule } from '@/lib/digest/schedule'
+import { DIGEST_SEND_TIME_LABEL, type DigestDays, type DigestSchedule } from '@/lib/digest/schedule'
 
-type Loaded = { schedule: DigestSchedule; canManage: boolean; timeZones: string[] }
+type Loaded = { schedule: DigestSchedule; canManage: boolean }
 
-const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
 const DAY_OPTIONS: { value: DigestDays; label: string }[] = [
   { value: 'every_day', label: 'Every day' },
   { value: 'weekdays', label: 'Weekdays' },
 ]
 
 const SAVE_UNREACHABLE = 'We could not save the daily email settings. Check your connection and try again.'
-
-function hourLabel(hour: number): string {
-  return `${String(hour).padStart(2, '0')}:00`
-}
 
 /** Calls the server action, turning a network failure into a message instead of a crash. */
 async function saveSchedule(prev: DigestActionResult | null, form: FormData): Promise<DigestActionResult> {
@@ -29,10 +24,9 @@ async function saveSchedule(prev: DigestActionResult | null, form: FormData): Pr
 }
 
 /**
- * Settings, General: when the daily email goes out. Owners and admins pick the
- * hour, time zone and days; members see the same values read-only. The time
- * zone list comes from the server, so the picker offers exactly what the
- * server accepts.
+ * Settings, General: which days the daily email goes out. The send time is
+ * the same for every workspace and is shown, not picked. Owners and admins
+ * pick the days; members see the same choice read-only.
  */
 export function DigestScheduleSection() {
   const [loaded, setLoaded] = useState<Loaded | null | 'failed'>(null)
@@ -42,7 +36,7 @@ export function DigestScheduleSection() {
     getDigestScheduleAction()
       .then((result) => {
         if (cancelled) return
-        setLoaded(result ? { schedule: result.schedule, canManage: result.canManage, timeZones: result.timeZones } : 'failed')
+        setLoaded(result ? { schedule: result.schedule, canManage: result.canManage } : 'failed')
       })
       .catch(() => {
         if (!cancelled) setLoaded('failed')
@@ -61,32 +55,21 @@ export function DigestScheduleSection() {
 
 function DigestScheduleForm({ loaded }: { loaded: Loaded }) {
   const [state, formAction, pending] = useActionState(saveSchedule, null)
-  const [hour, setHour] = useState(String(loaded.schedule.hour))
-  const [timeZone, setTimeZone] = useState(loaded.schedule.timeZone)
   const [days, setDays] = useState<DigestDays>(loaded.schedule.days)
   // The result of the last save stays in `state`; hide it once something changes again.
   const [changedSinceSave, setChangedSinceSave] = useState(false)
 
   const readOnly = !loaded.canManage
-  // Keep the saved zone selectable even if the server list no longer has it.
-  const zones = loaded.timeZones.includes(loaded.schedule.timeZone)
-    ? loaded.timeZones
-    : [loaded.schedule.timeZone, ...loaded.timeZones]
   const showResult = state !== null && !changedSinceSave && !pending
-
-  const selectClass =
-    'min-h-11 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm disabled:bg-gray-50 disabled:text-gray-600 focus:border-brand-500 focus:outline-none sm:min-h-9'
 
   // Submitted from onSubmit rather than the form's `action` prop: React resets a
   // form after an `action` prop runs, which could leave these controlled
-  // selects showing their first option while state still holds the saved value.
+  // radios showing their first option while state still holds the saved value.
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (readOnly) return
     setChangedSinceSave(false)
     const fd = new FormData()
-    fd.set('hour', hour)
-    fd.set('timeZone', timeZone)
     fd.set('days', days)
     startTransition(() => formAction(fd))
   }
@@ -103,52 +86,7 @@ function DigestScheduleForm({ loaded }: { loaded: Loaded }) {
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-4">
-        <div className="min-w-0 flex-1 basis-32">
-          <label htmlFor="digest-hour" className="mb-1 block text-xs font-medium text-gray-700">
-            Send at
-          </label>
-          <select
-            id="digest-hour"
-            name="hour"
-            value={hour}
-            disabled={readOnly}
-            onChange={(e) => {
-              setHour(e.target.value)
-              setChangedSinceSave(true)
-            }}
-            className={selectClass}
-          >
-            {HOURS.map((h) => (
-              <option key={h} value={String(h)}>
-                {hourLabel(h)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="min-w-0 flex-[2] basis-48">
-          <label htmlFor="digest-time-zone" className="mb-1 block text-xs font-medium text-gray-700">
-            Time zone
-          </label>
-          <select
-            id="digest-time-zone"
-            name="timeZone"
-            value={timeZone}
-            disabled={readOnly}
-            onChange={(e) => {
-              setTimeZone(e.target.value)
-              setChangedSinceSave(true)
-            }}
-            className={selectClass}
-          >
-            {zones.map((zone) => (
-              <option key={zone} value={zone}>
-                {zone}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+      <p className="text-sm text-gray-700">Sent at {DIGEST_SEND_TIME_LABEL}.</p>
 
       <fieldset>
         <legend className="mb-1 text-xs font-medium text-gray-700">Days</legend>

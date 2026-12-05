@@ -1,8 +1,9 @@
 /**
- * The daily email runner (#833). The bot calls it every 2 minutes through
- * /api/digest/run; each call is one sweep in two phases, inside a time budget
- * (DIGEST_SWEEP_BUDGET_MS). Whatever a sweep has no time for is picked up by
- * the next one.
+ * The daily email runner (#833). The bot calls it through /api/digest/run
+ * once a day at the send time (lib/digest/schedule.ts), and again 5 minutes
+ * later while the result says `retryPending`. Each call is one sweep in two
+ * phases, inside a time budget (DIGEST_SWEEP_BUDGET_MS). Whatever a sweep has
+ * no time for is picked up by the next one.
  *
  * Phase 1, claim and build. For every workspace whose daily email is due, one
  * transaction claims the (workspace, local date) run, works out who gets it
@@ -53,17 +54,10 @@ export const MAX_DIGEST_ATTEMPTS = 5
 export const DIGEST_RETRY_GAP_MS = 5 * 60 * 1000
 
 /**
- * The shortest time between two built runs of one workspace. Changing the
- * time zone can make a new local date due a few hours after the last email;
- * this keeps that from sending a second one the same real day.
- */
-export const DIGEST_MIN_GAP_MS = 20 * 60 * 60 * 1000
-
-/**
  * How long one sweep may run. Phase 1 starts no new build after half of it,
- * and phase 2 starts no new send once it has passed. The bot sweeps every 2
- * minutes (Task 11), so a sweep finishes well before the next one starts,
- * and what it leaves is handled then.
+ * and phase 2 starts no new send once it has passed. A sweep that stops
+ * early reports `retryPending`, so the bot calls again a few minutes later
+ * and that sweep handles what this one left.
  */
 export const DIGEST_SWEEP_BUDGET_MS = 90_000
 
@@ -84,6 +78,9 @@ export const DIGEST_COMMIT_LAG_MS = 2 * 60 * 1000
  */
 const SEND_LOOKBACK_MS = 48 * 60 * 60 * 1000
 
+/** How far back `retryPending` looks for runs with deliveries still to send. */
+const OPEN_LOOKBACK_MS = 24 * 60 * 60 * 1000
+
 export interface DigestSweepResult {
   /** Runs claimed and recorded this sweep, whatever their outcome. */
   claimed: number
@@ -95,6 +92,13 @@ export interface DigestSweepResult {
   failed: number
   /** Deliveries dropped because the person no longer gets the email. */
   skipped: number
+  /**
+   * True when a later sweep today has work to do: this one ran out of time,
+   * a due workspace's build rolled back and no other sweep has built that
+   * run, or a delivery of today's run is still pending, or failed with tries
+   * left. The bot calls again soon when it is set.
+   */
+  retryPending: boolean
 }
 
 /** Overrides for one sweep. Tests use them to run fast on a fake clock. */
@@ -115,6 +119,10 @@ interface Sweep {
   budgetMs: number
   /** Waits until the next send is allowed. */
   pace: () => Promise<void>
+  /** Set when a phase ran out of time and left work for a later sweep. */
+  leftWork: boolean
+  /** Due runs whose build rolled back this sweep (a conflict or an error). */
+  unbuilt: { orgId: number; localDate: string }[]
 }
 
 type Db = ReturnType<typeof getDb>
@@ -122,13 +130,13 @@ type Db = ReturnType<typeof getDb>
 /** Delivery statuses that may still be sent. */
 const OPEN: ('pending' | 'failed')[] = ['pending', 'failed']
 
-type BuildOutcome = 'recently_built' | 'already_claimed' | 'no_recipients' | 'skipped_empty' | 'built'
+type BuildOutcome = 'already_claimed' | 'no_recipients' | 'skipped_empty' | 'built'
 
 export async function runDailyDigests(
   now = new Date(),
   options: DigestSweepOptions = {}
 ): Promise<DigestSweepResult> {
-  const result: DigestSweepResult = { claimed: 0, built: 0, sent: 0, failed: 0, skipped: 0 }
+  const result: DigestSweepResult = { claimed: 0, built: 0, sent: 0, failed: 0, skipped: 0, retryPending: false }
   // Building moves the lead and canary markers. With no way to send, those
   // items would be marked as reported to nobody and never listed again, so
   // nothing is built until email is configured.
@@ -156,14 +164,19 @@ export async function runDailyDigests(
       }
       lastSendAt = clock()
     },
+    leftWork: false,
+    unbuilt: [],
   }
   await claimAndBuild(sweep)
   await sendDeliveries(sweep)
+  result.retryPending =
+    sweep.leftWork || (await anyStillUnclaimed(sweep.db, sweep.unbuilt)) || (await hasOpenDeliveryToday(sweep.db, now))
   return result
 }
 
-function scheduleOf(row: { timeZone: string; hour: number; days: string }): DigestSchedule {
-  return { timeZone: row.timeZone, hour: row.hour, days: row.days as DigestDays }
+// digest_days is limited to the DigestDays values by a CHECK constraint (migration 0104).
+function scheduleOf(row: { days: string }): DigestSchedule {
+  return { days: row.days as DigestDays }
 }
 
 /** The Postgres error code on a driver error, or on the error it wraps. */
@@ -184,7 +197,7 @@ const SERIALIZATION_FAILURE = '40001'
 async function claimAndBuild(sweep: Sweep): Promise<void> {
   const { db, now, result } = sweep
   const orgRows = await db
-    .select({ id: orgs.id, timeZone: orgs.digestTimeZone, hour: orgs.digestHour, days: orgs.digestDays })
+    .select({ id: orgs.id, days: orgs.digestDays })
     .from(orgs)
     .where(isNull(orgs.deletedAt))
     .orderBy(asc(orgs.id))
@@ -200,11 +213,11 @@ async function claimAndBuild(sweep: Sweep): Promise<void> {
   }
   if (due.length === 0) return
 
-  // Most sweeps after the send hour find today's run already there. Skipping
+  // Retry sweeps later in the day find today's run already there. Skipping
   // those here saves opening a transaction per workspace per sweep; the
   // claim below is still what decides. Filtered by local date only (a
-  // handful of values across every time zone), never by a list of
-  // workspaces, so the query stays the same size however many there are.
+  // handful of values at most), never by a list of workspaces, so the query
+  // stays the same size however many there are.
   const existing = await db
     .select({ orgId: digestRuns.orgId, localDate: digestRuns.localDate })
     .from(digestRuns)
@@ -217,6 +230,7 @@ async function claimAndBuild(sweep: Sweep): Promise<void> {
     // Half the budget is for building; the rest is left for sending.
     if (sweep.elapsed() > sweep.budgetMs / 2) {
       logger.info('daily email sweep out of build time; the next sweep continues', { module: MOD })
+      sweep.leftWork = true
       return
     }
     try {
@@ -230,10 +244,12 @@ async function claimAndBuild(sweep: Sweep): Promise<void> {
       if (pgErrorCode(error) === SERIALIZATION_FAILURE) {
         // Rolled back whole; a later sweep sees the other side's result.
         logger.info('daily email build conflicted with another sweep, will retry', { module: MOD, orgId, localDate })
+        sweep.unbuilt.push({ orgId, localDate })
         continue
       }
       // The transaction rolled back, claim included, so the next sweep retries.
       logger.error('daily email build failed for a workspace', { module: MOD, orgId, localDate, error })
+      sweep.unbuilt.push({ orgId, localDate })
     }
   }
 }
@@ -262,13 +278,6 @@ async function claimAndBuild(sweep: Sweep): Promise<void> {
 async function buildRun(db: Db, orgId: number, localDate: string, now: Date): Promise<BuildOutcome> {
   return db.transaction(
     async (tx) => {
-      const [recent] = await tx
-        .select({ id: digestRuns.id })
-        .from(digestRuns)
-        .where(and(eq(digestRuns.orgId, orgId), gt(digestRuns.builtAt, new Date(now.getTime() - DIGEST_MIN_GAP_MS))))
-        .limit(1)
-      if (recent) return 'recently_built'
-
       const [claim] = await tx
         .insert(digestRuns)
         .values({ orgId, localDate, status: 'building' })
@@ -293,8 +302,8 @@ async function buildRun(db: Db, orgId: number, localDate: string, now: Date): Pr
       const windowEnd = new Date(now.getTime() - DIGEST_COMMIT_LAG_MS)
       const counts = await computeDigestCounts(tx, orgId, windowStart, windowEnd)
       if (isEmptyDigest(counts)) {
-        // built_at stays NULL: this run reached nobody, so it neither moves
-        // the next window nor counts toward the 20-hour gap.
+        // built_at stays NULL: this run reached nobody, so it does not move
+        // the next window.
         await tx
           .update(digestRuns)
           .set({ status: 'skipped_empty', windowStart, windowEnd })
@@ -338,8 +347,8 @@ async function buildRun(db: Db, orgId: number, localDate: string, now: Date): Pr
  * run id and stay marked.
  *
  * Their open deliveries are closed as 'skipped' too, so a released run can
- * never send later, even if a time zone change makes its date current again
- * or a sweep that read it just before midnight is still finishing. The send
+ * never send later, even if its date becomes current again or a sweep that
+ * read it just before midnight is still finishing. The send
  * path only writes its result onto a delivery whose status is pending or failed.
  */
 async function releaseUnsentMarkers(tx: DbOrTx, orgId: number, currentRunId: number): Promise<void> {
@@ -405,8 +414,6 @@ async function sendDeliveries(sweep: Sweep): Promise<void> {
       counts: digestRuns.counts,
       orgId: orgs.id,
       orgName: orgs.name,
-      timeZone: orgs.digestTimeZone,
-      hour: orgs.digestHour,
       days: orgs.digestDays,
     })
     .from(digestDeliveries)
@@ -438,6 +445,7 @@ async function sendDeliveries(sweep: Sweep): Promise<void> {
     // next sweep.
     if (sweep.elapsed() >= sweep.budgetMs) {
       logger.info('daily email sweep out of send time; the next sweep continues', { module: MOD })
+      sweep.leftWork = true
       return
     }
 
@@ -492,6 +500,57 @@ async function sendDeliveries(sweep: Sweep): Promise<void> {
       }
     }
   }
+}
+
+/**
+ * Whether any of these rolled-back builds is still without a run. A build
+ * that lost to another sweep usually finds the other sweep built it; one
+ * that failed, or lost to an unrelated write, needs a later sweep.
+ */
+async function anyStillUnclaimed(db: Db, unbuilt: { orgId: number; localDate: string }[]): Promise<boolean> {
+  if (unbuilt.length === 0) return false
+  const rows = await db
+    .select({ orgId: digestRuns.orgId, localDate: digestRuns.localDate })
+    .from(digestRuns)
+    .where(
+      and(
+        inArray(digestRuns.orgId, [...new Set(unbuilt.map((u) => u.orgId))]),
+        inArray(digestRuns.localDate, [...new Set(unbuilt.map((u) => u.localDate))])
+      )
+    )
+  const claimed = new Set(rows.map((r) => `${r.orgId}:${r.localDate}`))
+  return unbuilt.some((u) => !claimed.has(`${u.orgId}:${u.localDate}`))
+}
+
+/**
+ * Whether a later sweep today could still send something: a delivery of a
+ * run built in the last day, for its workspace's current local date (the
+ * only runs the send phase sends), that is pending, or failed with tries
+ * left. A delivery tried too recently to retry counts too: it is due again
+ * after DIGEST_RETRY_GAP_MS.
+ */
+async function hasOpenDeliveryToday(db: Db, now: Date): Promise<boolean> {
+  const rows = await db
+    .selectDistinct({ localDate: digestRuns.localDate, days: orgs.digestDays })
+    .from(digestDeliveries)
+    .innerJoin(digestRuns, eq(digestRuns.id, digestDeliveries.runId))
+    .innerJoin(orgs, eq(orgs.id, digestRuns.orgId))
+    .where(
+      and(
+        inArray(digestDeliveries.status, OPEN),
+        lt(digestDeliveries.attempts, MAX_DIGEST_ATTEMPTS),
+        eq(digestRuns.status, 'built'),
+        gt(digestRuns.builtAt, new Date(now.getTime() - OPEN_LOOKBACK_MS)),
+        isNull(orgs.deletedAt)
+      )
+    )
+  return rows.some((row) => {
+    try {
+      return digestDue(now, scheduleOf(row)).localDate === row.localDate
+    } catch {
+      return false
+    }
+  })
 }
 
 async function sendOne(
