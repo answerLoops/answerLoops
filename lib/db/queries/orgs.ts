@@ -32,6 +32,8 @@ import {
   kbCanaryQuestions,
   kbCanaryResults,
   kbCanaryRuns,
+  digestRuns,
+  widgetDailyLimitEvents,
   kbArticleEvents,
   integrations,
   emailMessages,
@@ -248,6 +250,9 @@ export async function deleteOrgWithDependents(tx: Tx, orgId: number): Promise<vo
   await tx.delete(subscriptions).where(eq(subscriptions.orgId, orgId))
   await tx.delete(platformAiUsage).where(eq(platformAiUsage.orgId, orgId))
   await tx.delete(widgetLeads).where(eq(widgetLeads.orgId, orgId))
+  await tx.delete(widgetDailyLimitEvents).where(eq(widgetDailyLimitEvents.orgId, orgId))
+  // Daily email runs; their delivery rows go with them (ON DELETE CASCADE).
+  await tx.delete(digestRuns).where(eq(digestRuns.orgId, orgId))
   await tx.delete(widgetLogos).where(eq(widgetLogos.orgId, orgId))
   await tx.delete(slaConfigs).where(eq(slaConfigs.orgId, orgId))
   // The up-votes this workspace's members cast go first. They can sit on

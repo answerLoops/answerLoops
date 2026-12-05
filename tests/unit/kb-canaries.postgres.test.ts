@@ -28,6 +28,8 @@ const migrationName = '0102_kb_canary_questions.sql'
 const migrationSql = fs.readFileSync(path.resolve('drizzle', migrationName), 'utf8')
 const alertsMigrationName = '0103_kb_canary_alerts.sql'
 const alertsMigrationSql = fs.readFileSync(path.resolve('drizzle', alertsMigrationName), 'utf8')
+// 0105 adds the daily email's "drift reported" marker and run id to kb_canary_questions.
+const digestMigrationSql = fs.readFileSync(path.resolve('drizzle', '0105_daily_digest_runs.sql'), 'utf8')
 const statements = (sql: string) => sql.split('--> statement-breakpoint').filter((part) => part.trim())
 const url = process.env.TEST_ACTIVITY_DATABASE_URL
 const schema = `kb_canaries_${randomUUID().replaceAll('-', '')}`
@@ -44,10 +46,10 @@ function migrationColumns(table: string): string[] {
     .map((line) => line.split(' ')[0])
 }
 
-/** Column names the alerts migration adds to a table with ALTER TABLE ... ADD COLUMN. */
-function addedColumns(table: string): string[] {
+/** Column names a later migration adds to a table with ALTER TABLE ... ADD COLUMN. */
+function addedColumns(table: string, sql = alertsMigrationSql): string[] {
   const re = new RegExp(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ([a-z_]+) `, 'g')
-  return [...alertsMigrationSql.matchAll(re)].map((m) => m[1])
+  return [...sql.matchAll(re)].map((m) => m[1])
 }
 
 describe('canary questions migration', () => {
@@ -66,16 +68,18 @@ describe('canary questions migration', () => {
     expect(migrations).toEqual([alertsMigrationName])
   })
 
-  it('creates exactly the columns the schema declares for each table, once 0103 has added its own', () => {
+  it('creates exactly the columns the schema declares for each table, once 0103 and 0105 have added their own', () => {
     for (const [table, def] of [
       ['kb_canary_questions', kbCanaryQuestions],
       ['kb_canary_runs', kbCanaryRuns],
       ['kb_canary_results', kbCanaryResults],
     ] as const) {
       const declared = Object.values(getTableColumns(def)).map((c) => c.name)
-      expect([...migrationColumns(table), ...addedColumns(table)].sort(), table).toEqual([...declared].sort())
+      const added = [...addedColumns(table), ...addedColumns(table, digestMigrationSql)]
+      expect([...migrationColumns(table), ...added].sort(), table).toEqual([...declared].sort())
     }
     expect(addedColumns('kb_canary_questions')).toEqual(['drift_state'])
+    expect(addedColumns('kb_canary_questions', digestMigrationSql)).toEqual(['drift_reported_at', 'drift_reported_run_id'])
   })
 
   it('adds the hold setting and the held reason under the names the schema uses', () => {
@@ -134,6 +138,8 @@ describe.skipIf(!url)('canary questions on PostgreSQL', () => {
         answer TEXT NOT NULL
       );
       CREATE TABLE ai_assessments (id SERIAL PRIMARY KEY, ticket_id INTEGER NOT NULL UNIQUE);
+      -- 0105 also gives leads a run id.
+      CREATE TABLE widget_leads (id SERIAL PRIMARY KEY, org_id INTEGER NOT NULL REFERENCES orgs(id));
     `)
     for (const statement of statements(migrationSql)) {
       await client.unsafe(statement)
@@ -141,6 +147,9 @@ describe.skipIf(!url)('canary questions on PostgreSQL', () => {
     // Running it a second time changes nothing.
     await client.unsafe(migrationSql)
     for (const statement of statements(alertsMigrationSql)) {
+      await client.unsafe(statement)
+    }
+    for (const statement of statements(digestMigrationSql)) {
       await client.unsafe(statement)
     }
   })
