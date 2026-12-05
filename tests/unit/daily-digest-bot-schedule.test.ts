@@ -219,11 +219,12 @@ afterEach(() => {
 })
 
 describe('bot daily email schedule', () => {
-  it('is started from main() right after the lead sweep, once', () => {
-    const lead = bot.lastIndexOf('\n  startWidgetLeadSweep()')
+  it('is started from main() right after the trial reminder sweep, once', () => {
+    const trial = bot.lastIndexOf('\n  startTrialReminderSweep()')
     const digest = bot.lastIndexOf('\n  startDailyDigestSchedule()')
-    expect(lead).toBeGreaterThan(-1)
-    expect(digest).toBeGreaterThan(lead)
+    expect(trial).toBeGreaterThan(-1)
+    expect(digest).toBeGreaterThan(trial)
+    expect(bot.slice(trial, digest).trim()).toBe('startTrialReminderSweep()')
     expect(bot.match(/\n\s*startDailyDigestSchedule\(\)/g)).toHaveLength(1)
   })
 

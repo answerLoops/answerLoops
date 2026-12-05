@@ -607,6 +607,29 @@ describe.skipIf(!url)('canary questions on PostgreSQL', () => {
         expect(await stateOf(id)).toBe('passing')
       })
 
+      it('clears the daily email marker when a canary passes again, so its next drift is listed again', async () => {
+        const { applyCanaryDrift } = await q()
+        const [run] = await client`INSERT INTO digest_runs (org_id, local_date) VALUES (1, '2026-12-04') RETURNING id`
+        const markersOf = async (id: number) =>
+          (await client`SELECT drift_reported_at, drift_reported_run_id FROM kb_canary_questions WHERE id = ${id}`)[0]
+        const id = await addCanary(1, 'Q', 'alerted')
+        await client`UPDATE kb_canary_questions SET drift_reported_at = now(), drift_reported_run_id = ${run.id} WHERE id = ${id}`
+
+        // Still failing: the marker stays, so the same drift is not listed twice.
+        expect(await applyCanaryDrift(1, await rowOf(id), 'fail', true)).toBe(false)
+        expect((await markersOf(id)).drift_reported_run_id).toBe(run.id)
+
+        // Passing again: back to armed, with the marker and run id cleared.
+        expect(await applyCanaryDrift(1, await rowOf(id), 'pass', true)).toBe(false)
+        expect(await stateOf(id)).toBe('passing')
+        expect(await markersOf(id)).toEqual({ drift_reported_at: null, drift_reported_run_id: null })
+
+        // The next drift is a fresh alert that the daily email has not listed.
+        expect(await applyCanaryDrift(1, await rowOf(id), 'fail', true)).toBe(true)
+        expect(await stateOf(id)).toBe('alerted')
+        expect((await markersOf(id)).drift_reported_at).toBeNull()
+      })
+
       it('never moves another workspace’s canary', async () => {
         const { applyCanaryDrift } = await q()
         const id = await addCanary(2, 'Globex', 'passing')

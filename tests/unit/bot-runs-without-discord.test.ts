@@ -139,7 +139,6 @@ const SWEEP_ROUTES = [
   '/api/kb/retitle-imports/run',
   '/api/kb/docs-reprocess/run',
   '/api/billing/trial-reminders/run',
-  '/api/widget/lead-notifications/run',
   '/api/digest/run',
 ]
 

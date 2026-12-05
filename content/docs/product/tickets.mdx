@@ -252,7 +252,7 @@ A ticket sent to a person without a draft shows a notice in place of the draft, 
 
 If writing a draft fails for a reason that may clear up on its own, such as your AI provider being briefly unavailable, the ticket shows **AI pending** and answerLoops tries again in the background: up to three more times, waiting 5, then 10, then 20 minutes between tries, and only within 24 hours of the ticket arriving. If every try fails, or the failure is one a retry can't fix (such as a rejected API key), the ticket is handed to your team with the notice above and a notification, so it never stays on **AI pending**.
 
-A retry only redrafts the answer. You get the new-ticket notification, push notification and email once, when the ticket arrives, not again on each try.
+A retry only redrafts the answer. You get the new-ticket notification and push notification once, when the ticket arrives, not again on each try.
 
 ## How the AI handles each category
 

@@ -12,7 +12,6 @@ import { postReply, postReplyToGithub } from '@/lib/channels/post-reply'
 import { notPostedMessage } from '@/lib/channels/not-posted'
 import { getTicketById } from '@/lib/db/queries/tickets'
 import { requireOrgAccess } from '@/lib/auth/org'
-import { sendTicketResolvedEmail } from '@/lib/email/send'
 import { logger } from '@/lib/logger'
 import { firstAnswerPrompt } from '@/lib/self-host-prompts/server'
 import type { PromptMoment } from '@/lib/self-host-prompts/moments'
@@ -77,15 +76,6 @@ export async function updateTicketStatusAction(
   } catch (err) {
     logger.error('failed to update ticket status', { module: 'actions/tickets', orgId, error: err })
     return { error: 'Could not update the ticket. Try again.' }
-  }
-
-  if (status === 'resolved' || status === 'closed') {
-    const ticket = await getTicketById(ticketId, orgId)
-    if (ticket) {
-      sendTicketResolvedEmail(ticket, staffName, orgId).catch((err) =>
-        logger.error('sendTicketResolvedEmail failed', { module: 'actions/tickets', error: err })
-      )
-    }
   }
 
   refresh()

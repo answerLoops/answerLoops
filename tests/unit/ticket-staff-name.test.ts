@@ -12,7 +12,7 @@ const h = vi.hoisted(() => ({
   getTicketById: vi.fn(),
   addTicketReply: vi.fn(),
   updateTicketStatus: vi.fn(),
-  sendTicketResolvedEmail: vi.fn(async () => {}),
+  sendSystemEmail: vi.fn(async () => true),
 }))
 
 vi.mock('@/lib/auth/org', () => ({ requireOrgAccess: h.requireOrgAccess }))
@@ -24,7 +24,9 @@ vi.mock('@/lib/db/queries/tickets', () => ({
   recordAnswerLoopsReply: vi.fn(),
   updateTicketAIDraftStatus: vi.fn(),
 }))
-vi.mock('@/lib/email/send', () => ({ sendTicketResolvedEmail: h.sendTicketResolvedEmail }))
+// Resolving a ticket sends no email: resolved tickets are counted in the daily
+// email instead. Any team email would go through this sender.
+vi.mock('@/lib/email/system', () => ({ sendSystemEmail: h.sendSystemEmail, systemEmailConfigured: () => true }))
 vi.mock('@/lib/channels/post-reply', () => ({
   postReply: vi.fn(async () => 'msg-1'),
   postReplyToGithub: vi.fn(async () => 'gh-1'),
@@ -89,11 +91,14 @@ describe('updateTicketStatusAction', () => {
     expect(h.updateTicketStatus).toHaveBeenCalledWith(1, 'in_progress', 'Sarah Lee', undefined)
   })
 
-  it('passes the signed-in name to the resolved email too', async () => {
+  it('credits a resolve to the signed-in person and sends no email', async () => {
     h.getTicketById.mockResolvedValue({ id: 1, source_platform: 'email', org_id: 3 })
     const { updateTicketStatusAction } = await import('@/lib/actions/tickets')
-    await updateTicketStatusAction(null, form({ ticketId: '1', status: 'resolved' }))
-    expect(h.sendTicketResolvedEmail).toHaveBeenCalledWith(expect.anything(), 'Sarah Lee', 3)
+    for (const status of ['resolved', 'closed']) {
+      expect(await updateTicketStatusAction(null, form({ ticketId: '1', status }))).toBeNull()
+      expect(h.updateTicketStatus).toHaveBeenLastCalledWith(1, status, 'Sarah Lee', undefined)
+    }
+    expect(h.sendSystemEmail).not.toHaveBeenCalled()
   })
 
   it('refuses a caller without org access before changing anything', async () => {

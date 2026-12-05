@@ -6,7 +6,6 @@ import { createNotification } from '@/lib/db/queries/notifications'
 import { calculateDeadlines, checkSlaBreaches } from '@/lib/sla/engine'
 import { sendPushToAll } from '@/lib/push/notify'
 import { notifyTicketActivity } from '@/lib/tickets/notify-activity'
-import { sendNewTicketEmail, sendSlaBreachEmails } from '@/lib/email/send'
 import { runAIAgent } from '@/lib/ai/agent'
 import { recordAIDraftFailure } from '@/lib/ai/draft-failure'
 import { sendKeepAlive } from '@/lib/channels/post-reply'
@@ -318,11 +317,12 @@ export async function runBackgroundEnrichment(
 }
 
 // The team's heads-up that a ticket arrived: the dashboard notification, a
-// push to every subscribed device, the new-ticket email, and the org's SLA
-// breach check and emails that ride along with each new ticket. Called once
-// per ticket, guarded by claimNewTicketAnnouncement. `ticket` carries the
-// real triage result, since sendNewTicketEmail gates on `.priority` and
-// quotes `.ai_summary`.
+// push to every subscribed device, and the org's SLA breach check that rides
+// along with each new ticket. The breach check marks the tickets that missed
+// their targets, which the daily email's "past target" line counts; there is
+// no separate email per ticket or per breach. Called once per ticket, guarded
+// by claimNewTicketAnnouncement. `ticket` carries the real triage result,
+// which the notification quotes.
 async function announceNewTicket(ticket: Ticket, orgId: number): Promise<void> {
   const { id: ticketId, org_ticket_number: orgTicketNumber } = ticket
   const authorName = ticket.source_author_name ?? 'Unknown'
@@ -348,15 +348,8 @@ async function announceNewTicket(ticket: Ticket, orgId: number): Promise<void> {
   }
 
   try {
-    await sendNewTicketEmail(ticket, orgId)
+    await checkSlaBreaches(orgId)
   } catch (err) {
-    logger.warn('new ticket email failed', { module: MOD, ticketId, error: err })
-  }
-
-  try {
-    const breached = await checkSlaBreaches(orgId)
-    await sendSlaBreachEmails(breached, orgId)
-  } catch (err) {
-    logger.warn('SLA breach check/email failed', { module: MOD, ticketId, error: err })
+    logger.warn('SLA breach check failed', { module: MOD, ticketId, error: err })
   }
 }

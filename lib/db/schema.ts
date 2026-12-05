@@ -102,8 +102,9 @@ export const orgs = pgTable('orgs', {
   // Which bottom corner the bubble sits in (migration 0099): NULL means right
   // (the default); only 'left' is stored.
   widgetBubbleSide: text('widget_bubble_side'),
-  // When this workspace was last emailed about new website chat leads; limits
-  // it to one email per window. See lib/widget/lead-notifications.ts.
+  // When this workspace was last sent the per-lead email (migration 0080).
+  // Nothing writes it since the daily email took over lead reporting; kept so
+  // the column and the schema agree.
   widgetLeadsEmailedAt: timestamp('widget_leads_emailed_at', { withTimezone: true }),
   roiMinutesPerTicket: integer('roi_minutes_per_ticket'),
   roiStaffHourlyRate: integer('roi_staff_hourly_rate'),
@@ -1409,9 +1410,15 @@ export const widgetDailyLimitEvents = pgTable(
     kind: text('kind').$type<'near' | 'reached'>().notNull(),
     // The limit in force when it happened.
     dailyLimit: integer('daily_limit').notNull(),
+    // When the daily answer counter's window it happened in resets. Unique
+    // with orgId and kind, so each kind is recorded once per window.
+    windowResetAt: timestamp('window_reset_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
   },
-  (t) => [index('idx_widget_daily_limit_events_org').on(t.orgId, t.createdAt)]
+  (t) => [
+    index('idx_widget_daily_limit_events_org').on(t.orgId, t.createdAt),
+    unique('widget_daily_limit_events_org_kind_window_unique').on(t.orgId, t.kind, t.windowResetAt),
+  ]
 )
 
 // A visitor's verdict on one widget answer: a thumbs-down with an optional

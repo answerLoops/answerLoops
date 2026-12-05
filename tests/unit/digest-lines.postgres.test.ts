@@ -123,8 +123,8 @@ describe.skipIf(!url)('daily digest lines on PostgreSQL', () => {
       VALUES (${orgId}, 'drifted', 'alerted', NULL)
     `
     await client`
-      INSERT INTO widget_daily_limit_events (org_id, kind, daily_limit, created_at)
-      VALUES (${orgId}, 'near', 100, ${inWindow}), (${orgId}, 'reached', 100, ${windowStart.toISOString()})
+      INSERT INTO widget_daily_limit_events (org_id, kind, daily_limit, created_at, window_reset_at)
+      VALUES (${orgId}, 'near', 100, ${inWindow}, ${inWindow}::timestamptz + interval '1 day'), (${orgId}, 'reached', 100, ${windowStart.toISOString()}, ${windowStart.toISOString()}::timestamptz + interval '1 day')
     `
     await client`INSERT INTO email_oauth_connections (org_id, status) VALUES (${orgId}, 'disconnected')`
     return pastTarget
@@ -222,10 +222,10 @@ describe.skipIf(!url)('daily digest lines on PostgreSQL', () => {
              (${ids.org}, 'new', 'new', NULL)
     `
     await client`
-      INSERT INTO widget_daily_limit_events (org_id, kind, daily_limit, created_at)
-      VALUES (${ids.org}, 'near', 100, ${beforeWindow}),
-             (${ids.org}, 'reached', 100, ${now.toISOString()}),
-             (${ids.org}, 'reached', 100, ${afterNow})
+      INSERT INTO widget_daily_limit_events (org_id, kind, daily_limit, created_at, window_reset_at)
+      VALUES (${ids.org}, 'near', 100, ${beforeWindow}, ${beforeWindow}::timestamptz + interval '1 day'),
+             (${ids.org}, 'reached', 100, ${now.toISOString()}, ${now.toISOString()}::timestamptz + interval '1 day'),
+             (${ids.org}, 'reached', 100, ${afterNow}, ${afterNow}::timestamptz + interval '1 day')
     `
     await client`INSERT INTO email_oauth_connections (org_id, status) VALUES (${ids.quiet}, 'connected')`
   })

@@ -62,7 +62,6 @@ vi.mock('@/lib/db/queries/tickets', () => ({
   updateTicketAIDraftStatus,
   recordAnswerLoopsReply,
 }))
-vi.mock('@/lib/email/send', () => ({ sendTicketResolvedEmail: vi.fn() }))
 vi.mock('next/cache', () => ({ refresh: vi.fn() }))
 
 function ticket(overrides: Record<string, unknown> = {}) {

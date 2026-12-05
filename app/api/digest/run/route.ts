@@ -8,7 +8,7 @@ export const runtime = 'nodejs'
 const MOD = 'api/digest/run'
 
 // Called only by the bot's daily email schedule (bot/index.ts) with BOT_SECRET,
-// the same pattern as /api/widget/lead-notifications/run. The mail provider and
+// the same pattern as /api/billing/trial-reminders/run. The mail provider and
 // the public origin are configured on the app service, so the bot only decides
 // when to call. Each workspace's run for a day is claimed in the database, so a
 // repeat or overlapping call never sends the same day's email twice. The body

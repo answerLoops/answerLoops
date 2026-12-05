@@ -159,6 +159,10 @@ describe('notificationHref', () => {
     expect(notificationHref({ type: 'kb_canary_failing', ticket_number: null })).toBe('/kb?tab=canaries')
   })
 
+  it('sends a new-lead notification to the Leads page', () => {
+    expect(notificationHref({ type: 'new_lead', ticket_number: null })).toBe('/leads')
+  })
+
   it('has nowhere to go for other notifications without a ticket', () => {
     expect(notificationHref({ type: 'sla_breach', ticket_number: null })).toBeNull()
     expect(notificationHref({ type: 'new_question', ticket_number: null })).toBeNull()

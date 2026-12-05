@@ -284,14 +284,37 @@ describe.skipIf(!url)('daily digest runs on PostgreSQL', () => {
   it('accepts both limit event kinds and refuses others', async () => {
     const orgId = await newOrg('Limit kinds')
     const rows = await client<{ created_at: Date }[]>`
-      INSERT INTO widget_daily_limit_events (org_id, kind, daily_limit)
-      VALUES (${orgId}, 'near', 100), (${orgId}, 'reached', 100)
+      INSERT INTO widget_daily_limit_events (org_id, kind, daily_limit, window_reset_at)
+      VALUES (${orgId}, 'near', 100, '2026-12-06T00:00:00Z'), (${orgId}, 'reached', 100, '2026-12-06T00:00:00Z')
       RETURNING created_at
     `
     expect(rows).toHaveLength(2)
     await expect(
-      client`INSERT INTO widget_daily_limit_events (org_id, kind, daily_limit) VALUES (${orgId}, 'over', 100)`
+      client`INSERT INTO widget_daily_limit_events (org_id, kind, daily_limit, window_reset_at) VALUES (${orgId}, 'over', 100, '2026-12-06T00:00:00Z')`
     ).rejects.toMatchObject({ code: '23514' })
+  })
+
+  it('keeps one limit event per workspace, kind and counter window, and needs the window', async () => {
+    const orgId = await newOrg('Limit windows')
+    const otherOrgId = await newOrg('Limit windows elsewhere')
+    await client`
+      INSERT INTO widget_daily_limit_events (org_id, kind, daily_limit, window_reset_at)
+      VALUES (${orgId}, 'reached', 100, '2026-12-06T00:00:00Z')
+    `
+    // The same kind in the same window, even at another limit, is refused.
+    await expect(
+      client`INSERT INTO widget_daily_limit_events (org_id, kind, daily_limit, window_reset_at) VALUES (${orgId}, 'reached', 200, '2026-12-06T00:00:00Z')`
+    ).rejects.toMatchObject({ code: '23505' })
+    // Another window, another kind, or another workspace is a new row.
+    await client`
+      INSERT INTO widget_daily_limit_events (org_id, kind, daily_limit, window_reset_at)
+      VALUES (${orgId}, 'reached', 100, '2026-12-07T00:00:00Z'),
+             (${orgId}, 'near', 100, '2026-12-06T00:00:00Z'),
+             (${otherOrgId}, 'reached', 100, '2026-12-06T00:00:00Z')
+    `
+    await expect(
+      client`INSERT INTO widget_daily_limit_events (org_id, kind, daily_limit) VALUES (${orgId}, 'near', 100)`
+    ).rejects.toMatchObject({ code: '23502' })
   })
 
   it('refuses a second delivery to the same person for the same run', async () => {
@@ -318,8 +341,8 @@ describe.skipIf(!url)('daily digest runs on PostgreSQL', () => {
     `
     await client`INSERT INTO digest_deliveries (run_id, user_id) VALUES (${run.id}, ${userId}), (${keptRun.id}, ${userId})`
     await client`
-      INSERT INTO widget_daily_limit_events (org_id, kind, daily_limit)
-      VALUES (${orgId}, 'reached', 50), (${otherOrgId}, 'reached', 50)
+      INSERT INTO widget_daily_limit_events (org_id, kind, daily_limit, window_reset_at)
+      VALUES (${orgId}, 'reached', 50, '2026-12-06T00:00:00Z'), (${otherOrgId}, 'reached', 50, '2026-12-06T00:00:00Z')
     `
 
     await client`DELETE FROM orgs WHERE id = ${orgId}`
@@ -407,6 +430,7 @@ describe.skipIf(!url)('daily digest runs on PostgreSQL', () => {
       'digest_runs_org_local_date_unique',
       'digest_runs_status_check',
       'widget_daily_limit_events_kind_check',
+      'widget_daily_limit_events_org_kind_window_unique',
     ])
 
     const indexes = await client<{ indexname: string }[]>`

@@ -33,10 +33,15 @@
 --
 -- widget_daily_limit_events: each time a workspace's AI Chat neared or
 -- reached its daily limit, so the daily email can list it.
---   org_id       the workspace. Deleted with it.
---   kind         'near' or 'reached'.
---   daily_limit  the limit in force at the time.
---   created_at   when it happened.
+--   org_id           the workspace. Deleted with it.
+--   kind             'near' or 'reached'.
+--   daily_limit      the limit in force at the time.
+--   window_reset_at  when the daily answer counter's window that this
+--                    happened in resets. UNIQUE with org_id and kind, so each
+--                    kind is recorded at most once per window, however many
+--                    requests arrive past the threshold and even if the limit
+--                    changes during the window.
+--   created_at       when it happened.
 --
 -- kb_canary_questions.drift_reported_at: when this canary's current drift
 -- was listed in a daily email. NULL while it has not been. Cleared when the
@@ -67,6 +72,8 @@
 --
 -- The UNIQUE and CHECK constraints are declared inside each CREATE TABLE IF
 -- NOT EXISTS, so they are created with their table and never added twice.
+-- The one exception is the limit events' per-window UNIQUE, which is added by
+-- its own statement, guarded by name and table, so it is never added twice.
 --
 -- Every statement can be applied twice.
 CREATE TABLE IF NOT EXISTS digest_runs (
@@ -104,9 +111,22 @@ CREATE TABLE IF NOT EXISTS widget_daily_limit_events (
   org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
   kind TEXT NOT NULL,
   daily_limit INTEGER NOT NULL,
+  window_reset_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT widget_daily_limit_events_kind_check CHECK (kind IN ('near', 'reached'))
 );
+--> statement-breakpoint
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'widget_daily_limit_events_org_kind_window_unique'
+      AND conrelid = 'widget_daily_limit_events'::regclass
+  ) THEN
+    ALTER TABLE widget_daily_limit_events
+      ADD CONSTRAINT widget_daily_limit_events_org_kind_window_unique UNIQUE (org_id, kind, window_reset_at);
+  END IF;
+END $$;
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_widget_daily_limit_events_org ON widget_daily_limit_events (org_id, created_at);
 --> statement-breakpoint
