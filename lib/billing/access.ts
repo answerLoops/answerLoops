@@ -63,6 +63,12 @@ export const ACCESS_EXEMPT_PATHS: readonly string[] = [
   // precisely because it has no subscription yet, so gating it on having one
   // would make the page unreachable by everyone it exists for.
   '/checkout',
+  // The daily email's workspace links (/go/<orgId>) move the session to the
+  // workspace named in the link before opening the page. The gate applies to
+  // the page they open, for that workspace; gating the link itself would judge
+  // it by whichever workspace the session happened to be on. The self-hosted
+  // prompts' links (/go/star, /go/feedback) only redirect to fixed addresses.
+  '/go/',
 ]
 
 export function isAccessExempt(pathname: string): boolean {
