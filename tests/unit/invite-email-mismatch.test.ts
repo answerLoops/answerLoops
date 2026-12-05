@@ -64,12 +64,12 @@ describe('app/invite/[token]/page.tsx — shows the mismatch screen before the A
 describe('lib/actions/auth.ts — logoutAndReturnTo', () => {
   const src = read('lib/actions/auth.ts')
 
-  it('only allows same-origin relative redirect targets, guarding against open redirect', () => {
+  it('returns to a same-origin path on this site only', () => {
+    // The behaviour is covered in sign-in-return-path.test.ts.
     const fnIdx = src.indexOf('export async function logoutAndReturnTo(')
     expect(fnIdx).toBeGreaterThan(-1)
     const fnBody = src.slice(fnIdx, src.indexOf('\n}', fnIdx))
-    expect(fnBody).toContain("callbackUrl.startsWith('/')")
-    expect(fnBody).toContain("!callbackUrl.startsWith('//')")
+    expect(fnBody).toContain('safeReturnPath(callbackUrl)')
   })
 })
 

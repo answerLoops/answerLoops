@@ -26,7 +26,6 @@ vi.mock('@/lib/db/queries/tickets', () => ({
 vi.mock('@/lib/channels/post-reply', () => ({ postReply: m.postReply, postReplyToGithub: m.postReplyToGithub }))
 vi.mock('@/lib/self-host-prompts/server', () => ({ firstAnswerPrompt: m.firstAnswerPrompt }))
 vi.mock('@/lib/auth/org', () => ({ requireOrgAccess: m.requireOrgAccess }))
-vi.mock('@/lib/email/send', () => ({ sendTicketResolvedEmail: vi.fn() }))
 vi.mock('next/cache', () => ({ refresh: vi.fn() }))
 
 const ticket = (overrides: Record<string, unknown> = {}) => ({

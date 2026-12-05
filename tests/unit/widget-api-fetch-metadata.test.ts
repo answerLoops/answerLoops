@@ -26,7 +26,7 @@ vi.mock('@/lib/db/queries/widget-answer-flags', () => ({
   updateFlagDetails: vi.fn(),
 }))
 vi.mock('@/lib/billing/entitlements-server', () => ({ orgHasFeature: vi.fn(async () => false) }))
-vi.mock('@/lib/widget/lead-notifications', () => ({ notifyNewWidgetLead: vi.fn() }))
+vi.mock('@/lib/widget/lead-alerts', () => ({ notifyNewWidgetLead: vi.fn() }))
 vi.mock('@/lib/billing/usage', () => ({
   reserveGeneration: vi.fn(),
   releaseGeneration: vi.fn(),

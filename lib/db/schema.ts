@@ -102,8 +102,9 @@ export const orgs = pgTable('orgs', {
   // Which bottom corner the bubble sits in (migration 0099): NULL means right
   // (the default); only 'left' is stored.
   widgetBubbleSide: text('widget_bubble_side'),
-  // When this workspace was last emailed about new website chat leads; limits
-  // it to one email per window. See lib/widget/lead-notifications.ts.
+  // When this workspace was last sent the per-lead email (migration 0080).
+  // Nothing writes it since the daily email took over lead reporting; kept so
+  // the column and the schema agree.
   widgetLeadsEmailedAt: timestamp('widget_leads_emailed_at', { withTimezone: true }),
   roiMinutesPerTicket: integer('roi_minutes_per_ticket'),
   roiStaffHourlyRate: integer('roi_staff_hourly_rate'),
@@ -149,6 +150,14 @@ export const orgs = pgTable('orgs', {
   // The owner's choice to hold every automatic reply for review while any
   // canary question is failing (migration 0103). Off unless switched on.
   canaryHoldsAutoReplies: boolean('canary_holds_auto_replies').notNull().default(false),
+  // Daily email days (migration 0104): 'every_day', or 'weekdays' for Monday
+  // to Friday in New York time (CHECK in the migration). The send time is
+  // fixed at 08:45 New York time; see lib/digest/schedule.ts.
+  digestDays: text('digest_days').notNull().default('every_day'),
+  // When the workspace's daily email starts counting; nothing before it is
+  // reported. The migration time for existing workspaces, the creation time
+  // for new ones.
+  digestSince: timestamp('digest_since', { withTimezone: true }).notNull().default(now),
   createdAt: text('created_at').notNull().default(now),
 })
 
@@ -202,6 +211,12 @@ export const memberships = pgTable(
     userId: integer('user_id').notNull().references(() => users.id),
     orgId: integer('org_id').notNull().references(() => orgs.id),
     role: text('role').notNull().default('owner'),
+    // An admin added this member to the daily email (migration 0104). Owners
+    // and admins get it without this.
+    digestApproved: boolean('digest_approved').notNull().default(false),
+    // This person turned the daily email off for this workspace. Wins over
+    // their role and over digestApproved.
+    digestOptedOut: boolean('digest_opted_out').notNull().default(false),
     createdAt: text('created_at').notNull().default(now),
   },
   (t) => [
@@ -617,8 +632,21 @@ export const kbCanaryQuestions = pgTable(
     // first passes, 'passing' while armed, 'alerted' once its drift alert went
     // out. See lib/kb/canary-alerts.ts.
     driftState: text('drift_state').$type<CanaryDriftState>().notNull().default('new'),
+    // When this canary's current drift was listed in a daily email (migration
+    // 0105); NULL while it has not been. Cleared when the canary passes again.
+    driftReportedAt: timestamp('drift_reported_at', { withTimezone: true, mode: 'string' }),
+    // The daily email run that listed it (0105). A run that reached nobody
+    // hands its canaries back by clearing the markers carrying its id.
+    driftReportedRunId: integer('drift_reported_run_id').references((): AnyPgColumn => digestRuns.id, {
+      onDelete: 'set null',
+    }),
   },
-  (t) => [index('idx_kb_canary_questions_org').on(t.orgId, t.id)]
+  (t) => [
+    index('idx_kb_canary_questions_org').on(t.orgId, t.id),
+    index('idx_kb_canary_questions_drift_run')
+      .on(t.driftReportedRunId)
+      .where(sql`drift_reported_run_id IS NOT NULL`),
+  ]
 )
 
 export const kbCanaryRuns = pgTable(
@@ -1300,6 +1328,10 @@ export const widgetLeads = pgTable(
     question: text('question'),
     // When this lead was included in an email to the team; NULL until then.
     notifiedAt: timestamp('notified_at', { withTimezone: true }),
+    // The daily email run that listed this lead (0105), set with notifiedAt.
+    // NULL for leads the older lead emails marked. A run that reached nobody
+    // hands its leads back by clearing the markers carrying its id.
+    digestRunId: integer('digest_run_id').references((): AnyPgColumn => digestRuns.id, { onDelete: 'set null' }),
     createdAt: text('created_at').notNull().default(now),
   },
   (t) => [
@@ -1312,6 +1344,80 @@ export const widgetLeads = pgTable(
     // public endpoint. Scoped per org, since the same person may legitimately
     // be a lead for two different customers.
     uniqueIndex('widget_leads_org_email').on(t.orgId, t.email),
+    index('idx_widget_leads_digest_run').on(t.digestRunId).where(sql`digest_run_id IS NOT NULL`),
+  ]
+)
+
+// The daily email (#833, drizzle/0105). One run per workspace per local date
+// it was due: the first claim of (org_id, local_date) wins, freezes the
+// checklist counts in `counts`, and writes one delivery row per recipient.
+// Retries resend the frozen counts to the failed recipients only. See
+// lib/digest/.
+export type DigestRunStatus = 'building' | 'built' | 'skipped_empty' | 'no_recipients'
+export type DigestDeliveryStatus = 'pending' | 'sent' | 'failed' | 'skipped'
+
+export const digestRuns = pgTable(
+  'digest_runs',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    // The New York date the run is for, as 'YYYY-MM-DD'.
+    localDate: text('local_date').notNull(),
+    // CHECK in the migration.
+    status: text('status').$type<DigestRunStatus>().notNull().default('building'),
+    // Frozen at build; NULL until then.
+    counts: jsonb('counts').$type<Record<string, number>>(),
+    // Start of the "since the last email" period; NULL until built.
+    windowStart: timestamp('window_start', { withTimezone: true }),
+    // End of that period, a little before builtAt so late commits still land
+    // in a window. The next run's window starts here. NULL until built.
+    windowEnd: timestamp('window_end', { withTimezone: true }),
+    builtAt: timestamp('built_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
+  },
+  (t) => [
+    unique('digest_runs_org_local_date_unique').on(t.orgId, t.localDate),
+    index('idx_digest_runs_org_built').on(t.orgId, t.builtAt),
+  ]
+)
+
+export const digestDeliveries = pgTable(
+  'digest_deliveries',
+  {
+    id: serial('id').primaryKey(),
+    runId: integer('run_id').notNull().references(() => digestRuns.id, { onDelete: 'cascade' }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    // CHECK in the migration. 'skipped' = no longer eligible at send time.
+    status: text('status').$type<DigestDeliveryStatus>().notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+  },
+  (t) => [
+    unique('digest_deliveries_run_user_unique').on(t.runId, t.userId),
+    index('idx_digest_deliveries_open').on(t.runId).where(sql`status IN ('pending', 'failed')`),
+  ]
+)
+
+// Each time a workspace's AI Chat neared or reached its daily limit
+// (drizzle/0105), so the daily email can list it.
+export const widgetDailyLimitEvents = pgTable(
+  'widget_daily_limit_events',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    // CHECK in the migration.
+    kind: text('kind').$type<'near' | 'reached'>().notNull(),
+    // The limit in force when it happened.
+    dailyLimit: integer('daily_limit').notNull(),
+    // When the daily answer counter's window it happened in resets. Unique
+    // with orgId and kind, so each kind is recorded once per window.
+    windowResetAt: timestamp('window_reset_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
+  },
+  (t) => [
+    index('idx_widget_daily_limit_events_org').on(t.orgId, t.createdAt),
+    unique('widget_daily_limit_events_org_kind_window_unique').on(t.orgId, t.kind, t.windowResetAt),
   ]
 )
 

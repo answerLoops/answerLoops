@@ -318,9 +318,9 @@ A sync's result notice ends with how the canaries did, such as **3 of 4 canary q
 When a canary that passed its last check fails after a sync or an embedding change, answerLoops tells you once:
 
 - A notification appears in the bell, and opens the **Canary questions** tab.
-- Owners and admins get an email listing each canary that stopped passing and why, such as the phrase that's missing or the article that still has the old wording.
+- The next [daily email](/docs/product/daily-email), at 8:45 AM Eastern, counts the canaries that stopped passing, with a link to the tab. The tab shows why each one fails, such as the phrase that's missing or the article that still has the old wording.
 
-You won't be told again about the same canary until it passes and then stops passing again. A canary that has never passed doesn't send anything, and neither does a failure you find with **Check now**, since you're already looking. That canary still reports the next time a sync finds it failing. Editing a canary resets it, so it has to pass again before a failure counts.
+You won't be told again about the same canary until it passes and then stops passing again. When it passes, it is cleared from the daily email too, so a later failure is listed again. A canary that has never passed doesn't send anything, and neither does a failure you find with **Check now**, since you're already looking. That canary still reports the next time a sync finds it failing. Editing a canary resets it, so it has to pass again before a failure counts.
 
 The GitHub and Notion cards on the **Integrations** page also show how the canaries did on their latest check, with a link to the tab.
 

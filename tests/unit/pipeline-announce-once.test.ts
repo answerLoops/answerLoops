@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // The stuck-ticket sweep retries a failed draft by running the ticket's whole
 // background job again. That job also announces the ticket (dashboard
-// notification, push, new-ticket email, SLA breach emails), so every retry
+// notification, push, SLA breach check), so every retry
 // used to announce it again. The announcement now happens only for the run
 // that claims it, and the draft is still retried. A job that fails outright
 // records the failure so the retries stay bounded.
@@ -12,8 +12,7 @@ const m = vi.hoisted(() => ({
   runAIAgent: vi.fn(async (..._args: unknown[]) => undefined),
   createNotification: vi.fn(async (..._args: unknown[]) => undefined),
   sendPushToAll: vi.fn(async (..._args: unknown[]) => undefined),
-  sendNewTicketEmail: vi.fn(async (..._args: unknown[]) => undefined),
-  sendSlaBreachEmails: vi.fn(async (..._args: unknown[]) => undefined),
+  sendSystemEmail: vi.fn(async (..._args: unknown[]) => true),
   checkSlaBreaches: vi.fn(async (_orgId: number) => []),
   recordAIDraftFailure: vi.fn(async (_p: unknown) => undefined),
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -40,7 +39,9 @@ vi.mock('@/lib/sla/engine', () => ({
 }))
 vi.mock('@/lib/push/notify', () => ({ sendPushToAll: m.sendPushToAll }))
 vi.mock('@/lib/tickets/notify-activity', () => ({ notifyTicketActivity: vi.fn() }))
-vi.mock('@/lib/email/send', () => ({ sendNewTicketEmail: m.sendNewTicketEmail, sendSlaBreachEmails: m.sendSlaBreachEmails }))
+// Per-ticket emails are gone: new tickets and missed targets are counted in
+// the daily email instead. Any team email would go through this sender.
+vi.mock('@/lib/email/system', () => ({ sendSystemEmail: m.sendSystemEmail, systemEmailConfigured: () => true }))
 vi.mock('@/lib/ai/agent', () => ({ runAIAgent: m.runAIAgent }))
 vi.mock('@/lib/ai/draft-failure', () => ({ recordAIDraftFailure: m.recordAIDraftFailure }))
 vi.mock('@/lib/channels/post-reply', () => ({ sendKeepAlive: vi.fn() }))
@@ -89,23 +90,38 @@ describe('runBackgroundEnrichment announces a ticket once', () => {
     expect(newQuestionNotifications()).toHaveLength(1)
     expect(newQuestionNotifications()[0][1]).toContain('Password reset')
     expect(m.sendPushToAll).toHaveBeenCalledTimes(1)
-    expect(m.sendNewTicketEmail).toHaveBeenCalledTimes(1)
-    expect(m.sendNewTicketEmail.mock.calls[0][0]).toMatchObject({ category: 'how_to', ai_summary: 'Password reset' })
     expect(m.checkSlaBreaches).toHaveBeenCalledTimes(1)
+    expect(m.sendSystemEmail).not.toHaveBeenCalled()
     expect(m.runAIAgent).toHaveBeenCalledTimes(1)
   })
 
-  it('a retry of an already-announced ticket redrafts without notifying, pushing or emailing again', async () => {
+  it('a retry of an already-announced ticket redrafts without notifying or pushing again', async () => {
     m.claimNewTicketAnnouncement.mockResolvedValue(false)
     await runBackgroundEnrichment(ticket, 1)
 
     expect(newQuestionNotifications()).toHaveLength(0)
     expect(m.sendPushToAll).not.toHaveBeenCalled()
-    expect(m.sendNewTicketEmail).not.toHaveBeenCalled()
     expect(m.checkSlaBreaches).not.toHaveBeenCalled()
-    expect(m.sendSlaBreachEmails).not.toHaveBeenCalled()
     // The draft itself is still retried.
     expect(m.runAIAgent).toHaveBeenCalledTimes(1)
+  })
+
+  it('notifies the bell and push for a new critical ticket, and sends no email', async () => {
+    const triage = await import('@/lib/ai/triage')
+    vi.mocked(triage.triageMessage).mockResolvedValueOnce({
+      category: 'bug_report',
+      severity_score: 0.95,
+      summary: 'Checkout is down',
+      suggested_priority: 'critical',
+    } as never)
+    m.checkSlaBreaches.mockResolvedValueOnce([{ id: 9, org_ticket_number: 4 }] as never)
+    await runBackgroundEnrichment(ticket, 1)
+
+    expect(newQuestionNotifications()).toHaveLength(1)
+    expect(newQuestionNotifications()[0][1]).toContain('Checkout is down')
+    expect(m.sendPushToAll).toHaveBeenCalledTimes(1)
+    expect(m.checkSlaBreaches).toHaveBeenCalledWith(1)
+    expect(m.sendSystemEmail).not.toHaveBeenCalled()
   })
 
   it('records the failure when the job fails outside the agent, so retries stay bounded', async () => {

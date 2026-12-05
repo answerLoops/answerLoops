@@ -1,3 +1,4 @@
+import { after } from 'next/server'
 import { CopilotRuntime, BuiltInAgent, createCopilotRuntimeHandler } from '@copilotkit/runtime/v2'
 import type { BuiltInAgentAISDKFactoryConfig } from '@copilotkit/runtime/v2'
 
@@ -33,8 +34,7 @@ import { logger } from '@/lib/logger'
 import { requestsHuman, isGreetingOrAck, type WidgetLeadCaptureMode } from '@/lib/widget/lead-capture'
 import { isValidWidgetToken, isValidVisitorId, isValidTurnId } from '@/lib/widget/request-validation'
 import { checkWidgetMessages, type WidgetChatMessage } from '@/lib/widget/chat-messages'
-import { dailyLimitAlert, effectiveDailyLimit, widgetUsageLimits } from '@/lib/widget/usage-limits'
-import { sendWidgetDailyLimitEmail } from '@/lib/email/send'
+import { dailyLimitAlerts, effectiveDailyLimit, recordWidgetDailyLimitEvent, widgetUsageLimits } from '@/lib/widget/usage-limits'
 import { setLeadSignal, setTurnAnswer } from '@/lib/widget/lead-signal-stash'
 import { buildWidgetInstructions, widgetContactBlock } from '@/lib/widget/instructions'
 import { CONTACT_LOOKUP_QUERY, contactArticlesForTurn, needsContactLookup } from '@/lib/widget/contact-context'
@@ -334,11 +334,16 @@ async function validateAndPrepare(request: Request): Promise<Response | Request>
     rateLimitShared(`widget-org-hour:${org.id}`, limits.perWorkspacePerHour, ORG_HOURLY_WINDOW_MS),
     rateLimitShared(`widget-org-day:${org.id}`, dailyLimit, ORG_DAILY_WINDOW_MS),
   ])
-  // Tell the owner as the day's count crosses 80% of the limit and when it
-  // reaches it, once each, in the background so the visitor never waits on it.
-  const dailyAlert = dailyLimitAlert(orgDaily.count, dailyLimit)
-  if (dailyAlert) {
-    void sendWidgetDailyLimitEmail({ orgId: org.id, orgName: org.name, kind: dailyAlert, limit: dailyLimit })
+  // Record that the day's count is at or past 80% of the limit, and at or past
+  // the limit, for the next daily email. Each kind is stored once per counter
+  // window, so a lowered limit or a run of refused requests repeats nothing.
+  // After the response, so the visitor never waits on it; it never throws.
+  const dailyAlerts = dailyLimitAlerts(orgDaily.count, dailyLimit)
+  if (dailyAlerts.length > 0) {
+    const windowResetAt = orgDaily.resetAt
+    after(async () => {
+      for (const kind of dailyAlerts) await recordWidgetDailyLimitEvent(org.id, kind, dailyLimit, windowResetAt)
+    })
   }
   if (!orgHourly.ok || !orgDaily.ok) {
     return new Response('Too many requests', { status: 429 })

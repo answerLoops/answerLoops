@@ -45,6 +45,7 @@ describe('auth.ts PUBLIC_PATHS covers every self-authenticating API route', () =
     '/api/google-chat/events', // Google-signed OIDC bearer token
     '/api/mcp', // Bearer API key
     '/api/v1/agent', // Bearer API key (REST twin of the MCP surface)
+    '/api/digest/run', // BOT_SECRET bearer, called by the bot's daily email schedule
   ]
 
   // Static, crawler-/agent-fetchable documents. Same failure mode as the

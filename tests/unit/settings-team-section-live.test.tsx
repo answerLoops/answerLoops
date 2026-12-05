@@ -80,6 +80,10 @@ vi.mock('@/lib/actions/invitations', () => ({
   removeMemberAction: vi.fn(),
   transferOwnershipAction: vi.fn(),
 }))
+vi.mock('@/lib/actions/digest', () => ({
+  setMemberDigestApprovedAction: vi.fn(),
+  setMyDigestOptOutAction: vi.fn(),
+}))
 vi.mock('@/lib/actions/widget', () => ({
   getWidgetTokenAction: vi.fn(),
   regenerateWidgetTokenAction: vi.fn(),

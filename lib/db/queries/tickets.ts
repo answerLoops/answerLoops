@@ -210,12 +210,14 @@ export function decodeTicketCursor(value: unknown): TicketCursor | null | undefi
   return { createdAt, id }
 }
 
-export type TicketCardFilter = 'autoDeflected' | 'needsReview' | 'pendingDraft' | 'slaBreached'
+export type TicketCardFilter = 'autoDeflected' | 'needsReview' | 'pendingDraft' | 'slaBreached' | 'pastTarget'
 
 // The dashboard stat cards and the ticket list they link to must agree, so
 // both are built from this one definition: the card counts the rows the list
-// shows. Each condition is written against the tickets table.
-const ticketCardConditions: Record<TicketCardFilter, SQL> = {
+// shows. Each condition is written against the tickets table. The daily
+// email's "past target" line (lib/digest/lines.ts) counts with the same
+// pastTarget condition its link opens.
+export const ticketCardConditions: Record<TicketCardFilter, SQL> = {
   autoDeflected: sql`${tickets.status} != 'duplicate' AND EXISTS (
     SELECT 1 FROM ai_assessments a
     WHERE a.ticket_id = ${tickets.id} AND a.auto_deflected = 1
@@ -226,6 +228,8 @@ const ticketCardConditions: Record<TicketCardFilter, SQL> = {
   )`,
   pendingDraft: sql`${tickets.status} = 'open' AND ${tickets.aiDraftStatus} = 'pending'`,
   slaBreached: sql`(${tickets.slaResponseMet} = 0 OR ${tickets.slaResolveMet} = 0) AND ${tickets.status} != 'duplicate'`,
+  // Still unresolved and past its response or resolve target.
+  pastTarget: sql`${tickets.status} IN ('open', 'in_progress') AND (${tickets.slaResponseMet} = 0 OR ${tickets.slaResolveMet} = 0)`,
 }
 
 async function countTicketsMatching(filter: TicketCardFilter, orgId: number): Promise<number> {

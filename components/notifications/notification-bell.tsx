@@ -15,6 +15,7 @@ type Item = Notification & { ticket_number: number | null }
 export function notificationHref(n: Pick<Item, 'type' | 'ticket_number'>): string | null {
   if (n.ticket_number) return `/tickets/${n.ticket_number}`
   if (n.type === 'kb_canary_failing') return '/kb?tab=canaries'
+  if (n.type === 'new_lead') return '/leads'
   return null
 }
 

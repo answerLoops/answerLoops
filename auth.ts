@@ -21,7 +21,7 @@ import {
   verifyReturningVisitor,
 } from '@/lib/auth/returning-visitor'
 
-const PUBLIC_PATHS = ['/', '/login', '/api/auth', '/api/ingest', '/api/feedback', '/api/slack', '/api/widget', '/widget', '/widget.js', '/api/billing/webhook', '/api/newsletter', '/unsubscribe', '/api/health', '/api/github/webhook', '/api/telegram/webhook', '/api/circle/webhook', '/api/discourse/webhook', '/api/email/ingest', '/api/slash', '/api/mcp', '/api/v1/agent', '/openapi.json', '/.well-known', '/api/google-chat', '/api/nav-state', '/api/kb/sync-jobs/run', '/api/kb/embedding-migration/run', '/api/kb/retitle-imports/run', '/api/kb/docs-reprocess/run', '/api/billing/trial-reminders/run','/vs', '/alternatives', '/about', '/blog', '/changelog', '/pricing', '/agentic-support', '/docs', '/privacy', '/terms', '/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/architecture', '/circle-ai-answers', '/discourse-ai-answers', '/dual-agent-ai-support', '/discord-github-support', '/mcp-support-agents', '/open-source-support', '/self-hosted-ai-support', '/self-hosting-proof', '/support-example', '/support-workflow']
+const PUBLIC_PATHS = ['/', '/login', '/api/auth', '/api/ingest', '/api/feedback', '/api/slack', '/api/widget', '/widget', '/widget.js', '/api/billing/webhook', '/api/newsletter', '/unsubscribe', '/api/health', '/api/github/webhook', '/api/telegram/webhook', '/api/circle/webhook', '/api/discourse/webhook', '/api/email/ingest', '/api/slash', '/api/mcp', '/api/v1/agent', '/openapi.json', '/.well-known', '/api/google-chat', '/api/nav-state', '/api/kb/sync-jobs/run', '/api/kb/embedding-migration/run', '/api/kb/retitle-imports/run', '/api/kb/docs-reprocess/run', '/api/billing/trial-reminders/run', '/api/digest/run','/vs', '/alternatives', '/about', '/blog', '/changelog', '/pricing', '/agentic-support', '/docs', '/privacy', '/terms', '/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/architecture', '/circle-ai-answers', '/discourse-ai-answers', '/dual-agent-ai-support', '/discord-github-support', '/mcp-support-agents', '/open-source-support', '/self-hosted-ai-support', '/self-hosting-proof', '/support-example', '/support-workflow']
 const ONBOARDING_PATH = '/onboarding'
 const ACCOUNT_DELETED_PATH = '/account-deleted'
 const START_TRIAL_PATH = '/start-trial'
@@ -305,8 +305,8 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
         //
         // Relative by construction: both halves are read off this request's
         // own URL, never from anything a caller supplies, and the consumer in
-        // lib/actions/auth.ts accepts only a value beginning with a single
-        // slash. searchParams.set handles the encoding.
+        // lib/actions/auth.ts accepts only a same-origin path on this site
+        // (lib/auth/return-path.ts). searchParams.set handles the encoding.
         loginUrl.searchParams.set('callbackUrl', `${pathname}${search}`)
         return NextResponse.redirect(loginUrl)
       }

@@ -165,7 +165,7 @@ export interface RepoSyncResult {
 export interface Notification {
   id: number
   ticket_id: number | null
-  type: 'new_question' | 'sla_breach' | 'ai_draft_ready' | 'ticket_activity' | 'kb_canary_failing'
+  type: 'new_question' | 'sla_breach' | 'ai_draft_ready' | 'ticket_activity' | 'kb_canary_failing' | 'new_lead'
   message: string
   read: 0 | 1
   created_at: string
@@ -439,6 +439,8 @@ export interface TicketFilters {
   pendingDraft?: boolean
   /** Tickets with a breached response or resolution SLA, excluding duplicates. */
   slaBreached?: boolean
+  /** Open or in-progress tickets past their response or resolve target. */
+  pastTarget?: boolean
   /** Tickets with customer replies the team hasn't opened yet. */
   newActivity?: boolean
   /** Order by creation date (default) or by the most recent activity. */

@@ -10,10 +10,14 @@
  * default rather than failing, so a typo never takes the widget down.
  *
  * On top of the instance's ceiling, each workspace owner can set a lower daily
- * limit for their own widget on the AI Chat page (orgs.widget_daily_answer_limit),
- * and is emailed once when a day's answers reach 80% of it and once when they
- * reach it.
+ * limit for their own widget on the AI Chat page (orgs.widget_daily_answer_limit).
+ * Reaching 80% of it, and reaching it, are each recorded once per counter
+ * window (recordWidgetDailyLimitEvent) and listed in the next daily email.
  */
+
+import { getDb } from '@/lib/db/drizzle'
+import { widgetDailyLimitEvents } from '@/lib/db/schema'
+import { logger } from '@/lib/logger'
 
 export interface WidgetUsageLimits {
   /** Chat requests per visitor address per widget, per minute. */
@@ -99,18 +103,78 @@ export function normalizeDailyLimit(raw: unknown, ceiling: number): DailyLimitIn
   return { ok: true, value }
 }
 
-/** Share of the daily limit at which the owner is warned. */
+/** Share of the daily limit at which the day counts as near the limit. */
 export const DAILY_LIMIT_WARNING_SHARE = 0.8
 
-export type DailyLimitAlert = 'warning' | 'reached'
+export type DailyLimitAlert = 'near' | 'reached'
 
 /**
- * Whether this answer is the one that crosses a threshold, given the day's
- * count including it. Each count is returned once per day by the shared
- * counter, so each alert fires at most once a day without separate bookkeeping.
+ * Which thresholds the day's count (including this answer) is at or past:
+ * 'near' from 80% of the limit, and 'reached' from the limit itself. A count
+ * at or past the limit returns both, so a day that jumps straight past 80%
+ * (the limit was lowered part way through the window, say) is still reported
+ * as having neared and reached it. Each kind is recorded once per counter
+ * window by recordWidgetDailyLimitEvent, so returning it on every later
+ * request repeats nothing.
  */
-export function dailyLimitAlert(count: number, limit: number): DailyLimitAlert | null {
-  if (count === limit) return 'reached'
-  if (count === Math.ceil(limit * DAILY_LIMIT_WARNING_SHARE)) return 'warning'
-  return null
+export function dailyLimitAlerts(count: number, limit: number): DailyLimitAlert[] {
+  if (!Number.isFinite(count) || !Number.isFinite(limit) || limit < 1) return []
+  const alerts: DailyLimitAlert[] = []
+  if (count >= Math.ceil(limit * DAILY_LIMIT_WARNING_SHARE)) alerts.push('near')
+  if (count >= limit) alerts.push('reached')
+  return alerts
+}
+
+// Kinds this process already recorded for a window, keyed
+// `${orgId}:${kind}:${resetAt ms}`, mapped to that reset time. It only saves
+// inserts: every request past a threshold would otherwise send one. The
+// database's unique (org, kind, window) is what guarantees one row per window
+// across processes. Entries are dropped once their window has reset.
+const recordedWindows = new Map<string, number>()
+
+function pruneRecordedWindows(now: number): void {
+  for (const [key, resetAt] of recordedWindows) {
+    if (resetAt <= now) recordedWindows.delete(key)
+  }
+}
+
+/** Forgets what this process recorded. For tests. */
+export function resetRecordedDailyLimitWindows(): void {
+  recordedWindows.clear()
+}
+
+/**
+ * Records that a workspace's AI Chat neared or reached its daily limit in the
+ * counter window ending at `windowResetAt`, for the daily email's limit line.
+ * At most one row per workspace, kind and window: a repeat is skipped in this
+ * process, and the database ignores one from another process. The chat route
+ * runs it after the response. Never throws: a failure is logged and the
+ * visitor's answer is unaffected.
+ */
+export async function recordWidgetDailyLimitEvent(
+  orgId: number,
+  kind: DailyLimitAlert,
+  limit: number,
+  windowResetAt: Date
+): Promise<void> {
+  const resetMs = windowResetAt.getTime()
+  const key = `${orgId}:${kind}:${resetMs}`
+  pruneRecordedWindows(Date.now())
+  if (recordedWindows.has(key)) return
+  try {
+    await getDb()
+      .insert(widgetDailyLimitEvents)
+      .values({ orgId, kind, dailyLimit: limit, windowResetAt })
+      .onConflictDoNothing({
+        target: [widgetDailyLimitEvents.orgId, widgetDailyLimitEvents.kind, widgetDailyLimitEvents.windowResetAt],
+      })
+    recordedWindows.set(key, resetMs)
+  } catch (error) {
+    logger.warn('widget daily limit event could not be recorded', {
+      module: 'widget/usage-limits',
+      orgId,
+      kind,
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
 }

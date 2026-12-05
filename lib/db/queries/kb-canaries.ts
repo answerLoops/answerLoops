@@ -307,6 +307,9 @@ export async function getCanaryArticleTitles(orgId: number, ids: number[]): Prom
  * applies while the canary still has the state and the edit time the check
  * started from, so a canary edited during the run is left alone and two
  * checks can never both claim the same alert.
+ *
+ * A canary that passes again also loses its daily email marker
+ * (drift_reported_at and the run id), so its next drift is listed again.
  */
 export async function applyCanaryDrift(
   orgId: number,
@@ -318,7 +321,11 @@ export async function applyCanaryDrift(
   if (next.state === canary.driftState) return false
   const rows = await getDb()
     .update(kbCanaryQuestions)
-    .set({ driftState: next.state })
+    .set(
+      next.state === 'passing'
+        ? { driftState: next.state, driftReportedAt: null, driftReportedRunId: null }
+        : { driftState: next.state }
+    )
     .where(
       and(
         eq(kbCanaryQuestions.id, canary.id),

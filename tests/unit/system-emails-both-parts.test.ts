@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import type { Ticket } from '@/types'
 
 // Every email answerLoops sends on its own behalf goes out with an HTML part
 // and a plain-text part that carry the same message and links. The founder's
@@ -22,16 +21,6 @@ vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: 
 
 const ORIGINAL_ENV = { ...process.env }
 const HOSTILE = '<b>Ada</b> & "Co"'
-
-const ticket = {
-  id: 9,
-  org_ticket_number: 12,
-  priority: 'critical',
-  ai_summary: `Export fails for ${HOSTILE}`,
-  content: 'Export fails',
-  source_author_name: HOSTILE,
-  resolution_notes: 'Fixed the export',
-} as unknown as Ticket
 
 interface Sent {
   subject: string
@@ -71,16 +60,6 @@ type Case = {
 
 const cases: Case[] = [
   {
-    name: 'new ticket',
-    send: async () => (await import('@/lib/email/send')).sendNewTicketEmail(ticket, 7),
-    says: ['New community ticket #12', 'https://app.test/tickets/12', 'Export fails for'],
-  },
-  {
-    name: 'ticket resolved',
-    send: async () => (await import('@/lib/email/send')).sendTicketResolvedEmail(ticket, 'Sam', 7),
-    says: ['Ticket #12 resolved', 'Fixed the export', 'https://app.test/tickets/12'],
-  },
-  {
     name: 'welcome',
     send: async () => (await import('@/lib/email/send')).sendWelcomeEmail('new@acme.test', 'Ada Lovelace'),
     says: ['Welcome, Ada.', 'https://app.test/dashboard', 'support@answerloops.com'],
@@ -106,40 +85,31 @@ const cases: Case[] = [
     says: ['New product feedback', 'Posted anonymously.'],
   },
   {
-    name: 'SLA breach',
-    send: async () => (await import('@/lib/email/send')).sendSlaBreachEmails([{ id: 1, org_ticket_number: 4 }], 7),
-    says: ['SLA breach alert', 'Ticket #4', 'https://app.test/tickets/4', 'https://app.test/tickets'],
-  },
-  {
     name: 'mailbox disconnected',
     send: async () => (await import('@/lib/email/send')).notifyAdminsOauthDisconnected(7, 'outlook'),
     says: ['Outlook connection lost', 'https://app.test/integrations?tab=email'],
   },
   {
-    name: 'widget daily limit',
-    send: async () =>
-      (await import('@/lib/email/send')).sendWidgetDailyLimitEmail({ orgId: 7, orgName: 'Acme', kind: 'reached', limit: 2500 }),
-    says: ['daily limit of 2,500 answers', 'https://app.test/ai-chat'],
-  },
-  {
-    name: 'widget lead',
-    send: async () =>
-      (await import('@/lib/email/widget-lead')).sendWidgetLeadEmail(['owner@acme.test'], {
-        leads: [{ email: 'jane@customer.test', question: 'Do you support SSO?' }],
-        moreCount: 0,
-        leadsUrl: 'https://app.test/leads',
-      }),
-    says: ['jane@customer.test', 'Do you support SSO?', 'https://app.test/leads'],
-  },
-  {
-    name: 'canary drift',
-    send: async () =>
-      (await import('@/lib/email/canary-drift')).sendCanaryDriftEmail(['owner@acme.test'], {
-        workspaceName: 'Acme',
-        canariesUrl: 'https://app.test/kb?tab=canaries',
-        items: [{ question: `Refunds for ${HOSTILE}?`, missing: ['14 days'], stale: [{ phrase: '30 days', articleTitle: 'Old refund policy' }] }],
-      }),
-    says: ['A canary question stopped passing', '“30 days” is still in “Old refund policy”.', 'https://app.test/kb?tab=canaries'],
+    name: 'daily digest',
+    send: async () => {
+      const { dailyDigestEmail } = await import('@/lib/email/daily-digest')
+      const { sendSystemEmail } = await import('@/lib/email/system')
+      const email = dailyDigestEmail({
+        orgId: 7,
+        orgName: HOSTILE,
+        kind: 'member',
+        counts: { pastTarget: 3, waiting: 0, resolved: 2, leads: 1, canaries: 0, limitEvents: 0, mailboxDisconnected: 0 },
+      })
+      return sendSystemEmail({ label: 'daily digest', to: 'member@acme.test', subject: email!.subject, blocks: email!.blocks })
+    },
+    says: [
+      'what needs you today',
+      '☐ 3 tickets past target',
+      'https://app.test/go/7?to=%2Ftickets%3FpastTarget%3D1',
+      'https://app.test/go/7?to=%2Fleads',
+      '✓ 2 tickets resolved',
+      'You can change it in Settings → Team.',
+    ],
   },
   {
     name: 'newsletter confirmation',

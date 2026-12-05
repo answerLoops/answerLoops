@@ -34,7 +34,6 @@ vi.mock('@/lib/sla/engine', () => ({
   checkSlaBreaches: vi.fn(async () => []),
 }))
 vi.mock('@/lib/push/notify', () => ({ sendPushToAll: h.sendPushToAll }))
-vi.mock('@/lib/email/send', () => ({ sendNewTicketEmail: vi.fn(), sendSlaBreachEmails: vi.fn() }))
 vi.mock('@/lib/ai/embed', () => ({ embedText: vi.fn(), EMBEDDING_MODEL: 'test-model' }))
 vi.mock('@/lib/ai/related', () => ({ findRelated: vi.fn(() => []), isDuplicate: vi.fn(() => false) }))
 vi.mock('@/lib/db/queries/embeddings', () => ({

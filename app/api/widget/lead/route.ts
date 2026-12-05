@@ -12,7 +12,7 @@ import { logger } from '@/lib/logger'
 import { getRequestId } from '@/lib/request-id'
 import { isValidWidgetToken } from '@/lib/widget/request-validation'
 import { verifyLeadQuestionToken } from '@/lib/widget/lead-question-token'
-import { notifyNewWidgetLead } from '@/lib/widget/lead-notifications'
+import { notifyNewWidgetLead } from '@/lib/widget/lead-alerts'
 
 const MOD = 'api/widget/lead'
 
@@ -102,8 +102,8 @@ export async function POST(request: Request) {
 
     const saved = await saveWidgetLead(org.id, widgetToken, normalized, verifiedQuestion)
     // Tell the team once, for a first submission only: a repeat from the same
-    // address sends nothing. It runs after the response, so the visitor never
-    // waits on the mail provider, and a problem there cannot fail their request.
+    // address rings nothing. It runs after the response, so the visitor never
+    // waits on it, and a problem there cannot fail their request.
     if (saved?.isNew) after(() => notifyNewWidgetLead(org.id))
     return Response.json({ ok: true })
   } catch (err) {

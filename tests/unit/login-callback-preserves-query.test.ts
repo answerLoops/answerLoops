@@ -46,12 +46,12 @@ describe('the returned destination is always a path on this site', () => {
     expect(block).not.toMatch(/searchParams\.get\(/)
   })
 
-  it('is re-checked for a leading single slash where it is consumed', () => {
-    // The consumer validates independently of what the gate produces: /login
-    // is reachable directly, so it accepts only a same-site relative path
-    // regardless of how the value got there.
+  it('is re-checked where it is consumed', () => {
+    // The consumer checks the value itself rather than relying on what the
+    // gate produces: /login is reachable directly, so it accepts only a
+    // same-site path regardless of how the value got there. The behaviour is
+    // covered in sign-in-return-path.test.ts.
     const actions = fs.readFileSync(path.join(process.cwd(), 'lib/actions/auth.ts'), 'utf-8')
-    expect(actions).toContain("cb.startsWith('/')")
-    expect(actions).toContain("!cb.startsWith('//')")
+    expect(actions).toContain("safeReturnPath(url.searchParams.get('callbackUrl'))")
   })
 })

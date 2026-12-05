@@ -7,8 +7,8 @@ import { saveWidgetDailyLimitAction } from '@/lib/actions/widget'
 /**
  * The owner's daily limit on website widget answers, in the widget section of
  * Settings. Empty means no limit of their own, so the instance's ceiling
- * applies. Owners and admins are emailed at 80% of the limit and when it is
- * reached (lib/widget/usage-limits.ts).
+ * applies. Reaching 80% of the limit, and reaching it, are listed in the next
+ * daily email (lib/widget/usage-limits.ts).
  */
 
 const format = (n: number) => n.toLocaleString('en-US')
@@ -52,8 +52,8 @@ export function WidgetDailyLimitSettings({
         <p className="text-xs font-medium text-gray-900">Daily answer limit</p>
         <p className="text-[0.6875rem] text-gray-500">
           The most questions AI Chat answers in a day. When it is reached, visitors are told the chat is busy
-          until the next day. Owners and admins get an email at 80% and when the limit is reached. Leave it empty to
-          use the maximum of {format(ceiling)}.
+          until the next day. Reaching 80% of the limit, and reaching it, are listed in the next daily email. Leave it
+          empty to use the maximum of {format(ceiling)}.
         </p>
       </div>
       {canManage ? (

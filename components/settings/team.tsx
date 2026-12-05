@@ -2,6 +2,7 @@
 
 import { useActionState, useRef, useState, useEffect } from 'react'
 import { sendInviteAction, revokeInviteAction, removeMemberAction, transferOwnershipAction } from '@/lib/actions/invitations'
+import { setMemberDigestApprovedAction, setMyDigestOptOutAction } from '@/lib/actions/digest'
 import { Button } from '@/components/ui/button'
 import { subscribeLiveEvents } from '@/lib/live-events'
 
@@ -12,6 +13,10 @@ export interface Member {
   joined_at: string
   email: string | null
   name: string | null
+  /** An owner or admin added this member to the daily email. Owners and admins get it without this. */
+  digest_approved?: boolean
+  /** This person turned the daily email off for themselves. */
+  digest_opted_out?: boolean
 }
 
 interface PendingInvite {
@@ -23,6 +28,126 @@ interface PendingInvite {
 }
 
 
+const DIGEST_MANAGER_ROLES = ['owner', 'admin']
+const DIGEST_UNREACHABLE = 'We could not save that change. Check your connection and try again.'
+
+function DigestStatus({ text }: { text: string }) {
+  return <span className="text-xs font-medium text-gray-700">{text}</span>
+}
+
+/**
+ * The "Daily email" control on one Team row. Owners and admins get the email
+ * already, so their rows show On or Off, and only that person can switch their
+ * own copy. A member gets it once an owner or admin approves them; then they
+ * can switch their own copy too. Everyone else sees plain status text.
+ */
+function DigestControl({
+  member,
+  isCurrentUser,
+  viewerCanManage,
+  onChange,
+}: {
+  member: Member
+  isCurrentUser: boolean
+  viewerCanManage: boolean
+  onChange: (patch: Pick<Member, 'digest_approved' | 'digest_opted_out'>) => void
+}) {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const optedOut = member.digest_opted_out === true
+  const approved = member.digest_approved === true
+  const rowIsManager = DIGEST_MANAGER_ROLES.includes(member.role)
+  const label = member.name ?? member.email ?? 'this person'
+
+  async function run(action: () => Promise<{ ok: boolean; error?: string }>, patch: Partial<Pick<Member, 'digest_approved' | 'digest_opted_out'>>) {
+    setPending(true)
+    setError(null)
+    try {
+      const result = await action()
+      if (result.ok) {
+        onChange({ digest_approved: approved, digest_opted_out: optedOut, ...patch })
+      } else {
+        setError(result.error ?? DIGEST_UNREACHABLE)
+      }
+    } catch {
+      setError(DIGEST_UNREACHABLE)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  let control: React.ReactNode
+  if (isCurrentUser && (rowIsManager || approved)) {
+    const on = !optedOut
+    control = (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label="Daily email"
+        disabled={pending}
+        onClick={() => run(() => setMyDigestOptOutAction(on), { digest_opted_out: on })}
+        className="inline-flex min-h-11 items-center gap-2 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-60 sm:min-h-0"
+      >
+        <span className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${on ? 'bg-emerald-500' : 'bg-gray-300'}`}>
+          <span className={`absolute left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-4' : ''}`} />
+        </span>
+        <span className="text-xs font-medium text-gray-700">{on ? 'On' : 'Off'}</span>
+      </button>
+    )
+  } else if (rowIsManager) {
+    control = <DigestStatus text={optedOut ? 'Off' : 'On'} />
+  } else if (viewerCanManage) {
+    control = approved ? (
+      <span className="flex flex-wrap items-center gap-2">
+        {/* Approved but they turned it off: say so, or the manager would think they get it. */}
+        <DigestStatus text={optedOut ? 'Approved · Off' : 'Approved'} />
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="min-h-11 sm:min-h-0"
+          disabled={pending}
+          aria-label={`Remove ${label} from the daily email`}
+          onClick={() => run(() => setMemberDigestApprovedAction(member.user_id, false), { digest_approved: false })}
+        >
+          Remove from email
+        </Button>
+      </span>
+    ) : (
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        className="min-h-11 sm:min-h-0"
+        disabled={pending}
+        aria-label={`Add ${label} to the daily email`}
+        onClick={() => run(() => setMemberDigestApprovedAction(member.user_id, true), { digest_approved: true })}
+      >
+        {pending ? 'Saving…' : 'Approve'}
+      </Button>
+    )
+  } else if (approved) {
+    control = <DigestStatus text={optedOut ? 'Off' : 'On'} />
+  } else {
+    control = <DigestStatus text="Not added" />
+  }
+
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-gray-400">Daily email</span>
+        {control}
+      </div>
+      {error && (
+        <p className="break-words text-xs text-red-600" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
 
 function TransferOwnershipModal({
   target,
@@ -161,16 +286,26 @@ export function TeamSection() {
             {members.map((m) => {
               const isCurrentUser = m.user_id === currentUserId
               const isOwner = m.role === 'owner'
-              const viewerIsOwner = members.find((x) => x.user_id === currentUserId)?.role === 'owner'
+              const viewerRole = members.find((x) => x.user_id === currentUserId)?.role
+              const viewerIsOwner = viewerRole === 'owner'
+              const viewerCanManage = viewerRole !== undefined && DIGEST_MANAGER_ROLES.includes(viewerRole)
               const hasOtherMembers = members.length > 1
 
               return (
-                <li key={m.membership_id} className="flex items-center justify-between px-4 py-3">
-                  <div>
-                    <p className="text-sm font-medium text-gray-800">{m.name ?? m.email ?? 'Unknown'}</p>
-                    <p className="text-xs text-gray-400">{m.email} · <span className="capitalize">{m.role}</span></p>
+                <li key={m.membership_id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="break-words text-sm font-medium text-gray-800">{m.name ?? m.email ?? 'Unknown'}</p>
+                    <p className="break-all text-xs text-gray-400">{m.email} · <span className="capitalize">{m.role}</span></p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <DigestControl
+                      member={m}
+                      isCurrentUser={isCurrentUser}
+                      viewerCanManage={viewerCanManage}
+                      onChange={(patch) =>
+                        setMembers((prev) => prev.map((x) => (x.user_id === m.user_id ? { ...x, ...patch } : x)))
+                      }
+                    />
                     {viewerIsOwner && !isCurrentUser && !isOwner && hasOtherMembers && (
                       <Button
                         size="sm"

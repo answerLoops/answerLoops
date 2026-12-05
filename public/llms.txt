@@ -17,7 +17,7 @@ Community managers and moderators, course and membership teams, creators, DevRel
 - **Answer review:** a separate AI assessment and configurable automatic-reply settings. Confidence scores do not guarantee correctness.
 - **Model configuration:** supported provider accounts on every plan; custom compatible endpoints on Enterprise and self-hosted deployments. Chat and embeddings can require separate credentials.
 - **Agent access:** MCP at `POST /api/mcp` and a REST API. Tools include `search_kb`, `get_canaries`, `get_faq`, `get_tickets`, `create_ticket`, and `generate_answer`, using workspace API-key permissions.
-- **Reporting:** ticket outcomes, response targets, answer feedback, and estimated time and cost savings. CSAT, escalation routing, simulation, and knowledge gaps are included on Pro and Enterprise.
+- **Reporting:** ticket outcomes, response targets, answer feedback, and estimated time and cost savings. A daily email at 8:45 AM Eastern lists what needs attention, such as tickets past target, new leads, and canary questions that stopped passing (https://answerloops.com/docs/product/daily-email). CSAT, escalation routing, simulation, and knowledge gaps are included on Pro and Enterprise.
 - **Self-hosting:** no answerLoops subscription fee under AGPL-3.0. Operators pay infrastructure and model costs and configure Google or GitHub sign-in, or both. External channel and model providers still process relevant content.
 
 ## Frequently asked

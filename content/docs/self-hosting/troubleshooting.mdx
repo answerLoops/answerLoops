@@ -24,6 +24,7 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
 | No AI draft on a ticket | No usable AI key | [Answers and AI](#answers-and-ai) |
 | Bot connects but never replies | Automatic Deflections is off | [Channels](#channels) |
 | Knowledge-base syncs never finish | Bot service is not running | [Channels](#channels) |
+| No daily email arrives | System email not configured, or bot service not running | [Answers and AI](#answers-and-ai) |
 | Data gone after a restart | Volumes were deleted | [Startup and database](#startup-and-database) |
 
 ## Startup and database
@@ -110,6 +111,14 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
     3. Look at the logs: `docker compose logs app --tail=50 | grep -i resend`.
 
     Without these settings, email notifications are skipped silently.
+  </Accordion>
+  <Accordion title="No daily email arrives">
+    1. Check that system email is configured, as in **Emails are not sending** above. Without it, the daily email is skipped.
+    2. Check that the bot service is running. It sends the daily email at 8:45 AM Eastern (see [The bot must be running](/docs/self-hosting/production#the-bot-must-be-running)).
+    3. Check that `AUTH_URL` is set to your deployment's public address. The email's links use it.
+    4. Look at the logs: `docker compose logs app --tail=200 | grep -i "daily email"`.
+
+    The email is only sent on a day with something to report, on the days chosen in **Settings → General**, to the people listed in [Who gets it](/docs/product/daily-email#who-gets-it).
   </Accordion>
 </Accordions>
 

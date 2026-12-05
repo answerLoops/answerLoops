@@ -39,7 +39,7 @@ vi.mock('@/lib/db/queries/widget-leads', () => ({
   saveWidgetLead: h.saveWidgetLead,
   getWidgetLeadId: h.getWidgetLeadId,
 }))
-vi.mock('@/lib/widget/lead-notifications', () => ({ notifyNewWidgetLead: h.notifyNewWidgetLead }))
+vi.mock('@/lib/widget/lead-alerts', () => ({ notifyNewWidgetLead: h.notifyNewWidgetLead }))
 vi.mock('@/lib/widget/render-token', () => ({ verifyRenderToken: h.verifyRenderToken }))
 vi.mock('@/lib/ai/embed', () => ({ embedText: vi.fn() }))
 vi.mock('@/lib/db/queries/kb-review', () => ({ recordReviewItem: vi.fn() }))

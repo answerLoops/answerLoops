@@ -5,6 +5,7 @@ import { updateSLAAction } from '@/lib/actions/sla'
 import { saveROIConfigAction } from '@/lib/actions/roi'
 import { Button } from '@/components/ui/button'
 import { WorkspaceNameSection } from '@/components/settings/workspace-name'
+import { DigestScheduleSection } from '@/components/settings/digest-schedule'
 import type { SLAConfig } from '@/types'
 
 function SLARow({ config }: { config: SLAConfig }) {
@@ -118,13 +119,16 @@ function ROISection() {
 }
 
 
-/** The General tab: the workspace name, how fast tickets should be answered, and the ROI numbers behind Analytics. */
+/** The General tab: the workspace name, when the daily email goes out, how fast tickets should be answered, and the ROI numbers behind Analytics. */
 export function GeneralSection({ slaConfigs }: { slaConfigs: SLAConfig[] | null }) {
   return (
     <div className="space-y-8">
       <section>
         <h2 className="text-sm font-semibold text-gray-700 mb-3">Workspace</h2>
-        <WorkspaceNameSection />
+        <div className="space-y-4">
+          <WorkspaceNameSection />
+          <DigestScheduleSection />
+        </div>
       </section>
       <section>
         <h2 className="text-sm font-semibold text-gray-700 mb-3">SLA Configuration</h2>

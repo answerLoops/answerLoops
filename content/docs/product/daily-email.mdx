@@ -1,0 +1,70 @@
+---
+title: Daily email
+description: One email a day with what needs your team's attention, and how to choose the days and who gets it.
+icon: MailCheck
+---
+
+Each workspace gets one email a day at **8:45 AM Eastern** (New York time). It's a short checklist of what needs attention, with a link beside each line. It's sent only when there's something in it.
+
+## What's in it
+
+Each line is a count with a link to the page where you can deal with it:
+
+| Line | Link opens |
+| --- | --- |
+| Tickets past target | **Tickets**, filtered to the ones past their response or resolution target |
+| New tickets waiting for a reply | **Tickets**, open ones. Counts tickets that arrived since the last email and that neither your team nor the AI has answered yet |
+| New leads from AI Chat | **Leads**. Each lead is counted in one email |
+| Canary questions that stopped passing | The **Canary questions** tab of the knowledge base. See [When a canary stops passing](/docs/product/knowledge-base#when-a-canary-stops-passing) |
+| AI Chat hit or neared its daily limit | **AI Chat**. See [the daily answer limit](/docs/product/ai-chat#rate-limits-and-input-caps) |
+| Mailboxes disconnected | **Integrations → Email**, with a **Reconnect** link |
+| Tickets resolved | No link. It's there so you can see what got done since the last email |
+
+A line with nothing to count is left out. On a day when every line would be zero, no email is sent.
+
+The email has counts and links only. It never includes ticket text, customer names or addresses. There's no link to turn it off in the email itself; the footer says why you got it and points to **Settings → Team**.
+
+## Opening a link
+
+Every link opens the page in answerLoops after your normal sign-in. If you're signed out, you sign in first and then land on the page.
+
+If you belong to more than one workspace, the link switches you to the workspace the email is about. If you're not a member of that workspace, you see a page saying you don't have access, with a button back to your own dashboard.
+
+## What it replaces
+
+The daily email takes the place of separate emails for new tickets, resolved tickets, tickets past target, the AI Chat daily limit, canary questions and new leads. Those events still show up in the bell straight away, and as push notifications if your team has turned on browser notifications.
+
+A disconnected mailbox is the exception. It still sends its own email to the workspace admins right away (see [Email](/docs/integrations/email)). It's also counted in each daily email while it stays disconnected.
+
+## Choose the days
+
+Owners and admins pick the days in **Settings → General**, under **Daily email**:
+
+- **Every day** (the default) sends it seven days a week.
+- **Weekdays** sends it Monday to Friday, New York time.
+
+The send time is the same for every workspace and can't be changed. Members see the setting but can't change it.
+
+## Who gets it
+
+Owners and admins get the daily email by default. Other members don't, until an owner or admin adds them.
+
+Each person's status is shown under **Daily email** on their row in **Settings → Team**.
+
+- **Add a member:** as an owner or admin, select **Approve** on their row.
+- **Remove a member:** select **Remove from email** on their row. They stop getting it from the next email.
+- **Turn it off for yourself:** switch **Daily email** off on your own row. Anyone who gets the email can do this, and it applies only to you. Switch it back on any time.
+
+A member an admin approved who then turned it off shows as **Approved · Off**, so you can tell they won't get it.
+
+## Self-hosted installs
+
+The bot service sends the daily email, so it needs to be running (see [The bot must be running](/docs/self-hosting/production#the-bot-must-be-running)). It also needs system email set up. The email's links use `AUTH_URL`, the public address your deployment already sets for sign-in. See the [environment variables reference](/docs/reference/environment-variables). If no daily email arrives, see [Troubleshooting](/docs/self-hosting/troubleshooting#answers-and-ai).
+
+## Where to go next
+
+<Cards>
+  <Card icon="Users" title="Team" href="/docs/product/team">Invite teammates and manage roles.</Card>
+  <Card icon="Ticket" title="Tickets" href="/docs/product/tickets">Work through open questions and review AI drafts.</Card>
+  <Card icon="MessageCircle" title="AI Chat" href="/docs/product/ai-chat">See how leads and the daily answer limit work.</Card>
+</Cards>

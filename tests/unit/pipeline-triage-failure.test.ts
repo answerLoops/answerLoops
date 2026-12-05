@@ -32,7 +32,6 @@ vi.mock('@/lib/sla/engine', () => ({
 }))
 vi.mock('@/lib/push/notify', () => ({ sendPushToAll: vi.fn(async () => undefined) }))
 vi.mock('@/lib/tickets/notify-activity', () => ({ notifyTicketActivity: vi.fn() }))
-vi.mock('@/lib/email/send', () => ({ sendNewTicketEmail: vi.fn(async () => undefined), sendSlaBreachEmails: vi.fn(async () => undefined) }))
 vi.mock('@/lib/ai/agent', () => ({ runAIAgent: m.runAIAgent }))
 vi.mock('@/lib/ai/draft-failure', () => ({ recordAIDraftFailure: vi.fn(async () => undefined) }))
 vi.mock('@/lib/channels/post-reply', () => ({ sendKeepAlive: vi.fn() }))

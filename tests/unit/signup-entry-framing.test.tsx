@@ -87,7 +87,7 @@ describe('signing in with nowhere in particular to go', () => {
     // is sent on to /start-trial and then checkout by the access gate in
     // auth.ts — so the fallback does not need to be checkout itself.
     const src = read('lib/actions/auth.ts')
-    const fallback = src.slice(src.indexOf('const cb = url.searchParams'))
+    const fallback = src.slice(src.indexOf('const cb = safeReturnPath('))
     expect(fallback).toContain("return '/dashboard'")
     expect(fallback).not.toContain("return '/pricing?resume=1'")
   })
