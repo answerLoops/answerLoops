@@ -72,7 +72,7 @@ When you are done, anyone who is an owner or admin of your answerLoops workspace
 
 ## Running without Discord
 
-The `bot` service is also the worker for knowledge-base syncs, AI draft retries, Slack polling, website chat lead emails and other background jobs, so it runs whether or not Discord is connected. With no Discord token saved in Settings and no `DISCORD_TOKEN`, it logs once that Discord is not configured, skips the Discord connection and slash commands, and carries on with everything else. It does not exit or restart.
+The `bot` service is also the worker for knowledge-base syncs, AI draft retries, Slack polling, website chat lead emails, the daily email and other background jobs, so it runs whether or not Discord is connected. With no Discord token saved in Settings and no `DISCORD_TOKEN`, it logs once that Discord is not configured, skips the Discord connection and slash commands, and carries on with everything else. It does not exit or restart.
 
 If the bot cannot log in, for example because the token was reset, it logs the error, keeps the background jobs running and tries again after a growing wait (30 seconds up to 10 minutes). Saving a corrected token in Settings makes it try again at once.
 

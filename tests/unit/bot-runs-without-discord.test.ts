@@ -140,6 +140,7 @@ const SWEEP_ROUTES = [
   '/api/kb/docs-reprocess/run',
   '/api/billing/trial-reminders/run',
   '/api/widget/lead-notifications/run',
+  '/api/digest/run',
 ]
 
 const discordRow = {
@@ -168,7 +169,8 @@ beforeEach(() => {
   vi.stubEnv('DISCORD_APPLICATION_ID', '')
   vi.stubEnv('BOT_SECRET', BOT_SECRET)
   vi.stubEnv('BOT_TARGET_URL', 'http://app:3000')
-  fetchMock = vi.fn(async () => ({ ok: true, status: 200 }))
+  // Every sweep route answers 200; the daily email schedule reads the body.
+  fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, retryPending: false }) }))
   vi.stubGlobal('fetch', fetchMock)
   exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never)
   signalListeners = {

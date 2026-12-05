@@ -43,6 +43,7 @@ import { sweepSupportAssessments } from '../lib/db/queries/kb-support'
 import { getDirectDatabaseUrl } from '../lib/db/direct-url'
 import { getDeploymentMode } from '../lib/billing/plans'
 import { getOrgIdsWithFlag } from '../lib/db/queries/feature-flags'
+import { nextDigestRunDelayMs, type DigestRunOutcome } from './daily-digest-schedule'
 
 const MOD = 'bot'
 
@@ -363,6 +364,53 @@ function startWidgetLeadSweep(): void {
   }
   sweep().catch(() => {})
   setInterval(() => { sweep().catch(() => {}) }, WIDGET_LEAD_SWEEP_INTERVAL_MS)
+}
+
+// Daily email. Once a day at 08:45 New York time the bot calls the run route,
+// which builds and sends every due workspace's daily email. The app decides
+// who is due and sends; this process only decides when to call. It calls once
+// at startup too, so a restart after 08:45 still sends that day's email; each
+// workspace's run for a day is claimed in the database, so a repeat call sends
+// nothing twice. A call that fails, or reports `retryPending`, is followed by
+// another 5 minutes later while within 3 hours of that day's 08:45 (see
+// bot/daily-digest-schedule.ts). One timer at a time, never a polling loop.
+const DAILY_DIGEST_REQUEST_TIMEOUT_MS = 2 * 60 * 1000
+
+function startDailyDigestSchedule(): void {
+  const targetUrl = process.env.BOT_TARGET_URL ?? 'http://localhost:3000'
+  const botSecret = process.env.BOT_SECRET
+  let inFlight = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+
+  const run = async () => {
+    if (!botSecret) return // the route requires BOT_SECRET; nothing to do without it
+    if (inFlight) return // the previous run is still going; it schedules the next one
+    inFlight = true
+    const startedAt = new Date()
+    let outcome: DigestRunOutcome = { ok: false }
+    try {
+      const res = await fetch(`${targetUrl}/api/digest/run`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${botSecret}` },
+        signal: AbortSignal.timeout(DAILY_DIGEST_REQUEST_TIMEOUT_MS),
+      })
+      if (res.ok) {
+        const body = (await res.json()) as { retryPending?: unknown }
+        outcome = { ok: true, retryPending: body.retryPending === true }
+      } else {
+        logger.warn('daily email run: request failed', { module: MOD, status: res.status })
+      }
+    } catch (err) {
+      // Must not crash the bot process; the next call is scheduled below.
+      logger.error('daily email run failed', { module: MOD, error: err })
+    } finally {
+      inFlight = false
+    }
+    const delayMs = nextDigestRunDelayMs({ now: new Date(), startedAt, outcome })
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => { run().catch(() => {}) }, delayMs)
+  }
+  run().catch(() => {})
 }
 
 // KB sync worker. Notion/GitHub KB syncs are enqueued into kb_sync_jobs (by the
@@ -1079,6 +1127,7 @@ async function main() {
   startDocsReprocessSweep()
   startTrialReminderSweep()
   startWidgetLeadSweep()
+  startDailyDigestSchedule()
 
   // Last, so every job above is already running whatever happens with
   // Discord: no token logs once and stays off Discord, and a failed login is
