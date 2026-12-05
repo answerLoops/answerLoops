@@ -21,6 +21,7 @@ interface SearchParams {
   needsReview?: string
   pendingDraft?: string
   slaBreached?: string
+  pastTarget?: string
   newActivity?: string
   sort?: string
   cursor?: string
@@ -33,13 +34,15 @@ interface SearchParams {
 // another page follows, without a second round trip or a COUNT query.
 const PAGE_SIZE = 50
 
-// Filters reached from the dashboard stat cards. They have no control in the
-// filter bar; they live in the URL and the filter controls carry them along.
+// Filters reached from the dashboard stat cards (and, for pastTarget, from the
+// daily email). They have no control in the filter bar; they live in the URL
+// and the filter controls carry them along.
 const CARD_FILTERS = [
   { param: 'autoDeflected', label: 'Auto-Answered' },
   { param: 'needsReview', label: 'Needs Review' },
   { param: 'pendingDraft', label: 'AI Drafts Pending' },
   { param: 'slaBreached', label: 'SLA Breaches' },
+  { param: 'pastTarget', label: 'Past target' },
 ] as const
 
 export default async function TicketsPage(props: { searchParams: Promise<SearchParams> }) {
@@ -58,6 +61,7 @@ export default async function TicketsPage(props: { searchParams: Promise<SearchP
     needsReview: searchParams.needsReview === '1' || undefined,
     pendingDraft: searchParams.pendingDraft === '1' || undefined,
     slaBreached: searchParams.slaBreached === '1' || undefined,
+    pastTarget: searchParams.pastTarget === '1' || undefined,
     newActivity: searchParams.newActivity === '1' || undefined,
     sort: searchParams.sort === 'activity' ? ('activity' as const) : undefined,
   }
@@ -79,6 +83,7 @@ export default async function TicketsPage(props: { searchParams: Promise<SearchP
   if (filters.needsReview) loadMoreParams.set('needsReview', '1')
   if (filters.pendingDraft) loadMoreParams.set('pendingDraft', '1')
   if (filters.slaBreached) loadMoreParams.set('slaBreached', '1')
+  if (filters.pastTarget) loadMoreParams.set('pastTarget', '1')
   if (filters.newActivity) loadMoreParams.set('newActivity', '1')
   if (filters.sort) loadMoreParams.set('sort', filters.sort)
   if (nextCursor) loadMoreParams.set('cursor', nextCursor)

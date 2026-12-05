@@ -439,6 +439,8 @@ export interface TicketFilters {
   pendingDraft?: boolean
   /** Tickets with a breached response or resolution SLA, excluding duplicates. */
   slaBreached?: boolean
+  /** Open or in-progress tickets past their response or resolve target. */
+  pastTarget?: boolean
   /** Tickets with customer replies the team hasn't opened yet. */
   newActivity?: boolean
   /** Order by creation date (default) or by the most recent activity. */

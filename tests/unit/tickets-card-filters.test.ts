@@ -71,6 +71,12 @@ describe('getTickets card filters', () => {
     expect(sql).toMatch(/!= 'duplicate'/)
   })
 
+  it('pastTarget keeps open or in-progress tickets that missed a response or resolve target', async () => {
+    const { sql } = await whereFor({ pastTarget: true })
+    expect(sql).toMatch(/"status" IN \('open', 'in_progress'\)/)
+    expect(sql).toMatch(/"sla_response_met" = 0 OR [\s\S]*"sla_resolve_met" = 0/)
+  })
+
   it('combines every filter with the org scope instead of widening it', async () => {
     const { sql, params } = await whereFor({ needsReview: true, slaBreached: true })
     expect(sql).toContain('"tickets"."org_id" =')
