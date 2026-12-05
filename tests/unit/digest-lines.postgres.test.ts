@@ -64,6 +64,10 @@ describe.skipIf(!url)('daily digest lines on PostgreSQL', () => {
   const inWindow = '2026-12-04T09:30:00.000Z'
   const beforeWindow = '2026-12-02T09:30:00.000Z'
   const afterNow = '2026-12-04T15:00:00.000Z'
+  // SLA deadlines are compared with the database clock, so these sit far
+  // from it on either side.
+  const pastDeadline = '2020-01-01T00:00:00.000Z'
+  const futureDeadline = '2999-01-01T00:00:00.000Z'
 
   const ids = { org: 0, decoy: 0, quiet: 0 }
   const expectedPastTarget: number[] = []
@@ -81,13 +85,16 @@ describe.skipIf(!url)('daily digest lines on PostgreSQL', () => {
       resolvedAt?: string | null
       responseMet?: number | null
       resolveMet?: number | null
+      responseDeadline?: string | null
+      resolveDeadline?: string | null
       replies?: string[]
     }
   ): Promise<number> {
     const [row] = await client<{ id: number }[]>`
-      INSERT INTO tickets (org_id, status, created_at, resolved_at, sla_response_met, sla_resolve_met)
+      INSERT INTO tickets (org_id, status, created_at, resolved_at, sla_response_met, sla_resolve_met,
+        sla_response_deadline, sla_resolve_deadline)
       VALUES (${orgId}, ${t.status}, ${t.createdAt ?? beforeWindow}, ${t.resolvedAt ?? null},
-        ${t.responseMet ?? null}, ${t.resolveMet ?? null})
+        ${t.responseMet ?? null}, ${t.resolveMet ?? null}, ${t.responseDeadline ?? null}, ${t.resolveDeadline ?? null})
       RETURNING id
     `
     for (const role of t.replies ?? []) {
@@ -103,6 +110,10 @@ describe.skipIf(!url)('daily digest lines on PostgreSQL', () => {
       await addTicket(orgId, { status: 'in_progress', resolveMet: 0, responseMet: 1 }),
       // Open, past the response target, created long before the window.
       await addTicket(orgId, { status: 'open', responseMet: 0 }),
+      // Past the response or resolve deadline with nothing flagging it yet:
+      // the flags are only written when a new ticket arrives.
+      await addTicket(orgId, { status: 'open', responseDeadline: pastDeadline }),
+      await addTicket(orgId, { status: 'in_progress', responseMet: 1, resolveDeadline: pastDeadline }),
     ]
     // Waiting: open, created in the window, no reply from the team or the AI.
     await addTicket(orgId, { status: 'open', createdAt: inWindow, responseMet: 1 })
@@ -153,6 +164,8 @@ describe.skipIf(!url)('daily digest lines on PostgreSQL', () => {
         status TEXT NOT NULL DEFAULT 'open',
         sla_response_met INTEGER,
         sla_resolve_met INTEGER,
+        sla_response_deadline TEXT,
+        sla_resolve_deadline TEXT,
         resolved_at TEXT,
         created_at TEXT NOT NULL DEFAULT now()
       );
@@ -197,6 +210,19 @@ describe.skipIf(!url)('daily digest lines on PostgreSQL', () => {
     await addTicket(ids.org, { status: 'duplicate', responseMet: 0 })
     // Open and on target.
     await addTicket(ids.org, { status: 'open', responseMet: 1, resolveMet: 1 })
+    // Past the deadline but no longer outstanding, or a duplicate.
+    await addTicket(ids.org, { status: 'resolved', responseDeadline: pastDeadline, resolveDeadline: pastDeadline, resolvedAt: beforeWindow })
+    await addTicket(ids.org, { status: 'duplicate', responseDeadline: pastDeadline, resolveDeadline: pastDeadline })
+    // Deadlines still ahead.
+    await addTicket(ids.org, { status: 'open', responseDeadline: futureDeadline, resolveDeadline: futureDeadline })
+    // Past the deadlines, but both targets were met on time.
+    await addTicket(ids.org, {
+      status: 'open',
+      responseMet: 1,
+      resolveMet: 1,
+      responseDeadline: pastDeadline,
+      resolveDeadline: pastDeadline,
+    })
     // Answered by the AI, or by the team, so not waiting.
     await addTicket(ids.org, { status: 'open', createdAt: inWindow, replies: ['ai'] })
     await addTicket(ids.org, { status: 'open', createdAt: inWindow, replies: ['customer', 'staff'] })
@@ -237,7 +263,7 @@ describe.skipIf(!url)('daily digest lines on PostgreSQL', () => {
   })
 
   const expected: DigestCounts = {
-    pastTarget: 2,
+    pastTarget: 4,
     waiting: 4,
     resolved: 2,
     leads: 2,

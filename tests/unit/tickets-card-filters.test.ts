@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { drizzle } from 'drizzle-orm/postgres-js'
-import { PgSelectBase } from 'drizzle-orm/pg-core'
+import { PgDialect, PgSelectBase } from 'drizzle-orm/pg-core'
 
 // The dashboard stat cards link to /tickets?<filter>=1. getTickets has to apply
 // the same definition the card's number uses, or the card says 4 and the list
@@ -32,9 +32,14 @@ async function whereFor(filters: Record<string, boolean>) {
   return { sql: sql.slice(sql.indexOf(' where ')), params }
 }
 
-beforeEach(() => {
+// The shared SLA breach rule, rendered the way it appears in a query.
+let breachRule: string
+
+beforeEach(async () => {
   vi.clearAllMocks()
   getDb.mockReturnValue(drizzle.mock())
+  const { slaAnyBreachedSql } = await import('@/lib/sla/breach-sql')
+  breachRule = new PgDialect().sqlToQuery(slaAnyBreachedSql).sql
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -64,17 +69,18 @@ describe('getTickets card filters', () => {
     expect(sql).toMatch(/"ai_draft_status" = 'pending'/)
   })
 
-  it('slaBreached keeps tickets that missed a response or resolve target, excluding duplicates', async () => {
+  // The breach rule itself is checked against PostgreSQL in
+  // sla-breach-sql.postgres.test.ts. Here: each filter uses that shared rule.
+  it('slaBreached keeps tickets that breached a response or resolve target, excluding duplicates', async () => {
     const { sql } = await whereFor({ slaBreached: true })
-    expect(sql).toContain('"sla_response_met" = 0')
-    expect(sql).toContain('"sla_resolve_met" = 0')
+    expect(sql).toContain(breachRule)
     expect(sql).toMatch(/!= 'duplicate'/)
   })
 
-  it('pastTarget keeps open or in-progress tickets that missed a response or resolve target', async () => {
+  it('pastTarget keeps open or in-progress tickets that breached a response or resolve target', async () => {
     const { sql } = await whereFor({ pastTarget: true })
     expect(sql).toMatch(/"status" IN \('open', 'in_progress'\)/)
-    expect(sql).toMatch(/"sla_response_met" = 0 OR [\s\S]*"sla_resolve_met" = 0/)
+    expect(sql).toContain(breachRule)
   })
 
   it('combines every filter with the org scope instead of widening it', async () => {
@@ -82,7 +88,7 @@ describe('getTickets card filters', () => {
     expect(sql).toContain('"tickets"."org_id" =')
     expect(params).toContain(7)
     expect(sql).toMatch(/a\.auto_deflected = 0/)
-    expect(sql).toContain('"sla_resolve_met" = 0')
+    expect(sql).toContain(breachRule)
   })
 })
 
@@ -97,11 +103,12 @@ describe('getTicketStats card counts', () => {
       ['autoDeflected', /a\.auto_deflected = 1/],
       ['needsReview', /a\.auto_deflected = 0/],
       ['pendingDraft', /"ai_draft_status" = 'pending'/],
-      ['slaBreached', /"sla_response_met" = 0 OR [\s\S]*"sla_resolve_met" = 0/],
+      ['slaBreached', breachRule],
     ] as const) {
+      const matches = (w: string) => (typeof pattern === 'string' ? w.includes(pattern) : pattern.test(w))
       const listWhere = (await whereFor({ [filter]: true })).sql
-      expect(listWhere).toMatch(pattern)
-      expect(wheres.some((w) => pattern.test(w) && w.includes('"tickets"."org_id" ='))).toBe(true)
+      expect(matches(listWhere)).toBe(true)
+      expect(wheres.some((w) => matches(w) && w.includes('"tickets"."org_id" ='))).toBe(true)
     }
   })
 })
