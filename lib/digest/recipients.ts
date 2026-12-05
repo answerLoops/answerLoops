@@ -90,3 +90,25 @@ export async function isStillDigestRecipient(orgId: number, userId: number, db: 
     .limit(1)
   return row !== undefined
 }
+
+/**
+ * This user as a recipient of the workspace's email right now, or null when
+ * they no longer get it. Same rule as getDigestRecipients, in one query, so
+ * the sender checks eligibility and reads the address and footer kind
+ * together.
+ */
+export async function getDigestRecipient(
+  orgId: number,
+  userId: number,
+  db: DbOrTx = getDb()
+): Promise<DigestRecipient | null> {
+  const [row] = await db
+    .select({ userId: users.id, email: users.email, role: memberships.role })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .innerJoin(orgs, eq(orgs.id, memberships.orgId))
+    .where(and(eq(memberships.orgId, orgId), eq(memberships.userId, userId), eligible))
+    .limit(1)
+  if (!row) return null
+  return { userId: row.userId, email: (row.email ?? '').trim(), kind: recipientKind(row.role) }
+}

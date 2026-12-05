@@ -161,6 +161,32 @@ describe.skipIf(!url)('daily digest recipients on PostgreSQL', () => {
     expect(await isStillDigestRecipient(ids.otherOrg, ids.otherOwner)).toBe(true)
   })
 
+  it('answers getDigestRecipient with the same rule, returning the trimmed address and footer kind', async () => {
+    const { getDigestRecipient, isStillDigestRecipient } = await r()
+    expect(await getDigestRecipient(ids.org, ids.owner)).toEqual({
+      userId: ids.owner,
+      email: 'owner@example.com',
+      kind: 'admin',
+    })
+    expect(await getDigestRecipient(ids.org, ids.approvedMember)).toEqual({
+      userId: ids.approvedMember,
+      email: 'approved@example.com',
+      kind: 'member',
+    })
+    for (const [orgId, userId] of [
+      [ids.org, ids.optedOutAdmin],
+      [ids.org, ids.unapprovedMember],
+      [ids.org, ids.nullEmailMember],
+      [ids.org, ids.blankEmailMember],
+      [ids.org, ids.otherOwner],
+      [ids.otherOrg, ids.owner],
+      [ids.otherOrg, ids.otherOwner],
+    ]) {
+      const recipient = await getDigestRecipient(orgId, userId)
+      expect(recipient !== null, `${orgId}/${userId}`).toBe(await isStillDigestRecipient(orgId, userId))
+    }
+  })
+
   it('drops a member as soon as their membership is removed', async () => {
     const { getDigestRecipients, isStillDigestRecipient } = await r()
     await client`DELETE FROM memberships WHERE user_id = ${ids.approvedMember} AND org_id = ${ids.org}`
