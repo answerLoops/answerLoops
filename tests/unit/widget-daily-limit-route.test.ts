@@ -106,8 +106,15 @@ function orgWithLimit(limit: number | null) {
   }
 }
 
-const WINDOW_1 = new Date('2026-12-06T00:00:00Z')
-const WINDOW_2 = new Date('2026-12-07T00:00:00Z')
+/** UTC midnight `days` days from now. Windows must reset in the future: the route forgets a window once it has reset. */
+function utcMidnightIn(days: number): Date {
+  const d = new Date()
+  d.setUTCHours(24 * days, 0, 0, 0)
+  return d
+}
+
+const WINDOW_1 = utcMidnightIn(1)
+const WINDOW_2 = utcMidnightIn(2)
 
 /** Runs the work the route scheduled for after the response. */
 async function runAfter() {
