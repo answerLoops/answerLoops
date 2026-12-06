@@ -49,6 +49,9 @@ minimumReleaseAgeExclude:
   # Patched release of a transitive package, published inside the 7-day aging
   # window; the dependency scan gates CI on it, so excluded rather than waiting it out.
   - 'follow-redirects@1.16.2'
+  # Patched release of a transitive package, published inside the 7-day aging
+  # window; the dependency scan gates CI on it, so excluded rather than waiting it out.
+  - 'cross-spawn@7.1.2'
 overrides:
   ws: '>=8.23.0 <9.0.0'   # keep on a patched release; capped below 9.x per the open-range lesson below
   terser: '>=5.51.3 <6.0.0'   # keep on a patched release; reached via the build toolchain. Capped below 6.x per the open-range lesson below
@@ -75,7 +78,7 @@ overrides:
   '@modelcontextprotocol/sdk': '>=1.31.0 <2.0.0'   # transitive via @mastra/core and CopilotKit; raised to a patched release. Capped below 2.x per the open-range lesson above
   '@graphql-tools/utils': '>=12.0.1 <13.0.0'   # keep on a patched release — reached via graphql-yoga (CopilotKit's GraphQL runtime). No patched 11.x release exists (11.2.2 is the last one published), and graphql-yoga still declares ^11.2.0 as of its latest stable (5.24.2) — this override forces it a major past what it declares support for, same open-range risk flagged above, but there is no in-range fix available. Verified against e2e/widget.spec.ts (CopilotKit's full chat path) before merging; re-check that suite if this ever needs bumping further.
   dompurify: '>=3.5.0 <4.0.0'   # keep on a patched release — reached via mermaid. Capped below 4.x per the open-range lesson above
-  cross-spawn: '>=7.1.0 <8.0.0'   # keep on a patched release — reached via @mastra/core>execa, @modelcontextprotocol/sdk and @ai-sdk/mcp. Capped below 8.x per the open-range lesson above
+  cross-spawn: '>=7.1.2 <8.0.0'   # keep on a patched release — reached via @mastra/core>execa, @modelcontextprotocol/sdk and @ai-sdk/mcp. Capped below 8.x per the open-range lesson above
   katex: '>=0.18.2 <0.19.0'   # keep on a patched release — reached via CopilotKit/streamdown/remark-math/rehype-katex, all of which declare ^0.16.x. No patched 0.16.x release exists, so this forces every consumer past its declared range (0.x treats the middle number as breaking) — same risk as the graphql-tools entry above, no in-range fix available
   ip-address: '>=10.7.1 <11.0.0'   # keep on a patched release — reached via express-rate-limit, which declares ^10.2.0 (satisfied). Capped below 11.x per the open-range lesson above
   follow-redirects: '>=1.16.2 <2.0.0'   # keep on a patched release — reached via axios; capped below 2.x per the open-range lesson above
