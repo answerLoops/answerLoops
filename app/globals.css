@@ -311,7 +311,7 @@ details > summary::-webkit-details-marker {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
+    transition-property: none !important;
   }
 
   .landing-hero-rise,
