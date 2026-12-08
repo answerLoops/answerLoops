@@ -139,6 +139,10 @@ function dailyMax(): number | undefined {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // Only the clock is faked, held before both windows: the route's memory of a
+  // recorded window is dropped once that window has ended.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-05T12:00:00Z'))
   for (const name of [
     'WIDGET_LIMIT_PER_WORKSPACE_PER_DAY',
     'WIDGET_LIMIT_PER_WORKSPACE_PER_HOUR',
@@ -166,6 +170,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllEnvs()
 })
 
