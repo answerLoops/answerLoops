@@ -16,6 +16,8 @@ export interface KBReviewItem {
   answer: string
   /** The visitor's own words when `question` is the assistant's rewrite of a follow-up; null otherwise. */
   visitor_message: string | null
+  /** Reviewer's notes for writing the answer; never searched or served. */
+  context: string | null
   confidence: number | null
   occurrences: number
   status: ReviewStatus
@@ -57,6 +59,7 @@ function toItem(row: typeof kbReviewItems.$inferSelect): KBReviewItem {
     question: row.question,
     answer: row.answer,
     visitor_message: row.visitorMessage ?? null,
+    context: row.context ?? null,
     confidence: row.confidence ?? null,
     occurrences: row.occurrences,
     status: row.status as ReviewStatus,
@@ -185,7 +188,7 @@ export async function recordReviewItem(
 }
 
 /**
- * Clears the question and answer text of rejected items and of approved items
+ * Clears the question, answer and context text of rejected items and of approved items
  * reviewed more than REVIEW_TEXT_RETENTION_DAYS ago, across every org. Rows,
  * counts and similarity vectors stay, so a rejected gap is still recognised
  * as a repeat. Idempotent. Returns how many rows were cleared. Call it on a
@@ -195,14 +198,14 @@ export async function purgeExpiredReviewText(now: Date = new Date()): Promise<nu
   const cutoff = new Date(now.getTime() - REVIEW_TEXT_RETENTION_DAYS * 86_400_000).toISOString()
   const rows = await getDb()
     .update(kbReviewItems)
-    .set({ question: '', answer: '', visitorMessage: null })
+    .set({ question: '', answer: '', visitorMessage: null, context: null })
     .where(
       and(
         or(
           eq(kbReviewItems.status, 'rejected'),
           and(eq(kbReviewItems.status, 'approved'), lt(kbReviewItems.reviewedAt, cutoff))
         ),
-        or(sql`${kbReviewItems.question} <> ''`, sql`${kbReviewItems.answer} <> ''`, isNotNull(kbReviewItems.visitorMessage))
+        or(sql`${kbReviewItems.question} <> ''`, sql`${kbReviewItems.answer} <> ''`, isNotNull(kbReviewItems.visitorMessage), isNotNull(kbReviewItems.context))
       )
     )
     .returning({ id: kbReviewItems.id })
@@ -226,6 +229,8 @@ export async function approveReviewItem(
     embedding: number[]
     model: string
     reviewedBy: number
+    /** Reviewer's context to keep with the item; left as stored when omitted. */
+    context?: string
     /** Refuses with ArticleCapReachedError (and leaves the item pending) when the workspace is at this many articles. */
     cap: number
   },
@@ -239,6 +244,7 @@ export async function approveReviewItem(
         status: 'approved',
         question: input.question,
         answer: input.answer,
+        ...(input.context === undefined ? {} : { context: input.context || null }),
         reviewedBy: input.reviewedBy,
         reviewedAt: now,
         updatedAt: now,
@@ -283,6 +289,24 @@ export async function approveReviewItem(
     })
     return { ok: true as const, articleId: article.id }
   })
+}
+
+/** Keeps a reviewer's context on a pending item. Blank text clears it. */
+export async function saveReviewContext(id: number, orgId: number, context: string): Promise<ReviewResolution> {
+  const db = getDb()
+  const [row] = await db
+    .update(kbReviewItems)
+    .set({ context: context || null, updatedAt: new Date().toISOString() })
+    .where(and(eq(kbReviewItems.id, id), eq(kbReviewItems.orgId, orgId), eq(kbReviewItems.status, 'pending')))
+    .returning({ id: kbReviewItems.id })
+  if (row) return { ok: true }
+
+  const [exists] = await db
+    .select({ id: kbReviewItems.id })
+    .from(kbReviewItems)
+    .where(and(eq(kbReviewItems.id, id), eq(kbReviewItems.orgId, orgId)))
+    .limit(1)
+  return { ok: false, reason: exists ? 'not_pending' : 'not_found' }
 }
 
 async function transition(

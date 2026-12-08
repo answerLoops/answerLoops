@@ -17,6 +17,8 @@ const h = vi.hoisted(() => ({
   countArticles: vi.fn(),
   embedText: vi.fn(),
   rateLimitShared: vi.fn(),
+  saveReviewContext: vi.fn(),
+  draftAnswerFromContext: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/org', () => ({ requireOrgAccess: h.requireOrgAccess }))
@@ -28,7 +30,9 @@ vi.mock('@/lib/db/queries/kb-review', () => ({
   approveReviewItem: h.approveReviewItem,
   rejectReviewItem: h.rejectReviewItem,
   reopenReviewItem: h.reopenReviewItem,
+  saveReviewContext: h.saveReviewContext,
 }))
+vi.mock('@/lib/kb/draft-from-context', () => ({ draftAnswerFromContext: h.draftAnswerFromContext }))
 vi.mock('@/lib/db/queries/kb', () => ({ countArticles: h.countArticles }))
 vi.mock('@/lib/ai/embed', () => ({ embedTextWithModel: async (text: string, orgId?: number) => ({ embedding: await h.embedText(text, orgId), model: 'test-embedding' }) }))
 vi.mock('@/lib/ratelimit', () => ({ rateLimitShared: h.rateLimitShared }))
@@ -65,6 +69,8 @@ beforeEach(() => {
   h.approveReviewItem.mockResolvedValue({ ok: true, articleId: 42 })
   h.rejectReviewItem.mockResolvedValue({ ok: true })
   h.reopenReviewItem.mockResolvedValue({ ok: true })
+  h.saveReviewContext.mockResolvedValue({ ok: true })
+  h.draftAnswerFromContext.mockResolvedValue('Refunds arrive within 5 days.')
 })
 
 describe('GET /api/kb/review', () => {
@@ -269,5 +275,200 @@ describe('PATCH /api/kb/review/[id]', () => {
     h.rejectReviewItem.mockResolvedValue({ ok: false, reason: 'not_pending' })
     const { PATCH } = await import('@/app/api/kb/review/[id]/route')
     expect((await PATCH(patchReq({ action: 'reject' }), ctx())).status).toBe(409)
+  })
+})
+
+const draft = { action: 'draft', question: 'How long do refunds take?', context: 'Refunds take 5 days.' }
+const saveContext = { action: 'save_context', context: 'Refunds take 5 days.' }
+
+async function patch(body: unknown) {
+  const { PATCH } = await import('@/app/api/kb/review/[id]/route')
+  return PATCH(patchReq(body), ctx())
+}
+
+function expectNothingWrittenOrSpent() {
+  expect(h.saveReviewContext).not.toHaveBeenCalled()
+  expect(h.draftAnswerFromContext).not.toHaveBeenCalled()
+  expect(h.approveReviewItem).not.toHaveBeenCalled()
+  expect(h.embedText).not.toHaveBeenCalled()
+}
+
+describe.each([
+  ['save_context', saveContext],
+  ['draft', draft],
+])('PATCH %s access', (_name, body) => {
+  it.each([
+    ['Unauthorized', 401],
+    ['You do not have permission to do that.', 403],
+  ])('refuses "%s" with %i before touching anything', async (error, status) => {
+    h.requireOrgAccess.mockResolvedValue({ ok: false, error })
+    expect((await patch(body)).status).toBe(status)
+    expect(h.requireOrgAccess).toHaveBeenCalledWith(['owner', 'admin'])
+    expectNothingWrittenOrSpent()
+  })
+
+  it('402s before touching anything when the plan lacks the feature', async () => {
+    h.orgHasFeature.mockResolvedValue(false)
+    const res = await patch(body)
+    expect(res.status).toBe(402)
+    expect(await res.json()).toMatchObject({ locked: true, requiredPlan: 'pro' })
+    expectNothingWrittenOrSpent()
+  })
+})
+
+describe('PATCH context validation', () => {
+  it.each([
+    ['save_context without context', { action: 'save_context' }],
+    ['save_context with a non-string', { action: 'save_context', context: 5 }],
+    ['save_context over the limit', { action: 'save_context', context: 'a'.repeat(8001) }],
+    ['draft without context', { action: 'draft', question: 'q?' }],
+    ['draft with blank context', { ...draft, context: '   ' }],
+    ['draft over the limit', { ...draft, context: 'a'.repeat(8001) }],
+    ['draft with a blank question', { ...draft, question: '  ' }],
+    ['draft with a long question', { ...draft, question: 'q'.repeat(501) }],
+    ['approve over the context limit', { ...approve, context: 'a'.repeat(8001) }],
+    ['approve with null context', { ...approve, context: null }],
+    ['approve over the answer limit', { ...approve, answer: 'a'.repeat(8001) }],
+  ])('400s on %s', async (_name, body) => {
+    expect((await patch(body)).status).toBe(400)
+    expectNothingWrittenOrSpent()
+    expect(h.rateLimitShared).not.toHaveBeenCalled()
+  })
+
+  it('says why', async () => {
+    expect(await (await patch({ ...draft, context: ' ' })).json()).toEqual({ error: 'Add some context first' })
+    expect(await (await patch({ action: 'save_context', context: 'a'.repeat(8001) })).json()).toEqual({ error: 'Context is too long' })
+  })
+
+  it('accepts context at exactly the limit, measured after trimming', async () => {
+    const atLimit = 'a'.repeat(8000)
+    expect((await patch({ action: 'save_context', context: `  ${atLimit}  ` })).status).toBe(200)
+    expect(h.saveReviewContext).toHaveBeenCalledWith(5, 7, atLimit)
+  })
+})
+
+describe('PATCH save_context', () => {
+  it('saves the trimmed context for the caller org, without drafting or publishing', async () => {
+    const res = await patch({ action: 'save_context', context: '  Refunds take 5 days.  ' })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true })
+    expect(h.saveReviewContext).toHaveBeenCalledWith(5, 7, 'Refunds take 5 days.')
+    expect(h.draftAnswerFromContext).not.toHaveBeenCalled()
+    expect(h.approveReviewItem).not.toHaveBeenCalled()
+    expect(h.embedText).not.toHaveBeenCalled()
+  })
+
+  it('passes blank text through so it clears the context', async () => {
+    expect((await patch({ action: 'save_context', context: '   ' })).status).toBe(200)
+    expect(h.saveReviewContext).toHaveBeenCalledWith(5, 7, '')
+  })
+
+  it.each([
+    ['not_found', 404],
+    ['not_pending', 409],
+  ])('maps %s to %i', async (reason, status) => {
+    h.saveReviewContext.mockResolvedValue({ ok: false, reason })
+    expect((await patch(saveContext)).status).toBe(status)
+  })
+})
+
+describe('PATCH draft', () => {
+  it('saves the context first, then returns the draft for this org', async () => {
+    const res = await patch(draft)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true, answer: 'Refunds arrive within 5 days.' })
+    expect(h.saveReviewContext).toHaveBeenCalledWith(5, 7, draft.context)
+    expect(h.draftAnswerFromContext).toHaveBeenCalledWith(draft.question, draft.context, 7)
+    expect(h.saveReviewContext.mock.invocationCallOrder[0]).toBeLessThan(h.draftAnswerFromContext.mock.invocationCallOrder[0])
+  })
+
+  it('never publishes: no embedding, no approval, no state change', async () => {
+    await patch(draft)
+    expect(h.embedText).not.toHaveBeenCalled()
+    expect(h.approveReviewItem).not.toHaveBeenCalled()
+    expect(h.rejectReviewItem).not.toHaveBeenCalled()
+    expect(h.reopenReviewItem).not.toHaveBeenCalled()
+  })
+
+  it('is rate limited per org, on its own bucket', async () => {
+    await patch(draft)
+    expect(h.rateLimitShared).toHaveBeenCalledTimes(1)
+    expect(h.rateLimitShared).toHaveBeenCalledWith('kb-review-draft:7', 30, 600_000)
+  })
+
+  it('429s when rate limited, without calling the model', async () => {
+    h.rateLimitShared.mockResolvedValue({ ok: false })
+    const res = await patch(draft)
+    expect(res.status).toBe(429)
+    expect((await res.json()).error).toMatch(/too many drafts/i)
+    expect(h.draftAnswerFromContext).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['not_found', 404],
+    ['not_pending', 409],
+  ])('answers %s with %i and never calls the model', async (reason, status) => {
+    h.saveReviewContext.mockResolvedValue({ ok: false, reason })
+    expect((await patch(draft)).status).toBe(status)
+    expect(h.draftAnswerFromContext).not.toHaveBeenCalled()
+  })
+
+  it('500s and never calls the model when saving the context fails', async () => {
+    h.saveReviewContext.mockRejectedValue(new Error('db down'))
+    expect((await patch(draft)).status).toBe(500)
+    expect(h.draftAnswerFromContext).not.toHaveBeenCalled()
+  })
+
+  it('422s when the context does not answer the question', async () => {
+    h.draftAnswerFromContext.mockResolvedValue(null)
+    const res = await patch(draft)
+    expect(res.status).toBe(422)
+    const body = await res.json()
+    expect(body.error).toMatch(/does not answer this question/i)
+    expect(body).not.toHaveProperty('answer')
+  })
+
+  it('400s with setup guidance when there is no AI provider', async () => {
+    const { NoAIProviderConfiguredError } = await import('@/lib/ai/errors')
+    h.draftAnswerFromContext.mockRejectedValue(new NoAIProviderConfiguredError(7))
+    const res = await patch(draft)
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatch(/no ai provider is set up.*draft again/i)
+  })
+
+  it('400s with the limit message when included usage is used up', async () => {
+    const { PlatformBudgetExhaustedError } = await import('@/lib/ai/errors')
+    const err = new PlatformBudgetExhaustedError(7, 'chat', 'plan')
+    h.draftAnswerFromContext.mockRejectedValue(err)
+    const res = await patch(draft)
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe(err.userMessage)
+  })
+
+  it('502s with a generic message on any other model failure', async () => {
+    h.draftAnswerFromContext.mockRejectedValue(new Error('upstream exploded'))
+    const res = await patch(draft)
+    expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({ error: 'Could not draft an answer. Try again.' })
+    expect(h.approveReviewItem).not.toHaveBeenCalled()
+  })
+})
+
+describe('PATCH approve with context', () => {
+  it('passes no context when the request omits it', async () => {
+    await patch(approve)
+    expect(h.approveReviewItem.mock.calls[0][0].context).toBeUndefined()
+  })
+
+  it('passes trimmed context through, but embeds only the question and answer', async () => {
+    expect((await patch({ ...approve, context: '  private note  ' })).status).toBe(200)
+    expect(h.approveReviewItem.mock.calls[0][0]).toMatchObject({ context: 'private note' })
+    expect(h.embedText).toHaveBeenCalledWith(`${approve.question}\n\n${approve.answer}`, 7)
+    expect(h.draftAnswerFromContext).not.toHaveBeenCalled()
+  })
+
+  it('passes blank context through as an empty string, which clears it', async () => {
+    await patch({ ...approve, context: '' })
+    expect(h.approveReviewItem.mock.calls[0][0].context).toBe('')
   })
 })
