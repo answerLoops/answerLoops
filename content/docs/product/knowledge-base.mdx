@@ -237,12 +237,19 @@ When the same question comes in again, the existing item's counter goes up (**As
     Open the **Review** tab. The **To review** list shows pending items; **Approved** and **Rejected** show past decisions.
   </Step>
   <Step>
+    Optionally, paste raw material into **Additional context**: a product detail, a policy snippet, an internal explanation. Click **Draft answer from context** to have the assistant write an answer from it, or **Save context** to keep the notes for later. Links are not opened, so paste the text itself.
+  </Step>
+  <Step>
     Edit the **Question** and the **Answer**. Remove names, account details, and anything else that was only meant for the person who asked.
   </Step>
   <Step>
     Click **Approve and add to knowledge base**. The text is saved as a new article and starts answering questions straight away. Or click **Reject** to dismiss it; a rejected item can be moved back to review with **Move back to review**.
   </Step>
 </Steps>
+
+A draft uses only what is in your context and replaces the text in the **Answer** box; **Restore previous answer** brings back what was there. Nothing is published until you approve it. If the context does not answer the question, you are told so and the answer is left alone. Drafting needs an AI provider, counts towards your workspace's included AI usage when you have not connected your own, and is limited to 30 drafts every 10 minutes per workspace.
+
+Context is private to your workspace. It stays with the item and is never searched or served, and it is cleared on the same schedule as the item's question and answer: when the daily cleanup finds the item rejected, or approved more than 90 days ago.
 
 Nothing in the queue is searchable or shown to customers until you approve it. The **Review** tab shows how many items are waiting. Each workspace holds up to 500 unreviewed items at a time; when the queue is full the tab says so and new questions are not captured, so clear it regularly.
 

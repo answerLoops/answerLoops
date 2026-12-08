@@ -986,6 +986,8 @@ export const kbReviewItems = pgTable(
     // The visitor's own words when `question` is the assistant's standalone
     // rewrite of a widget follow-up; null otherwise. Cleared with the text.
     visitorMessage: text('visitor_message'),
+    // A reviewer's notes for writing the answer. Never searched or served.
+    context: text('context'),
     // Same fixed platform-wide dimension as kb_articles.embedding_vec; used
     // only to fold near-duplicate questions together.
     embeddingVec: vector('embedding_vec', { dimensions: 1536 }),
