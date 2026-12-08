@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { LockedFeature } from '@/components/billing/locked-feature'
 import type { PlanId } from '@/lib/billing/plans'
+import { MAX_REVIEW_ANSWER_CHARS, MAX_REVIEW_CONTEXT_CHARS } from '@/lib/kb/limits'
 import type { KBReviewItem, ReviewCounts, ReviewStatus } from '@/lib/db/queries/kb-review'
 
 const STATUS_TABS: { id: ReviewStatus; label: string }[] = [
@@ -34,29 +35,56 @@ function ReviewCard({
 }) {
   const [question, setQuestion] = useState(item.question)
   const [answer, setAnswer] = useState(item.answer)
-  const [busy, setBusy] = useState<'approve' | 'reject' | 'reopen' | null>(null)
+  const [context, setContext] = useState(item.context ?? '')
+  // What is stored on the item, or null when a failed draft leaves that unknown.
+  const [savedContext, setSavedContext] = useState<string | null>(item.context ?? '')
+  // Answers that drafts replaced, newest last, so each can be put back.
+  const [replaced, setReplaced] = useState<string[]>([])
+  const [busy, setBusy] = useState<'approve' | 'reject' | 'reopen' | 'save_context' | 'draft' | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const unanswered = item.answer.trim() === ''
 
-  async function act(action: 'approve' | 'reject' | 'reopen') {
+  async function act(action: 'approve' | 'reject' | 'reopen' | 'save_context' | 'draft') {
     setBusy(action)
     setError(null)
     try {
       const res = await fetch(`/api/kb/review/${item.id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(action === 'approve' ? { action, question, answer } : { action }),
+        body: JSON.stringify(
+          action === 'approve'
+            ? // Context is sent only when edited here, so an untouched card keeps what is stored.
+              { action, question, answer, ...(context === savedContext ? {} : { context }) }
+            : action === 'draft'
+              ? { action, question, context }
+              : action === 'save_context'
+                ? { action, context }
+                : { action }
+        ),
       })
+      const data = (await res.json().catch(() => ({}))) as { error?: string; answer?: string }
       if (res.ok) {
-        onResolved()
+        if (action === 'save_context') {
+          setSavedContext(context)
+        } else if (action === 'draft') {
+          setSavedContext(context)
+          if (data.answer) {
+            if (answer.trim()) setReplaced((earlier) => [...earlier, answer])
+            setAnswer(data.answer)
+          }
+        } else {
+          onResolved()
+        }
         return
       }
-      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      // A draft stores the context before it can fail, so send it again on the next save or approve.
+      if (action === 'draft') setSavedContext(null)
       setError(data.error ?? 'Something went wrong. Try again.')
       // Someone else already handled it — drop it from this list.
       if (res.status === 409) onResolved()
     } catch {
+      if (action === 'draft') setSavedContext(null)
       setError('Something went wrong. Check your connection and try again.')
     } finally {
       setBusy(null)
@@ -97,9 +125,55 @@ function ReviewCard({
               id={`review-q-${item.id}`}
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
+              readOnly={busy === 'draft'}
               maxLength={500}
               className="mt-1 w-full rounded-md border border-gray-200 px-3 py-2 text-sm"
             />
+          </div>
+          <div>
+            <label htmlFor={`review-c-${item.id}`} className="text-xs font-medium text-slate-600">
+              Additional context <span className="font-normal text-slate-400">— private notes, never shown to customers. Paste the text itself; links are not opened.</span>
+            </label>
+            <textarea
+              id={`review-c-${item.id}`}
+              value={context}
+              onChange={(e) => setContext(e.target.value)}
+              readOnly={busy === 'draft'}
+              rows={3}
+              maxLength={MAX_REVIEW_CONTEXT_CHARS}
+              className="mt-1 w-full rounded-md border border-gray-200 px-3 py-2 text-sm"
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => act('draft')}
+                disabled={busy !== null || !question.trim() || !context.trim()}
+              >
+                {busy === 'draft' ? 'Drafting…' : 'Draft answer from context'}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => act('save_context')}
+                disabled={busy !== null || context === savedContext}
+              >
+                {busy === 'save_context' ? 'Saving…' : 'Save context'}
+              </Button>
+              {replaced.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAnswer(replaced[replaced.length - 1])
+                    setReplaced(replaced.slice(0, -1))
+                  }}
+                  disabled={busy !== null}
+                  className="text-xs font-medium text-brand-600 hover:underline"
+                >
+                  Restore previous answer
+                </button>
+              )}
+            </div>
           </div>
           <div>
             <label htmlFor={`review-a-${item.id}`} className="text-xs font-medium text-slate-600">
@@ -110,7 +184,8 @@ function ReviewCard({
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
               rows={5}
-              maxLength={8000}
+              maxLength={MAX_REVIEW_ANSWER_CHARS}
+              readOnly={busy === 'draft'}
               className="mt-1 w-full rounded-md border border-gray-200 px-3 py-2 text-sm"
             />
           </div>
@@ -134,6 +209,12 @@ function ReviewCard({
             <p className="text-xs text-slate-400">The text of this item has been removed.</p>
           )}
           {item.answer && <p className="whitespace-pre-wrap break-words text-sm text-slate-600">{item.answer}</p>}
+          {item.context && (
+            <details className="text-xs text-slate-500">
+              <summary className="cursor-pointer font-medium text-slate-600">Reviewer context</summary>
+              <p className="mt-1 whitespace-pre-wrap break-words">{item.context}</p>
+            </details>
+          )}
           {item.status === 'approved' ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <p className="text-xs text-emerald-700">Published to the knowledge base.</p>

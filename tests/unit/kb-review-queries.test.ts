@@ -200,6 +200,82 @@ describe('approveReviewItem', () => {
   })
 })
 
+describe('approveReviewItem and reviewer context', () => {
+  const approveWith = async (over: { context?: string }) => {
+    respond = (c) => {
+      if (isUpdate(c) && c.sql.includes('returning')) return [[5]]
+      if (isInsert(c)) return [[321]]
+      return []
+    }
+    const { approveReviewItem } = await import('@/lib/db/queries/kb-review')
+    await approveReviewItem(
+      { id: 5, question: 'edited q', answer: 'edited a', embedding: [0.1], model: 'embed-model', reviewedBy: 12, cap: 2000, ...over },
+      3
+    )
+    return calls.find((c) => isUpdate(c) && c.sql.includes('returning'))!
+  }
+  // The SET list only: RETURNING and WHERE may name any column.
+  const setList = (c: Call) => c.sql.slice(0, c.sql.indexOf(' where '))
+
+  it('leaves the stored context alone when none is given', async () => {
+    const claim = await approveWith({})
+    expect(setList(claim)).not.toContain('"context"')
+  })
+
+  it('stores context that is given, on the item and never on the article', async () => {
+    const claim = await approveWith({ context: 'Refunds take 5 days.' })
+    expect(setList(claim)).toContain('"context" = $')
+    expect(claim.params).toContain('Refunds take 5 days.')
+    const article = calls.find((c) => c.sql.startsWith('insert into "kb_articles"'))!
+    expect(article.params).not.toContain('Refunds take 5 days.')
+  })
+
+  it('clears the stored context when it is given as blank', async () => {
+    const claim = await approveWith({ context: '' })
+    expect(setList(claim)).toContain('"context" = $')
+    expect(claim.params).toContain(null)
+    expect(claim.params).not.toContain('')
+  })
+})
+
+describe('saveReviewContext', () => {
+  it('updates only a pending item in the caller org', async () => {
+    respond = (c) => (isUpdate(c) ? [[5]] : [])
+    const { saveReviewContext } = await import('@/lib/db/queries/kb-review')
+    expect(await saveReviewContext(5, 3, 'Refunds take 5 days.')).toEqual({ ok: true })
+    expect(calls).toHaveLength(1)
+    const upd = calls[0]
+    expect(upd.sql).toMatch(/^update "kb_review_items" set "context" = \$1, "updated_at" = \$2 where /)
+    const where = upd.sql.slice(upd.sql.indexOf(' where '))
+    expect(where).toMatch(/"id" = \$3 and "kb_review_items"\."org_id" = \$4 and "kb_review_items"\."status" = \$5/)
+    expect(upd.params[0]).toBe('Refunds take 5 days.')
+    expect(upd.params.slice(2)).toEqual([5, 3, 'pending'])
+  })
+
+  it('stores null for blank text, which clears the context', async () => {
+    respond = (c) => (isUpdate(c) ? [[5]] : [])
+    const { saveReviewContext } = await import('@/lib/db/queries/kb-review')
+    await saveReviewContext(5, 3, '')
+    expect(calls[0].params[0]).toBeNull()
+  })
+
+  it("answers 'not_pending' when the item exists in this org but was already reviewed", async () => {
+    respond = (c) => (isSelectFrom(c) ? [[5]] : [])
+    const { saveReviewContext } = await import('@/lib/db/queries/kb-review')
+    expect(await saveReviewContext(5, 3, 'x')).toEqual({ ok: false, reason: 'not_pending' })
+  })
+
+  it("answers 'not_found' through an org-scoped probe, so another org's id reads as missing", async () => {
+    respond = () => []
+    const { saveReviewContext } = await import('@/lib/db/queries/kb-review')
+    expect(await saveReviewContext(5, 3, 'x')).toEqual({ ok: false, reason: 'not_found' })
+    const probe = calls.find(isSelectFrom)!
+    expect(probe.sql).toContain('"org_id" = $')
+    expect(probe.params).toEqual(expect.arrayContaining([5, 3]))
+    expect(calls.some(isInsert)).toBe(false)
+  })
+})
+
 describe('approveReviewItem with an article limit', () => {
   const withCap = (cap: number) => ({
     id: 5,
@@ -302,6 +378,19 @@ describe('rejectReviewItem / reopenReviewItem', () => {
 })
 
 describe('reads', () => {
+  it('returns the stored context on an item, and null when there is none', async () => {
+    const { kbReviewItems } = await import('@/lib/db/schema')
+    const { getTableColumns } = await import('drizzle-orm')
+    const keys = Object.keys(getTableColumns(kbReviewItems))
+    const row = (context: string | null) =>
+      keys.map((k) => (k === 'context' ? context : k === 'id' ? 5 : k === 'status' ? 'pending' : null))
+    const { getReviewItem } = await import('@/lib/db/queries/kb-review')
+    respond = () => [row('Refunds take 5 days.')]
+    expect((await getReviewItem(5, 3))?.context).toBe('Refunds take 5 days.')
+    respond = () => [row(null)]
+    expect((await getReviewItem(5, 3))?.context).toBeNull()
+  })
+
   it('countReviewItems folds grouped rows into zero-filled counts and ignores unknown statuses', async () => {
     respond = () => [['pending', 4], ['rejected', 2], ['weird', 9]]
     const { countReviewItems } = await import('@/lib/db/queries/kb-review')
@@ -341,5 +430,16 @@ describe('purgeExpiredReviewText', () => {
     // the visitor's own words on a follow-up go with the rest of the text
     expect(upd.sql).toContain('"visitor_message" = $')
     expect(upd.sql).toContain('"visitor_message" is not null')
+  })
+
+  it("clears the reviewer's context too, including on rows where it is the only text left", async () => {
+    respond = () => []
+    const { purgeExpiredReviewText } = await import('@/lib/db/queries/kb-review')
+    await purgeExpiredReviewText(new Date('2026-10-01T00:00:00.000Z'))
+    const upd = calls.find(isUpdate)!
+    const set = upd.sql.slice(0, upd.sql.indexOf(' where '))
+    const where = upd.sql.slice(upd.sql.indexOf(' where '))
+    expect(set).toContain('"context" = $')
+    expect(where).toMatch(/or "kb_review_items"\."context" is not null/)
   })
 })
