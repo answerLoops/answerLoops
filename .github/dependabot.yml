@@ -94,6 +94,7 @@ updates:
       - dependency-name: "vite"
       - dependency-name: "@graphql-tools/utils"
       - dependency-name: "dompurify"
+      - dependency-name: "cross-spawn"
       - dependency-name: "katex"
       - dependency-name: "ip-address"
       - dependency-name: "@vitest/mocker"
