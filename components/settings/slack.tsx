@@ -138,14 +138,16 @@ export function SlackIntegrationCard() {
     )
   }
 
-  // Adds every listed channel, keeping any saved ID the list no longer shows
-  // (ticking each box by hand would keep it too).
+  // Select all and Clear all act only on the channels the list shows. A saved
+  // ID the list doesn't include, such as a private channel, has no checkbox,
+  // so neither button may add or drop it without the admin seeing.
   function selectAllChannels() {
     setSelectedChannels((prev) => [...new Set([...prev, ...channels.map((ch) => ch.id)])])
   }
 
   function clearAllChannels() {
-    setSelectedChannels([])
+    const listed = new Set(channels.map((ch) => ch.id))
+    setSelectedChannels((prev) => prev.filter((id) => !listed.has(id)))
   }
 
   if (integration === undefined) return <p className="text-sm text-gray-400">Loading…</p>
