@@ -188,9 +188,58 @@ describe('TicketContent', () => {
 
     const email = screen.getByRole('link', { name: 'support' })
     expect(email).toHaveAttribute('href', 'mailto:help@example.com')
-    expect(email).toHaveAttribute('target', '_blank')
+    expect(email).not.toHaveAttribute('target')
     expect(email).toHaveAttribute('rel', 'noopener noreferrer')
     expect(screen.getByText('@group')).toBeInTheDocument()
+  })
+
+  it('does not let inline Slack code span across lines', () => {
+    const { container } = render(
+      <TicketContent
+        sourcePlatform="slack"
+        content={"I ran `npm i\nthen saw an error in `package.json` again"}
+      />
+    )
+
+    expect(container.querySelectorAll('code')).toHaveLength(1)
+    expect(container.querySelector('code')).toHaveTextContent('package.json')
+    expect(container.textContent).toBe("I ran `npm i\nthen saw an error in `package.json` again")
+  })
+
+  it('keeps an unmatched inline Slack backtick as plain text', () => {
+    const { container } = render(
+      <TicketContent sourcePlatform="slack" content={"First line `unfinished\nsecond line"} />
+    )
+
+    expect(container.querySelector('code')).toBeNull()
+    expect(container.textContent).toBe("First line `unfinished\nsecond line")
+  })
+
+  it('does not apply Slack emphasis across line breaks', () => {
+    const { container } = render(
+      <TicketContent
+        sourcePlatform="slack"
+        content={"I tried _this first\n\nthen ran it and that_ failed\nI tried *bold first\nthen bold later* and ~strike first\nthen strike later~"}
+      />
+    )
+
+    expect(container.querySelector('strong, em, del')).toBeNull()
+    expect(container.textContent).toBe(
+      "I tried _this first\n\nthen ran it and that_ failed\nI tried *bold first\nthen bold later* and ~strike first\nthen strike later~"
+    )
+  })
+
+  it('renders labels from unknown Slack token types as plain text', () => {
+    render(
+      <TicketContent
+        sourcePlatform="slack"
+        content="Event: <!date^1392734382^{date_short}|Feb 18, 2014> and <future_token|new token>."
+      />
+    )
+
+    expect(screen.getByText('Feb 18, 2014')).toBeInTheDocument()
+    expect(screen.getByText('new token')).toBeInTheDocument()
+    expect(screen.queryByText(/<!date/)).not.toBeInTheDocument()
   })
 
   it('renders fenced Slack code blocks without formatting their contents', () => {
