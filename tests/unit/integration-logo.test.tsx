@@ -135,6 +135,23 @@ describe('IntegrationLogo', () => {
     expect(logo).not.toHaveTextContent(/\S/)
   })
 
+  it('marks only the pictogram tiles as generic, never a brand mark', () => {
+    // The generic class keeps the pictogram tiles white in dark mode. Dropping
+    // Groq from the condition must not drop it from the pictograms, and no
+    // brand tile should pick it up.
+    const pictograms = new Set(['email', 'channels', 'agent-api'])
+    for (const [key] of KNOWN) {
+      const { unmount } = render(<IntegrationLogo name={key} />)
+      const logo = screen.getByRole('img')
+      if (pictograms.has(key)) {
+        expect(logo, key).toHaveClass('docs-integration-logo-generic')
+      } else {
+        expect(logo, key).not.toHaveClass('docs-integration-logo-generic')
+      }
+      unmount()
+    }
+  })
+
   it('pictograms differ from each other', () => {
     const html = ['email', 'channels', 'agent-api'].map((k) => {
       const { container, unmount } = render(<IntegrationLogo name={k} />)
