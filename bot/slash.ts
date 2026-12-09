@@ -45,11 +45,7 @@ export async function registerSlashCommands(token: string, applicationId: string
   }
 }
 
-/**
- * Replies carry model-written text, which can be steered by whoever asked the
- * question. Posting it with no allowed mention types means `@everyone`, `@here`
- * and role or user pings in it render as plain text instead of notifying anyone.
- */
+/** Replies are posted with no allowed mention types, so mentions in them stay plain text. */
 export const NO_MENTIONS = { parse: [] } as const
 
 export const SLASH_NOT_CONNECTED_MESSAGE =

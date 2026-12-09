@@ -32,9 +32,7 @@ export async function sendToChannel(channelId: string, content: string, orgId: n
   let lastMessageId: string | null = null
 
   for (const [i, chunk] of chunks.entries()) {
-    // The text is model-written and can be steered by the customer who asked,
-    // so no mention in it may notify anyone. Only the reply's own ping to the
-    // person who asked stays on.
+    // No mention in the text notifies anyone; the reply's own ping to the asker stays on.
     const message: Record<string, unknown> = { content: chunk, allowed_mentions: { parse: [], replied_user: true } }
     if (i === 0 && replyToMessageId) message.message_reference = { message_id: replyToMessageId, fail_if_not_exists: false }
     const res = await fetch(`${DISCORD_API}/channels/${channelId}/messages`, {

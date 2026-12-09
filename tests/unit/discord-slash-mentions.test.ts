@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ChatInputCommandInteraction } from 'discord.js'
 
-/**
- * /ask and /summarize post text a model wrote, and the person who asked can
- * steer that text. The reply must be sent with no allowed mention types so an
- * `@everyone` or role ping in it shows as plain text and notifies nobody.
- */
+/** /ask and /summarize replies are sent with no allowed mention types. */
 
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 vi.mock('../../lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
