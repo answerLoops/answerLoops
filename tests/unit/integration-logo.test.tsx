@@ -51,11 +51,42 @@ describe('IntegrationLogo', () => {
     expect(fills.size).toBeGreaterThan(1)
   })
 
-  it('falls back to a monogram for groq, which has no mark yet', () => {
+  it('draws the Groq mark, an orange square with the bolt cut out', () => {
     render(<IntegrationLogo name="groq" />)
-    const logo = screen.getByRole('img')
-    expect(logo.querySelector('svg')).toBeNull()
-    expect(logo).toHaveTextContent(/^G$/)
+    const logo = screen.getByRole('img', { name: 'Groq logo' })
+    const svg = logo.querySelector('svg')!
+    const path = svg.querySelector('path')!
+    // Literals on purpose, as for OpenAI: a swapped path, a lost cut-out or a
+    // wrong crop would still match the data file.
+    expect(path.getAttribute('d')).toBe(
+      'M.54.39h32v32h-32zm17.905 4.016-9.468 13.74 7.341.665-1.69 9.578 9.469-13.74-7.342-.664 1.69-9.579Z',
+    )
+    expect(path.getAttribute('fill-rule')).toBe('evenodd')
+    expect(path.getAttribute('clip-rule')).toBe('evenodd')
+    expect(svg.getAttribute('fill')).toBe('#F43E01')
+    expect(svg.getAttribute('viewBox')).toBe('.54 .39 32 32')
+    expect(logo).not.toHaveClass('docs-integration-logo-generic')
+    expect(logo).not.toHaveTextContent(/\S/)
+  })
+
+  it('leaves the fill rule unset on glyphs that do not need one', () => {
+    render(<IntegrationLogo name="discourse" />)
+    const path = screen.getByRole('img').querySelector('svg path')!
+    expect(path.hasAttribute('fill-rule')).toBe(false)
+    expect(path.hasAttribute('clip-rule')).toBe(false)
+  })
+
+  it.each(['openai', 'groq'])('does not fall back to the monogram for %s', (key) => {
+    for (const size of [20, 28, 36, 40, 48, 56]) {
+      const { unmount } = render(<IntegrationLogo name={key} size={size} />)
+      const logo = screen.getByRole('img')
+      const svg = logo.querySelector('svg')
+      expect(svg, `${key} @ ${size}`).not.toBeNull()
+      expect(svg!.getAttribute('width')).toBe(String(Math.round(size * 0.58)))
+      expect(logo.querySelector('span'), `${key} @ ${size}`).toBeNull()
+      expect(logo).not.toHaveTextContent(/\S/)
+      unmount()
+    }
   })
 
   it('draws the official OpenAI mark instead of the letter O', () => {

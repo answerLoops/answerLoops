@@ -34,8 +34,8 @@ function normalize(name: string): string {
 
 /**
  * An integration's mark on a white, bordered tile, so dark and light brands
- * read the same on the docs background. Integrations without a brand mark
- * (such as Groq) render a neutral monogram instead.
+ * read the same on the docs background. A name with no brand mark renders
+ * a neutral monogram instead.
  */
 export function IntegrationLogo({
   name,
@@ -55,7 +55,7 @@ export function IntegrationLogo({
     <span
       role="img"
       aria-label={`${label} logo`}
-      className={`docs-integration-logo ${key === 'groq' || key === 'agent-api' || key === 'email' || key === 'channels' ? 'docs-integration-logo-generic' : ''} inline-flex shrink-0 items-center justify-center rounded-xl border border-fd-border bg-white shadow-sm ${className}`}
+      className={`docs-integration-logo ${key === 'agent-api' || key === 'email' || key === 'channels' ? 'docs-integration-logo-generic' : ''} inline-flex shrink-0 items-center justify-center rounded-xl border border-fd-border bg-white shadow-sm ${className}`}
       style={{ width: size, height: size }}
     >
       {key === 'email' || key === 'channels' || key === 'agent-api' ? (
@@ -76,7 +76,7 @@ export function IntegrationLogo({
         </svg>
       ) : glyph ? (
         <svg width={inner} height={inner} viewBox={glyph.viewBox ?? '0 0 24 24'} fill={glyph.color} aria-hidden="true">
-          <path d={glyph.d} />
+          <path d={glyph.d} fillRule={glyph.fillRule} clipRule={glyph.fillRule} />
         </svg>
       ) : (
         <span
