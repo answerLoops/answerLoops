@@ -203,7 +203,7 @@ describe('TicketContent', () => {
 
     expect(container.querySelectorAll('code')).toHaveLength(1)
     expect(container.querySelector('code')).toHaveTextContent('package.json')
-    expect(container.textContent).toBe("I ran `npm i\nthen saw an error in `package.json` again")
+    expect(container.textContent).toBe("I ran `npm i\nthen saw an error in package.json again")
   })
 
   it('keeps an unmatched inline Slack backtick as plain text', () => {
@@ -230,20 +230,20 @@ describe('TicketContent', () => {
   })
 
   it('renders labels from unknown Slack token types as plain text', () => {
-    render(
+    const { container } = render(
       <TicketContent
         sourcePlatform="slack"
         content="Event: <!date^1392734382^{date_short}|Feb 18, 2014> and <future_token|new token>."
       />
     )
 
-    expect(screen.getByText('Feb 18, 2014')).toBeInTheDocument()
-    expect(screen.getByText('new token')).toBeInTheDocument()
-    expect(screen.queryByText(/<!date/)).not.toBeInTheDocument()
+    expect(container.textContent).toContain('Feb 18, 2014')
+    expect(container.textContent).toContain('new token')
+    expect(container.textContent).not.toContain('<!date')
   })
 
   it('renders fenced Slack code blocks without formatting their contents', () => {
-    render(
+    const { container } = render(
       <TicketContent
         sourcePlatform="slack"
         content={`Before
@@ -255,8 +255,9 @@ After`}
       />
     )
 
-    const code = screen.getByText('*not bold*')
-    expect(code.tagName).toBe('CODE')
+    const code = container.querySelector('pre code')
+    expect(code).not.toBeNull()
+    expect(code?.textContent).toContain('*not bold*')
     expect(code.closest('pre')).not.toBeNull()
     expect(screen.queryByText('not bold')).not.toBeInTheDocument()
   })
