@@ -3,6 +3,7 @@
 import { useState,useEffect,useCallback,useActionState,useTransition } from 'react'
 import { useSearchParams,useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
+import { SelectAllToggle } from '@/components/ui/select-all-toggle'
 import { DeflectionStatusBadge } from '@/components/ui/badge'
 import { ToggleSwitch } from '@/components/ui/toggle-switch'
 import { useToast, Toast, ReadOnlyRow } from '@/components/settings/shared'
@@ -137,6 +138,18 @@ export function SlackIntegrationCard() {
     )
   }
 
+  // Select all and Clear all act only on the channels the list shows. A saved
+  // ID the list doesn't include, such as a private channel, has no checkbox,
+  // so neither button may add or drop it without the admin seeing.
+  function selectAllChannels() {
+    setSelectedChannels((prev) => [...new Set([...prev, ...channels.map((ch) => ch.id)])])
+  }
+
+  function clearAllChannels() {
+    const listed = new Set(channels.map((ch) => ch.id))
+    setSelectedChannels((prev) => prev.filter((id) => !listed.has(id)))
+  }
+
   if (integration === undefined) return <p className="text-sm text-gray-400">Loading…</p>
 
   const connected = integration !== null && integration.enabled === 1
@@ -235,19 +248,28 @@ export function SlackIntegrationCard() {
             {loadingChannels ? (
               <p className="text-xs text-gray-400">Loading channels…</p>
             ) : channels.length > 0 ? (
-              <div className="max-h-48 overflow-y-auto border border-gray-200 rounded divide-y divide-gray-100">
-                {channels.map((ch) => (
-                  <label key={ch.id} className="flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={selectedChannels.includes(ch.id)}
-                      onChange={() => toggleChannel(ch.id)}
-                      className="rounded"
-                    />
-                    <span className="text-sm text-gray-700">#{ch.name}</span>
-                    <span className="text-xs text-gray-400 font-mono ml-auto">{ch.id}</span>
-                  </label>
-                ))}
+              <div className="space-y-2">
+                <SelectAllToggle
+                  selectedCount={channels.filter((ch) => selectedChannels.includes(ch.id)).length}
+                  total={channels.length}
+                  onSelectAll={selectAllChannels}
+                  onClearAll={clearAllChannels}
+                  noun="channels"
+                />
+                <div className="max-h-48 overflow-y-auto border border-gray-200 rounded divide-y divide-gray-100">
+                  {channels.map((ch) => (
+                    <label key={ch.id} className="flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selectedChannels.includes(ch.id)}
+                        onChange={() => toggleChannel(ch.id)}
+                        className="rounded"
+                      />
+                      <span className="text-sm text-gray-700">#{ch.name}</span>
+                      <span className="text-xs text-gray-400 font-mono ml-auto">{ch.id}</span>
+                    </label>
+                  ))}
+                </div>
               </div>
             ) : (
               <div className="space-y-1">
