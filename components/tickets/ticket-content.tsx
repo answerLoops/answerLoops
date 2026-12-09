@@ -117,7 +117,7 @@ function renderSlackToken(token: string, key: string): ReactNode | null {
       <a
         key={key}
         href={target}
-        target="_blank"
+        target={target.toLowerCase().startsWith('mailto:') ? undefined : '_blank'}
         rel="noopener noreferrer"
         className="text-blue-600 underline break-all hover:text-blue-800"
       >
@@ -149,7 +149,7 @@ function renderSlackToken(token: string, key: string): ReactNode | null {
     return <span key={key} className="font-medium text-blue-600 break-words">{name}</span>
   }
 
-  return null
+  return label === undefined ? null : label
 }
 
 function isSlackWhitespace(value: string | undefined) {
@@ -176,8 +176,10 @@ function isEscaped(text: string, index: number) {
 }
 
 function findSlackClosingMarker(text: string, marker: string, start: number) {
+  const newline = text.indexOf('\n', start)
+  const lineEnd = newline === -1 ? text.length : newline
   let cursor = text.indexOf(marker, start)
-  while (cursor !== -1) {
+  while (cursor !== -1 && cursor < lineEnd) {
     if (
       !isEscaped(text, cursor) &&
       text[cursor - 1] !== marker &&
@@ -207,7 +209,9 @@ function renderSlackMrkdwn(text: string): ReactNode[] {
       const block = text.startsWith(backtick.repeat(3), cursor)
       const delimiter = block ? backtick.repeat(3) : backtick
       const end = text.indexOf(delimiter, cursor + delimiter.length)
-      if (end > cursor + delimiter.length) {
+      const newline = block ? -1 : text.indexOf('\n', cursor + delimiter.length)
+      const closesOnSameLine = block || newline === -1 || (end !== -1 && end < newline)
+      if (end > cursor + delimiter.length && closesOnSameLine) {
         flushText(cursor)
         let content = text.slice(cursor + delimiter.length, end)
         const newline = String.fromCharCode(10)
