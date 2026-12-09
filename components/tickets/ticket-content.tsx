@@ -1,4 +1,5 @@
 import Image from 'next/image'
+import type { ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { parseAttachmentLines } from '@/lib/slack/attachment-lines'
@@ -89,6 +90,205 @@ function GithubMarkdown({ text }: { text: string }) {
   )
 }
 
+function decodeSlackEntities(value: string) {
+  return value.replace(/&(amp|lt|gt);/g, (entity) => {
+    if (entity === '&amp;') return '&'
+    if (entity === '&lt;') return '<'
+    return '>'
+  })
+}
+
+function isSafeSlackLink(value: string) {
+  if (isSafeExternalUrl(value)) return true
+  try {
+    return new URL(value).protocol === 'mailto:'
+  } catch {
+    return false
+  }
+}
+
+function renderSlackToken(token: string, key: string): ReactNode | null {
+  const separator = token.indexOf('|')
+  const target = decodeSlackEntities(separator === -1 ? token : token.slice(0, separator))
+  const label = separator === -1 ? undefined : decodeSlackEntities(token.slice(separator + 1))
+
+  if (isSafeSlackLink(target)) {
+    return (
+      <a
+        key={key}
+        href={target}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-blue-600 underline break-all hover:text-blue-800"
+      >
+        {label || target}
+      </a>
+    )
+  }
+
+  const user = target.match(/^@([UW][A-Z0-9]+)$/i)
+  if (user) {
+    const name = label ? (label.startsWith('@') ? label : `@${label}`) : `@${user[1]}`
+    return <span key={key} className="font-medium text-blue-600 break-words">{name}</span>
+  }
+
+  const channel = target.match(/^#([A-Z0-9]+)$/i)
+  if (channel) {
+    const name = label ? (label.startsWith('#') ? label : `#${label}`) : `#${channel[1]}`
+    return <span key={key} className="font-medium text-blue-600 break-words">{name}</span>
+  }
+
+  const specialMention = target.match(/^!(here|channel|group|everyone)$/i)
+  if (specialMention) {
+    return <span key={key} className="font-medium text-blue-600">@{specialMention[1].toLowerCase()}</span>
+  }
+
+  const userGroup = target.match(/^!subteam\^([A-Z0-9]+)$/i)
+  if (userGroup) {
+    const name = label ? (label.startsWith('@') ? label : `@${label}`) : `@${userGroup[1]}`
+    return <span key={key} className="font-medium text-blue-600 break-words">{name}</span>
+  }
+
+  return null
+}
+
+function isSlackWhitespace(value: string | undefined) {
+  return value !== undefined && value.trim().length === 0
+}
+
+function hasSlackBoundaryBefore(text: string, index: number) {
+  const previous = text[index - 1]
+  return index === 0 || isSlackWhitespace(previous) || (previous !== undefined && "([{".includes(previous))
+}
+
+function hasSlackBoundaryAfter(text: string, index: number) {
+  const next = text[index + 1]
+  return index === text.length - 1 || isSlackWhitespace(next) || (next !== undefined && ")]},.!?;:".includes(next))
+}
+
+function isEscaped(text: string, index: number) {
+  const backslash = String.fromCharCode(92)
+  let slashes = 0
+  for (let cursor = index - 1; cursor >= 0 && text[cursor] === backslash; cursor -= 1) {
+    slashes += 1
+  }
+  return slashes % 2 === 1
+}
+
+function findSlackClosingMarker(text: string, marker: string, start: number) {
+  let cursor = text.indexOf(marker, start)
+  while (cursor !== -1) {
+    if (
+      !isEscaped(text, cursor) &&
+      text[cursor - 1] !== marker &&
+      text[cursor + marker.length] !== marker &&
+      !isSlackWhitespace(text[cursor - 1]) &&
+      hasSlackBoundaryAfter(text, cursor + marker.length - 1)
+    ) {
+      return cursor
+    }
+    cursor = text.indexOf(marker, cursor + marker.length)
+  }
+  return -1
+}
+
+function renderSlackMrkdwn(text: string): ReactNode[] {
+  const nodes: ReactNode[] = []
+  const backtick = String.fromCharCode(96)
+  let cursor = 0
+  let textStart = 0
+
+  const flushText = (end: number) => {
+    if (end > textStart) nodes.push(decodeSlackEntities(text.slice(textStart, end)))
+  }
+
+  while (cursor < text.length) {
+    if (text[cursor] === backtick) {
+      const block = text.startsWith(backtick.repeat(3), cursor)
+      const delimiter = block ? backtick.repeat(3) : backtick
+      const end = text.indexOf(delimiter, cursor + delimiter.length)
+      if (end > cursor + delimiter.length) {
+        flushText(cursor)
+        let content = text.slice(cursor + delimiter.length, end)
+        const newline = String.fromCharCode(10)
+        if (block && content.startsWith(newline)) content = content.slice(1)
+        if (block && content.endsWith(newline)) content = content.slice(0, -1)
+        nodes.push(
+          block ? (
+            <pre key={'slack-code-' + cursor} className="my-1 max-w-full overflow-x-auto whitespace-pre-wrap break-words rounded bg-gray-100 p-2 text-xs">
+              <code>{decodeSlackEntities(content)}</code>
+            </pre>
+          ) : (
+            <code key={'slack-code-' + cursor} className="break-all rounded bg-gray-100 px-1 font-mono text-xs">
+              {decodeSlackEntities(content)}
+            </code>
+          )
+        )
+        cursor = end + delimiter.length
+        textStart = cursor
+        continue
+      }
+      if (block) {
+        cursor += delimiter.length
+        continue
+      }
+    }
+
+    if (text[cursor] === '<') {
+      const end = text.indexOf('>', cursor + 1)
+      if (end !== -1) {
+        const token = renderSlackToken(text.slice(cursor + 1, end), 'slack-token-' + cursor)
+        if (token !== null) {
+          flushText(cursor)
+          nodes.push(token)
+          cursor = end + 1
+          textStart = cursor
+          continue
+        }
+      }
+    }
+
+    const marker = text[cursor]
+    if (
+      (marker === '*' || marker === '_' || marker === '~') &&
+      !isEscaped(text, cursor) &&
+      text[cursor + 1] !== marker &&
+      text[cursor - 1] !== marker &&
+      hasSlackBoundaryBefore(text, cursor) &&
+      !isSlackWhitespace(text[cursor + 1])
+    ) {
+      const end = findSlackClosingMarker(text, marker, cursor + 1)
+      if (end !== -1) {
+        flushText(cursor)
+        const children = renderSlackMrkdwn(text.slice(cursor + 1, end))
+        if (marker === '*') {
+          nodes.push(<strong key={'slack-bold-' + cursor}>{children}</strong>)
+        } else if (marker === '_') {
+          nodes.push(<em key={'slack-italic-' + cursor}>{children}</em>)
+        } else {
+          nodes.push(<del key={'slack-strike-' + cursor}>{children}</del>)
+        }
+        cursor = end + 1
+        textStart = cursor
+        continue
+      }
+    }
+
+    cursor += 1
+  }
+
+  flushText(text.length)
+  return nodes
+}
+
+function SlackMrkdwn({ text }: { text: string }) {
+  return (
+    <div className="text-sm text-gray-800 whitespace-pre-wrap break-words">
+      {renderSlackMrkdwn(text)}
+    </div>
+  )
+}
+
 // Renders ticket/reply content, turning any [Attachment: name] — url
 // lines into clickable links. GitHub messages additionally support safe Markdown.
 export function TicketContent({
@@ -107,6 +307,8 @@ export function TicketContent({
       {text &&
         (sourcePlatform === 'github' ? (
           <GithubMarkdown text={text} />
+        ) : sourcePlatform === 'slack' ? (
+          <SlackMrkdwn text={text} />
         ) : (
           <p className="text-sm text-gray-800 whitespace-pre-wrap">{text}</p>
         ))}

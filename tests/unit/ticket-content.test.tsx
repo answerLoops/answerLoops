@@ -146,16 +146,149 @@ describe('TicketContent', () => {
     )
   })
 
-  it('keeps non-GitHub messages as plain text', () => {
+  it('keeps plain-text channels unchanged', () => {
     render(
       <TicketContent
-        sourcePlatform="slack"
+        sourcePlatform="telegram"
         content="**This should remain literal Markdown**"
       />
     )
 
     expect(screen.getByText('**This should remain literal Markdown**')).toBeInTheDocument()
     expect(screen.queryByText('This should remain literal Markdown')).not.toBeInTheDocument()
+  })
+
+  it('renders Slack links with and without labels, users and channel names', () => {
+    render(
+      <TicketContent
+        sourcePlatform="slack"
+        content="Read <https://example.com/docs|the guide> and <https://example.com/status>. Ask <@U123ABC> in <#C456DEF|support>."
+      />
+    )
+
+    const labelled = screen.getByRole('link', { name: 'the guide' })
+    expect(labelled).toHaveAttribute('href', 'https://example.com/docs')
+    expect(labelled).toHaveAttribute('target', '_blank')
+    expect(labelled).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.getByRole('link', { name: 'https://example.com/status' })).toHaveAttribute(
+      'href',
+      'https://example.com/status'
+    )
+    expect(screen.getByText('@U123ABC')).toBeInTheDocument()
+    expect(screen.getByText('#support')).toBeInTheDocument()
+  })
+
+  it('renders Slack email links and special group mentions', () => {
+    render(
+      <TicketContent
+        sourcePlatform="slack"
+        content="Contact <mailto:help@example.com|support> or notify <!group>."
+      />
+    )
+
+    const email = screen.getByRole('link', { name: 'support' })
+    expect(email).toHaveAttribute('href', 'mailto:help@example.com')
+    expect(email).toHaveAttribute('target', '_blank')
+    expect(email).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.getByText('@group')).toBeInTheDocument()
+  })
+
+  it('renders fenced Slack code blocks without formatting their contents', () => {
+    render(
+      <TicketContent
+        sourcePlatform="slack"
+        content={`Before
+\x60\x60\x60
+*not bold*
+const value = 1
+\x60\x60\x60
+After`}
+      />
+    )
+
+    const code = screen.getByText('*not bold*')
+    expect(code.tagName).toBe('CODE')
+    expect(code.closest('pre')).not.toBeNull()
+    expect(screen.queryByText('not bold')).not.toBeInTheDocument()
+  })
+
+  it('renders Slack bold, italic, strikethrough and inline code', () => {
+    render(
+      <TicketContent
+        sourcePlatform="slack"
+        content="*bold* _italic_ ~struck~ `const x = 1`"
+      />
+    )
+
+    expect(screen.getByText('bold').tagName).toBe('STRONG')
+    expect(screen.getByText('italic').tagName).toBe('EM')
+    expect(screen.getByText('struck').tagName).toBe('DEL')
+    expect(screen.getByText('const x = 1').tagName).toBe('CODE')
+  })
+
+  it('leaves unmatched Slack formatting markers as literal text', () => {
+    const { container } = render(
+      <TicketContent
+        sourcePlatform="slack"
+        content="A lone * stays visible, *this is unclosed, and snake_case is unchanged."
+      />
+    )
+
+    expect(container.textContent).toContain(
+      'A lone * stays visible, *this is unclosed, and snake_case is unchanged.'
+    )
+    expect(container.querySelector('strong, em, del')).toBeNull()
+  })
+
+  it('does not interpret raw HTML as elements in Slack messages', () => {
+    const { container } = render(
+      <TicketContent
+        sourcePlatform="slack"
+        content="<script>alert(1)</script> <b>not bold</b>"
+      />
+    )
+
+    expect(container.querySelector('script, b')).toBeNull()
+    expect(container.textContent).toContain('<script>alert(1)</script>')
+    expect(container.textContent).toContain('<b>not bold</b>')
+  })
+
+  it('does not make unsafe Slack links clickable', () => {
+    const { container } = render(
+      <TicketContent
+        sourcePlatform="slack"
+        content="<javascript:alert(1)|unsafe link>"
+      />
+    )
+
+    expect(screen.queryByRole('link', { name: 'unsafe link' })).not.toBeInTheDocument()
+    expect(container.querySelector('a')).toBeNull()
+    expect(container.textContent).toContain('unsafe link')
+  })
+
+  it('preserves Slack attachment links and wraps long content safely', () => {
+    const { container } = render(
+      <TicketContent
+        sourcePlatform="slack"
+        content={`Follow up
+[Attachment: report.pdf] — https://acme.slack.com/files/report.pdf`}
+      />
+    )
+
+    const link = screen.getByRole('link', { name: 'report.pdf' })
+    expect(link).toHaveAttribute('href', 'https://acme.slack.com/files/report.pdf')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(container.querySelector('.whitespace-pre-wrap.break-words')).not.toBeNull()
+  })
+
+  it('decodes Slack text entities without parsing the decoded HTML', () => {
+    const { container } = render(
+      <TicketContent sourcePlatform="slack" content="&lt;b&gt;literal&lt;/b&gt; &amp; safe" />
+    )
+
+    expect(container.textContent).toContain('<b>literal</b> & safe')
+    expect(container.querySelector('b')).toBeNull()
   })
 
   it('renders GitHub tables', () => {
