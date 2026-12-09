@@ -258,7 +258,7 @@ After`}
     const code = container.querySelector('pre code')
     expect(code).not.toBeNull()
     expect(code?.textContent).toContain('*not bold*')
-    expect(code.closest('pre')).not.toBeNull()
+    expect(code?.closest('pre')).not.toBeNull()
     expect(screen.queryByText('not bold')).not.toBeInTheDocument()
   })
 
