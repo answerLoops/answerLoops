@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useState, useTransition } from 'react'
-import { acceptTerms } from '@/lib/actions/terms'
+import { acceptTerms, confirmSignup } from '@/lib/actions/terms'
 
 interface Props {
   /** Where to go once the terms are accepted; validated again on the server. */
@@ -11,16 +11,22 @@ interface Props {
   legalBaseUrl?: string
   /** Whether accepting also starts a free trial, which changes the button's wording. */
   startsTrial: boolean
+  /**
+   * True when there is no account yet: submitting creates it. False for an
+   * existing account that only has the terms left to accept.
+   */
+  createsAccount?: boolean
 }
 
 /**
- * The step after signing in for someone who has not yet accepted the terms.
+ * The step after signing in for someone who has not yet accepted the terms,
+ * and, for a new person, the moment their account is actually created.
  *
  * Both boxes start unchecked. The terms are required and hold the button; the
  * product-updates box is a separate, optional choice. The server enforces the
  * terms regardless of what this form does.
  */
-export function AcceptTermsForm({ callbackUrl, legalBaseUrl = '', startsTrial }: Props) {
+export function AcceptTermsForm({ callbackUrl, legalBaseUrl = '', startsTrial, createsAccount = false }: Props) {
   const [terms, setTerms] = useState(false)
   const [marketing, setMarketing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -30,7 +36,8 @@ export function AcceptTermsForm({ callbackUrl, legalBaseUrl = '', startsTrial }:
     setError(null)
     startTransition(async () => {
       try {
-        const result = await acceptTerms({ terms, marketing, callbackUrl })
+        const submitTerms = createsAccount ? confirmSignup : acceptTerms
+        const result = await submitTerms({ terms, marketing, callbackUrl })
         if (result?.error) setError(result.error)
       } catch (err) {
         // The redirect Next throws on success is rethrown untouched.
@@ -87,8 +94,13 @@ export function AcceptTermsForm({ callbackUrl, legalBaseUrl = '', startsTrial }:
         disabled={!terms || pending}
         className="w-full rounded-full bg-slate-950 px-4 py-3 text-sm font-medium text-white shadow-sm transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {pending ? 'One moment…' : startsTrial ? 'Start my free trial' : 'Continue'}
+        {pending ? 'One moment…' : submitLabel(createsAccount, startsTrial)}
       </button>
     </div>
   )
+}
+
+function submitLabel(createsAccount: boolean, startsTrial: boolean): string {
+  if (createsAccount) return startsTrial ? 'Create account and start free trial' : 'Create account'
+  return startsTrial ? 'Start my free trial' : 'Continue'
 }

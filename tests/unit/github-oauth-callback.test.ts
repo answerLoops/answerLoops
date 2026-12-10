@@ -124,7 +124,7 @@ describe('GitHub OAuth callback with the installed authentication library', () =
     expect(signIn).toHaveResolvedWith(true)
     expect(provision).toHaveBeenCalledOnce()
     expect(app.identity).toHaveBeenCalledWith({ provider: 'github', providerAccountId: '1234', email: 'mona@example.test' })
-    expect(provision).toHaveBeenCalledWith('mona@example.test', 'Mona', 'https://example.test/avatar', 'github', '1234')
+    expect(provision).toHaveBeenCalledWith('mona@example.test', 'Mona', 'https://example.test/avatar', 'github', '1234', { createIfMissing: false })
     expect(response.headers.getSetCookie().some((cookie) => cookie.includes('session-token='))).toBe(true)
     expect(await (await session()).json()).toMatchObject({ user: { id: '41' }, orgId: 17, onboarded: true })
   })
@@ -135,7 +135,7 @@ describe('GitHub OAuth callback with the installed authentication library', () =
       { email: 'secondary@example.test', primary: false, verified: false, visibility: null },
     ]))
     expect(response.headers.get('location')).toBe('https://auth.example.test/dashboard')
-    expect(provision).toHaveBeenCalledWith('mona@example.test', 'Mona', 'https://example.test/avatar', 'github', '1234')
+    expect(provision).toHaveBeenCalledWith('mona@example.test', 'Mona', 'https://example.test/avatar', 'github', '1234', { createIfMissing: false })
   })
 
   it('honors the application identity rejection without provisioning or creating a session', async () => {
@@ -161,7 +161,7 @@ describe('GitHub OAuth callback with the installed authentication library', () =
     expect(await app.config!.callbacks!.signIn!({ user, account, profile: { sub: 'google-sub', email_verified: true } })).toBe(true)
     await app.config!.callbacks!.jwt!({ token: {}, user, account, trigger: 'signIn', isNewUser: false })
     expect(app.identity).toHaveBeenCalledWith({ provider: 'google', providerAccountId: 'google-sub', email: 'google@example.test' })
-    expect(app.provision).toHaveBeenCalledWith('google@example.test', 'Google User', null, 'google', 'google-sub')
+    expect(app.provision).toHaveBeenCalledWith('google@example.test', 'Google User', null, 'google', 'google-sub', { createIfMissing: false })
   })
 
   it('rejects an unverified Google email in the application signIn callback', async () => {

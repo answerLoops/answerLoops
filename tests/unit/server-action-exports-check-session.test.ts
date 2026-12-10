@@ -19,6 +19,8 @@ const NO_SESSION_NEEDED = new Set([
   'auth.ts:logout',
   'auth.ts:logoutAndReturnTo',
   'auth.ts:logoutAfterIdle',
+  // Backing out of a pending sign-up only signs out.
+  'terms.ts:cancelSignup',
   'integrations.ts:getCurrentDeploymentMode',
 ])
 
