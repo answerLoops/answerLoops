@@ -11,6 +11,7 @@ import { rateLimitShared } from '@/lib/ratelimit'
 import { orgForBotCredential, guildBelongsToOrg } from '@/app/api/slash/slash-auth'
 import { logger } from '@/lib/logger'
 import { countArticleUsage, newAnswerId, recordAnswerSources } from '@/lib/kb/usage'
+import { referenceMessage } from '@/lib/ai/reference-block'
 import { scheduleSourceSupport, type SupportContextEntry } from '@/lib/kb/support/runner'
 
 const MOD = 'api/slash/ask'
@@ -58,7 +59,7 @@ export async function POST(request: Request) {
   const answerId = newAnswerId()
 
   // Embed question → KB semantic search for context
-  let kbContext = ''
+  let kbMessages: ReturnType<typeof referenceMessage>[] = []
   let kbArticleIds: { articleId: number }[] = []
   // The same articles with their text, held only in memory for the source-support check.
   let kbSupplied: SupportContextEntry[] = []
@@ -68,7 +69,12 @@ export async function POST(request: Request) {
     kbArticleIds = kbResults.map((a) => ({ articleId: a.id }))
     kbSupplied = kbResults.map((a) => ({ articleId: a.id, summary: a.question, answer: a.answer }))
     if (kbResults.length) {
-      kbContext = `\n\nKnowledge base:\n${kbResults.map((a) => `Q: "${a.question}"\nA: ${a.answer}`).join('\n\n')}`
+      // Stored text goes in a user message ahead of the question, never in the
+      // agent's instructions, so it is read as material to answer from.
+      kbMessages = [referenceMessage(
+        'These knowledge base articles may help answer the question that follows.',
+        kbResults.map((a) => ({ question: a.question, answer: a.answer }))
+      )]
     }
   } catch {
     // KB context is best-effort — answer without it if embedding fails
@@ -82,10 +88,10 @@ export async function POST(request: Request) {
       name: 'slash-ask-agent',
       instructions: `You are a helpful support assistant for a Discord community.
 Answer concisely in markdown. Respond in the same language as the question.
-If you cite a KB article, reference the question it answered. If you don't know, say so honestly.${kbContext}`,
+If you cite a KB article, reference the question it answered. If you don't know, say so honestly.`,
       model: (await chatModel(DEFAULT_CHAT_MODEL, orgId)) as MastraModelConfig,
     })
-    const { text } = await askAgent.generate(question)
+    const { text } = await askAgent.generate([...kbMessages, { role: 'user' as const, content: question }])
 
     // Billed unconditionally on a successful answer — this endpoint has no
     // confidence-assessment step like the MCP/ticket pipelines do, so a
