@@ -122,8 +122,8 @@ test.describe('ticket conversation thread', () => {
     expect(box!.x).toBeGreaterThanOrEqual(0)
     expect(box!.x + box!.width).toBeLessThanOrEqual(375)
     await expect(thread.getByText('bold status')).toBeVisible()
-    const slackLink = thread.getByRole('link', { name: filename })
-    const attachmentLink = thread.getByRole('link', { name: `${filename}.png` })
+    const slackLink = thread.getByRole('link', { name: filename, exact: true })
+    const attachmentLink = thread.getByRole('link', { name: `${filename}.png`, exact: true })
     for (const link of [slackLink, attachmentLink]) {
       const linkBox = await link.boundingBox()
       expect(linkBox).not.toBeNull()
