@@ -81,7 +81,7 @@ describe('signing and verifying the marker', () => {
 
 describe('the proxy stamps the marker', () => {
   it('verifies before re-signing, and skips API calls and anonymous requests', () => {
-    expect(auth).toContain("if (!session?.user || pathname.startsWith('/api/')) return true")
+    expect(auth).toContain("if (!session?.user || pendingSignup || pathname.startsWith('/api/')) return true")
     expect(auth).toContain('await verifyReturningVisitor(current, secret)')
     expect(auth).toContain('await signReturningVisitor(secret)')
     expect(auth).toContain('if (isPublic(pathname)) return allow()')

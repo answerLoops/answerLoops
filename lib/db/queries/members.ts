@@ -134,7 +134,7 @@ export async function removeMember(userId: number, orgId: number): Promise<void>
  * and the delete that follows in the same transaction: every org-scoped
  * insert takes a key-share lock on the org row through its foreign key.
  */
-async function isDisposableStarterOrg(tx: Tx, orgId: number, userId: number): Promise<boolean> {
+export async function isDisposableStarterOrg(tx: Tx, orgId: number, userId: number): Promise<boolean> {
   const [org] = await tx
     .select({ onboardedAt: orgs.onboardedAt })
     .from(orgs)

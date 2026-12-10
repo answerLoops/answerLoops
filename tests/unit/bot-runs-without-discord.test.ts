@@ -107,6 +107,11 @@ vi.mock('../../lib/db/queries/orgs', () => ({
   hardPurgeOrg: vi.fn(async () => {}),
 }))
 
+vi.mock('../../lib/db/queries/unconfirmed-accounts', () => ({
+  getUnconfirmedAccounts: vi.fn(async () => []),
+  removeUnconfirmedAccount: vi.fn(async () => 'kept'),
+}))
+
 vi.mock('../../lib/ai/draft-failure', () => ({ notifyDraftFailed: vi.fn(async () => {}) }))
 
 vi.mock('../../lib/db/queries/kb-sync-jobs', () => ({
@@ -129,6 +134,7 @@ import { logger } from '../../lib/logger'
 import { getIntegration } from '../../lib/db/queries/integrations'
 import { startSlackPoller, reloadSlackPoller } from '../../lib/slack/poller'
 import { getOrgsPendingPurge } from '../../lib/db/queries/orgs'
+import { getUnconfirmedAccounts, removeUnconfirmedAccount } from '../../lib/db/queries/unconfirmed-accounts'
 import { failExhaustedAIDraftRetries } from '../../lib/db/queries/tickets'
 import { reclaimStuckKbSyncJobs } from '../../lib/db/queries/kb-sync-jobs'
 import { purgeExpiredReviewText } from '../../lib/db/queries/kb-review'
@@ -199,6 +205,7 @@ async function expectBackgroundJobsStarted() {
     expect(startSlackPoller).toHaveBeenCalledWith([1])
     expect(reclaimStuckKbSyncJobs).toHaveBeenCalled() // KB sync worker
     expect(getOrgsPendingPurge).toHaveBeenCalled() // org purge
+    expect(getUnconfirmedAccounts).toHaveBeenCalled() // unconfirmed accounts
     expect(purgeExpiredReviewText).toHaveBeenCalled() // KB retention
     expect(failExhaustedAIDraftRetries).toHaveBeenCalled() // stuck tickets + draft retry reaper
     const urls = fetchMock.mock.calls.map(([u]) => String(u))
@@ -297,6 +304,43 @@ describe('bot/index.ts with a Discord token', () => {
       ),
     )
     expect(h.state.clients[0].destroy).toHaveBeenCalled()
+    expect(exitSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('bot/index.ts unconfirmed account sweep', () => {
+  it('removes each listed account, and one failure does not stop the rest', async () => {
+    vi.mocked(getUnconfirmedAccounts).mockResolvedValueOnce([1, 2, 3])
+    vi.mocked(removeUnconfirmedAccount)
+      .mockResolvedValueOnce('removed')
+      .mockRejectedValueOnce(new Error('lock timeout'))
+      .mockResolvedValueOnce('removed')
+    await bootBot()
+    await expectBackgroundJobsStarted()
+
+    await vi.waitFor(() => expect(removeUnconfirmedAccount).toHaveBeenCalledTimes(3))
+    expect(vi.mocked(removeUnconfirmedAccount).mock.calls.map(([id]) => id)).toEqual([1, 2, 3])
+    await vi.waitFor(() =>
+      expect(vi.mocked(logger.info)).toHaveBeenCalledWith('unconfirmed account removed', expect.objectContaining({ userId: 3 })),
+    )
+    expect(vi.mocked(logger.info)).toHaveBeenCalledWith('unconfirmed account removed', expect.objectContaining({ userId: 1 }))
+    expect(vi.mocked(logger.info)).not.toHaveBeenCalledWith('unconfirmed account removed', expect.objectContaining({ userId: 2 }))
+    expect(vi.mocked(logger.error)).toHaveBeenCalledWith(
+      'unconfirmed account sweep: failed to remove account',
+      expect.objectContaining({ userId: 2 }),
+    )
+    expect(exitSpy).not.toHaveBeenCalled()
+  })
+
+  it('logs and removes nothing when the list cannot be read', async () => {
+    vi.mocked(getUnconfirmedAccounts).mockRejectedValueOnce(new Error('database unreachable'))
+    await bootBot()
+    await expectBackgroundJobsStarted()
+
+    await vi.waitFor(() =>
+      expect(vi.mocked(logger.error)).toHaveBeenCalledWith('unconfirmed account sweep: failed to list accounts', expect.any(Object)),
+    )
+    expect(removeUnconfirmedAccount).not.toHaveBeenCalled()
     expect(exitSpy).not.toHaveBeenCalled()
   })
 })
