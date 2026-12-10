@@ -175,9 +175,17 @@ function isEscaped(text: string, index: number) {
   return slashes % 2 === 1
 }
 
-function findSlackClosingMarker(text: string, marker: string, start: number) {
+function findSlackClosingMarker(
+  text: string,
+  marker: string,
+  start: number,
+  unmatchedSearches: Set<string>
+) {
   const newline = text.indexOf('\n', start)
   const lineEnd = newline === -1 ? text.length : newline
+  const cacheKey = marker + ':' + lineEnd
+  if (unmatchedSearches.has(cacheKey)) return -1
+
   let cursor = text.indexOf(marker, start)
   while (cursor !== -1 && cursor < lineEnd) {
     if (
@@ -191,11 +199,16 @@ function findSlackClosingMarker(text: string, marker: string, start: number) {
     }
     cursor = text.indexOf(marker, cursor + marker.length)
   }
+
+  // No later marker on this line can close an opener, so don't rescan the
+  // same suffix for every unmatched marker in a long message.
+  unmatchedSearches.add(cacheKey)
   return -1
 }
 
 function renderSlackMrkdwn(text: string): ReactNode[] {
   const nodes: ReactNode[] = []
+  const unmatchedSearches = new Set<string>()
   const backtick = String.fromCharCode(96)
   let cursor = 0
   let textStart = 0
@@ -261,7 +274,7 @@ function renderSlackMrkdwn(text: string): ReactNode[] {
       hasSlackBoundaryBefore(text, cursor) &&
       !isSlackWhitespace(text[cursor + 1])
     ) {
-      const end = findSlackClosingMarker(text, marker, cursor + 1)
+      const end = findSlackClosingMarker(text, marker, cursor + 1, unmatchedSearches)
       if (end !== -1) {
         flushText(cursor)
         const children = renderSlackMrkdwn(text.slice(cursor + 1, end))

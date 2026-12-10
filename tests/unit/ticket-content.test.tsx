@@ -276,6 +276,14 @@ After`}
     expect(screen.getByText('const x = 1').tagName).toBe('CODE')
   })
 
+  it('renders long messages with unmatched Slack markers without repeated scans', () => {
+    const content = '*a '.repeat(20_000) + '_b '.repeat(20_000) + '~c '.repeat(20_000)
+    const { container } = render(<TicketContent sourcePlatform="slack" content={content} />)
+
+    expect(container.textContent).toBe(content)
+    expect(container.querySelector('strong, em, del')).toBeNull()
+  })
+
   it('leaves unmatched Slack formatting markers as literal text', () => {
     const { container } = render(
       <TicketContent
