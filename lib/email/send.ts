@@ -63,18 +63,24 @@ export async function sendNewsletterConfirmation(
 }
 
 /**
- * Sent once, when a workspace is first created.
- *
- * Deliberately not sent on every sign-in: provisionUser only reaches this after
- * creating the org, so a returning user who already has a membership never gets
- * it again.
+ * Sent once per person, when their one free trial starts: for a new account
+ * that is when it is created; for an account that already existed (one from
+ * before the card-free trial, signing in again) it is when that account's
+ * trial starts, and `returning` changes the wording so it does not thank them
+ * for signing up. The trial ledger allows one trial per person, so this cannot
+ * be sent twice.
  *
  * Never throws. The caller is the sign-in path, and a transactional email
  * failing is not a reason to fail somebody's signup — they would be left with
  * an account they cannot get into because a mail provider had a bad minute.
  */
-export async function sendWelcomeEmail(email: string, name: string | null): Promise<void> {
+export async function sendWelcomeEmail(
+  email: string,
+  name: string | null,
+  opts: { returning?: boolean } = {},
+): Promise<void> {
   const first = name?.trim() ? name.trim().split(/\s+/)[0] : null
+  const returning = opts.returning === true
   const dashboard = appOrigin() ?? 'https://app.answerloops.com'
 
   await sendSystemEmail({
@@ -84,11 +90,14 @@ export async function sendWelcomeEmail(email: string, name: string | null): Prom
     replyTo: SUPPORT_EMAIL,
     subject: 'Welcome to answerLoops',
     blocks: [
-      { type: 'heading', text: first ? `Welcome, ${first}.` : 'Welcome.' },
+      { type: 'heading', text: returning ? (first ? `Welcome back, ${first}.` : 'Welcome back.') : first ? `Welcome, ${first}.` : 'Welcome.' },
       {
         type: 'paragraph',
         content:
-          'Thanks for signing up. Your 14-day trial has started, with every feature included and no card needed. answerLoops answers the questions your community keeps asking, straight from your docs, so your team can focus its time on building the product.',
+          (returning
+            ? 'Your 14-day trial has started in your existing answerLoops workspace, with every feature included and no card needed.'
+            : 'Thanks for signing up. Your 14-day trial has started, with every feature included and no card needed.') +
+          ' answerLoops answers the questions your community keeps asking, straight from your docs, so your team can focus its time on building the product.',
       },
       {
         type: 'paragraph',
@@ -96,13 +105,21 @@ export async function sendWelcomeEmail(email: string, name: string | null): Prom
       },
       { type: 'button', label: 'Open your dashboard', href: `${dashboard}/dashboard` },
       personReadsIt('Questions, or something not working the way you expected?'),
-      { type: 'smallprint', content: "You're receiving this because you created an answerLoops workspace." },
+      {
+        type: 'smallprint',
+        content: returning
+          ? "You're receiving this because your answerLoops workspace started its free trial."
+          : "You're receiving this because you created an answerLoops workspace.",
+      },
     ],
   })
 }
 
 /**
- * Tells the operator someone just created a cloud workspace. Off until
+ * Tells the operator a cloud workspace's free trial just started: either a new
+ * signup, or an existing workspace starting its one trial
+ * (`existingWorkspaceCreatedAt` set), which says so instead of reporting a
+ * workspace as created. Off until
  * SIGNUP_ALERT_EMAIL is set. Never throws, for the same reason as the welcome
  * email: a notification must not be able to fail somebody's signup.
  */
@@ -110,21 +127,40 @@ export async function sendSignupAlertEmail(input: {
   email: string
   name: string | null
   orgId: number
+  /** Set when the workspace already existed; when it was created. */
+  existingWorkspaceCreatedAt?: string | null
 }): Promise<void> {
   const to = process.env.SIGNUP_ALERT_EMAIL?.trim()
   if (!to) return
+  const who = `${input.name?.trim() || 'No name'} <${input.email}>`
+  const existing = input.existingWorkspaceCreatedAt !== undefined
+  const createdOn = input.existingWorkspaceCreatedAt ? formatAlertDate(input.existingWorkspaceCreatedAt) : null
 
   await sendSystemEmail({
     label: 'signup alert',
     warnWhenSkipped: true,
     logContext: { orgId: input.orgId },
     to,
-    subject: `New signup: ${input.email}`,
-    blocks: [
-      { type: 'heading', text: 'New signup' },
-      { type: 'paragraph', content: `${input.name?.trim() || 'No name'} <${input.email}> created workspace #${input.orgId}.` },
-    ],
+    subject: existing ? `Trial started: ${input.email}` : `New signup: ${input.email}`,
+    blocks: existing
+      ? [
+          { type: 'heading', text: 'Trial started on an existing workspace' },
+          {
+            type: 'paragraph',
+            content: `${who} started the free trial on workspace #${input.orgId}, which already existed${createdOn ? ` (created ${createdOn})` : ''}. No new account or workspace was created.`,
+          },
+        ]
+      : [
+          { type: 'heading', text: 'New signup' },
+          { type: 'paragraph', content: `${who} created workspace #${input.orgId}.` },
+        ],
   })
+}
+
+function formatAlertDate(value: string): string | null {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return null
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 }
 
 export type TrialEndingKind = '3d' | '1d'

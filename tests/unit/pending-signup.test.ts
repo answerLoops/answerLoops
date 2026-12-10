@@ -103,13 +103,13 @@ describe('completeSignup', () => {
     expect(await completeSignup(pending, { marketing: true })).toEqual({ userId: 7, orgId: 11 })
 
     expect(h.provision).toHaveBeenCalledWith('pat@example.test', 'Pat', null, 'google', 'g-sub', { createIfMissing: true })
-    expect(h.record).toHaveBeenCalledWith({ userId: 7, marketing: true })
+    expect(h.record).toHaveBeenCalledWith({ userId: 7, marketing: true, trigger: 'new-account' })
     expect(h.provision.mock.invocationCallOrder[0]).toBeLessThan(h.record.mock.invocationCallOrder[0])
   })
 
   it('passes the product-updates choice through as given', async () => {
     await completeSignup(pending, { marketing: false })
-    expect(h.record).toHaveBeenCalledWith({ userId: 7, marketing: false })
+    expect(h.record).toHaveBeenCalledWith({ userId: 7, marketing: false, trigger: 'new-account' })
   })
 
   it('throws when the account disappeared before the terms could be recorded', async () => {

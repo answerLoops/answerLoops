@@ -1,7 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/drizzle'
 import { memberships, users } from '@/lib/db/schema'
-import { beginTrial } from '@/lib/auth/signup'
+import { beginTrial, type TrialTrigger } from '@/lib/auth/signup'
 import { TERMS_VERSION } from '@/lib/legal/terms'
 import { logger } from '@/lib/logger'
 
@@ -16,9 +16,17 @@ import { logger } from '@/lib/logger'
  * whatever was submitted this time. The trial goes through the ledger
  * (lib/billing/trial.ts), so calling this twice cannot start a second one.
  *
+ * `trigger` says whether the account was just created (the confirm step) or
+ * already existed (an existing account accepting the terms), which decides
+ * what the trial emails say.
+ *
  * Returns false when the user no longer exists, in which case nothing changed.
  */
-export async function recordTermsAndStartTrial(input: { userId: number; marketing: boolean }): Promise<boolean> {
+export async function recordTermsAndStartTrial(input: {
+  userId: number
+  marketing: boolean
+  trigger: TrialTrigger
+}): Promise<boolean> {
   const { userId } = input
   const marketing = input.marketing === true
   const db = getDb()
@@ -51,6 +59,7 @@ export async function recordTermsAndStartTrial(input: { userId: number; marketin
       email: user.email,
       name: user.name,
       providerAccountId: user.providerAccountId,
+      trigger: input.trigger,
     })
   } else {
     // An invited teammate with no workspace of their own has no trial to start.

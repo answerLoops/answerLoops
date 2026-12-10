@@ -341,6 +341,8 @@ export async function provisionUser(
       email: normalizedEmail,
       name,
       providerAccountId: trimmedAccountId,
+      // Only an account that already has a workspace reaches here.
+      trigger: 'existing-account',
     })
   }
   return { userId: provisioned.userId, orgId: provisioned.orgId }

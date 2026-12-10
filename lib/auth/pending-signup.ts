@@ -91,7 +91,11 @@ export async function completeSignup(
     pending.providerAccountId,
     { createIfMissing: true },
   )
-  const recorded = await recordTermsAndStartTrial({ userId: account.userId, marketing: choices.marketing })
+  const recorded = await recordTermsAndStartTrial({
+    userId: account.userId,
+    marketing: choices.marketing,
+    trigger: 'new-account',
+  })
   if (!recorded) throw new Error('Account was removed while it was being created')
   return account
 }

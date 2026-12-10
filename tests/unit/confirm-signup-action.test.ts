@@ -88,7 +88,7 @@ describe('confirmSignup', () => {
   it('records the terms like acceptTerms for a session that already has an account', async () => {
     h.session = accountSession
     await expect(confirmSignup({ terms: true, marketing: true, callbackUrl: '/invite/abc' })).rejects.toThrow('NEXT_REDIRECT:/invite/abc')
-    expect(h.record).toHaveBeenCalledWith({ userId: 41, marketing: true })
+    expect(h.record).toHaveBeenCalledWith({ userId: 41, marketing: true, trigger: 'existing-account' })
     expect(h.unstableUpdate).not.toHaveBeenCalled()
   })
 

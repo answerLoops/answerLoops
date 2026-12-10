@@ -31,7 +31,12 @@ export async function acceptTerms(input: AcceptTermsInput): Promise<{ error: str
   const userId = Number(session?.user?.id)
   if (!session?.user || !Number.isInteger(userId) || userId < 1) redirect('/login')
 
-  const recorded = await recordTermsAndStartTrial({ userId, marketing: input.marketing === true })
+  const recorded = await recordTermsAndStartTrial({
+    userId,
+    marketing: input.marketing === true,
+    // The account already exists; it is only now accepting the terms.
+    trigger: 'existing-account',
+  })
   if (!recorded) redirect('/login')
 
   redirect(safeNextPath(input.callbackUrl))
