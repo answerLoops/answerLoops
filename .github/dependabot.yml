@@ -103,6 +103,7 @@ updates:
       - dependency-name: "happy-dom"
       - dependency-name: "graphql-scalars"
       - dependency-name: "re2js"
+      - dependency-name: "minimatch"
       # zod is also a direct dependency on 4.x, which Dependabot should keep
       # updating; only the 3.x copies pulled in by third-party packages are
       # pinned by the override, so only 3.x is ignored.
