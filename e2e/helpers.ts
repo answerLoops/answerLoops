@@ -14,6 +14,7 @@ interface IngestOpts {
   authorId?: string
   channelId?: string
   threadId?: string
+  platform?: 'discord' | 'slack'
 }
 
 /** POST /api/ingest as the bot would, returning the created ticket id. */
@@ -28,6 +29,7 @@ export async function ingest(request: APIRequestContext, opts: IngestOpts): Prom
       author_name: opts.authorName ?? 'tester',
       channel_id: opts.channelId ?? 'channel-1',
       ...(opts.threadId ? { thread_id: opts.threadId } : {}),
+      ...(opts.platform ? { platform: opts.platform } : {}),
     },
   })
   if (!res.ok()) throw new Error(`ingest failed: ${res.status()} ${await res.text()}`)
