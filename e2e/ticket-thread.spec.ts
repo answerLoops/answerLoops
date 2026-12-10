@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto'
 import { test, expect } from '@playwright/test'
-import { BOT_AUTH, SLACK_BOT_AUTH, ingest, waitForPipeline, ticketDetailPath } from './helpers'
+import { BOT_AUTH, ingest, waitForPipeline, ticketDetailPath } from './helpers'
 
 // A conversation that arrives as several messages shows up as one ticket with
 // every message on its page, in order. Driven through the same ingest endpoint
@@ -8,7 +8,7 @@ import { BOT_AUTH, SLACK_BOT_AUTH, ingest, waitForPipeline, ticketDetailPath } f
 
 async function reply(request: import('@playwright/test').APIRequestContext, opts: { messageId: string; threadId: string; author: string; content: string; channelId: string; platform?: 'discord' | 'slack' }) {
   const res = await request.post('/api/ingest', {
-    headers: opts.platform === 'slack' ? SLACK_BOT_AUTH : BOT_AUTH,
+    headers: BOT_AUTH,
     data: {
       message_id: opts.messageId,
       thread_id: opts.threadId,
@@ -89,6 +89,29 @@ test.describe('ticket conversation thread', () => {
   })
 
   test('the thread is readable on a phone-width screen', async ({ request, page }) => {
+    const run = randomUUID().slice(0, 8)
+    const channelId = `thread-chan-${run}`
+    const rootId = `root-${run}`
+    const ticketId = await ingest(request, { content: 'Question that needs a long conversation', messageId: rootId, channelId })
+    await waitForPipeline(request, ticketId)
+    await reply(request, { messageId: `r1-${run}`, threadId: rootId, author: 'bob', content: `${'x'.repeat(300)}\n[Attachment: ${'a'.repeat(120)}.png] — https://files.slack.com/files-pri/T0001-F0001/${'a'.repeat(120)}.png`, channelId })
+
+    await page.setViewportSize({ width: 375, height: 800 })
+    await page.goto(await ticketDetailPath(request, ticketId))
+    await expect(page.getByRole('region', { name: 'Conversation' })).toBeVisible()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
+    // Every message, including a long attachment name, stays inside the screen.
+    const box = await page.getByRole('region', { name: 'Conversation' }).getByRole('listitem').first().boundingBox()
+    expect(box).not.toBeNull()
+    expect(box!.x).toBeGreaterThanOrEqual(0)
+    expect(box!.x + box!.width).toBeLessThanOrEqual(375)
+    const link = page.getByRole('link', { name: /aaaa/ })
+    const linkBox = await link.boundingBox()
+    expect(linkBox!.x + linkBox!.width).toBeLessThanOrEqual(375)
+  })
+
+  test('a Slack conversation is readable on a phone-width screen', async ({ request, page }) => {
     const run = randomUUID().slice(0, 8)
     const channelId = `thread-chan-${run}`
     const rootId = `root-${run}`

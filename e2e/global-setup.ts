@@ -1,11 +1,10 @@
 import fs from 'fs'
 import path from 'path'
-import { createHash } from 'node:crypto'
 import postgres from 'postgres'
 import { sql } from 'drizzle-orm'
 import { getDb } from '../lib/db/drizzle'
 import { runMigrations } from '../lib/db/migrate'
-import { memberships, githubRepos, integrations } from '../lib/db/schema'
+import { memberships, githubRepos } from '../lib/db/schema'
 import { DEFAULT_ORG_ID } from '../lib/db/schema'
 import { ensureWidgetToken } from '../lib/db/queries/widgets'
 
@@ -80,20 +79,6 @@ export default async function globalSetup() {
   await db
     .insert(githubRepos)
     .values({ installationId: 1, owner: 'acme', repo: 'demo', isPrivate: 0, orgId: DEFAULT_ORG_ID })
-    .onConflictDoNothing()
-
-  // The phone-width ticket test uses Slack's actual ingest and rendering path.
-  const slackSecret = 'test-slack-bot-secret'
-  await db
-    .insert(integrations)
-    .values({
-      orgId: DEFAULT_ORG_ID,
-      platform: 'slack',
-      botSecretHash: createHash('sha256').update(slackSecret, 'utf8').digest('hex'),
-      channelIds: '[]',
-      enabled: 1,
-      autoDeflectEnabled: 0,
-    })
     .onConflictDoNothing()
 
   // Seed a test staff user + membership. The user has accepted the terms: an
