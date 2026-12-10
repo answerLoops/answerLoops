@@ -186,8 +186,8 @@ export interface AIAssessment {
   auto_deflected: 0 | 1
   reasoning: string | null
   model: string | null
-  /** Why a confident answer was held although the channel would have sent it ('canary_failing'), or null. */
-  held_reason: 'canary_failing' | null
+  /** Why a confident answer was held although the channel would have sent it ('canary_failing' or 'repo_grounded'), or null. */
+  held_reason: 'canary_failing' | 'repo_grounded' | null
   created_at: string
 }
 
