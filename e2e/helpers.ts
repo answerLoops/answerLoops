@@ -6,6 +6,7 @@ export const FIXTURES_DIR = path.join(__dirname, 'fixtures')
 
 const BOT_SECRET = 'test-bot-secret'
 export const BOT_AUTH = { Authorization: `Bearer ${BOT_SECRET}` }
+export const SLACK_BOT_AUTH = { Authorization: 'Bearer test-slack-bot-secret' }
 
 interface IngestOpts {
   content: string
@@ -14,13 +15,14 @@ interface IngestOpts {
   authorId?: string
   channelId?: string
   threadId?: string
+  platform?: 'discord' | 'slack'
 }
 
 /** POST /api/ingest as the bot would, returning the created ticket id. */
 export async function ingest(request: APIRequestContext, opts: IngestOpts): Promise<number> {
   const messageId = opts.messageId ?? `msg-${randomUUID()}`
   const res = await request.post('/api/ingest', {
-    headers: BOT_AUTH,
+    headers: opts.platform === 'slack' ? SLACK_BOT_AUTH : BOT_AUTH,
     data: {
       message_id: messageId,
       content: opts.content,
@@ -28,6 +30,7 @@ export async function ingest(request: APIRequestContext, opts: IngestOpts): Prom
       author_name: opts.authorName ?? 'tester',
       channel_id: opts.channelId ?? 'channel-1',
       ...(opts.threadId ? { thread_id: opts.threadId } : {}),
+      ...(opts.platform ? { platform: opts.platform } : {}),
     },
   })
   if (!res.ok()) throw new Error(`ingest failed: ${res.status()} ${await res.text()}`)

@@ -1,14 +1,14 @@
 import { randomUUID } from 'crypto'
 import { test, expect } from '@playwright/test'
-import { BOT_AUTH, ingest, waitForPipeline, ticketDetailPath } from './helpers'
+import { BOT_AUTH, SLACK_BOT_AUTH, ingest, waitForPipeline, ticketDetailPath } from './helpers'
 
 // A conversation that arrives as several messages shows up as one ticket with
 // every message on its page, in order. Driven through the same ingest endpoint
 // the bot uses, with the thread id a channel supplies for later messages.
 
-async function reply(request: import('@playwright/test').APIRequestContext, opts: { messageId: string; threadId: string; author: string; content: string; channelId: string }) {
+async function reply(request: import('@playwright/test').APIRequestContext, opts: { messageId: string; threadId: string; author: string; content: string; channelId: string; platform?: 'discord' | 'slack' }) {
   const res = await request.post('/api/ingest', {
-    headers: BOT_AUTH,
+    headers: opts.platform === 'slack' ? SLACK_BOT_AUTH : BOT_AUTH,
     data: {
       message_id: opts.messageId,
       thread_id: opts.threadId,
@@ -16,6 +16,7 @@ async function reply(request: import('@playwright/test').APIRequestContext, opts
       author_id: `id-${opts.author}`,
       author_name: opts.author,
       channel_id: opts.channelId,
+      ...(opts.platform ? { platform: opts.platform } : {}),
     },
   })
   expect(res.ok()).toBe(true)
@@ -91,9 +92,23 @@ test.describe('ticket conversation thread', () => {
     const run = randomUUID().slice(0, 8)
     const channelId = `thread-chan-${run}`
     const rootId = `root-${run}`
-    const ticketId = await ingest(request, { content: 'Question that needs a long conversation', messageId: rootId, channelId })
+    const ticketId = await ingest(request, {
+      content: 'Question that needs a long Slack conversation',
+      messageId: rootId,
+      channelId,
+      platform: 'slack',
+    })
     await waitForPipeline(request, ticketId)
-    await reply(request, { messageId: `r1-${run}`, threadId: rootId, author: 'bob', content: `${'x'.repeat(300)}\n[Attachment: ${'a'.repeat(120)}.png] — https://files.slack.com/files-pri/T0001-F0001/${'a'.repeat(120)}.png`, channelId })
+    const filename = 'a'.repeat(120)
+    const replyContent = `Follow up with *bold status* and <https://example.com/${filename}|${filename}>.\n[Attachment: ${filename}.png] — https://files.slack.com/files-pri/T0001-F0001/${filename}.png`
+    await reply(request, {
+      messageId: `r1-${run}`,
+      threadId: rootId,
+      author: 'bob',
+      content: replyContent,
+      channelId,
+      platform: 'slack',
+    })
 
     await page.setViewportSize({ width: 375, height: 800 })
     await page.goto(await ticketDetailPath(request, ticketId))
@@ -105,8 +120,14 @@ test.describe('ticket conversation thread', () => {
     expect(box).not.toBeNull()
     expect(box!.x).toBeGreaterThanOrEqual(0)
     expect(box!.x + box!.width).toBeLessThanOrEqual(375)
-    const link = page.getByRole('link', { name: /aaaa/ })
-    const linkBox = await link.boundingBox()
-    expect(linkBox!.x + linkBox!.width).toBeLessThanOrEqual(375)
+    await expect(thread.getByText('bold status')).toBeVisible()
+    const slackLink = thread.getByRole('link', { name: filename })
+    const attachmentLink = thread.getByRole('link', { name: `${filename}.png` })
+    for (const link of [slackLink, attachmentLink]) {
+      const linkBox = await link.boundingBox()
+      expect(linkBox).not.toBeNull()
+      expect(linkBox!.x).toBeGreaterThanOrEqual(0)
+      expect(linkBox!.x + linkBox!.width).toBeLessThanOrEqual(375)
+    }
   })
 })

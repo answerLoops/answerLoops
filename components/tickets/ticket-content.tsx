@@ -212,6 +212,7 @@ function renderSlackMrkdwn(text: string): ReactNode[] {
   const backtick = String.fromCharCode(96)
   let cursor = 0
   let textStart = 0
+  let nextSlackTokenEnd = -2
 
   const flushText = (end: number) => {
     if (end > textStart) nodes.push(decodeSlackEntities(text.slice(textStart, end)))
@@ -252,15 +253,21 @@ function renderSlackMrkdwn(text: string): ReactNode[] {
     }
 
     if (text[cursor] === '<') {
-      const end = text.indexOf('>', cursor + 1)
+      if (nextSlackTokenEnd === -2 || (nextSlackTokenEnd !== -1 && nextSlackTokenEnd <= cursor)) {
+        nextSlackTokenEnd = text.indexOf('>', cursor + 1)
+      }
+      const end = nextSlackTokenEnd
       if (end !== -1) {
-        const token = renderSlackToken(text.slice(cursor + 1, end), 'slack-token-' + cursor)
-        if (token !== null) {
-          flushText(cursor)
-          nodes.push(token)
-          cursor = end + 1
-          textStart = cursor
-          continue
+        const nestedStart = text.indexOf('<', cursor + 1)
+        if (nestedStart === -1 || nestedStart > end) {
+          const token = renderSlackToken(text.slice(cursor + 1, end), 'slack-token-' + cursor)
+          if (token !== null) {
+            flushText(cursor)
+            nodes.push(token)
+            cursor = end + 1
+            textStart = cursor
+            continue
+          }
         }
       }
     }

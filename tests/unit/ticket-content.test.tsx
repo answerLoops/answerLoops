@@ -277,11 +277,19 @@ After`}
   })
 
   it('renders long messages with unmatched Slack markers without repeated scans', () => {
-    const content = '*a '.repeat(20_000) + '_b '.repeat(20_000) + '~c '.repeat(20_000)
+    const content = ('*a '.repeat(20_000) + '_b '.repeat(20_000) + '~c '.repeat(20_000)).trimEnd()
     const { container } = render(<TicketContent sourcePlatform="slack" content={content} />)
 
     expect(container.textContent).toBe(content)
     expect(container.querySelector('strong, em, del')).toBeNull()
+  })
+
+  it('renders long messages with repeated Slack angle brackets without repeated scans', () => {
+    const content = '<'.repeat(20_000) + '>'
+    const { container } = render(<TicketContent sourcePlatform="slack" content={content} />)
+
+    expect(container.textContent).toBe(content)
+    expect(container.querySelector('a')).toBeNull()
   })
 
   it('leaves unmatched Slack formatting markers as literal text', () => {
