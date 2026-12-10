@@ -112,7 +112,8 @@ test.describe('ticket conversation thread', () => {
 
     await page.setViewportSize({ width: 375, height: 800 })
     await page.goto(await ticketDetailPath(request, ticketId))
-    await expect(page.getByRole('region', { name: 'Conversation' })).toBeVisible()
+    const thread = page.getByRole('region', { name: 'Conversation' })
+    await expect(thread).toBeVisible()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow).toBeLessThanOrEqual(0)
     // Every message, including a long attachment name, stays inside the screen.
