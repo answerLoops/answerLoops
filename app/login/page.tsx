@@ -175,7 +175,7 @@ export default async function LoginPage({ searchParams }: Props) {
               Get started or sign in
             </h2>
             <p className="mt-1.5 text-sm text-slate-500">
-              {`New here? Your ${TRIAL_DAYS}-day free trial starts automatically, with no card required. Already have an account? You'll go straight back in.`}
+              {`New here? You'll confirm before an account is created, and your ${TRIAL_DAYS}-day free trial starts with no card required. Already have an account? You'll go straight back in.`}
             </p>
 
             {idleSignOut && (
@@ -201,7 +201,7 @@ export default async function LoginPage({ searchParams }: Props) {
             </div>
 
             <p className="mt-5 text-xs leading-relaxed text-slate-500">
-              New accounts accept our Terms of Service and Privacy Policy on the next step.
+              New accounts are created only after you confirm and accept our Terms of Service and Privacy Policy on the next step.
             </p>
           </main>
         </div>

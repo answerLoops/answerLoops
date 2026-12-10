@@ -79,6 +79,7 @@ describe('robots.txt keeps crawlers off the docs search endpoint only', () => {
 describe('terms step legal links', () => {
   it('hands the form the marketing origin only on the hosted deployment', () => {
     const src = fs.readFileSync('app/accept-terms/page.tsx', 'utf-8')
-    expect(src).toMatch(/legalBaseUrl=\{marketingSiteEnabled\(\) \? MARKETING_URL : ''\}/)
+    expect(src).toMatch(/const legalBaseUrl = marketingSiteEnabled\(\) \? MARKETING_URL : ''/)
+    expect(src).not.toMatch(/legalBaseUrl=\{(?!legalBaseUrl\})/)
   })
 })

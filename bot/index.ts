@@ -32,6 +32,7 @@ import { markDiscordDeleted, markThreadDiscordDeleted } from '../lib/db/queries/
 import { DEFAULT_ORG_ID } from '../lib/db/schema'
 import { startSlackPoller, reloadSlackPoller, stopSlackPoller } from '../lib/slack/poller'
 import { getOrgsPendingPurge, hardPurgeOrg } from '../lib/db/queries/orgs'
+import { getUnconfirmedAccounts, removeUnconfirmedAccount } from '../lib/db/queries/unconfirmed-accounts'
 import { failExhaustedAIDraftRetries, getStuckPendingTickets, STUCK_DRAFT_THRESHOLD_MINUTES } from '../lib/db/queries/tickets'
 import { notifyDraftFailed } from '../lib/ai/draft-failure'
 import { claimNextKbSyncJob, reclaimStuckKbSyncJobs } from '../lib/db/queries/kb-sync-jobs'
@@ -87,6 +88,27 @@ function startKbRetentionSweep(): void {
   setInterval(() => { sweep().catch(() => {}) }, KB_RETENTION_SWEEP_INTERVAL_MS)
 }
 
+// Accounts that sign-in created before anyone confirmed them, and that were
+// never confirmed. See lib/db/queries/unconfirmed-accounts.ts. Runs with the
+// org purge because it is the same kind of work on the same schedule.
+async function removeUnconfirmedAccounts(): Promise<void> {
+  let userIds: number[]
+  try {
+    userIds = await getUnconfirmedAccounts()
+  } catch (err) {
+    logger.error('unconfirmed account sweep: failed to list accounts', { module: MOD, error: err })
+    return
+  }
+  for (const userId of userIds) {
+    try {
+      const outcome = await removeUnconfirmedAccount(userId)
+      if (outcome === 'removed') logger.info('unconfirmed account removed', { module: MOD, userId })
+    } catch (err) {
+      logger.error('unconfirmed account sweep: failed to remove account', { module: MOD, userId, error: err })
+    }
+  }
+}
+
 function startOrgPurgeSweep(): void {
   const sweep = async () => {
     let orgIds: number[]
@@ -106,6 +128,7 @@ function startOrgPurgeSweep(): void {
         logger.error('org purge sweep: failed to purge org', { module: MOD, orgId, error: err })
       }
     }
+    await removeUnconfirmedAccounts()
   }
   sweep().catch(() => {})
   setInterval(() => { sweep().catch(() => {}) }, ORG_PURGE_SWEEP_INTERVAL_MS)

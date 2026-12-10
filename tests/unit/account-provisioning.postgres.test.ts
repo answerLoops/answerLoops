@@ -593,6 +593,10 @@ describe.skipIf(!url)('Account provisioning & identity uniqueness on PostgreSQL'
     expect(await client`SELECT * FROM trial_claims`).toHaveLength(15)
     expect(state.signupAlert).toHaveBeenCalledTimes(15)
     expect(state.welcome).toHaveBeenCalledTimes(15)
+    // These workspaces already existed: the mail says a trial started on an
+    // existing workspace, never that one was created or that they signed up.
+    for (const [alert] of state.signupAlert.mock.calls) expect(alert).toHaveProperty('existingWorkspaceCreatedAt')
+    for (const call of state.welcome.mock.calls) expect(call[2]).toEqual({ returning: true })
     const [locks] = await client`SELECT count(*)::int AS count FROM pg_locks WHERE locktype = 'advisory' AND classid = 8455
       AND pid IN (SELECT pid FROM pg_stat_activity WHERE application_name = ${schemaName})`
     expect(locks.count).toBe(0)

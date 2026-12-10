@@ -12,13 +12,47 @@ function pgErrorCode(err: unknown): string | undefined {
   return pgErrorCode(e.cause)
 }
 
+export interface ProvisionOptions {
+  /**
+   * Whether a person with no account yet gets one. Sign-in passes false: a new
+   * identity is only recorded once the person confirms they want an account
+   * (lib/auth/pending-signup.ts), so choosing the wrong account in the
+   * provider's chooser creates nothing. Defaults to true for that confirm step.
+   */
+  createIfMissing?: boolean
+}
+
+/**
+ * Resolves the account for a verified sign-in identity, updating what the
+ * provider now reports, and creates the account and its first workspace when
+ * `createIfMissing` allows it. Returns null only when there is no account and
+ * creation was not allowed; in that case nothing was written.
+ */
 export async function provisionUser(
   email: string,
   name: string | null,
   image: string | null,
   provider: string,
   providerAccountId: string | null,
-): Promise<{ userId: number; orgId: number }> {
+  options: ProvisionOptions & { createIfMissing: false },
+): Promise<{ userId: number; orgId: number } | null>
+export async function provisionUser(
+  email: string,
+  name: string | null,
+  image: string | null,
+  provider: string,
+  providerAccountId: string | null,
+  options?: ProvisionOptions,
+): Promise<{ userId: number; orgId: number }>
+export async function provisionUser(
+  email: string,
+  name: string | null,
+  image: string | null,
+  provider: string,
+  providerAccountId: string | null,
+  options: ProvisionOptions = {},
+): Promise<{ userId: number; orgId: number } | null> {
+  const createIfMissing = options.createIfMissing ?? true
   if (!providerAccountId || !providerAccountId.trim()) {
     throw new Error('providerAccountId is required for user provisioning')
   }
@@ -167,7 +201,9 @@ export async function provisionUser(
         throw new Error('Account ID mismatch for existing user email')
       }
     } else {
-      // Brand new user. Insert row without email-based conflict updates.
+      // Brand new user. Until they have confirmed, nothing is written.
+      if (!createIfMissing) return null
+      // Insert row without email-based conflict updates.
       try {
         const [newUser] = await db
           .insert(users)
@@ -305,6 +341,8 @@ export async function provisionUser(
       email: normalizedEmail,
       name,
       providerAccountId: trimmedAccountId,
+      // Only an account that already has a workspace reaches here.
+      trigger: 'existing-account',
     })
   }
   return { userId: provisioned.userId, orgId: provisioned.orgId }

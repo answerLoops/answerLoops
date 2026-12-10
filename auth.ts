@@ -3,6 +3,13 @@ import { isAllowedSignIn } from '@/lib/auth/signin'
 import { verifyAccountIdentity } from '@/lib/auth/identity'
 import { getRegisteredProviders } from '@/lib/auth/providers'
 import { provisionUser } from '@/lib/auth/provision'
+import {
+  completeSignup,
+  pendingSignupFrom,
+  readConfirmSignupRequest,
+  readPendingSignup,
+} from '@/lib/auth/pending-signup'
+import { logger } from '@/lib/logger'
 import { NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { getDb } from '@/lib/db/drizzle'
@@ -274,8 +281,10 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
       // /login shows a plain sign-in screen rather than the trial pitch once
       // the session ends. API calls are skipped: they're fetches, not a person
       // browsing. See lib/auth/returning-visitor.ts.
+      // A pending sign-up has no account yet, so it is not a returning visitor.
+      const pendingSignup = Boolean((session as { pendingSignup?: unknown } | null)?.pendingSignup)
       const allow = async (): Promise<true | NextResponse> => {
-        if (!session?.user || pathname.startsWith('/api/')) return true
+        if (!session?.user || pendingSignup || pathname.startsWith('/api/')) return true
         const secret = process.env.AUTH_SECRET
         const current = request.cookies.get(RETURNING_VISITOR_COOKIE)?.value
         if (await verifyReturningVisitor(current, secret)) return true
@@ -309,6 +318,20 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
         // (lib/auth/return-path.ts). searchParams.set handles the encoding.
         loginUrl.searchParams.set('callbackUrl', `${pathname}${search}`)
         return NextResponse.redirect(loginUrl)
+      }
+
+      // Signed in with an identity that has no account yet. Nothing exists for
+      // it until the person confirms on the terms step, so that step is the
+      // only page it can reach; everything else waits there, carrying where
+      // the person was headed. See lib/auth/pending-signup.ts.
+      if (pendingSignup) {
+        if (pathname === ACCEPT_TERMS_PATH) return true
+        if (pathname.startsWith('/api/')) {
+          return NextResponse.json({ error: 'Account not created yet' }, { status: 403 })
+        }
+        const confirmUrl = new URL(ACCEPT_TERMS_PATH, incomingOrigin)
+        if (pathname !== '/dashboard') confirmUrl.searchParams.set('callbackUrl', `${pathname}${search}`)
+        return NextResponse.redirect(confirmUrl)
       }
 
       // Org state and membership are both resolved live here rather than read
@@ -403,6 +426,26 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
     },
 
     async jwt({ token, user, account, trigger, session: updateData }) {
+      // The confirm step asking to create the account for a pending sign-up.
+      // Who the account is for comes from the token, never the payload. A
+      // failure keeps the session pending instead of ending it, and the
+      // confirm step reports it (lib/actions/terms.ts).
+      const pending = readPendingSignup(token.pendingSignup)
+      if (trigger === 'update' && pending) {
+        const request = readConfirmSignupRequest(updateData)
+        if (request) {
+          try {
+            const created = await completeSignup(pending, request.confirmSignup)
+            token.userId = String(created.userId)
+            token.orgId = created.orgId
+            delete token.pendingSignup
+          } catch (err) {
+            logger.error('Could not create account for a confirmed sign-up', { module: 'auth', error: err })
+          }
+        }
+        return token
+      }
+
       if (trigger === 'update' && updateData) {
         const data = updateData as { orgId?: number; onboarded?: boolean }
         // updateData is caller-supplied, and this claim scopes every org query
@@ -416,13 +459,27 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
         if (data.onboarded) token.onboarded = true
       }
       if (user?.email && account) {
-        const { userId, orgId } = await provisionUser(
+        const existing = await provisionUser(
           user.email,
           user.name ?? null,
           user.image ?? null,
           account.provider,
-          account.providerAccountId ?? null
+          account.providerAccountId ?? null,
+          { createIfMissing: false }
         )
+        if (!existing) {
+          // No account for this identity. Hold it as a pending sign-up and
+          // write nothing until the person confirms on /accept-terms.
+          const signup = pendingSignupFrom(user, account)
+          if (!signup) throw new Error('Sign-in identity is incomplete')
+          token.pendingSignup = signup
+          delete token.userId
+          delete token.orgId
+          delete token.onboarded
+          return token
+        }
+        delete token.pendingSignup
+        const { userId, orgId } = existing
         token.userId = String(userId)
         token.orgId = orgId
 
@@ -440,6 +497,13 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
     session({ session, token }) {
       session.orgId = (token.orgId as number | undefined) ?? DEFAULT_ORG_ID
       session.onboarded = token.onboarded === true
+      const pending = readPendingSignup(token.pendingSignup)
+      if (pending) {
+        // No account yet, so no user id: every org check fails closed.
+        session.pendingSignup = { email: pending.email, name: pending.name }
+        if (session.user) session.user.id = ''
+        return session
+      }
       if (session.user) {
         session.user.id = token.userId as string ?? token.sub ?? ''
       }

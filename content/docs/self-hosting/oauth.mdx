@@ -82,6 +82,8 @@ Restart the app after changing `.env`. When configured, the sign-in page display
 
 Google sign-in requires a verified email. GitHub sign-in requires a verified primary email; a verified secondary email does not qualify. Use the method that originally created your account. If that method is no longer available on your deployment, contact its administrator.
 
+Signing in with an account that answerLoops has not seen before creates nothing on its own. The next page shows the address you signed in with and asks whether to create an account for it. The account, its first workspace, and your acceptance of the terms are recorded together when you select **Create account** (on Cloud, **Create account and start free trial**). **Use a different account** signs you out and leaves nothing behind. This means choosing the wrong account in Google's or GitHub's account chooser never creates an account by accident.
+
 If your Google Workspace administrator recreates your Google account with the same verified email address, signing in with Google keeps your existing answerLoops account and workspace.
 
 <Mermaid
@@ -95,9 +97,15 @@ If your Google Workspace administrator recreates your Google account with the sa
   Provider->>You: Ask you to approve
   You->>Provider: Approve
   Provider->>App: Redirect to /api/auth/callback/<provider>
-  App->>You: Signed in, open the dashboard`} />
+  alt You already have an account
+    App->>You: Signed in, open the dashboard
+  else No account for this address yet
+    App->>You: Ask whether to create one
+    You->>App: Create account, accepting the terms
+    App->>You: Account created, open the dashboard
+  end`} />
 
-The callback address in the fifth message is built from `AUTH_URL`, so that variable must match the public address you actually use.
+The callback address in the redirect back from your provider is built from `AUTH_URL`, so that variable must match the public address you actually use.
 
 <Callout type="warn">
   The redirect URI in Google or GitHub must match your address exactly. A trailing slash, `http` versus `https`, or a different port each count as a mismatch. If your provider shows a `redirect_uri_mismatch` error, see [troubleshooting](/docs/self-hosting/troubleshooting#sign-in-and-access).
