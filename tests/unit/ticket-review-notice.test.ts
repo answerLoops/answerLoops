@@ -79,4 +79,24 @@ describe('reviewNoticeFor', () => {
       }
     })
   })
+
+  describe('held because the answer used repository code', () => {
+    const REPO = 'This answer used code from your connected repositories, so it waits for review instead of being sent automatically. Nothing was sent to the customer. Approve and send the draft below, or reply manually.'
+
+    it('explains the hold when the channel had Automatic Deflections on', () => {
+      expect(
+        reviewNoticeFor({ sourcePlatform: 'slack', autoDeflected: false, heldReason: 'repo_grounded', sourceIntegration: { auto_deflect_enabled: 1 } })
+      ).toBe(REPO)
+    })
+
+    it('explains the hold for GitHub, which has no integration row', () => {
+      expect(reviewNoticeFor({ sourcePlatform: 'github', autoDeflected: false, heldReason: 'repo_grounded', sourceIntegration: null })).toBe(REPO)
+    })
+
+    it('says nothing once the answer was actually sent', () => {
+      expect(
+        reviewNoticeFor({ sourcePlatform: 'slack', autoDeflected: true, heldReason: 'repo_grounded', sourceIntegration: { auto_deflect_enabled: 1 } })
+      ).toBeNull()
+    })
+  })
 })

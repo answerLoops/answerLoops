@@ -411,6 +411,10 @@ Guidelines:
     // What the code tools return is evidence the draft may rest on, so it is
     // kept for the grading step alongside the knowledge-base answers.
     const evidence = createEvidenceCollector()
+    // Set when the draft looked anything up in the configured repositories.
+    // A reply that used repository code always waits for a person to approve
+    // it, even on a channel that sends automatic replies.
+    let usedRepository = false
     const tools = hasCodeSearch
       ? {
           searchCode: createTool({
@@ -421,6 +425,7 @@ Guidelines:
               repo: z.string().describe(`Repository in owner/repo format. Available: ${repoList}`),
             }),
             execute: async (input) => {
+              usedRepository = true
               const result = await searchCode(input.query, input.repo, orgId)
               evidence.recordSearch(input.repo, input.query, result)
               return result
@@ -435,6 +440,7 @@ Guidelines:
               ref: z.string().optional().describe('Branch name or commit SHA (default: main)'),
             }),
             execute: async (input) => {
+              usedRepository = true
               const result = await readFile(input.path, input.repo, orgId, input.ref)
               evidence.recordFile(input.repo, input.path, result)
               return result
@@ -447,7 +453,10 @@ Guidelines:
               path: z.string().describe('Directory path, e.g. src/components or empty string for root'),
               repo: z.string().describe(`Repository in owner/repo format. Available: ${repoList}`),
             }),
-            execute: async (input) => listFiles(input.path, input.repo, orgId),
+            execute: async (input) => {
+              usedRepository = true
+              return listFiles(input.path, input.repo, orgId)
+            },
           }),
         }
       : undefined
@@ -493,7 +502,10 @@ Guidelines:
     // so it always falls back to the platform-wide AUTO_DEFLECT_THRESHOLD.
     const threshold = integration?.confidence_threshold ?? AUTO_DEFLECT_THRESHOLD
     const meetsConfidenceBar = shouldAutoDeflect(assessment, threshold)
-    const wantsAutoDeflect = meetsConfidenceBar && autoDeflectEnabled
+    // Held for review: confident, and the channel would have sent it, but the
+    // draft used repository code.
+    const heldForRepository = meetsConfidenceBar && autoDeflectEnabled && usedRepository
+    const wantsAutoDeflect = meetsConfidenceBar && autoDeflectEnabled && !usedRepository
     const pct = Math.round(assessment.confidence * 100)
 
     const assessmentFields = {
@@ -502,7 +514,11 @@ Guidelines:
       answeredFully: assessment.answered_fully,
       reasoning: assessment.reasoning,
       model: ASSESS_MODEL,
-      heldReason: heldByCanary && meetsConfidenceBar ? ('canary_failing' as const) : null,
+      heldReason: heldByCanary && meetsConfidenceBar
+        ? ('canary_failing' as const)
+        : heldForRepository
+          ? ('repo_grounded' as const)
+          : null,
     }
 
     // Only the auto-deflect path counts against the plan's monthly limit, so
@@ -544,7 +560,9 @@ Guidelines:
         ? heldByCanary
           ? `Ready to send (${pct}%) — held while a canary question is failing — ticket #${orgTicketNumber}`
           : `Ready to send (${pct}%) — Automatic Deflections is off — ticket #${orgTicketNumber}`
-        : `Needs human review (${pct}%) — ticket #${orgTicketNumber}`
+        : heldForRepository
+          ? `Ready to send (${pct}%) — used repository code, so it waits for review — ticket #${orgTicketNumber}`
+          : `Needs human review (${pct}%) — ticket #${orgTicketNumber}`
       await createNotification('ai_draft_ready', notificationText, ticketId, orgId)
       await postNeedsHumanReview(
         ticketId,
@@ -567,7 +585,7 @@ Guidelines:
         undefined,
         replyToMessageId
       )
-      logger.info('routed to human review — draft held for approval, generic ack sent instead', { module: MOD, ticketId, confidence: pct, platform, escalated: !!escalationRoleId, heldByToggleOnly })
+      logger.info('routed to human review — draft held for approval, generic ack sent instead', { module: MOD, ticketId, confidence: pct, platform, escalated: !!escalationRoleId, heldByToggleOnly, heldForRepository })
     }
 
     // The draft was recorded as generated above and the reply (or the hold for
