@@ -575,6 +575,18 @@ After`}
       expect(container.querySelector('p code')).toHaveClass('bg-gray-100', 'font-mono')
       expect(container.querySelector('pre')).toHaveClass('overflow-x-auto', 'bg-gray-100')
     })
+
+    it('preserves the start attribute on ordered lists', () => {
+      const { container } = render(
+        <TicketContent
+          sourcePlatform={platform}
+          content={'3. Third step\n4. Fourth step'}
+        />
+      )
+
+      const ol = container.querySelector('ol')
+      expect(ol).toHaveAttribute('start', '3')
+    })
   })
 
   it('preserves GitHub single-newline collapsing (no <br>)', () => {
@@ -613,6 +625,22 @@ After`}
     expect(labels[1]).toHaveTextContent('Image from Discourse')
     expect(labels[2]).toHaveTextContent('Image from Discourse')
   })
+
+  it.each(['github', 'discord'] as const)(
+    'does not render Discourse upload:// placeholders for %s messages',
+    (platform) => {
+      const { container } = render(
+        <TicketContent
+          sourcePlatform={platform}
+          content="![image|690x388](upload://example.png)"
+        />
+      )
+
+      expect(container.querySelector('img')).toBeNull()
+      expect(screen.queryByTestId('blocked-image')).toBeNull()
+      expect(container.textContent).toContain('image|690x388')
+    }
+  )
 
   it('renders Discourse plain-text fallback content cleanly', () => {
     render(

@@ -17,9 +17,43 @@ function stripDiscourseImageSize(alt: string | undefined) {
   return (alt ?? '').replace(DISCOURSE_IMAGE_SIZE, '').trim()
 }
 
-function markdownUrlTransform(url: string, key: string) {
+function discourseUrlTransform(url: string, key: string) {
   if (key === 'src' && DISCOURSE_UPLOAD_URL.test(url)) return url
   return defaultUrlTransform(url)
+}
+
+function renderMarkdownImg(src: unknown, alt: string | undefined, allowDiscourseUploads: boolean) {
+  if (typeof src !== 'string') return <>{alt}</>
+  if (isTrustedImageUrl(src)) {
+    return (
+      <Image
+        src={src}
+        alt={alt ?? ''}
+        width={1200}
+        height={800}
+        unoptimized
+        className="block max-w-full h-auto rounded"
+      />
+    )
+  }
+  if (isSafeExternalUrl(src)) {
+    // A span, not a link: Markdown often wraps images in links (badges), and
+    // a link inside a link is invalid HTML. The full address is in the title.
+    return (
+      <span title={src} data-testid="blocked-image" className={BLOCKED_IMAGE_CLASS}>
+        {`Image from ${new URL(src).hostname}${alt ? `: ${alt}` : ''}`}
+      </span>
+    )
+  }
+  if (allowDiscourseUploads && DISCOURSE_UPLOAD_URL.test(src)) {
+    const label = stripDiscourseImageSize(alt)
+    return (
+      <span data-testid="blocked-image" className={BLOCKED_IMAGE_CLASS}>
+        {label ? `Image from Discourse: ${label}` : 'Image from Discourse'}
+      </span>
+    )
+  }
+  return <>{alt}</>
 }
 
 interface MdastNode {
@@ -68,7 +102,11 @@ const markdownComponents: Components = {
   h6: ({ children }) => <h6 className="mt-2 mb-1 text-xs font-medium text-gray-700">{children}</h6>,
   p: ({ children }) => <p className="my-2 leading-relaxed">{children}</p>,
   ul: ({ children }) => <ul className="my-2 list-disc pl-5 space-y-1">{children}</ul>,
-  ol: ({ children }) => <ol className="my-2 list-decimal pl-5 space-y-1">{children}</ol>,
+  ol: ({ start, children }) => (
+    <ol start={start} className="my-2 list-decimal pl-5 space-y-1">
+      {children}
+    </ol>
+  ),
   li: ({ children }) => <li className="leading-relaxed [&>p]:my-0 [&>ul]:my-1 [&>ol]:my-1">{children}</li>,
   blockquote: ({ children }) => (
     <blockquote className="my-2 border-l-2 border-gray-300 pl-3 text-gray-600">{children}</blockquote>
@@ -95,39 +133,7 @@ const markdownComponents: Components = {
 
   // Only GitHub-hosted images load inline. Other images are shown as a label,
   // so opening a ticket never makes the browser fetch an outside address.
-  img: ({ src, alt }) => {
-    if (typeof src !== 'string') return <>{alt}</>
-    if (isTrustedImageUrl(src)) {
-      return (
-        <Image
-          src={src}
-          alt={alt ?? ''}
-          width={1200}
-          height={800}
-          unoptimized
-          className="block max-w-full h-auto rounded"
-        />
-      )
-    }
-    if (isSafeExternalUrl(src)) {
-      // A span, not a link: Markdown often wraps images in links (badges), and
-      // a link inside a link is invalid HTML. The full address is in the title.
-      return (
-        <span title={src} data-testid="blocked-image" className={BLOCKED_IMAGE_CLASS}>
-          {`Image from ${new URL(src).hostname}${alt ? `: ${alt}` : ''}`}
-        </span>
-      )
-    }
-    if (DISCOURSE_UPLOAD_URL.test(src)) {
-      const label = stripDiscourseImageSize(alt)
-      return (
-        <span data-testid="blocked-image" className={BLOCKED_IMAGE_CLASS}>
-          {label ? `Image from Discourse: ${label}` : 'Image from Discourse'}
-        </span>
-      )
-    }
-    return <>{alt}</>
-  },
+  img: ({ src, alt }) => renderMarkdownImg(src, alt, false),
 
   pre: ({ children }) => (
     <pre className="my-2 max-w-full overflow-x-auto rounded bg-gray-100 p-2 font-mono text-xs text-gray-800 [&>code]:rounded-none [&>code]:bg-transparent [&>code]:p-0 [&>code]:break-normal">
@@ -136,13 +142,26 @@ const markdownComponents: Components = {
   ),
 }
 
-function Markdown({ text, preserveLineBreaks = false }: { text: string; preserveLineBreaks?: boolean }) {
+const discourseMarkdownComponents: Components = {
+  ...markdownComponents,
+  img: ({ src, alt }) => renderMarkdownImg(src, alt, true),
+}
+
+function Markdown({
+  text,
+  preserveLineBreaks = false,
+  allowDiscourseUploads = false,
+}: {
+  text: string
+  preserveLineBreaks?: boolean
+  allowDiscourseUploads?: boolean
+}) {
   return (
     <div className="text-sm text-gray-800 break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
       <ReactMarkdown
         remarkPlugins={preserveLineBreaks ? CHAT_REMARK_PLUGINS : GITHUB_REMARK_PLUGINS}
-        urlTransform={markdownUrlTransform}
-        components={markdownComponents}
+        urlTransform={allowDiscourseUploads ? discourseUrlTransform : undefined}
+        components={allowDiscourseUploads ? discourseMarkdownComponents : markdownComponents}
       >
         {text}
       </ReactMarkdown>
@@ -414,8 +433,10 @@ export function TicketContent({
       {text &&
         (sourcePlatform === 'github' ? (
           <GithubMarkdown text={text} />
-        ) : sourcePlatform === 'discord' || sourcePlatform === 'discourse' ? (
+        ) : sourcePlatform === 'discord' ? (
           <Markdown text={text} preserveLineBreaks />
+        ) : sourcePlatform === 'discourse' ? (
+          <Markdown text={text} preserveLineBreaks allowDiscourseUploads />
         ) : sourcePlatform === 'slack' ? (
           <SlackMrkdwn text={text} />
         ) : (
