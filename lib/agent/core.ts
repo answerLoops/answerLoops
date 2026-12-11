@@ -16,6 +16,8 @@ import { logger } from '@/lib/logger'
 import { countArticleUsage, newAnswerId, recordAnswerSources } from '@/lib/kb/usage'
 import { scheduleSourceSupport } from '@/lib/kb/support/runner'
 import { classifyQuestion, isNotKBAnswerable, notAnswerableReply } from '@/lib/ai/answerable'
+import { deferAfterResponse } from '@/lib/after-response'
+import { captureUnansweredQuestion } from '@/lib/kb/review-capture'
 import type { PriorAnswer, TicketStatus, Priority, TicketCategory } from '@/types'
 
 /**
@@ -414,8 +416,13 @@ export async function generateAnswerCore(
   // own. Never rejects (lib/ai/answerable.ts).
   const classified = classifyQuestion(question, orgId)
   let category: TicketCategory | null = null
+  // The question's embedding, kept so an unanswered question can be queued for
+  // review without embedding it a second time. Always set by the time the
+  // answer exists: a failed embedding throws out of the call before then.
+  let questionVector: number[] = []
   try {
     const vector = await embedText(question, orgId)
+    questionVector = vector
     const priorAnswers = await getKBContext(vector, ANSWER_CONTEXT_ARTICLES, orgId)
     category = await classified
     // Bug reports and feature requests are not answered from the knowledge
@@ -476,6 +483,24 @@ export async function generateAnswerCore(
   })
 
   const highConfidence = shouldAutoDeflect(assessment)
+
+  // No article covered the question, so queue it (never the caller's identity
+  // or key) for a person to turn into an article. The answer rides along only
+  // when the grader judged it a full answer; otherwise the reviewer writes one.
+  // Deferred until the response has gone out, so it cannot delay the caller.
+  if (groundingContext.length === 0) {
+    const embedding = questionVector
+    deferAfterResponse(() =>
+      captureUnansweredQuestion({
+        orgId,
+        source: 'agent_api',
+        question,
+        answer: assessment.answered_fully ? text : '',
+        confidence: assessment.confidence,
+        embedding,
+      })
+    )
+  }
 
   // The row was reserved as an attempt before the model ran. Promote it now
   // that confidence is known — only high-confidence calls bill as deflections,

@@ -6,7 +6,11 @@ import { recordArticleEvent } from './kb-events'
 import { contentHash } from '@/lib/kb/revision'
 
 export type ReviewStatus = 'pending' | 'approved' | 'rejected'
-export type ReviewSource = 'ticket' | 'widget'
+/**
+ * Where an unseen question was captured: a ticket channel, the website widget,
+ * Discord's /ask command, or the Agent API and MCP generate_answer tool.
+ */
+export type ReviewSource = 'ticket' | 'widget' | 'discord' | 'agent_api'
 
 export interface KBReviewItem {
   id: number
@@ -40,6 +44,13 @@ export const REVIEW_DUPLICATE_SIMILARITY = 0.85
 // Hard ceiling on unreviewed items per org. Public surfaces (the widget) feed
 // this queue, so it must not be able to grow without bound.
 export const MAX_PENDING_REVIEW_ITEMS = 500
+
+// Ceiling on unreviewed items first captured from the Agent API and MCP. Those
+// callers are automated and can ask far more often than people do, so they get
+// a share of the queue instead of all of it: once this many are pending, new
+// agent questions still merge into existing items but add no new rows, which
+// leaves room for gaps found by customers on the other channels.
+export const MAX_PENDING_AGENT_API_REVIEW_ITEMS = 100
 
 // Most times one item's occurrence count can rise in a single UTC day.
 export const MAX_DAILY_OCCURRENCE_INCREMENTS = 20
@@ -106,7 +117,8 @@ export async function getReviewItem(id: number, orgId: number): Promise<KBReview
  * Records an unseen question. Folds into an existing pending or rejected item
  * when the question is a near-duplicate (a rejected gap stays rejected — the
  * count just keeps rising so it is visible if people keep asking). Returns
- * what happened ('exists' when this ticket was already captured), or 'full' when the org's pending queue is at its ceiling.
+ * what happened ('exists' when this ticket was already captured), or 'full' when the org's pending queue
+ * (or, for an 'agent_api' question, that source's share of it) is at its ceiling.
  */
 export async function recordReviewItem(
   input: {
@@ -171,6 +183,11 @@ export async function recordReviewItem(
 
   // The queue-size check and the insert are one statement, run under a per-org
   // lock, so concurrent captures keep the queue within its limit.
+  // Agent API and MCP questions also count against their own, smaller share.
+  const sourceCeiling =
+    input.source === 'agent_api'
+      ? sql`AND (SELECT COUNT(*) FROM kb_review_items WHERE org_id = ${orgId} AND status = 'pending' AND source = 'agent_api') < ${MAX_PENDING_AGENT_API_REVIEW_ITEMS}`
+      : sql``
   const inserted = await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${REVIEW_INSERT_LOCK_KEY}, ${orgId})`)
     const rows = (await tx.execute(sql`
@@ -180,6 +197,7 @@ export async function recordReviewItem(
              (SELECT embedding_model_in_use FROM orgs WHERE id = ${orgId}),
              ${input.confidence ?? null}
       WHERE (SELECT COUNT(*) FROM kb_review_items WHERE org_id = ${orgId} AND status = 'pending') < ${MAX_PENDING_REVIEW_ITEMS}
+        ${sourceCeiling}
       RETURNING id
     `)) as unknown as { id: number }[]
     return rows.length > 0

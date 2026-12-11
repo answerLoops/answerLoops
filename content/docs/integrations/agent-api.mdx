@@ -186,11 +186,13 @@ curl -X POST -H "Authorization: Bearer al_live_..." -H "Content-Type: applicatio
 
 `question` is required (max 2000 characters). Two limits apply before anything is generated: the organization's monthly AI reply allowance (which only high-confidence generations count against — the same standard a ticket has to clear to be answered automatically on any other channel), and a ceiling on total `generate_answer` calls per month at 5× that allowance, which counts every call regardless of confidence. Hitting either returns `429` with a message naming which one.
 
+When no knowledge-base article matches the question, it is added to the [Review queue](/docs/product/knowledge-base#review-queue) (Pro and above) so your team can approve an answer for next time. The question is stored without the API key or anything that identifies the caller, and it is added after the response is sent, so it never slows the call.
+
 ```json
 { "answer": "...", "confidence": 91, "answered_fully": true, "high_confidence": true, "category": "how_to" }
 ```
 
-Every question is first classified the same way a ticket is: `bug`, `feature_request`, `documentation`, `how_to` or `general_question`, returned as `category`. A bug report or a feature request is not answered from the knowledge base, because the fix or feature may not exist yet and a confident answer would mislead. For those, `answer` says the team needs to follow up, `confidence` is `0` and `high_confidence` is `false`. The call counts toward the monthly `generate_answer` call limit but never as an AI reply. Branch on `category` to hand these to a person, for example with `POST /api/v1/agent/tickets`. `category` is `null` if the question could not be classified, and the question is then answered as usual.
+Every question is first classified the same way a ticket is: `bug`, `feature_request`, `documentation`, `how_to` or `general_question`, returned as `category`. A bug report or a feature request is not answered from the knowledge base, because the fix or feature may not exist yet and a confident answer would mislead. For those, `answer` says the team needs to follow up, `confidence` is `0` and `high_confidence` is `false`. The call counts toward the monthly `generate_answer` call limit but never as an AI reply, and the question is not added to the Review queue. Branch on `category` to hand these to a person, for example with `POST /api/v1/agent/tickets`. `category` is `null` if the question could not be classified, and the question is then answered as usual.
 
 ## Errors
 

@@ -24,6 +24,7 @@ const h = vi.hoisted(() => {
     recordAnswerSources: vi.fn(),
     scheduleSourceSupport: vi.fn(),
     assessAnswer: vi.fn(),
+    captureUnanswered: vi.fn(),
     logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
   }
 })
@@ -52,6 +53,7 @@ beforeEach(() => {
   h.recordAnswerSources.mockResolvedValue(undefined)
   h.assessAnswer.mockResolvedValue({ confidence: 0.95, answered_fully: true, reasoning: 'ok' })
   h.generate.mockResolvedValue({ text: 'Use Settings, then Security.' })
+  h.captureUnanswered.mockResolvedValue(undefined)
 
   vi.doMock('@/lib/ai/triage', () => ({ triageMessage: h.triage }))
   vi.doMock('@mastra/core/agent', () => ({ Agent: class { generate = h.generate } }))
@@ -81,6 +83,9 @@ beforeEach(() => {
     assessAnswer: h.assessAnswer,
   }))
   vi.doMock('@/lib/logger', () => ({ logger: h.logger }))
+  // Run deferred work straight away so the review-queue capture is observable.
+  vi.doMock('@/lib/after-response', () => ({ deferAfterResponse: (task: () => Promise<void>) => { void task() } }))
+  vi.doMock('@/lib/kb/review-capture', () => ({ captureUnansweredQuestion: h.captureUnanswered }))
   // Discord /ask gates
   vi.doMock('@/lib/ratelimit', () => ({ rateLimitShared: async () => ({ ok: true }) }))
   vi.doMock('@/lib/billing/entitlements-server', () => ({ orgHasFeature: async () => true, orgRateLimitPerMinute: async () => 100 }))
@@ -210,6 +215,37 @@ describe('Discord /ask declines bug reports and feature requests', () => {
     expect(h.generate).toHaveBeenCalledTimes(1)
     expect(h.commitDeflection).toHaveBeenCalledTimes(1)
     expect(h.recordAnswerSources).toHaveBeenCalledWith(expect.objectContaining({ surface: 'discord', outcome: 'generated' }))
+  })
+})
+
+describe('declined questions stay out of the review queue', () => {
+  // With no matching article, an answered question is queued for review. A
+  // declined bug report is not a knowledge-base gap, so it must not be.
+  beforeEach(() => {
+    h.getKBContext.mockResolvedValue([])
+    h.searchArticles.mockResolvedValue([])
+  })
+
+  it('generate_answer queues an unmatched how_to question but not a bug report', async () => {
+    h.triage.mockResolvedValue(triageResult('how_to'))
+    await generateAnswer('How do I reset my password?')
+    expect(h.captureUnanswered).toHaveBeenCalledWith(expect.objectContaining({ orgId: 7, source: 'agent_api' }))
+
+    h.captureUnanswered.mockClear()
+    h.triage.mockResolvedValue(triageResult('bug'))
+    await generateAnswer()
+    expect(h.captureUnanswered).not.toHaveBeenCalled()
+  })
+
+  it('Discord /ask queues an unmatched how_to question but not a feature request', async () => {
+    h.triage.mockResolvedValue(triageResult('how_to'))
+    await askDiscord('How do I reset my password?')
+    expect(h.captureUnanswered).toHaveBeenCalledWith(expect.objectContaining({ orgId: 7, source: 'discord' }))
+
+    h.captureUnanswered.mockClear()
+    h.triage.mockResolvedValue(triageResult('feature_request'))
+    await askDiscord('Please add dark mode')
+    expect(h.captureUnanswered).not.toHaveBeenCalled()
   })
 })
 

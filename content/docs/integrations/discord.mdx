@@ -158,7 +158,9 @@ answerLoops supports two slash commands in connected servers:
 
 The commands work only inside a server, not in direct messages with the bot. Each one runs for the answerLoops account that server is connected to: it searches that account's knowledge base and counts toward that account's monthly AI replies. In a server that isn't connected to an account, the bot replies privately that answerLoops isn't set up there yet.
 
-`/ask` classifies each question first, the same way a ticket is classified. A bug report or a feature request gets no generated answer, because the fix or feature may not exist yet. Instead the bot says it sounds like a bug report or feature request and asks the member to share the details with the team. These replies don't count toward your monthly AI replies.
+`/ask` classifies each question first, the same way a ticket is classified. A bug report or a feature request gets no generated answer, because the fix or feature may not exist yet. Instead the bot says it sounds like a bug report or feature request and asks the member to share the details with the team. These replies don't count toward your monthly AI replies and aren't added to the Review queue.
+
+When `/ask` finds no matching article, the question and the answer it posted are added to the [Review queue](/docs/product/knowledge-base#review-queue) (Pro and above), without the name of the member who asked, so your team can approve a proper answer for next time.
 
 Slash commands require `DISCORD_APPLICATION_ID` to be set on the bot service. The bot registers them itself when it starts, so after setting it, restart the bot.
 
