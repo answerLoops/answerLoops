@@ -1,6 +1,6 @@
 import Image from 'next/image'
 import type { ReactNode } from 'react'
-import ReactMarkdown, { type Components } from 'react-markdown'
+import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { parseAttachmentLines } from '@/lib/slack/attachment-lines'
 import { splitEmailQuote } from '@/lib/tickets/email-quote'
@@ -8,9 +8,77 @@ import { isTrustedImageUrl } from '@/lib/tickets/image-hosts'
 import { isSafeExternalUrl } from '@/lib/url/safe-external'
 import type { SourcePlatform } from '@/types'
 
+const BLOCKED_IMAGE_CLASS =
+  'inline-block rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-xs text-gray-600 break-all'
+const DISCOURSE_UPLOAD_URL = /^upload:\/\/\S+$/i
+const DISCOURSE_IMAGE_SIZE = /\|\d+x\d+(?:,\s*\d+%)?$/
+
+function stripDiscourseImageSize(alt: string | undefined) {
+  return (alt ?? '').replace(DISCOURSE_IMAGE_SIZE, '').trim()
+}
+
+function markdownUrlTransform(url: string, key: string) {
+  if (key === 'src' && DISCOURSE_UPLOAD_URL.test(url)) return url
+  return defaultUrlTransform(url)
+}
+
+interface MdastNode {
+  type: string
+  value?: string
+  children?: MdastNode[]
+}
+
+function transformLineBreaks(node: MdastNode) {
+  if (!node.children) return
+  const nextChildren: MdastNode[] = []
+  for (const child of node.children) {
+    if (child.type === 'text' && typeof child.value === 'string' && /[\r\n]/.test(child.value)) {
+      const parts = child.value.split(/\r\n|\r|\n/)
+      parts.forEach((part, index) => {
+        if (index > 0) nextChildren.push({ type: 'break' })
+        if (part.length > 0) nextChildren.push({ type: 'text', value: part })
+      })
+    } else {
+      transformLineBreaks(child)
+      nextChildren.push(child)
+    }
+  }
+  node.children = nextChildren
+}
+
+// Discord and Discourse treat single newlines as hard line breaks, whereas
+// CommonMark collapses them into spaces.
+function remarkSingleLineBreaks() {
+  return (tree: MdastNode) => {
+    transformLineBreaks(tree)
+  }
+}
+
+const GITHUB_REMARK_PLUGINS = [remarkGfm]
+const CHAT_REMARK_PLUGINS = [remarkGfm, remarkSingleLineBreaks]
+
 // Keep Markdown renderers outside TicketContent to avoid recreating
 // component definitions on every render.
 const markdownComponents: Components = {
+  h1: ({ children }) => <h1 className="mt-3 mb-1.5 text-lg font-semibold text-gray-900">{children}</h1>,
+  h2: ({ children }) => <h2 className="mt-3 mb-1.5 text-base font-semibold text-gray-900">{children}</h2>,
+  h3: ({ children }) => <h3 className="mt-2.5 mb-1 text-sm font-semibold text-gray-900">{children}</h3>,
+  h4: ({ children }) => <h4 className="mt-2 mb-1 text-sm font-medium text-gray-900">{children}</h4>,
+  h5: ({ children }) => <h5 className="mt-2 mb-1 text-xs font-semibold text-gray-900">{children}</h5>,
+  h6: ({ children }) => <h6 className="mt-2 mb-1 text-xs font-medium text-gray-700">{children}</h6>,
+  p: ({ children }) => <p className="my-2 leading-relaxed">{children}</p>,
+  ul: ({ children }) => <ul className="my-2 list-disc pl-5 space-y-1">{children}</ul>,
+  ol: ({ children }) => <ol className="my-2 list-decimal pl-5 space-y-1">{children}</ol>,
+  li: ({ children }) => <li className="leading-relaxed [&>p]:my-0 [&>ul]:my-1 [&>ol]:my-1">{children}</li>,
+  blockquote: ({ children }) => (
+    <blockquote className="my-2 border-l-2 border-gray-300 pl-3 text-gray-600">{children}</blockquote>
+  ),
+  code: ({ children }) => (
+    <code className="break-all rounded bg-gray-100 px-1 py-0.5 font-mono text-xs text-gray-800">
+      {children}
+    </code>
+  ),
+
   a: ({ href, children }) =>
     isSafeExternalUrl(href) ? (
       <a
@@ -45,12 +113,16 @@ const markdownComponents: Components = {
       // A span, not a link: Markdown often wraps images in links (badges), and
       // a link inside a link is invalid HTML. The full address is in the title.
       return (
-        <span
-          title={src}
-          data-testid="blocked-image"
-          className="inline-block rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-xs text-gray-600 break-all"
-        >
+        <span title={src} data-testid="blocked-image" className={BLOCKED_IMAGE_CLASS}>
           {`Image from ${new URL(src).hostname}${alt ? `: ${alt}` : ''}`}
+        </span>
+      )
+    }
+    if (DISCOURSE_UPLOAD_URL.test(src)) {
+      const label = stripDiscourseImageSize(alt)
+      return (
+        <span data-testid="blocked-image" className={BLOCKED_IMAGE_CLASS}>
+          {label ? `Image from Discourse: ${label}` : 'Image from Discourse'}
         </span>
       )
     }
@@ -58,16 +130,20 @@ const markdownComponents: Components = {
   },
 
   pre: ({ children }) => (
-    <pre className="max-w-full overflow-x-auto">
+    <pre className="my-2 max-w-full overflow-x-auto rounded bg-gray-100 p-2 font-mono text-xs text-gray-800 [&>code]:rounded-none [&>code]:bg-transparent [&>code]:p-0 [&>code]:break-normal">
       {children}
     </pre>
   ),
 }
 
-function Markdown({ text }: { text: string }) {
+function Markdown({ text, preserveLineBreaks = false }: { text: string; preserveLineBreaks?: boolean }) {
   return (
     <div className="text-sm text-gray-800 break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+      <ReactMarkdown
+        remarkPlugins={preserveLineBreaks ? CHAT_REMARK_PLUGINS : GITHUB_REMARK_PLUGINS}
+        urlTransform={markdownUrlTransform}
+        components={markdownComponents}
+      >
         {text}
       </ReactMarkdown>
     </div>
@@ -339,7 +415,7 @@ export function TicketContent({
         (sourcePlatform === 'github' ? (
           <GithubMarkdown text={text} />
         ) : sourcePlatform === 'discord' || sourcePlatform === 'discourse' ? (
-          <Markdown text={text} />
+          <Markdown text={text} preserveLineBreaks />
         ) : sourcePlatform === 'slack' ? (
           <SlackMrkdwn text={text} />
         ) : (

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { TicketContent } from '@/components/tickets/ticket-content'
+import { TicketThread } from '@/components/tickets/ticket-thread'
 
 afterEach(cleanup)
 
@@ -494,6 +495,123 @@ After`}
       expect(screen.queryByTestId('quoted-email')).toBeNull()
       expect(screen.getByText('Here is my reply.')).toBeInTheDocument()
     })
+
+    it('preserves single newlines as <br> without altering fenced code, lists, or paragraphs', () => {
+      const { container } = render(
+        <TicketContent
+          sourcePlatform={platform}
+          content={[
+            'Hi team,',
+            'I tried restarting.',
+            'Still broken.',
+            '',
+            '- First item',
+            '- Second item',
+            '',
+            '```ts',
+            'const a = 1',
+            'const b = 2',
+            '```',
+          ].join('\n')}
+        />
+      )
+
+      const firstParagraph = container.querySelector('p')
+      expect(firstParagraph?.querySelectorAll('br')).toHaveLength(2)
+      expect(container.querySelectorAll('ul > li')).toHaveLength(2)
+      const pre = container.querySelector('pre')
+      expect(pre?.querySelectorAll('br')).toHaveLength(0)
+      expect(pre?.textContent).toBe('const a = 1\nconst b = 2\n')
+    })
+
+    it('preserves single newlines in ticket replies', () => {
+      const { container } = render(
+        <TicketThread
+          sourcePlatform={platform}
+          replies={[
+            {
+              id: 1,
+              ticket_id: 1,
+              staff_name: 'Support',
+              content: 'Line one\nLine two',
+              discord_msg_id: null,
+              author_role: 'staff',
+              source_message_id: null,
+              created_at: '2026-12-11T10:00:00.000Z',
+            },
+          ]}
+        />
+      )
+
+      expect(container.querySelectorAll('p br')).toHaveLength(1)
+    })
+
+    it('applies list, heading, blockquote, and code styling classes', () => {
+      const { container } = render(
+        <TicketContent
+          sourcePlatform={platform}
+          content={[
+            '# Title',
+            '',
+            '> Quoted note',
+            '',
+            '- Bullet',
+            '',
+            '1. Numbered',
+            '',
+            'Inline `x` and:',
+            '',
+            '```',
+            'block()',
+            '```',
+          ].join('\n')}
+        />
+      )
+
+      expect(container.querySelector('h1')).toHaveClass('text-lg', 'font-semibold')
+      expect(container.querySelector('blockquote')).toHaveClass('border-l-2', 'pl-3')
+      expect(container.querySelector('ul')).toHaveClass('list-disc', 'pl-5')
+      expect(container.querySelector('ol')).toHaveClass('list-decimal', 'pl-5')
+      expect(container.querySelector('p code')).toHaveClass('bg-gray-100', 'font-mono')
+      expect(container.querySelector('pre')).toHaveClass('overflow-x-auto', 'bg-gray-100')
+    })
+  })
+
+  it('preserves GitHub single-newline collapsing (no <br>)', () => {
+    const { container } = render(
+      <TicketContent
+        sourcePlatform="github"
+        content={'Hi team,\nI tried restarting.\nStill broken.'}
+      />
+    )
+
+    expect(container.querySelectorAll('p br')).toHaveLength(0)
+  })
+
+  it('renders Discourse upload:// images as placeholders without the dimension suffix', () => {
+    const { container } = render(
+      <TicketContent
+        sourcePlatform="discourse"
+        content={[
+          '![image|690x388](upload://example.png)',
+          '',
+          '![|690x388](upload://empty-alt.png)',
+          '',
+          '![](upload://no-alt.png)',
+          '',
+          '[Not a link](upload://example.png)',
+        ].join('\n')}
+      />
+    )
+
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('a')).toBeNull()
+    const labels = screen.getAllByTestId('blocked-image')
+    expect(labels).toHaveLength(3)
+    expect(labels[0]).toHaveTextContent('Image from Discourse: image')
+    expect(labels[0]).not.toHaveTextContent('690x388')
+    expect(labels[1]).toHaveTextContent('Image from Discourse')
+    expect(labels[2]).toHaveTextContent('Image from Discourse')
   })
 
   it('renders Discourse plain-text fallback content cleanly', () => {
