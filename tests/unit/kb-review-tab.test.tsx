@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { KBReviewItem } from '@/lib/db/queries/kb-review'
 
@@ -291,6 +291,91 @@ describe('ReviewTab', () => {
     await renderTab()
     await screen.findByRole('tablist')
     expect(screen.queryByText(/only workspace owners and admins/i)).toBeNull()
+  })
+})
+
+describe('ReviewTab sources', () => {
+  const LABELS = {
+    ticket: 'Support ticket',
+    widget: 'AI Chat',
+    discord: 'Discord /ask',
+    agent_api: 'Agent API / MCP',
+  } as const
+  const BADGES = {
+    widget: 'Unverified visitor-supplied text',
+    discord: 'Unverified text from a Discord member',
+    agent_api: 'Unverified text from an API caller',
+  } as const
+  const sources = Object.keys(LABELS) as (keyof typeof LABELS)[]
+  const card = (label: string) => screen.getByText(label).closest('li') as HTMLElement
+
+  function queueAllSources() {
+    queue(sources.map((source, i) => item({ id: i + 1, source, question: `Question from ${source}` })))
+  }
+
+  it('labels each of the four sources exactly once', async () => {
+    queueAllSources()
+    await renderTab()
+    await screen.findByDisplayValue('Question from agent_api')
+    for (const label of Object.values(LABELS)) {
+      expect(screen.getAllByText(label)).toHaveLength(1)
+    }
+  })
+
+  it('gives each untrusted source its own badge and the ticket item none', async () => {
+    queueAllSources()
+    await renderTab()
+    await screen.findByDisplayValue('Question from agent_api')
+    for (const [source, badge] of Object.entries(BADGES)) {
+      const li = card(LABELS[source as keyof typeof BADGES])
+      expect(within(li).getByDisplayValue(`Question from ${source}`)).toBeTruthy()
+      // Its own badge, and none of the other sources' badges.
+      for (const other of Object.values(BADGES)) {
+        if (other === badge) expect(within(li).getByText(badge)).toBeTruthy()
+        else expect(within(li).queryByText(other)).toBeNull()
+      }
+    }
+    const ticket = card(LABELS.ticket)
+    expect(within(ticket).getByDisplayValue('Question from ticket')).toBeTruthy()
+    for (const badge of Object.values(BADGES)) {
+      expect(within(ticket).queryByText(badge)).toBeNull()
+    }
+  })
+
+  it.each(['discord', 'agent_api'] as const)(
+    'flags an unanswered %s item, then approves it once an answer is written',
+    async (source) => {
+      const user = userEvent.setup()
+      queue([item({ source, answer: '' })])
+      await renderTab()
+      const li = (await screen.findByText(LABELS[source])).closest('li') as HTMLElement
+      expect(within(li).getByText('No usable answer — write one')).toBeTruthy()
+      const approve = within(li).getByRole('button', { name: /approve and add/i }) as HTMLButtonElement
+      expect(approve.disabled).toBe(true)
+      await user.type(within(li).getByLabelText(/^answer/i), 'We ship to Canada.')
+      await user.click(approve)
+      await waitFor(() => {
+        const patch = h.fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')
+        expect(patch?.[0]).toBe('/api/kb/review/1')
+        expect(JSON.parse(patch?.[1].body)).toEqual({
+          action: 'approve',
+          question: 'Do you ship to Canada?',
+          answer: 'We ship to Canada.',
+        })
+      })
+    }
+  )
+
+  it.each(['discord', 'agent_api'] as const)('rejects a %s item without sending any text', async (source) => {
+    const user = userEvent.setup()
+    queue([item({ source, answer: '' })])
+    await renderTab()
+    await screen.findByText(LABELS[source])
+    await user.click(screen.getByRole('button', { name: 'Reject' }))
+    await waitFor(() => {
+      const patch = h.fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')
+      expect(JSON.parse(patch?.[1].body)).toEqual({ action: 'reject' })
+    })
   })
 })
 
