@@ -13,6 +13,7 @@ import { logger } from '@/lib/logger'
 import { countArticleUsage, newAnswerId, recordAnswerSources } from '@/lib/kb/usage'
 import { referenceMessage } from '@/lib/ai/reference-block'
 import { scheduleSourceSupport, type SupportContextEntry } from '@/lib/kb/support/runner'
+import { classifyQuestion, isNotKBAnswerable, notAnswerableReply } from '@/lib/ai/answerable'
 
 const MOD = 'api/slash/ask'
 const RATE_LIMIT_WINDOW_MS = 60_000
@@ -58,6 +59,10 @@ export async function POST(request: Request) {
   // One id for this generation, so a repeat records the answer once.
   const answerId = newAnswerId()
 
+  // Classified alongside the knowledge-base search, so it adds no wait of its
+  // own. Never rejects (lib/ai/answerable.ts).
+  const classified = classifyQuestion(question, orgId)
+
   // Embed question → KB semantic search for context
   let kbMessages: ReturnType<typeof referenceMessage>[] = []
   let kbArticleIds: { articleId: number }[] = []
@@ -78,6 +83,16 @@ export async function POST(request: Request) {
     }
   } catch {
     // KB context is best-effort — answer without it if embedding fails
+  }
+
+  // Bug reports and feature requests are not answered from the knowledge base,
+  // matching the ticket pipeline: the fix or feature may not exist yet, so a
+  // confident answer would mislead. Nothing is generated, so nothing is billed
+  // as an AI reply and no answer is recorded.
+  const category = await classified
+  if (isNotKBAnswerable(category)) {
+    logger.info('slash /ask declined a bug report or feature request', { module: MOD, orgId, category })
+    return Response.json({ answer: notAnswerableReply(category, 'discord') })
   }
 
   try {

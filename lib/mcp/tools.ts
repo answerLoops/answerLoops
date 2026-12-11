@@ -113,7 +113,7 @@ async function createTicketTool(orgId: number, args: Record<string, unknown>): P
 
 const generateAnswerDef: McpToolDefinition = {
   name: 'generate_answer',
-  description: "Generate a grounded answer to a question using the organization's knowledge base, without opening a ticket. Returns the answer plus a confidence score. Counts against the org's monthly AI reply limit — if the limit is reached, returns an error instead of generating for free.",
+  description: "Generate a grounded answer to a question using the organization's knowledge base, without opening a ticket. Returns the answer plus a confidence score and the question's category. Bug reports and feature requests (category 'bug' or 'feature_request') are not answered from the knowledge base: the answer says the team needs to follow up, so use create_ticket for those. Counts against the org's monthly AI reply limit — if the limit is reached, returns an error instead of generating for free.",
   inputSchema: {
     type: 'object',
     properties: {

@@ -401,6 +401,12 @@ export function buildAgentOpenApiSpec(origin = 'https://answerloops.com') {
                       confidence: { type: 'integer' },
                       answered_fully: { type: 'boolean' },
                       high_confidence: { type: 'boolean' },
+                      category: {
+                        type: ['string', 'null'],
+                        enum: ['bug', 'feature_request', 'documentation', 'how_to', 'general_question', null],
+                        description:
+                          'What kind of message the question is. For `bug` and `feature_request` no answer is generated: `answer` explains that the team needs to follow up and `high_confidence` is false. Null when the question could not be classified.',
+                      },
                     },
                   },
                 },

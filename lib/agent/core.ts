@@ -15,6 +15,7 @@ import { reserveGeneration, commitDeflection } from '@/lib/billing/usage'
 import { logger } from '@/lib/logger'
 import { countArticleUsage, newAnswerId, recordAnswerSources } from '@/lib/kb/usage'
 import { scheduleSourceSupport } from '@/lib/kb/support/runner'
+import { classifyQuestion, isNotKBAnswerable, notAnswerableReply } from '@/lib/ai/answerable'
 import type { PriorAnswer, TicketStatus, Priority, TicketCategory } from '@/types'
 
 /**
@@ -350,6 +351,13 @@ interface GenerateAnswerResult {
   confidence: number
   answered_fully: boolean
   high_confidence: boolean
+  /**
+   * What kind of message the question is, from the same triage step tickets
+   * get; null when classification failed. For 'bug' and 'feature_request' no
+   * answer is generated, so a caller can branch on it (for example by opening a
+   * ticket with create_ticket).
+   */
+  category: TicketCategory | null
 }
 
 export async function generateAnswerCore(
@@ -402,9 +410,28 @@ export async function generateAnswerCore(
   let gradingSources: { question: string; answer: string }[] = []
   // One id for this generation, so a repeat records the answer once.
   const answerId = newAnswerId()
+  // Classified alongside the knowledge-base search, so it adds no wait of its
+  // own. Never rejects (lib/ai/answerable.ts).
+  const classified = classifyQuestion(question, orgId)
+  let category: TicketCategory | null = null
   try {
     const vector = await embedText(question, orgId)
     const priorAnswers = await getKBContext(vector, ANSWER_CONTEXT_ARTICLES, orgId)
+    category = await classified
+    // Bug reports and feature requests are not answered from the knowledge
+    // base, matching the ticket pipeline: the fix or feature may not exist
+    // yet, so a confident answer would mislead. Nothing is generated, so no
+    // answer is recorded and the call stays an unbilled attempt.
+    if (isNotKBAnswerable(category)) {
+      logger.info('generate_answer declined a bug report or feature request', { module: MOD, orgId, keyId, category })
+      return ok({
+        answer: notAnswerableReply(category, 'agent_api'),
+        confidence: 0,
+        answered_fully: false,
+        high_confidence: false,
+        category,
+      })
+    }
     groundingContext = priorAnswers
     gradingSources = priorAnswers.map((p) => ({ question: p.summary, answer: p.answer }))
     // Knowledge base text goes in a user message ahead of the question, never
@@ -478,5 +505,6 @@ export async function generateAnswerCore(
     confidence: Math.round(assessment.confidence * 100),
     answered_fully: assessment.answered_fully,
     high_confidence: highConfidence,
+    category,
   })
 }
