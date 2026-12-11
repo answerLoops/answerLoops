@@ -56,6 +56,12 @@ const markdownComponents: Components = {
     }
     return <>{alt}</>
   },
+
+  pre: ({ children }) => (
+    <pre className="max-w-full overflow-x-auto">
+      {children}
+    </pre>
+  ),
 }
 
 function Markdown({ text }: { text: string }) {
@@ -314,7 +320,8 @@ function SlackMrkdwn({ text }: { text: string }) {
 }
 
 // Renders ticket/reply content, turning any [Attachment: name] — url
-// lines into clickable links. GitHub messages additionally support safe Markdown.
+// lines into clickable links. GitHub, Discord, and Discourse messages
+// additionally support safe Markdown; Slack uses its own mrkdwn formatter.
 export function TicketContent({
   content,
   className,
@@ -331,6 +338,8 @@ export function TicketContent({
       {text &&
         (sourcePlatform === 'github' ? (
           <GithubMarkdown text={text} />
+        ) : sourcePlatform === 'discord' || sourcePlatform === 'discourse' ? (
+          <Markdown text={text} />
         ) : sourcePlatform === 'slack' ? (
           <SlackMrkdwn text={text} />
         ) : (

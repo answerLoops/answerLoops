@@ -390,6 +390,123 @@ After`}
     expect(container.querySelector('img')).toBeNull()
   })
 
+  describe.each(['discord', 'discourse'] as const)('%s Markdown rendering', (platform) => {
+    it('renders headings, lists, emphasis, inline code, and fenced code blocks', () => {
+      const { container } = render(
+        <TicketContent
+          sourcePlatform={platform}
+          content={[
+            '## Connection issue',
+            '',
+            '**Bold text** and *italic text*',
+            '',
+            '- First step',
+            '- Second step',
+            '',
+            'Run `pnpm test` or:',
+            '',
+            '```ts',
+            'const ok = true',
+            '```',
+          ].join('\n')}
+        />
+      )
+
+      expect(screen.getByRole('heading', { name: 'Connection issue' })).toBeInTheDocument()
+      expect(screen.getByText('Bold text').tagName).toBe('STRONG')
+      expect(screen.getByText('italic text').tagName).toBe('EM')
+      expect(screen.getByText('First step')).toBeInTheDocument()
+      expect(screen.getByText('Second step')).toBeInTheDocument()
+      expect(screen.getByText('pnpm test').tagName).toBe('CODE')
+      const preCode = container.querySelector('pre code')
+      expect(preCode).not.toBeNull()
+      expect(preCode?.textContent).toContain('const ok = true')
+    })
+
+    it('renders safe external links in a new tab with safe rel attributes', () => {
+      render(
+        <TicketContent
+          sourcePlatform={platform}
+          content="[Read the guide](https://example.com/guide)"
+        />
+      )
+
+      const link = screen.getByRole('link', { name: 'Read the guide' })
+      expect(link).toHaveAttribute('href', 'https://example.com/guide')
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    })
+
+    it('does not render raw HTML as executable elements', () => {
+      const { container } = render(
+        <TicketContent
+          sourcePlatform={platform}
+          content={'<script>alert("unsafe")</script>\n<img src=x onerror=alert(1) />'}
+        />
+      )
+
+      expect(container.querySelector('script')).toBeNull()
+      expect(container.querySelector('img')).toBeNull()
+      expect(container.textContent).toContain('<script>')
+    })
+
+    it('does not render unsafe link or image URLs as clickable links or images', () => {
+      const { container } = render(
+        <TicketContent
+          sourcePlatform={platform}
+          content={'[Unsafe link](javascript:alert%281%29)\n\n![Unsafe image](javascript:alert%281%29)'}
+        />
+      )
+
+      expect(screen.queryByRole('link', { name: 'Unsafe link' })).not.toBeInTheDocument()
+      expect(screen.getByText('Unsafe link')).toBeInTheDocument()
+      expect(container.querySelector('img')).toBeNull()
+    })
+
+    it('preserves attachment links alongside formatted Markdown', () => {
+      render(
+        <TicketContent
+          sourcePlatform={platform}
+          content={'**See log**\n[Attachment: debug.log] — https://acme.slack.com/files/debug.log'}
+        />
+      )
+
+      expect(screen.getByText('See log').tagName).toBe('STRONG')
+      const link = screen.getByRole('link', { name: /debug\.log/ })
+      expect(link).toHaveAttribute('href', 'https://acme.slack.com/files/debug.log')
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    })
+
+    it('does not apply GitHub email quote splitting', () => {
+      render(
+        <TicketContent
+          sourcePlatform={platform}
+          content={[
+            'Here is my reply.',
+            '',
+            'On Mon, Nov 23, 2026 at 3:51 PM Someone <a@b.c> wrote:',
+            '> quoted line',
+          ].join('\n')}
+        />
+      )
+
+      expect(screen.queryByTestId('quoted-email')).toBeNull()
+      expect(screen.getByText('Here is my reply.')).toBeInTheDocument()
+    })
+  })
+
+  it('renders Discourse plain-text fallback content cleanly', () => {
+    render(
+      <TicketContent
+        sourcePlatform="discourse"
+        content="Unable to sign in after updating the client."
+      />
+    )
+
+    expect(screen.getByText('Unable to sign in after updating the client.')).toBeInTheDocument()
+  })
+
   describe('attachment lines', () => {
     it('links an attachment with an https address in a new tab', () => {
       render(<TicketContent content={'[Attachment: report.pdf] — https://acme.slack.com/files/report.pdf'} />)
