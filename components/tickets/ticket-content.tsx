@@ -1,6 +1,6 @@
 import Image from 'next/image'
-import type { ReactNode } from 'react'
-import ReactMarkdown, { type Components } from 'react-markdown'
+import type { ComponentProps, ReactNode } from 'react'
+import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { parseAttachmentLines } from '@/lib/slack/attachment-lines'
 import { splitEmailQuote } from '@/lib/tickets/email-quote'
@@ -8,9 +8,116 @@ import { isTrustedImageUrl } from '@/lib/tickets/image-hosts'
 import { isSafeExternalUrl } from '@/lib/url/safe-external'
 import type { SourcePlatform } from '@/types'
 
+const BLOCKED_IMAGE_CLASS =
+  'inline-block rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-xs text-gray-600 break-all'
+const DISCOURSE_UPLOAD_URL = /^upload:\/\/\S+$/i
+const DISCOURSE_IMAGE_SIZE = /\|\d+x\d+(?:,\s*\d+%)?$/
+
+function stripDiscourseImageSize(alt = '') {
+  return alt.replace(DISCOURSE_IMAGE_SIZE, '').trim()
+}
+
+function discourseUrlTransform(url: string, key: string) {
+  if (key === 'src' && DISCOURSE_UPLOAD_URL.test(url)) return url
+  return defaultUrlTransform(url)
+}
+
+function renderMarkdownImg(
+  src: string | Blob | undefined,
+  alt: string | undefined,
+  allowDiscourseUploads: boolean
+) {
+  if (typeof src !== 'string') return <>{alt}</>
+  if (isTrustedImageUrl(src)) {
+    return (
+      <Image
+        src={src}
+        alt={alt ?? ''}
+        width={1200}
+        height={800}
+        unoptimized
+        className="block max-w-full h-auto rounded"
+      />
+    )
+  }
+  if (isSafeExternalUrl(src)) {
+    // A span, not a link: Markdown often wraps images in links (badges), and
+    // a link inside a link is invalid HTML. The full address is in the title.
+    return (
+      <span title={src} data-testid="blocked-image" className={BLOCKED_IMAGE_CLASS}>
+        {`Image from ${new URL(src).hostname}${alt ? `: ${alt}` : ''}`}
+      </span>
+    )
+  }
+  if (allowDiscourseUploads && DISCOURSE_UPLOAD_URL.test(src)) {
+    const label = stripDiscourseImageSize(alt)
+    return (
+      <span data-testid="blocked-image" className={BLOCKED_IMAGE_CLASS}>
+        {label ? `Image from Discourse: ${label}` : 'Image from Discourse'}
+      </span>
+    )
+  }
+  return <>{alt}</>
+}
+
+interface MdastNode {
+  type: string
+  value?: string
+  children?: MdastNode[]
+}
+
+function transformLineBreaks(node: MdastNode) {
+  if (!node.children) return
+  const nextChildren: MdastNode[] = []
+  for (const child of node.children) {
+    if (child.type === 'text' && typeof child.value === 'string' && /[\r\n]/.test(child.value)) {
+      const parts = child.value.split(/\r\n|\r|\n/)
+      parts.forEach((part, index) => {
+        if (index > 0) nextChildren.push({ type: 'break' })
+        if (part.length > 0) nextChildren.push({ type: 'text', value: part })
+      })
+    } else {
+      transformLineBreaks(child)
+      nextChildren.push(child)
+    }
+  }
+  node.children = nextChildren
+}
+
+// Discord and Discourse treat single newlines as hard line breaks, whereas
+// CommonMark collapses them into spaces.
+function remarkSingleLineBreaks() {
+  return (tree: MdastNode) => {
+    transformLineBreaks(tree)
+  }
+}
+
 // Keep Markdown renderers outside TicketContent to avoid recreating
 // component definitions on every render.
 const markdownComponents: Components = {
+  h1: ({ children }) => <h1 className="mt-3 mb-1.5 text-lg font-semibold text-gray-900">{children}</h1>,
+  h2: ({ children }) => <h2 className="mt-3 mb-1.5 text-base font-semibold text-gray-900">{children}</h2>,
+  h3: ({ children }) => <h3 className="mt-2.5 mb-1 text-sm font-semibold text-gray-900">{children}</h3>,
+  h4: ({ children }) => <h4 className="mt-2 mb-1 text-sm font-medium text-gray-900">{children}</h4>,
+  h5: ({ children }) => <h5 className="mt-2 mb-1 text-xs font-semibold text-gray-900">{children}</h5>,
+  h6: ({ children }) => <h6 className="mt-2 mb-1 text-xs font-medium text-gray-700">{children}</h6>,
+  p: ({ children }) => <p className="my-2 leading-relaxed">{children}</p>,
+  ul: ({ children }) => <ul className="my-2 list-disc pl-5 space-y-1">{children}</ul>,
+  ol: ({ start, children }) => (
+    <ol start={start} className="my-2 list-decimal pl-5 space-y-1">
+      {children}
+    </ol>
+  ),
+  li: ({ children }) => <li className="leading-relaxed [&>p]:my-0 [&>ul]:my-1 [&>ol]:my-1">{children}</li>,
+  blockquote: ({ children }) => (
+    <blockquote className="my-2 border-l-2 border-gray-300 pl-3 text-gray-600">{children}</blockquote>
+  ),
+  code: ({ children }) => (
+    <code className="break-all rounded bg-gray-100 px-1 py-0.5 font-mono text-xs text-gray-800">
+      {children}
+    </code>
+  ),
+
   a: ({ href, children }) =>
     isSafeExternalUrl(href) ? (
       <a
@@ -27,41 +134,51 @@ const markdownComponents: Components = {
 
   // Only GitHub-hosted images load inline. Other images are shown as a label,
   // so opening a ticket never makes the browser fetch an outside address.
-  img: ({ src, alt }) => {
-    if (typeof src !== 'string') return <>{alt}</>
-    if (isTrustedImageUrl(src)) {
-      return (
-        <Image
-          src={src}
-          alt={alt ?? ''}
-          width={1200}
-          height={800}
-          unoptimized
-          className="block max-w-full h-auto rounded"
-        />
-      )
-    }
-    if (isSafeExternalUrl(src)) {
-      // A span, not a link: Markdown often wraps images in links (badges), and
-      // a link inside a link is invalid HTML. The full address is in the title.
-      return (
-        <span
-          title={src}
-          data-testid="blocked-image"
-          className="inline-block rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-xs text-gray-600 break-all"
-        >
-          {`Image from ${new URL(src).hostname}${alt ? `: ${alt}` : ''}`}
-        </span>
-      )
-    }
-    return <>{alt}</>
+  img: ({ src, alt }) => renderMarkdownImg(src, alt, false),
+
+  pre: ({ children }) => (
+    <pre className="my-2 max-w-full overflow-x-auto rounded bg-gray-100 p-2 font-mono text-xs text-gray-800 [&>code]:rounded-none [&>code]:bg-transparent [&>code]:p-0 [&>code]:break-normal">
+      {children}
+    </pre>
+  ),
+}
+
+const discourseMarkdownComponents: Components = {
+  ...markdownComponents,
+  img: ({ src, alt }) => renderMarkdownImg(src, alt, true),
+}
+
+type MarkdownPlatform = 'github' | 'discord' | 'discourse'
+type ReactMarkdownProps = ComponentProps<typeof ReactMarkdown>
+
+const MARKDOWN_MODES: Record<
+  MarkdownPlatform,
+  {
+    remarkPlugins: ReactMarkdownProps['remarkPlugins']
+    urlTransform?: ReactMarkdownProps['urlTransform']
+    components: Components
+  }
+> = {
+  github: {
+    remarkPlugins: [remarkGfm],
+    components: markdownComponents,
+  },
+  discord: {
+    remarkPlugins: [remarkGfm, remarkSingleLineBreaks],
+    components: markdownComponents,
+  },
+  discourse: {
+    remarkPlugins: [remarkGfm, remarkSingleLineBreaks],
+    urlTransform: discourseUrlTransform,
+    components: discourseMarkdownComponents,
   },
 }
 
-function Markdown({ text }: { text: string }) {
+function Markdown({ text, platform = 'github' }: { text: string; platform?: MarkdownPlatform }) {
+  const { remarkPlugins, urlTransform, components } = MARKDOWN_MODES[platform]
   return (
     <div className="text-sm text-gray-800 break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+      <ReactMarkdown remarkPlugins={remarkPlugins} urlTransform={urlTransform} components={components}>
         {text}
       </ReactMarkdown>
     </div>
@@ -314,7 +431,8 @@ function SlackMrkdwn({ text }: { text: string }) {
 }
 
 // Renders ticket/reply content, turning any [Attachment: name] — url
-// lines into clickable links. GitHub messages additionally support safe Markdown.
+// lines into clickable links. GitHub, Discord, and Discourse messages
+// additionally support safe Markdown; Slack uses its own mrkdwn formatter.
 export function TicketContent({
   content,
   className,
@@ -331,6 +449,8 @@ export function TicketContent({
       {text &&
         (sourcePlatform === 'github' ? (
           <GithubMarkdown text={text} />
+        ) : sourcePlatform === 'discord' || sourcePlatform === 'discourse' ? (
+          <Markdown text={text} platform={sourcePlatform} />
         ) : sourcePlatform === 'slack' ? (
           <SlackMrkdwn text={text} />
         ) : (
