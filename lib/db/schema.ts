@@ -979,7 +979,9 @@ export const kbReviewItems = pgTable(
   {
     id: serial('id').primaryKey(),
     orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
-    // 'ticket' (community channels, MCP, API) or 'widget'.
+    // 'ticket' (community channels and tickets opened through MCP or the API),
+    // 'widget', 'discord' (the /ask command) or 'agent_api' (the Agent API and
+    // MCP generate_answer tool). See drizzle/0107_review_item_agent_sources.sql.
     source: text('source').notNull(),
     ticketId: integer('ticket_id').references(() => tickets.id, { onDelete: 'set null' }),
     question: text('question').notNull(),

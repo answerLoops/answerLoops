@@ -149,6 +149,8 @@ Two limits apply before anything is generated:
 
 The second exists because only high-confidence answers count as AI replies — the same standard a ticket has to clear to be answered automatically on any other channel. Without a separate ceiling, a caller whose questions consistently score low confidence would never move the AI reply counter while still paying for an embedding and two model round trips per call. Both limits are unlimited on plans with unlimited AI replies. Hitting either returns an error naming which one.
 
+When no knowledge-base article matches the question, it is added to the [Review queue](/docs/product/knowledge-base#review-queue) (Pro and above) so your team can approve an answer for next time. The question is stored without the API key or anything that identifies the caller, and it is added after the response is sent, so it never slows the call.
+
 ## Security notes
 
 - Keys are shown once at creation; only a SHA-256 hash is stored server-side
