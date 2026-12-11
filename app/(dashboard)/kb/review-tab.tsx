@@ -17,6 +17,16 @@ const STATUS_TABS: { id: ReviewStatus; label: string }[] = [
 const SOURCE_LABEL: Record<KBReviewItem['source'], string> = {
   ticket: 'Support ticket',
   widget: 'AI Chat',
+  discord: 'Discord /ask',
+  agent_api: 'Agent API / MCP',
+}
+
+// Sources whose question text comes straight from whoever asked, with no
+// ticket or team member in between, so a reviewer reads it with care.
+const UNVERIFIED_NOTE: Partial<Record<KBReviewItem['source'], string>> = {
+  widget: 'Unverified visitor-supplied text',
+  discord: 'Unverified text from a Discord member',
+  agent_api: 'Unverified text from an API caller',
 }
 
 type LoadState =
@@ -97,9 +107,9 @@ function ReviewCard({
     <li className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">{SOURCE_LABEL[item.source]}</span>
-        {item.source === 'widget' && (
+        {UNVERIFIED_NOTE[item.source] && (
           <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-500">
-            Unverified visitor-supplied text
+            {UNVERIFIED_NOTE[item.source]}
           </span>
         )}
         {item.occurrences > 1 && (

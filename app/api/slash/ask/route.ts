@@ -13,6 +13,8 @@ import { logger } from '@/lib/logger'
 import { countArticleUsage, newAnswerId, recordAnswerSources } from '@/lib/kb/usage'
 import { referenceMessage } from '@/lib/ai/reference-block'
 import { scheduleSourceSupport, type SupportContextEntry } from '@/lib/kb/support/runner'
+import { deferAfterResponse } from '@/lib/after-response'
+import { captureUnansweredQuestion } from '@/lib/kb/review-capture'
 
 const MOD = 'api/slash/ask'
 const RATE_LIMIT_WINDOW_MS = 60_000
@@ -63,9 +65,13 @@ export async function POST(request: Request) {
   let kbArticleIds: { articleId: number }[] = []
   // The same articles with their text, held only in memory for the source-support check.
   let kbSupplied: SupportContextEntry[] = []
+  // Set only when the search itself ran, so a failed embedding or search is
+  // never mistaken for a question the knowledge base has no article for.
+  let searchVector: number[] | undefined
   try {
     const vector = await embedText(question, orgId)
     const kbResults = await searchArticles(vector, 3, orgId)
+    searchVector = vector
     kbArticleIds = kbResults.map((a) => ({ articleId: a.id }))
     kbSupplied = kbResults.map((a) => ({ articleId: a.id, summary: a.question, answer: a.answer }))
     if (kbResults.length) {
@@ -104,6 +110,17 @@ If you cite a KB article, reference the question it answered. If you don't know,
     await recordAnswerSources({ orgId, answerId, surface: 'discord', outcome: 'generated', context: kbArticleIds })
     // Scheduled, never awaited: runs once the response has finished and cannot change it.
     scheduleSourceSupport({ orgId, answerId, surface: 'discord', question, answer: text, context: kbSupplied })
+
+    // The search ran and found no article, so this answer came from general
+    // knowledge. Queue the question (never who asked it) for a person to turn
+    // into an article. Deferred until the response has gone out, so it cannot
+    // delay the answer in Discord.
+    if (searchVector && kbArticleIds.length === 0) {
+      const embedding = searchVector
+      deferAfterResponse(() =>
+        captureUnansweredQuestion({ orgId, source: 'discord', question, answer: text, embedding })
+      )
+    }
 
     logger.info('slash /ask answered', { module: MOD, orgId })
     return Response.json({ answer: text })
