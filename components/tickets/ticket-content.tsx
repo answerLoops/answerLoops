@@ -1,5 +1,5 @@
 import Image from 'next/image'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { parseAttachmentLines } from '@/lib/slack/attachment-lines'
@@ -13,8 +13,8 @@ const BLOCKED_IMAGE_CLASS =
 const DISCOURSE_UPLOAD_URL = /^upload:\/\/\S+$/i
 const DISCOURSE_IMAGE_SIZE = /\|\d+x\d+(?:,\s*\d+%)?$/
 
-function stripDiscourseImageSize(alt: string | undefined) {
-  return (alt ?? '').replace(DISCOURSE_IMAGE_SIZE, '').trim()
+function stripDiscourseImageSize(alt = '') {
+  return alt.replace(DISCOURSE_IMAGE_SIZE, '').trim()
 }
 
 function discourseUrlTransform(url: string, key: string) {
@@ -22,7 +22,11 @@ function discourseUrlTransform(url: string, key: string) {
   return defaultUrlTransform(url)
 }
 
-function renderMarkdownImg(src: unknown, alt: string | undefined, allowDiscourseUploads: boolean) {
+function renderMarkdownImg(
+  src: string | Blob | undefined,
+  alt: string | undefined,
+  allowDiscourseUploads: boolean
+) {
   if (typeof src !== 'string') return <>{alt}</>
   if (isTrustedImageUrl(src)) {
     return (
@@ -88,9 +92,6 @@ function remarkSingleLineBreaks() {
   }
 }
 
-const GITHUB_REMARK_PLUGINS = [remarkGfm]
-const CHAT_REMARK_PLUGINS = [remarkGfm, remarkSingleLineBreaks]
-
 // Keep Markdown renderers outside TicketContent to avoid recreating
 // component definitions on every render.
 const markdownComponents: Components = {
@@ -147,22 +148,37 @@ const discourseMarkdownComponents: Components = {
   img: ({ src, alt }) => renderMarkdownImg(src, alt, true),
 }
 
-function Markdown({
-  text,
-  preserveLineBreaks = false,
-  allowDiscourseUploads = false,
-}: {
-  text: string
-  preserveLineBreaks?: boolean
-  allowDiscourseUploads?: boolean
-}) {
+type MarkdownPlatform = 'github' | 'discord' | 'discourse'
+type ReactMarkdownProps = ComponentProps<typeof ReactMarkdown>
+
+const MARKDOWN_MODES: Record<
+  MarkdownPlatform,
+  {
+    remarkPlugins: ReactMarkdownProps['remarkPlugins']
+    urlTransform?: ReactMarkdownProps['urlTransform']
+    components: Components
+  }
+> = {
+  github: {
+    remarkPlugins: [remarkGfm],
+    components: markdownComponents,
+  },
+  discord: {
+    remarkPlugins: [remarkGfm, remarkSingleLineBreaks],
+    components: markdownComponents,
+  },
+  discourse: {
+    remarkPlugins: [remarkGfm, remarkSingleLineBreaks],
+    urlTransform: discourseUrlTransform,
+    components: discourseMarkdownComponents,
+  },
+}
+
+function Markdown({ text, platform = 'github' }: { text: string; platform?: MarkdownPlatform }) {
+  const { remarkPlugins, urlTransform, components } = MARKDOWN_MODES[platform]
   return (
     <div className="text-sm text-gray-800 break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-      <ReactMarkdown
-        remarkPlugins={preserveLineBreaks ? CHAT_REMARK_PLUGINS : GITHUB_REMARK_PLUGINS}
-        urlTransform={allowDiscourseUploads ? discourseUrlTransform : undefined}
-        components={allowDiscourseUploads ? discourseMarkdownComponents : markdownComponents}
-      >
+      <ReactMarkdown remarkPlugins={remarkPlugins} urlTransform={urlTransform} components={components}>
         {text}
       </ReactMarkdown>
     </div>
@@ -433,10 +449,8 @@ export function TicketContent({
       {text &&
         (sourcePlatform === 'github' ? (
           <GithubMarkdown text={text} />
-        ) : sourcePlatform === 'discord' ? (
-          <Markdown text={text} preserveLineBreaks />
-        ) : sourcePlatform === 'discourse' ? (
-          <Markdown text={text} preserveLineBreaks allowDiscourseUploads />
+        ) : sourcePlatform === 'discord' || sourcePlatform === 'discourse' ? (
+          <Markdown text={text} platform={sourcePlatform} />
         ) : sourcePlatform === 'slack' ? (
           <SlackMrkdwn text={text} />
         ) : (
