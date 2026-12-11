@@ -49,6 +49,12 @@ beforeEach(() => {
     newAnswerId: () => '2f1c9a7e-6b1d-4e0a-9a52-0c3d1a7b8e44',
     recordAnswerSources: async () => undefined,
   }))
+  // Classification is covered in generate-answer-not-answerable; here every
+  // question is an ordinary how-to, so it is answered as before.
+  vi.doMock('@/lib/ai/answerable', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/lib/ai/answerable')>()),
+    classifyQuestion: async () => 'how_to',
+  }))
   vi.doMock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 })
 
@@ -72,6 +78,7 @@ describe('generate_answer when the assessment comes back empty', () => {
       confidence: 0,
       answered_fully: false,
       high_confidence: false,
+      category: 'how_to',
     })
     expect(h.commitDeflection).not.toHaveBeenCalled()
   })

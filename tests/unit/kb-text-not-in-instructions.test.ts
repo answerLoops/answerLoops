@@ -34,6 +34,12 @@ vi.mock('@/lib/ai/embed', () => ({ embedText: async () => [0.1] }))
 vi.mock('@/lib/db/queries/kb', () => ({
   searchArticles: async () => [{ id: 1, question: HOSTILE.question, answer: HOSTILE.answer }],
 }))
+// Classification is covered in its own tests; here every question is an
+// ordinary how-to, so it is answered as before.
+vi.mock('@/lib/ai/answerable', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ai/answerable')>()),
+  classifyQuestion: async () => 'how_to',
+}))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 vi.mock('@/lib/ratelimit', () => ({ rateLimitShared: async () => ({ ok: true }) }))
 vi.mock('@/lib/billing/entitlements-server', () => ({ orgHasFeature: async () => true, orgRateLimitPerMinute: async () => 100 }))
