@@ -9,11 +9,12 @@ import { PLANS, TRIAL_DAYS } from '@/lib/billing/plans'
 const standard = PLANS.standard
 
 /**
- * The line under every "start your trial" button. It stays short on purpose:
- * prices live on the pricing page, where the plan cards show them on load.
+ * The line under every "start your trial" button: the no-card promise, the
+ * trial length, and the Standard price the trial leads to. The price is read
+ * from the plan table, so it changes with it.
  */
 export const TRIAL_CTA_NOTE =
-  `No card required. Every feature is free for ${TRIAL_DAYS} days, with no obligation.`
+  `No card required. Every feature is free for ${TRIAL_DAYS} days, then $${standard.priceMonthly / 100}.`
 
 /**
  * What included AI usage covers, in the order a buyer asks: what it is, what

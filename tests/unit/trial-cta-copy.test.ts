@@ -6,11 +6,10 @@ import { TRIAL_CTA_NOTE, INCLUDED_AI_SUMMARY } from '@/lib/marketing/plan-summar
 // marketing copy cannot drift from what the product charges and allows.
 
 describe('plan summary copy', () => {
-  it('keeps the trial note to the trial length and the no-card promise', () => {
-    expect(TRIAL_CTA_NOTE).toContain(`${TRIAL_DAYS} days`)
-    expect(TRIAL_CTA_NOTE).toMatch(/no card required/i)
-    // Prices belong on the pricing page, not under every trial button.
-    expect(TRIAL_CTA_NOTE).not.toMatch(/\$\d|\/mo|answers a month/)
+  it('gives the no-card promise, the trial length and the Standard price from the plan table', () => {
+    expect(TRIAL_CTA_NOTE).toBe(
+      `No card required. Every feature is free for ${TRIAL_DAYS} days, then $${PLANS.standard.priceMonthly / 100}.`
+    )
   })
 
   it('says included AI usage is separate from the plan allowance and scales with the plan', () => {
