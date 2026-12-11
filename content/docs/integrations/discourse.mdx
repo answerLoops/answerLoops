@@ -38,6 +38,18 @@ The connection is per-organization: you create an API key inside your own Discou
   **Automatic Deflections** is off by default, same as every other channel. While it's off, even a high-confidence answer is held as a draft on the dashboard awaiting Approve/Edit/Dismiss, and the topic gets no automatic reply. Turn it on in **Integrations → Discourse → Edit → Automatic Deflections → Save** once you've reviewed enough approved drafts to trust answers going out unsupervised.
 </Callout>
 
+## Example: Answer a repeat question from your docs
+
+**Forum question:** “Can I get help with a billing question without posting my invoice in the public forum?”
+
+**Knowledge base:** In this example, the community's billing guide tells members to open a private support request and include their invoice number there.
+
+**Draft in answerLoops:** “Open a private support request and include your invoice number so the billing team can look it up.”
+
+**Reply after review:** A moderator points the member to the right form and posts: “Open the billing guide and select **Contact billing**. Include your invoice number in that private form so we can look it up. You can keep the invoice out of this thread.”
+
+With **Automatic Deflections** off, the draft stays in answerLoops for review. Once the moderator approves the reply, the bot posts it in the original Discourse topic, where the next person with the same question can find it. See [how answerLoops helps with Discourse support](/discourse-ai-answers).
+
 ---
 
 ## How answerLoops uses the Discourse API
