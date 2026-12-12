@@ -218,7 +218,7 @@ Before opening any PR, re-read this file (`AGENTS.md`) and verify all rules are 
 5. If infra changed: `/project:infra-test` ran and orchestrator signed off
 6. If UI changed: `/project:mobile-check` ran and orchestrator signed off
 7. If a component with real logic changed: `/project:component-test` ran and orchestrator signed off
-8. If integration pages or top-level capabilities changed in `content/docs/`: `/project:update-llms-txt` ran
+8. If integration pages or top-level capabilities changed in `content/docs/`: `/project:update-llms-txt` ran, and any note in this file naming a shipped, renamed or removed integration was corrected
 9. If cutting a release: `/project:release-notes` ran and the user approved the draft
 10. If a release was published: `/project:changelog-sync` ran so `/changelog` shows it
 11. If a GitHub issue was created or edited: its body ends with the "Start here" footer pointing at `CONTRIBUTING.md`
