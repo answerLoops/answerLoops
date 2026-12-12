@@ -21,6 +21,9 @@ export const GITHUB_ISSUES_URL = `${GITHUB_URL}/issues`
 export const X_URL = 'https://x.com/answerLoops'
 
 export const CYCODE_URL = 'https://cycode.com'
+const BUILDHOP_LISTING_ID = 'a268f2d5-f6f0-4ea5-b66e-a536a855e213'
+export const BUILDHOP_URL = `https://buildhop.io/discover/answerloops-${BUILDHOP_LISTING_ID}`
+export const BUILDHOP_BADGE_URL = `https://buildhop.io/api/badges/launch/${BUILDHOP_LISTING_ID}?theme=light`
 
 /**
  * The app's own origin, on a deployment that splits the marketing site and
