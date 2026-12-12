@@ -149,6 +149,11 @@ export interface RepoSyncResult {
   skippedForRoom: number
   /** Files that could not be read or processed; the next sync tries them again. */
   failed: number
+  /**
+   * Which of those files, and why (the first 20; `failed` is the full count).
+   * Absent on results stored before they were named.
+   */
+  failedFiles?: { path: string; reason: string }[]
   /** Files over the size limit, skipped without being downloaded. */
   tooLarge: number
   /** Chosen folders that no longer exist in the repository. */

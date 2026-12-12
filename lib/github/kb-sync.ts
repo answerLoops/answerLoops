@@ -22,6 +22,7 @@ import {
 } from '@/lib/db/queries/kb-sources'
 import { updateRepoSettings } from '@/lib/db/queries/github'
 import { KbSyncUserError, KbSyncLeaseLostError } from '@/lib/kb-sync/errors'
+import { recordFileFailure } from '@/lib/github/file-failure'
 import { logger } from '@/lib/logger'
 import { selectDocFiles, toTreeEntries, MAX_DOC_FILE_BYTES, ROOT_FOLDER, type TreeEntry } from './doc-folders'
 import { cleanDocsFile } from '@/lib/ingest/docs-file'
@@ -331,7 +332,7 @@ async function syncChangedFiles(
     try {
       const file = await readFile(ctx.octokit, ctx.owner, ctx.repo, ctx.commitSha, item.path)
       if (!file) {
-        result.failed++
+        recordFileFailure(result, item.path, null)
         continue
       }
       const growth = file.chunks.length - (item.record?.chunkCount ?? 0)
@@ -359,7 +360,7 @@ async function syncChangedFiles(
     } catch (err) {
       if (stopsSync(err)) throw err
       logger.warn('github kb sync — file left as it was', { module: MOD, path: item.path, error: err })
-      result.failed++
+      recordFileFailure(result, item.path, err)
     }
   }
   ctx.opts.onProgress?.(total, total)
@@ -422,7 +423,7 @@ async function rebuildWithRecords(
       try {
         const read = await readFile(ctx.octokit, ctx.owner, ctx.repo, ctx.commitSha, file.path)
         if (!read) {
-          result.failed++
+          recordFileFailure(result, file.path, null)
           continue
         }
         if (read.chunks.length > budget - created) {
@@ -447,7 +448,7 @@ async function rebuildWithRecords(
       } catch (err) {
         if (stopsSync(err)) throw err
         logger.warn('github kb sync — file skipped in rebuild', { module: MOD, path: file.path, error: err })
-        result.failed++
+        recordFileFailure(result, file.path, err)
       }
     }
     ctx.opts.onProgress?.(mdFiles.length, mdFiles.length)

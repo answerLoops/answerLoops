@@ -54,6 +54,14 @@ export function RepoSyncStatus({
         </span>
       ))}
       {shortfalls.length > 0 && <span className="block text-amber-700">{shortfalls.join(' · ')}</span>}
+      {result?.failedFiles?.map((file) => (
+        <span key={file.path} className="block break-all pl-3 text-xs text-amber-700">
+          {file.path}: {file.reason}
+        </span>
+      ))}
+      {result?.failedFiles && result.failed > result.failedFiles.length && (
+        <span className="block pl-3 text-xs text-amber-700">and {result.failed - result.failedFiles.length} more</span>
+      )}
     </>
   )
 }
