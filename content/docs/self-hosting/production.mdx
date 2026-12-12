@@ -83,7 +83,7 @@ Before going live, confirm these in your production `.env`:
 - [ ] `AUTH_URL` is your public address, for example `https://app.yourdomain.com`
 - [ ] `AUTH_SECRET` is a new random value of at least 32 characters (`openssl rand -hex 32`), not the one from development
 - [ ] `ENCRYPTION_KEY` is a new random value, not the one from development
-- [ ] `DATABASE_URL` points at your production database (plus `DIRECT_DATABASE_URL` if that connection goes through a pooler)
+- [ ] `DATABASE_URL` points at your production database (plus `DIRECT_DATABASE_URL` if that connection goes through a pooler). The app works through a pooler in transaction mode because it doesn't use prepared statements
 - [ ] Each configured sign-in method has the matching callback URL: `https://<your-domain>/api/auth/callback/google` for Google or `https://<your-domain>/api/auth/callback/github` for GitHub (see [OAuth setup](/docs/self-hosting/oauth))
 - [ ] `OPENAI_API_KEY` is set, or every workspace saves its own key in Settings
 - [ ] `BOT_SECRET` is set, and `BOT_TARGET_URL` points at the app as the bot sees it
