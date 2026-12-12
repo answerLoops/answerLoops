@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   getTicketDraftAction: vi.fn(),
 }))
 
+vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => h.params.current,
   useRouter: () => ({ replace: h.replace }),

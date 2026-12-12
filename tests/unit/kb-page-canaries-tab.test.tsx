@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   articles: { current: [] as unknown[] },
 }))
 
+vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => h.params.current,
   useRouter: () => ({ replace: h.replace }),

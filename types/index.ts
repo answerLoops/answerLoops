@@ -135,6 +135,8 @@ export interface GitHubRepo {
   kb_paths: string[] | null
   /** Counts from the last files sync; null before the first sync that recorded them. */
   kb_sync_result: RepoSyncResult | null
+  /** Days between automatic re-syncs (5, 10 or 30); null when automatic sync is off. */
+  kb_sync_interval_days: number | null
   auto_deflect_enabled: 0 | 1
   added_at: string
 }
@@ -404,6 +406,8 @@ export interface NotionConnection {
   kb_source_id: number | null
   kb_last_synced: string | null
   kb_chunk_count: number
+  /** Days between automatic re-syncs (5, 10 or 30); null when automatic sync is off. */
+  kb_sync_interval_days: number | null
   created_at: string
   updated_at: string
 }

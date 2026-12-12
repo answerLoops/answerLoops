@@ -18,6 +18,7 @@ function toRepo(row: typeof githubRepos.$inferSelect): GitHubRepo {
     kb_chunk_count: row.kbChunkCount,
     kb_paths: row.kbPaths ?? null,
     kb_sync_result: row.kbSyncResult ?? null,
+    kb_sync_interval_days: row.syncIntervalDays ?? null,
     auto_deflect_enabled: row.autoDeflectEnabled as 0 | 1,
     added_at: row.addedAt,
   }

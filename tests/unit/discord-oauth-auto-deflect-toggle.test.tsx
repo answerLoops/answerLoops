@@ -14,6 +14,7 @@ import { updateDiscordAutoDeflectAction } from '@/lib/actions/integrations'
 // tests for that page — the whole action surface the page imports still
 // needs mocking so the module loads, even though this file only exercises
 // Discord's OAuth-guild auto-deflect toggle.
+vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: vi.fn(),
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
