@@ -187,6 +187,7 @@ the tables during boot. No action is needed.
 | `pnpm bot` | Starts the Discord and Slack listener in watch mode |
 | `pnpm dev:all` | Starts the app and the listener together |
 | `pnpm lint` | Runs Oxlint |
+| `pnpm typecheck` | Type-checks the app (generates the docs sources first, so it works on a fresh clone) |
 | `pnpm test` | Runs the Vitest unit and integration tests |
 | `pnpm test:e2e` | Runs the Playwright end-to-end tests |
 | `pnpm test:e2e:typecheck` | Type-checks the Playwright tests |
