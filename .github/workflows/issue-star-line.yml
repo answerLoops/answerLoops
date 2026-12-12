@@ -1,0 +1,39 @@
+name: Issue star line
+
+# Issue form text is not saved into the posted issue, so this adds the line to
+# the top of every new issue that does not already have it.
+on:
+  issues:
+    types: [opened]
+
+permissions: {}
+
+concurrency:
+  group: issue-star-line-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  add:
+    name: Add the star line
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+
+    steps:
+      - name: Put the line at the top of the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        # The issue body is untrusted. It only ever moves between files and is
+        # never expanded into the script.
+        run: |
+          set -euo pipefail
+          line='⭐ **Find answerLoops useful?** [Star the repo](https://github.com/answerLoops/answerLoops). It helps other people find it.'
+          gh api "repos/$REPO/issues/$ISSUE" --jq '.body // ""' > body.md
+          if grep -qF '[Star the repo](https://github.com/answerLoops/answerLoops)' body.md; then
+            echo "The line is already there"
+            exit 0
+          fi
+          { printf '> %s\n\n' "$line"; cat body.md; } > new.md
+          gh api --method PATCH "repos/$REPO/issues/$ISSUE" -F body=@new.md > /dev/null

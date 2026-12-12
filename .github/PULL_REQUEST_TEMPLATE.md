@@ -21,3 +21,7 @@
 - [ ] `pnpm test` passes
 - [ ] `pnpm build` passes
 - [ ] Docs updated in `/docs` if feature/architecture changed
+
+---
+
+⭐ **Enjoyed contributing?** [Star the repo](https://github.com/answerLoops/answerLoops). It helps other people find answerLoops.
