@@ -23,15 +23,14 @@ Never cut corners. Implement everything fully and correctly.
 Public surfaces — the marketing site, the Fumadocs pages under `content/docs/`,
 `public/llms.txt`, JSON-LD, and route metadata — may name a capability as
 available before the code ships, when the product owner has decided to market it
-ahead of the build. Discourse, Circle, and the Notion knowledge-base source are
-currently in this state.
+ahead of the build.
 
 - Do **not** add "planned", "coming soon", "not yet available", or roadmap
   caveats to these surfaces on your own initiative. Write the capability in the
   present tense alongside the shipped ones. A docs page that walks through the
   setup for an owner-sanctioned pre-build capability is fine.
-- The remaining build work stays tracked in the Notion "Market Expansion" plan,
-  not in hedged website copy.
+- The remaining build work is tracked outside the public copy, not in hedged
+  website copy.
 - This does not weaken `# No shortcuts`: it governs *copy*, not *implementation*.
   Code is still built fully — never stub the actual integration to match the
   copy.
