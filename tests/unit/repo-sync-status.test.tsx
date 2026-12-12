@@ -105,6 +105,30 @@ describe('RepoSyncStatus — docs folders', () => {
     expect(container.textContent).toContain('guide no longer exists in the repo')
   })
 
+  it('names the files that could not be read, each with its reason', () => {
+    const failedFiles = [
+      { path: 'content/docs/a.mdx', reason: 'GitHub returned no content for it' },
+      { path: 'docs/b.md', reason: 'The connection dropped while saving it' },
+    ]
+    const { container } = render(<RepoSyncStatus repo={repo({ kb_sync_result: { ...result, failed: 2, failedFiles } })} />)
+    expect(container.textContent).toContain("2 files couldn't be read and will be retried")
+    expect(container.textContent).toContain('content/docs/a.mdx: GitHub returned no content for it')
+    expect(container.textContent).toContain('docs/b.md: The connection dropped while saving it')
+    expect(container.textContent).not.toContain('more')
+  })
+
+  it('says how many more failed when only some are named', () => {
+    const failedFiles = [{ path: 'docs/a.md', reason: 'It could not be processed' }]
+    const { container } = render(<RepoSyncStatus repo={repo({ kb_sync_result: { ...result, failed: 4, failedFiles } })} />)
+    expect(container.textContent).toContain('and 3 more')
+  })
+
+  it('still shows the count for a result stored before files were named', () => {
+    const { container } = render(<RepoSyncStatus repo={repo({ kb_sync_result: { ...result, failed: 2 } })} />)
+    expect(container.textContent).toContain("2 files couldn't be read and will be retried")
+    expect(container.textContent).not.toContain('more')
+  })
+
   it('says how many files did not fit, could not be read, or were too large', () => {
     const { container } = render(<RepoSyncStatus repo={repo({ kb_sync_result: { ...result, skippedForRoom: 4, failed: 1, tooLarge: 2 } })} />)
     expect(container.textContent).toContain('4 files skipped because the knowledge base is full')

@@ -337,6 +337,28 @@ describe('syncRepoToKB — incremental', () => {
     expect(result.failed).toBe(1)
   })
 
+  it('names each file it could not sync, with a reason', async () => {
+    setTree([{ path: 'docs/a.md' }, { path: 'docs/b.md' }, { path: 'docs/c.md' }])
+    h.getContent
+      .mockResolvedValueOnce({ data: { type: 'symlink' } })
+      .mockRejectedValueOnce(Object.assign(new Error('Not Found'), { status: 404 }))
+      .mockResolvedValueOnce(content(sections(2)))
+    h.replaceFileSections.mockResolvedValue({ fileId: 1, flagged: 0 })
+    const { result } = await run()
+    expect(result.failed).toBe(2)
+    expect(result.failedFiles).toEqual([
+      { path: 'docs/a.md', reason: 'GitHub returned no content for it' },
+      { path: 'docs/b.md', reason: 'GitHub no longer has it at this commit' },
+    ])
+  })
+
+  it('names a file whose save failed, without repeating the error text', async () => {
+    setTree([{ path: 'docs/a.md' }, { path: 'docs/b.md' }])
+    h.replaceFileSections.mockRejectedValueOnce(new Error('prepared statement "zz" does not exist'))
+    const { result } = await run()
+    expect(result.failedFiles).toEqual([{ path: 'docs/a.md', reason: 'The connection dropped while saving it' }])
+  })
+
   it('stops the sync when no AI provider is set up, keeping files already done', async () => {
     const { NoAIProviderConfiguredError } = await import('@/lib/ai/models')
     setTree([{ path: 'docs/a.md' }, { path: 'docs/b.md' }])
