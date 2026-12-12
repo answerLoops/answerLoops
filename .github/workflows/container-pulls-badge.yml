@@ -1,4 +1,4 @@
-name: Container pulls badge
+name: Container downloads badge
 
 # Publishes the container image's total download count to a gist so the
 # README badge can read it. The package page is the only public source for it.
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   update:
-    name: Update the pulls gist
+    name: Update the downloads gist
     runs-on: ubuntu-latest
     # The gist secrets live in this environment, not at repo level.
     environment: container-pulls-badge
@@ -35,7 +35,7 @@ jobs:
           [ -n "$count" ] || { echo "Could not read the download count"; exit 1; }
           label=$(awk -v n="$count" 'BEGIN { if (n >= 1000) printf "%.1fk", n / 1000; else print n }')
           jq -n --arg m "$label" \
-            '{files: {"container-pulls.json": {content: ({schemaVersion: 1, label: "container pulls", message: $m, color: "2496ED", namedLogo: "docker"} | tojson)}}}' \
+            '{files: {"container-pulls.json": {content: ({schemaVersion: 1, label: "container downloads", message: $m, color: "2496ED", namedLogo: "docker"} | tojson)}}}' \
             | curl -fsS -X PATCH -H "Authorization: Bearer $GIST_TOKEN" \
                 -H "Accept: application/vnd.github+json" \
                 -d @- "https://api.github.com/gists/$GIST_ID" > /dev/null
