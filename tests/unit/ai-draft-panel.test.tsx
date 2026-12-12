@@ -125,3 +125,23 @@ describe('AIDraftPanel — first-answer star prompt', () => {
     expect(screen.queryByRole('link', { name: /star on github/i })).toBeNull()
   })
 })
+
+// When a teammate already approved or dismissed the draft, the action refuses
+// instead of sending a second reply; the person on the stale screen has to be
+// told why nothing happened.
+describe('AIDraftPanel — a draft a teammate already handled', () => {
+  it('shows the refusal under the draft when Approve is clicked on a stale screen', async () => {
+    const { updateAIDraftAction } = await import('@/lib/actions/tickets')
+    vi.mocked(updateAIDraftAction).mockResolvedValueOnce({
+      error: 'A teammate already handled this draft. Refresh to see the latest.',
+    })
+    const user = userEvent.setup()
+    render(<AIDraftPanel ticketId={1} draft="The AI answer" status="posted" />)
+
+    expect(screen.queryByText(/already handled/i)).toBeNull()
+    await user.click(screen.getByRole('button', { name: /^approve$/i }))
+
+    expect((await screen.findByText(/already handled this draft/i)).textContent).toMatch(/refresh/i)
+    expect(screen.getByText('The AI answer')).toBeTruthy()
+  })
+})
