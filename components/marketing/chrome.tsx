@@ -4,7 +4,13 @@ import Link from 'next/link'
 import { LogoMark } from '@/components/logo'
 import { MobileDrawer } from '@/components/ui/mobile-drawer'
 import { NavCta } from './nav-cta'
-import { CYCODE_URL, GITHUB_SOURCE_URL, X_URL } from '@/lib/site'
+import {
+  BUILDHOP_BADGE_URL,
+  BUILDHOP_URL,
+  CYCODE_URL,
+  GITHUB_SOURCE_URL,
+  X_URL,
+} from '@/lib/site'
 import { PRODUCT_HEADLINE, PRODUCT_TAGLINE } from '@/lib/site-identity'
 import type { NavState } from './nav-shared'
 export { GITHUB_SOURCE_URL } from '@/lib/site'
@@ -179,6 +185,21 @@ export function Footer() {
             >
               <GithubIcon className="h-5 w-5" />
               Proudly open-source
+            </Link>
+            <Link
+              href={BUILDHOP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-6 block"
+            >
+              <Image
+                src={BUILDHOP_BADGE_URL}
+                alt="Trending on BuildHop: answerLoops"
+                width={236}
+                height={52}
+                unoptimized
+                className="h-auto max-w-full"
+              />
             </Link>
             <Link
               href={CYCODE_URL}
