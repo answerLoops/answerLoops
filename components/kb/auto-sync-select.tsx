@@ -5,8 +5,8 @@ import { setAutoSyncIntervalAction } from '@/lib/actions/kb-auto-sync'
 import { AUTO_SYNC_INTERVAL_DAYS, nextAutoSyncAt } from '@/lib/kb/auto-sync-options'
 
 /**
- * "Auto-sync: Off / Every 5 days / 10 / 30" for one connected source (a GitHub
- * docs repo or the Notion workspace), with when the next run is due. The
+ * Auto-sync control for one connected source. Notion uses a day interval; a
+ * GitHub docs repo is checked hourly and synced when its branch moves. The
  * choice is saved as soon as it changes. Only owners and admins can save it;
  * anyone else sees the server's refusal under the control.
  */
@@ -55,7 +55,7 @@ export function AutoSyncSelect({
     })
   }
 
-  const next = nextAutoSyncAt(lastSynced, current, new Date(now))
+  const next = kind === 'notion' ? nextAutoSyncAt(lastSynced, current, new Date(now)) : null
   const dueNow = next !== null && next.getTime() <= now
 
   return (
@@ -63,16 +63,21 @@ export function AutoSyncSelect({
       <label htmlFor={id} className="font-medium text-gray-600">Auto-sync</label>
       <select
         id={id}
-        value={current === null ? 'off' : String(current)}
+        value={current === null ? 'off' : kind === 'github_repo' ? '5' : String(current)}
         disabled={pending}
         onChange={(e) => change(e.target.value)}
         className="rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700 disabled:opacity-60"
       >
         <option value="off">Off</option>
-        {AUTO_SYNC_INTERVAL_DAYS.map((days) => (
-          <option key={days} value={days}>Every {days} days</option>
-        ))}
+        {kind === 'github_repo' ? (
+          <option value="5">On (check hourly)</option>
+        ) : (
+          AUTO_SYNC_INTERVAL_DAYS.map((days) => (
+            <option key={days} value={days}>Every {days} days</option>
+          ))
+        )}
       </select>
+      {kind === 'github_repo' && current !== null && <span>Checks the branch every hour</span>}
       {next && (
         <span>{dueNow ? 'Next sync: within the hour' : `Next sync: ${next.toLocaleDateString()}`}</span>
       )}

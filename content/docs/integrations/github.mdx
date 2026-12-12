@@ -15,7 +15,7 @@ icon: GitBranch
   }}
   trigger={{
     title: 'Push, Auto-sync or Sync now',
-    text: 'A push to the default branch queues a sync through the GitHub App webhook. Marking a Discussion as answered syncs it right away. Auto-sync re-checks the repository every 5, 10 or 30 days, and Sync now refreshes everything on demand.',
+    text: 'A push to the default branch queues a sync through the GitHub App webhook. Marking a Discussion as answered syncs it right away. Auto-sync checks the branch every hour and syncs when it has moved, and Sync now refreshes everything on demand.',
   }}
   steps={[
     { title: 'Queue a sync', text: 'Syncs run as background jobs, so you can leave the page. Repeated triggers for the same repository collapse into one job, and pushes close together are spaced out.' },
@@ -119,7 +119,7 @@ The picker reads the repository's head commit, so it only offers folders that ex
 
 When KB sync is enabled: every push **to the default branch** queues a sync of the docs files in the chosen folders, which re-embeds only the files that changed (pushes to other branches, tags, or PR refs are ignored), and every discussion marked as answered syncs into the KB immediately (independent of **Monitored events** — a repo can feed the KB from Discussions even if ticket ingest is set to `Issues` or `None`). **Sync now** queues a re-sync of both markdown files and the full set of currently-answered discussions.
 
-**Auto-sync** on the repository's row re-syncs it on its own every 5, 10 or 30 days, counted from the last sync, so a missed push or webhook delivery cannot leave the knowledge base stale for long. It is off for repositories connected before the setting existed and starts at every 5 days for new ones. It is checked hourly by the bot, so a sync starts within an hour of coming due, and a failed run is not retried for six hours.
+**Auto-sync** on the repository's row keeps it in step with the default branch. When it is on, the hourly sweep asks GitHub for the latest commit on the branch and compares it with the commit the last sync recorded. If they match, nothing happens. If they differ, a normal sync job is queued. An hour with no new commit costs one GitHub API call and skips the tree fetch and embedding work. It is off for repositories connected before the setting existed and starts at every 5 days for new ones. A failed run is not retried for six hours.
 
 Markdown/discussion syncs run in the background rather than inside the webhook or the button click — the KB page shows the job as queued, then syncing, then done, and it's safe to navigate away. Repeated triggers for the same repo while a sync is queued collapse to one job, so a webhook redelivery never starts overlapping syncs. Pushes are spaced out: a push that lands within two minutes of the previous sync finishing is queued to start once that window ends, and a push that arrives while a sync is running queues exactly one follow-up run, so serial pushes never re-embed the repo continuously and the latest content is always picked up. When a sync changes what the knowledge base holds, the workspace's [canary questions](/docs/product/knowledge-base#canary-questions) are checked before the sync is marked done, and the result notice ends with how they did. The GitHub card on the **Integrations** page also shows how the canaries did on their latest check.
 

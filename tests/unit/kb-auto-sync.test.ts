@@ -138,4 +138,11 @@ describe('what makes it run on its own', () => {
     expect(bot).toContain('Authorization: `Bearer ${botSecret}`')
     expect(bot).toMatch(/startDocsReprocessSweep\(\)\n\s+startKbAutoSyncSweep\(\)/)
   })
+
+  it('checks GitHub repos by comparing the branch head to the last synced commit', () => {
+    const src = read('lib/kb/auto-sync.ts')
+    expect(src).toContain('getRepoHeadCommitSha')
+    expect(src).toContain('syncedCommit')
+    expect(src).toContain('githubRepoNeedsSync')
+  })
 })

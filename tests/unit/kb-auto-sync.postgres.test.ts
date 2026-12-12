@@ -34,7 +34,7 @@ describe.skipIf(!url)('automatic knowledge base sync on PostgreSQL', () => {
     // The tables as they were before the migration: no sync_interval_days.
     await client`CREATE TABLE github_repos (
       id serial primary key, org_id int not null, owner text, repo text,
-      kb_enabled int not null default 0, kb_last_synced text
+      kb_enabled int not null default 0, kb_last_synced text, kb_synced_commit text, installation_id int
     )`
     await client`CREATE TABLE notion_connections (
       id serial primary key, org_id int not null unique, kb_source_id int, kb_last_synced text
@@ -88,41 +88,27 @@ describe.skipIf(!url)('automatic knowledge base sync on PostgreSQL', () => {
       await client`TRUNCATE github_repos, notion_connections, kb_sync_jobs RESTART IDENTITY`
     })
 
-    async function repo(over: { org?: number; days?: number | null; synced?: string | null; enabled?: number } = {}) {
+    async function repo(over: { org?: number; days?: number | null; synced?: string | null; enabled?: number; commit?: string | null } = {}) {
       const [row] = await client<{ id: number }[]>`
-        INSERT INTO github_repos (org_id, owner, repo, kb_enabled, kb_last_synced, sync_interval_days)
-        VALUES (${over.org ?? 1}, 'o', ${'r' + Math.random()}, ${over.enabled ?? 1}, ${over.synced === undefined ? ago(10 * DAY) : over.synced}, ${over.days === undefined ? 5 : over.days})
+        INSERT INTO github_repos (org_id, owner, repo, kb_enabled, kb_last_synced, sync_interval_days, kb_synced_commit, installation_id)
+        VALUES (${over.org ?? 1}, 'o', ${'r' + Math.random()}, ${over.enabled ?? 1}, ${over.synced === undefined ? ago(10 * DAY) : over.synced}, ${over.days === undefined ? 5 : over.days}, ${over.commit === undefined ? 'oldsha' : over.commit}, 1)
         RETURNING id`
       return row.id
     }
 
-    it('is due once the last sync is at least the interval old, and not before', async () => {
-      const old = await repo({ days: 5, synced: ago(5 * DAY + 60_000) })
-      await repo({ days: 5, synced: ago(4 * DAY) })
-      expect((await listDueAutoSyncs()).map((d) => d.repoId)).toEqual([old])
+    it('lists GitHub repos with auto-sync on as commit-check candidates, regardless of interval age', async () => {
+      const recent = await repo({ days: 5, synced: ago(1 * DAY), commit: 'oldsha' })
+      const old = await repo({ days: 30, synced: ago(2 * DAY), commit: 'oldsha' })
+      expect((await listDueAutoSyncs()).map((d) => d.repoId).sort()).toEqual([recent, old].sort())
     })
 
-    it('honours each source\'s own interval (5, 10 and 30 days)', async () => {
-      const a = await repo({ days: 5, synced: ago(6 * DAY) })
-      await repo({ days: 10, synced: ago(6 * DAY) })
-      const c = await repo({ days: 10, synced: ago(11 * DAY) })
-      await repo({ days: 30, synced: ago(29 * DAY) })
-      const e = await repo({ days: 30, synced: ago(31 * DAY) })
-      expect((await listDueAutoSyncs()).map((d) => d.repoId).sort()).toEqual([a, c, e].sort())
-    })
-
-    it('never queues a source with automatic sync off or a repo without a knowledge base', async () => {
+    it('never queues a GitHub source with automatic sync off or without a knowledge base', async () => {
       await repo({ days: null, synced: ago(90 * DAY) })
       await repo({ days: 5, synced: ago(90 * DAY), enabled: 0 })
       expect(await listDueAutoSyncs()).toEqual([])
     })
 
-    it('treats a source that never synced as due now', async () => {
-      const id = await repo({ days: 30, synced: null })
-      expect((await listDueAutoSyncs()).map((d) => d.repoId)).toEqual([id])
-    })
-
-    it('leaves a source alone for six hours after a job was queued for it, so one that keeps failing is not retried every hour', async () => {
+    it('leaves a GitHub source alone for six hours after a job was queued for it, so one that keeps failing is not retried every hour', async () => {
       const recent = await repo({ days: 5, synced: ago(20 * DAY) })
       const later = await repo({ days: 5, synced: ago(20 * DAY) })
       await client`INSERT INTO kb_sync_jobs (org_id, kind, repo_id, status, created_at) VALUES (1, 'github_repo', ${recent}, 'failed', ${ago(60 * 60 * 1000)})`
@@ -138,28 +124,40 @@ describe.skipIf(!url)('automatic knowledge base sync on PostgreSQL', () => {
       expect(await listDueAutoSyncs()).toEqual([{ kind: 'notion', orgId: 3, repoId: null }])
     })
 
-    it('returns the longest-overdue first and no more than the limit', async () => {
-      const mild = await repo({ days: 5, synced: ago(6 * DAY) })
-      const worst = await repo({ days: 5, synced: ago(60 * DAY) })
-      const middle = await repo({ days: 5, synced: ago(20 * DAY) })
-      expect((await listDueAutoSyncs()).map((d) => d.repoId)).toEqual([worst, middle, mild])
-      expect((await listDueAutoSyncs(2)).map((d) => d.repoId)).toEqual([worst, middle])
-    })
+    it('queues a GitHub sync only when the branch head differs from the synced commit', async () => {
+      const unchanged = await repo({ days: 5, synced: ago(8 * DAY), commit: 'same' })
+      const moved = await repo({ days: 5, synced: ago(8 * DAY), commit: 'old' })
+      const neverSynced = await repo({ days: 5, synced: null, commit: null })
 
-    it('queues one job per due source, and a second sweep queues nothing new', async () => {
-      const a = await repo({ days: 5, synced: ago(8 * DAY) })
-      await repo({ days: 5, synced: ago(1 * DAY) })
-      await client`INSERT INTO notion_connections (org_id, kb_source_id, kb_last_synced, sync_interval_days) VALUES (3, 7, ${ago(9 * DAY)}, 5)`
+      const heads = new Map<number, string>([[unchanged, 'same'], [moved, 'new'], [neverSynced, 'new']])
+      expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async (s) => heads.get(s.repoId)! })).toEqual({ queued: 2 })
 
-      expect(await enqueueDueAutoSyncs()).toEqual({ queued: 2 })
       const jobs = await client<{ kind: string; repo_id: number | null; status: string }[]>`
         SELECT kind, repo_id, status FROM kb_sync_jobs ORDER BY id`
-      // Most overdue first: the Notion workspace (4 days past due) before the repo (3).
       expect(jobs).toEqual([
-        { kind: 'notion', repo_id: null, status: 'queued' },
-        { kind: 'github_repo', repo_id: a, status: 'queued' },
+        { kind: 'github_repo', repo_id: moved, status: 'queued' },
+        { kind: 'github_repo', repo_id: neverSynced, status: 'queued' },
       ])
-      expect(await enqueueDueAutoSyncs()).toEqual({ queued: 0 })
+
+      expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async (s) => heads.get(s.repoId)! })).toEqual({ queued: 0 })
+    })
+
+    it('does not queue a GitHub sync when the head check fails', async () => {
+      await repo({ days: 5, synced: ago(8 * DAY), commit: 'old' })
+      expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async () => { throw new Error('boom') } })).toEqual({ queued: 0 })
+      const jobs = await client<{ kind: string }[]>`SELECT kind FROM kb_sync_jobs`
+      expect(jobs).toEqual([])
+    })
+
+    it('queues one job per due Notion source, and a second sweep queues nothing new', async () => {
+      await repo({ days: 5, synced: ago(1 * DAY), commit: 'same' })
+      await client`INSERT INTO notion_connections (org_id, kb_source_id, kb_last_synced, sync_interval_days) VALUES (3, 7, ${ago(9 * DAY)}, 5)`
+
+      expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async () => 'same' })).toEqual({ queued: 1 })
+      const jobs = await client<{ kind: string; repo_id: number | null; status: string }[]>`
+        SELECT kind, repo_id, status FROM kb_sync_jobs ORDER BY id`
+      expect(jobs).toEqual([{ kind: 'notion', repo_id: null, status: 'queued' }])
+      expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async () => 'same' })).toEqual({ queued: 0 })
     })
   })
 
