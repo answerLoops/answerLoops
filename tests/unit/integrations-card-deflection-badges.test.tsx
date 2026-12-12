@@ -6,6 +6,7 @@ import { GoogleChatIntegrationCard } from '@/components/settings/googlechat'
 import { useSearchParams } from 'next/navigation'
 import { getCurrentDeploymentMode } from '@/lib/actions/integrations'
 
+vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: vi.fn(),
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),

@@ -10,6 +10,7 @@ import {
 
 const { routerRefresh } = vi.hoisted(() => ({ routerRefresh: vi.fn() }))
 
+vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn(), refresh: routerRefresh }),

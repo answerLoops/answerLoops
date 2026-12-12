@@ -315,6 +315,43 @@ function startDocsReprocessSweep(): void {
   setInterval(() => { sweep().catch(() => {}) }, DOCS_REPROCESS_SWEEP_INTERVAL_MS)
 }
 
+// Automatic re-sync of connected knowledge-base sources (a GitHub docs repo, a
+// Notion workspace) on the interval each one has set. The app route decides
+// which sources are due and queues ordinary KB sync jobs, which the KB sync
+// sweep then runs; this process only keeps the sweep going. Hourly is fine
+// for intervals counted in days.
+const KB_AUTO_SYNC_SWEEP_INTERVAL_MS = 60 * 60 * 1000
+const KB_AUTO_SYNC_REQUEST_TIMEOUT_MS = 60 * 1000
+
+function startKbAutoSyncSweep(): void {
+  const targetUrl = process.env.BOT_TARGET_URL ?? 'http://localhost:3000'
+  const botSecret = process.env.BOT_SECRET
+  let inFlight = false
+
+  const sweep = async () => {
+    if (!botSecret) return // the route requires BOT_SECRET; nothing to do without it
+    if (inFlight) return // the previous sweep is still running; never overlap
+    inFlight = true
+    try {
+      const res = await fetch(`${targetUrl}/api/kb/auto-sync/run`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${botSecret}` },
+        signal: AbortSignal.timeout(KB_AUTO_SYNC_REQUEST_TIMEOUT_MS),
+      })
+      if (!res.ok) {
+        logger.warn('kb auto-sync sweep: request failed', { module: MOD, status: res.status })
+      }
+    } catch (err) {
+      // Must not crash the bot process; it retries on the next sweep.
+      logger.error('kb auto-sync sweep failed', { module: MOD, error: err })
+    } finally {
+      inFlight = false
+    }
+  }
+  sweep().catch(() => {})
+  setInterval(() => { sweep().catch(() => {}) }, KB_AUTO_SYNC_SWEEP_INTERVAL_MS)
+}
+
 // Trial-ending reminder emails (3 days and 1 day before a card-free trial
 // ends). The app route decides who is due and sends; this process only keeps
 // the sweep running. Hourly is fine-grained enough for notices counted in days,
@@ -1111,6 +1148,7 @@ async function main() {
   startEmbeddingMigrationSweep()
   startRetitleImportsSweep()
   startDocsReprocessSweep()
+  startKbAutoSyncSweep()
   startTrialReminderSweep()
   startDailyDigestSchedule()
 

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, useActionState, useTransition } from 'react'
 import { CanaryStatusLine } from '@/components/kb/canary-status-line'
+import { AutoSyncSelect } from '@/components/kb/auto-sync-select'
 import { useRouter } from 'next/navigation'
 import { saveNotionConnectionAction, deleteNotionConnectionAction } from '@/lib/actions/notion'
 import { runKbSync, pollKbSyncJob, type KbSyncJobStatus } from '@/lib/kb/sync-client'
@@ -162,6 +163,7 @@ export function NotionIntegrationCard() {
               <ReadOnlyRow label="Last synced" value={connection.kb_last_synced ? new Date(connection.kb_last_synced).toLocaleString() : 'Never'} />
               <ReadOnlyRow label="Chunks" value={String(connection.kb_chunk_count)} />
             </div>
+            <AutoSyncSelect kind="notion" value={connection.kb_sync_interval_days} lastSynced={connection.kb_last_synced} />
             <CanaryStatusLine refreshKey={canaryRefresh} />
             <div className="rounded-md bg-neutral-50 border border-neutral-200 p-3 space-y-2">
               <p className="text-xs text-neutral-600">

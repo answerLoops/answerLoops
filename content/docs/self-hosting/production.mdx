@@ -136,6 +136,8 @@ Every five minutes the bot looks for tickets whose AI draft is still pending and
 
 Every six hours the bot also permanently deletes workspaces whose 30-day deletion grace period has ended. In the same pass it removes accounts that an earlier version created at sign-in but that nobody ever confirmed: no recorded acceptance of the terms, more than 24 hours old, and nothing set up in their starter workspace. An account whose workspace has content or paid billing, or that belongs to anyone else's workspace, is left alone.
 
+The bot also checks hourly for knowledge-base sources (a GitHub docs repository or the Notion workspace) whose **Auto-sync** interval has passed, and queues a sync for each. This needs the bot running with `BOT_SECRET` set, like the other background jobs; without it, sources sync only on a push or **Sync now**.
+
 The bot reaches the app at `BOT_TARGET_URL` (default `http://localhost:3000`) and sends `BOT_SECRET` with its requests. Use the same `BOT_SECRET` value on both services. If the two are not on the same Docker network or host, set `BOT_TARGET_URL` to the app's address as the bot sees it. In the bundled compose files, the bot uses `http://app:3000`.
 
 The sync itself runs inside the app's `POST /api/kb/sync-jobs/run` route, which keeps working after it responds. Deploy the app on a runtime without a short per-request time limit. The standard `pnpm start` Node server is fine; a serverless function platform may cut a large sync off.

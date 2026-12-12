@@ -1,6 +1,7 @@
 'use client'
 
 import { RepoSyncStatus } from '@/components/kb/repo-sync-status'
+import { AutoSyncSelect } from '@/components/kb/auto-sync-select'
 import { useActionState, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -331,6 +332,9 @@ function SourcesList({
                       <>{s.chunk_count} chunk{s.chunk_count !== 1 ? 's' : ''} · {formatBytes(s.size_bytes)}</>
                     )}
                   </p>
+                  {repo && (
+                    <AutoSyncSelect kind="github_repo" repoId={repo.id} value={repo.kb_sync_interval_days} lastSynced={repo.kb_last_synced} />
+                  )}
                 </div>
               </div>
               {repo && (

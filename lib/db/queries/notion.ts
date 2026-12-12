@@ -12,6 +12,7 @@ function toConnection(row: typeof notionConnections.$inferSelect): NotionConnect
     kb_source_id: row.kbSourceId ?? null,
     kb_last_synced: row.kbLastSynced ?? null,
     kb_chunk_count: row.kbChunkCount,
+    kb_sync_interval_days: row.syncIntervalDays ?? null,
     created_at: row.createdAt,
     updated_at: row.updatedAt,
   }

@@ -11,6 +11,7 @@ import userEvent from '@testing-library/user-event'
 
 const h = vi.hoisted(() => ({ fetchMock: vi.fn(), runKbSync: vi.fn(), params: { current: new URLSearchParams() } }))
 
+vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => h.params.current,
   useRouter: () => ({ replace: vi.fn() }),

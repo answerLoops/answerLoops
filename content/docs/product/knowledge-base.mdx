@@ -110,6 +110,8 @@ Pick the method that matches where your knowledge already lives. Importing, uplo
     After each sync the repository's row shows what changed (for example **Last sync: 3 files updated, 140 unchanged**), the folders it reads, and anything the sync left out: files skipped because the knowledge base is full (they are added by a later sync once there is room), files that couldn't be read (tried again next time), files too large to sync, and any chosen folder that no longer exists in the repository. Every file is read from the repository's head commit at the start of the sync, and that commit is shown next to the last-synced time as a short link to it on GitHub. The whole repository is one entry in the Sources list, and its answered Discussions are a second one (type `github-discussion`).
 
     With **Knowledge Base** switched on, answerLoops also re-syncs automatically on every push to the default branch, and a Discussion is added the moment it is marked as answered.
+
+    To keep a source current even when nothing is pushed, set **Auto-sync** on its row to every 5, 10 or 30 days. A repository connected after this setting existed starts at every 5 days; one connected earlier stays off until you choose. A source is re-synced once its last sync is at least that many days old, and the row shows when the next sync is due. Only changed files are processed, so a run with no changes costs almost nothing. If a run fails, it is tried again no sooner than six hours later. Only owners and admins can change the setting.
   </Tab>
   <Tab value="Notion workspace">
     Best for teams that keep support content in Notion rather than on a published docs site. This one is not a single click: Notion needs a credential created in Notion itself, and you then share pages with it. The full walkthrough is in the [Notion integration](/docs/integrations/notion) guide.
@@ -130,6 +132,8 @@ Pick the method that matches where your knowledge already lives. Importing, uplo
     </Steps>
 
     Re-syncing replaces the previous Notion content. The workspace shows up as one entry named **Notion workspace**, and there is no environment variable to configure because Notion is set up per workspace.
+
+    Under **Integrations → Notion**, **Auto-sync** re-syncs the workspace every 5, 10 or 30 days after its first sync. A workspace connected after this setting existed starts at every 5 days; one connected earlier stays off until you choose.
 
     <Callout type="warn">
       Notion content imports **unpublished**. It is searchable from the dashboard, but it is not used to answer customer questions or served to AI Chat until you click **Publish to AI Chat** in the Notion panel. Every other source publishes automatically on import; Notion is the exception because workspace docs are often internal drafts. Your publish choice is kept across re-syncs, and **Unpublish** reverses it.

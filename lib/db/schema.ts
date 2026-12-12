@@ -386,6 +386,9 @@ export const githubRepos = pgTable('github_repos', {
   kbPaths: text('kb_paths').array(),
   // Counts from the last files sync, shown on the repo row (migration 0087).
   kbSyncResult: jsonb('kb_sync_result').$type<RepoSyncResult>(),
+  // Days between automatic re-syncs of this repo's docs; NULL is off. Repos
+  // connected before migration 0108 are NULL, new ones default to 5.
+  syncIntervalDays: integer('sync_interval_days').default(5),
   // Automatic Deflections for this repo — same meaning/default as
   // integrations.autoDeflectEnabled, but GitHub has no integrations row
   // (repos are connected per-repo, not one row per platform), so it lives
@@ -709,6 +712,8 @@ export const notionConnections = pgTable('notion_connections', {
   kbSourceId: integer('kb_source_id'),
   kbLastSynced: text('kb_last_synced'),
   kbChunkCount: integer('kb_chunk_count').notNull().default(0),
+  // Days between automatic re-syncs; NULL is off (migration 0108).
+  syncIntervalDays: integer('sync_interval_days').default(5),
   createdAt: text('created_at').notNull().default(now),
   updatedAt: text('updated_at').notNull().default(now),
 })
