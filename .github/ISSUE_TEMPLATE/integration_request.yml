@@ -5,6 +5,10 @@ body:
   - type: markdown
     attributes:
       value: |
+        ⭐ **Find answerLoops useful?** [Star the repo](https://github.com/answerLoops/answerLoops). It helps other people find it.
+  - type: markdown
+    attributes:
+      value: |
         > **Start here:** new to the project? Read [CONTRIBUTING.md](https://github.com/answerLoops/answerLoops/blob/main/CONTRIBUTING.md) first. It covers the ground rules, running answerLoops locally, and how to open a pull request.
   - type: input
     id: name
