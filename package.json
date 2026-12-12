@@ -9,6 +9,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "oxlint",
+    "pretypecheck": "fumadocs-mdx",
     "typecheck": "tsc --noEmit",
     "bot": "tsx watch bot/index.ts",
     "bot:start": "tsx bot/index.ts",
