@@ -132,4 +132,45 @@ describe('pollKbSyncJob', () => {
     expect(mockFetch).not.toHaveBeenCalled()
     expect(result.ok).toBe(false)
   })
+
+  // The server reports progress in jumps (whatever it had written when the
+  // poll landed). The label counts through the gap one number at a time so a
+  // person watching can see the sync moving.
+  it('counts through a jump one number at a time', async () => {
+    mockFetch
+      .mockImplementationOnce(() => res({ status: 'running', progress: 5, total: 57, currentItem: 'a.mdx' }))
+      .mockImplementationOnce(() => res({ status: 'running', progress: 10, total: 57, currentItem: 'b.mdx' }))
+      .mockImplementation(() => res({ status: 'succeeded', detail: 'done', syncedCount: 57 }))
+    const label = vi.fn()
+    const p = pollKbSyncJob('/api/kb/sync-jobs?kind=github_repo&repo_id=1', label)
+    await vi.runAllTimersAsync()
+    await p
+    const counts = label.mock.calls.map((c) => /\((\d+)\/57\)/.exec(c[0] as string)?.[1]).filter(Boolean).map(Number)
+    expect(counts).toEqual([5, 6, 7, 8, 9, 10])
+  })
+
+  it('does not count up from zero on the first look at a job already part way', async () => {
+    mockFetch
+      .mockImplementationOnce(() => res({ status: 'running', progress: 30, total: 57 }))
+      .mockImplementation(() => res({ status: 'succeeded', detail: 'done', syncedCount: 57 }))
+    const label = vi.fn()
+    const p = pollKbSyncJob('/api/kb/sync-jobs?kind=github_repo&repo_id=1', label)
+    await vi.runAllTimersAsync()
+    await p
+    expect(label.mock.calls.map((c) => c[0])).toEqual(['Syncing… (30/57)'])
+  })
+
+  it('stops counting when the job finishes, with no stray labels afterwards', async () => {
+    mockFetch
+      .mockImplementationOnce(() => res({ status: 'running', progress: 1, total: 20 }))
+      .mockImplementationOnce(() => res({ status: 'running', progress: 15, total: 20 }))
+      .mockImplementation(() => res({ status: 'succeeded', detail: 'done', syncedCount: 20 }))
+    const label = vi.fn()
+    const p = pollKbSyncJob('/api/kb/sync-jobs?kind=github_repo&repo_id=1', label)
+    await vi.runAllTimersAsync()
+    await p
+    const before = label.mock.calls.length
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(label.mock.calls.length).toBe(before)
+  })
 })

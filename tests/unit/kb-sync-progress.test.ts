@@ -36,4 +36,20 @@ describe('throttleProgress', () => {
     report(0, 2, 'Onboarding Guide')
     expect(sink).toHaveBeenCalledWith(0, 2, 'Onboarding Guide')
   })
+
+  it('writes every item for a sync of up to 100 documents, so the count moves one at a time', () => {
+    const sink = vi.fn()
+    const report = throttleProgress(sink)
+    for (let i = 0; i <= 57; i++) report(i, 57)
+    expect(sink.mock.calls.map((c) => c[0])).toEqual(Array.from({ length: 58 }, (_, i) => i))
+  })
+
+  it('spaces writes out for a very large sync, at about 100 writes in all', () => {
+    const sink = vi.fn()
+    const report = throttleProgress(sink)
+    for (let i = 0; i <= 2000; i++) report(i, 2000)
+    expect(sink.mock.calls.length).toBeGreaterThan(90)
+    expect(sink.mock.calls.length).toBeLessThanOrEqual(105)
+    expect(sink.mock.calls.at(-1)?.[0]).toBe(2000)
+  })
 })

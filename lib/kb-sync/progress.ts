@@ -14,19 +14,26 @@ export interface KbSyncProgressOpts {
   onProgress?: (done: number, total: number, item?: string) => void
 }
 
+/** Most progress writes one run makes, so a long sync does not write once per document. */
+const MAX_PROGRESS_WRITES = 100
+
 /**
- * Wrap a raw progress sink so it only fires every `step` items (and always on
- * the final item). Keeps a per-document callback from turning into a write per
- * document on a 2000-page workspace.
+ * Wrap a raw progress sink so a per-document callback does not turn into a
+ * write per document on a 2000-page workspace. By default it writes every
+ * item for a sync of up to 100 documents (so the count a person watches
+ * moves one at a time) and spaces writes out for larger ones, never making
+ * more than about 100 writes. Always fires on the first and the final item.
+ * Pass `step` to force a fixed gap.
  */
 export function throttleProgress(
   sink: (done: number, total: number, item?: string) => void,
-  step = 5,
+  step?: number,
 ): (done: number, total: number, item?: string) => void {
   let last = -1
   let fired = false
   return (done, total, item) => {
-    if (!fired || done === total || done - last >= step || done < last) {
+    const gap = step ?? Math.max(1, Math.floor(total / MAX_PROGRESS_WRITES))
+    if (!fired || done === total || done - last >= gap || done < last) {
       fired = true
       last = done
       sink(done, total, item)
