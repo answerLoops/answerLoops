@@ -556,6 +556,86 @@ export async function updateTicketAIDraftStatus(
     .where(eq(tickets.id, id))
 }
 
+/** What a draft looked like before a person's action claimed it. */
+export interface AIDraftSnapshot {
+  status: string
+  draft: string | null
+  skipReason: string | null
+}
+
+/**
+ * Claims a person's action on a ticket's AI draft. Approve, edit and dismiss
+ * all start here, so two people acting on the same draft cannot both win: the
+ * row is locked while its status is checked and changed, and the second caller
+ * sees the first one's result and gets null.
+ *
+ * The change only happens while the draft is still in one of `fromStatuses`.
+ * Returns the ticket as claimed (with `newDraft` applied when given) and the
+ * draft as it was before, which `restoreAIDraftClaim` needs to undo the claim.
+ * Null always means "don't act": the ticket is gone, belongs to another org,
+ * or a teammate already handled the draft.
+ */
+export async function claimAIDraftTransition(
+  id: number,
+  orgId: number,
+  fromStatuses: readonly string[],
+  toStatus: string,
+  newDraft?: string
+): Promise<{ ticket: Ticket; previous: AIDraftSnapshot } | null> {
+  return getDb().transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(tickets)
+      .where(and(eq(tickets.id, id), eq(tickets.orgId, orgId)))
+      .for('update')
+    if (!current || !fromStatuses.includes(current.aiDraftStatus)) return null
+
+    const [row] = await tx
+      .update(tickets)
+      .set({
+        aiDraftStatus: toStatus,
+        ...(newDraft !== undefined ? { aiDraft: newDraft } : {}),
+        ...(toStatus !== 'needs_human' ? { aiDraftSkipReason: null } : {}),
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(tickets.id, id))
+      .returning()
+    return {
+      ticket: toTicket(row),
+      previous: {
+        status: current.aiDraftStatus,
+        draft: current.aiDraft,
+        skipReason: current.aiDraftSkipReason,
+      },
+    }
+  })
+}
+
+/**
+ * Undoes a claim whose reply never reached the customer, so the draft goes
+ * back to where it was and a person can try again. Only applies while the
+ * draft is still in the state the claim left it in; if anyone has acted on it
+ * since, it is left alone. Returns true when the draft was restored.
+ */
+export async function restoreAIDraftClaim(
+  id: number,
+  orgId: number,
+  claimedStatus: string,
+  previous: AIDraftSnapshot
+): Promise<boolean> {
+  const rows = await getDb()
+    .update(tickets)
+    .set({
+      aiDraftStatus: previous.status,
+      aiDraft: previous.draft,
+      aiDraftSkipReason: previous.skipReason,
+      updatedAt: new Date().toISOString(),
+    })
+    .where(and(eq(tickets.id, id), eq(tickets.orgId, orgId), eq(tickets.aiDraftStatus, claimedStatus)))
+    .returning({ id: tickets.id })
+  return rows.length > 0
+}
+
 export async function updateTicketStatus(
   id: number,
   status: string,

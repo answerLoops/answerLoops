@@ -19,7 +19,8 @@ const {
   createComment,
   getRepoByOwnerAndName,
   getTicketById,
-  updateTicketAIDraftStatus,
+  claimAIDraftTransition,
+  restoreAIDraftClaim,
   recordAnswerLoopsReply,
   auth,
   githubGraphql,
@@ -34,7 +35,8 @@ const {
   getRepoByOwnerAndName: vi.fn(async () => ({ id: 1, org_id: 3, installation_id: 42 })),
   githubGraphql: vi.fn(),
   getTicketById: vi.fn(),
-  updateTicketAIDraftStatus: vi.fn(),
+  claimAIDraftTransition: vi.fn(),
+  restoreAIDraftClaim: vi.fn(async () => true),
   recordAnswerLoopsReply: vi.fn(async (_ticketId: number, _content: string, _input?: { messageId?: string }) => true),
   auth: vi.fn(async () => ({ orgId: 3, user: { id: '1' } })),
 }))
@@ -59,7 +61,8 @@ vi.mock('@/lib/db/queries/tickets', () => ({
   getTicketById,
   addTicketReply: vi.fn(),
   updateTicketStatus: vi.fn(),
-  updateTicketAIDraftStatus,
+  claimAIDraftTransition,
+  restoreAIDraftClaim,
   recordAnswerLoopsReply,
 }))
 vi.mock('next/cache', () => ({ refresh: vi.fn() }))
@@ -91,7 +94,17 @@ await import('@/lib/actions/tickets')
 await import('@/lib/db/queries/tickets')
 
 describe('updateAIDraftAction: approve now sends on every platform, not just GitHub', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    // The claim hands back the ticket as it stood when the action won it.
+    claimAIDraftTransition.mockImplementation(async (_id: number, _org: number, _from: readonly string[], _to: string, newDraft?: string) => {
+      const current = await getTicketById()
+      return {
+        ticket: newDraft !== undefined ? { ...current, ai_draft: newDraft } : current,
+        previous: { status: 'posted', draft: current?.ai_draft ?? null, skipReason: null },
+      }
+    })
+  })
 
   it('approve posts the real draft to Slack (previously sent nothing)', async () => {
     getTicketById.mockResolvedValue(ticket({ source_platform: 'slack' }))
@@ -152,7 +165,7 @@ describe('updateAIDraftAction: approve now sends on every platform, not just Git
 
     expect(sendToSlackChannel).not.toHaveBeenCalled()
     expect(sendToChannel).not.toHaveBeenCalled()
-    expect(updateTicketAIDraftStatus).toHaveBeenCalledWith(1, 'approved')
+    expect(claimAIDraftTransition).toHaveBeenCalledWith(1, 3, ['posted', 'needs_human'], 'approved', undefined)
   })
 
   it('approve posts the real draft as a comment on the Circle post (routes channelId = source_thread_id)', async () => {
@@ -165,7 +178,7 @@ describe('updateAIDraftAction: approve now sends on every platform, not just Git
 
     expect(postToCirclePost).toHaveBeenCalledWith('55', 'the approved answer', 3)
     expect(sendToChannel).not.toHaveBeenCalled()
-    expect(updateTicketAIDraftStatus).toHaveBeenCalledWith(1, 'approved')
+    expect(claimAIDraftTransition).toHaveBeenCalledWith(1, 3, ['posted', 'needs_human'], 'approved', undefined)
     // Kept under the same id the Circle webhook gives the comment when it
     // comes back, so the echo is recognised as answerLoops's own.
     expect(recordAnswerLoopsReply).toHaveBeenCalledWith(1, 'the approved answer', { messageId: 'circle-comment-777' })

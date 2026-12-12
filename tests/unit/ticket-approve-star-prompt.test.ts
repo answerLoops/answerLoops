@@ -8,7 +8,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const m = vi.hoisted(() => ({
   getTicketById: vi.fn(),
-  updateTicketAIDraftStatus: vi.fn(),
+  claimAIDraftTransition: vi.fn(),
+  restoreAIDraftClaim: vi.fn(async () => true),
   recordAnswerLoopsReply: vi.fn(async () => true),
   postReply: vi.fn(async (): Promise<string | null> => 'msg-1'),
   postReplyToGithub: vi.fn(async (): Promise<string | null> => 'gh-1'),
@@ -20,7 +21,8 @@ vi.mock('@/lib/db/queries/tickets', () => ({
   getTicketById: m.getTicketById,
   addTicketReply: vi.fn(),
   updateTicketStatus: vi.fn(),
-  updateTicketAIDraftStatus: m.updateTicketAIDraftStatus,
+  claimAIDraftTransition: m.claimAIDraftTransition,
+  restoreAIDraftClaim: m.restoreAIDraftClaim,
   recordAnswerLoopsReply: m.recordAnswerLoopsReply,
 }))
 vi.mock('@/lib/channels/post-reply', () => ({ postReply: m.postReply, postReplyToGithub: m.postReplyToGithub }))
@@ -50,6 +52,13 @@ const act = async (fields: Record<string, string>) =>
 beforeEach(() => {
   vi.clearAllMocks()
   m.getTicketById.mockResolvedValue(ticket())
+  m.claimAIDraftTransition.mockImplementation(async (_id: number, _org: number, _from: readonly string[], _to: string, newDraft?: string) => {
+    const current = (await m.getTicketById()) as Record<string, unknown>
+    return {
+      ticket: newDraft !== undefined ? { ...current, ai_draft: newDraft } : current,
+      previous: { status: 'posted', draft: (current.ai_draft as string | null) ?? null, skipReason: null },
+    }
+  })
   m.postReply.mockResolvedValue('msg-1')
   m.firstAnswerPrompt.mockResolvedValue('first_answer')
   m.requireOrgAccess.mockResolvedValue({ ok: true, orgId: 3, userId: 7, role: 'admin', userName: null })
