@@ -55,14 +55,11 @@ This is Google Chat's most distinctive setup step, so it's worth walking through
 
 ### 1. Generate a connect code
 
-In **Settings → Integrations → Google Chat**, click **Generate connect code**. This calls `generateGoogleChatConnectCodeAction`, which:
+In **Settings → Integrations → Google Chat**, click **Generate connect code**. Only organization owners and admins can do this.
 
-- Requires an organization owner or admin.
-- Checks the org isn't already connected — if a `google_chat` integration row already has a paired space id, the action refuses and returns an error telling you to disconnect first. Regenerating a code for an already-paired org has no legitimate use case, and silently overwriting the pairing would be surprising.
-- Generates a one-time connect code beginning with `gc_`.
-- Saves it on a pending integration (`enabled: false`) with a 24-hour expiry, stored protected rather than in plain text, so Settings can keep showing it until it is used or expires.
-
-The code is single-use and expires 24 hours after it is generated. While an unexpired code is outstanding, generating again shows the same code.
+- The code starts with `gc_`, works once, and expires 24 hours after it is generated.
+- Settings keeps showing the code until it is used or expires, and generating again while it is still valid shows the same code.
+- If a space is already paired, disconnect it first. answerLoops won't issue a new code over a working connection.
 
 ### 2. Add the answerLoops app to a Google Chat space
 
@@ -70,17 +67,15 @@ You (or your Workspace admin) add the answerLoops Chat app to the space you want
 
 ### 3. Post the code in that space
 
-Post `/connect <code>` as a message in the space. That message hits the shared inbound webhook (`app/api/google-chat/events/route.ts`), which matches it against `^\/connect\s+(\S+)$` before doing anything else with the event. The handler redeems the code with `completeGoogleChatPairing(code, spaceName)`, a single atomic database statement. It only matches a `google_chat` row that has not been paired yet, whose pairing code digest matches and has not expired.
+Post `/connect <code>` in the space as a message of its own, with nothing else in it. answerLoops checks the code and replies in the space:
 
 - **Code not recognized** (typo, expired, already consumed, never generated, or the integration is already paired): the space gets back "That connect code wasn't recognized or has expired — check Settings → Integrations → Google Chat for a fresh one." Nothing is written to the database.
 - **Space already connected elsewhere**: if another enabled integration already holds that space, the space is told it is already connected and nothing changes.
-- **Code recognized**: in the same statement that matches it, `team_id` is set to the space's `resourceName` (e.g. `spaces/AAAAxxxxxxx`), `enabled` becomes `1`, and the pairing columns are cleared, so the code cannot be used a second time. The space receives "✅ This space is now connected. Questions posted here will flow into your answerLoops dashboard."
+- **Code recognized**: the space is linked to your workspace and the code is used up, so it can't be used a second time. The space receives "✅ This space is now connected. Questions posted here will flow into your answerLoops dashboard."
 
 ### 4. Confirm on the Settings page
 
 Back in answerLoops, leave the Google Chat card open. While a connect code is outstanding it polls for the pairing every few seconds and switches to **Connected · space paired** on its own once pairing completes server-side — there's also a **Check now** button to force it. The card then reveals the connected space id, escalation user, confidence threshold, and Automatic Deflections state. The connect code is stored the moment you generate it, so it survives a page reload; you won't be asked to generate a new one (and won't accidentally invalidate the one you already posted) until it expires.
-
-A paired Google Chat integration has no shared secret of its own: requests from Google are authenticated by the signed token Google attaches to every event, and a connect code is never accepted as a credential for any other endpoint.
 
 <Tip>
   The connect code and the "add the app to a space" step can happen in either order — generating the code doesn't require the app to already be in the space, and adding the app doesn't require a code yet. Pairing only completes once `/connect <code>` is posted in the space *after* the app has joined it.
@@ -88,11 +83,9 @@ A paired Google Chat integration has no shared secret of its own: requests from 
 
 ---
 
-## Authentication model
+## How replies are sent
 
-Unlike Slack and Discord, where each connected workspace/server gets its own bot token, Google Chat authenticates every send as a **single service account shared by every connected org** — the Chat app itself, owned by answerLoops' Google Cloud project, scoped to `https://www.googleapis.com/auth/chat.bot`. There's no per-org token to paste or rotate; routing an outbound reply to the right org's space happens entirely by mapping the message's `spaceName` to the paired `integrations` row.
-
-Inbound events are verified the same centralized way: every request Google Chat sends to the webhook carries a signed OIDC ID token in its `Authorization` header, issued by `chat@system.gserviceaccount.com` with an audience matching `GOOGLE_CHAT_ENDPOINT_URL` exactly. `lib/google-chat/verify.ts` checks both the issuer and the audience before any event is processed — a request that doesn't carry a valid token from Google is rejected with a 403 before it's even parsed.
+Unlike Slack and Discord, where each connected workspace or server gets its own bot token, Google Chat replies are sent by the answerLoops Chat app itself. There's no per-workspace token to paste or rotate. answerLoops routes each reply to the space your workspace paired. On a self-hosted deployment, the app is your own Chat app, configured with the environment variables below.
 
 Outbound replies longer than 2,990 characters are split across multiple messages at the nearest newline (`lib/google-chat/send.ts`), the same conservative threshold used for Slack. A reply into an existing thread sets `messageReplyOption=REPLY_MESSAGE_OR_FAIL` and includes the thread's `resourceName` (`spaces/AAAA/threads/BBBB`) — Google Chat's equivalent of Slack's `thread_ts`.
 
@@ -130,7 +123,7 @@ These are set once by the platform operator — they configure the single shared
 | Variable | Required | Description |
 |---|---|---|
 | `GOOGLE_CHAT_SERVICE_ACCOUNT_JSON` | Yes (self-host) | Full JSON key for the service account used to authenticate outbound sends, as a single-line string |
-| `GOOGLE_CHAT_ENDPOINT_URL` | Yes (self-host) | Public HTTPS URL of the inbound webhook (`https://{domain}/api/google-chat/events`) — must exactly match the endpoint configured in the Chat app's connection settings, since Google signs each request's token audience to this value |
+| `GOOGLE_CHAT_ENDPOINT_URL` | Yes (self-host) | Public HTTPS URL of the inbound webhook (`https://{domain}/api/google-chat/events`) — must exactly match the endpoint configured in the Chat app's connection settings, or Google Chat events are rejected |
 
 See [Google Chat App Setup](/docs/self-hosting/google-chat-app) for the full one-time Google Cloud walkthrough (creating the project, enabling the Chat API, creating the service account, and configuring the app's connection settings and visibility).
 
@@ -140,13 +133,13 @@ See [Google Chat App Setup](/docs/self-hosting/google-chat-app) for the full one
 
 <AccordionGroup>
   <Accordion title="'That connect code wasn't recognized' when posting /connect">
-    The code is a one-time token held on a pending `integrations` row (`enabled: false`) and is valid for 24 hours. This message means no unpaired row has a matching, unexpired code — check for a typo, confirm you copied the whole `gc_...` string, or generate a fresh code from **Settings → Integrations → Google Chat** if the old one expired or has already been used to complete a pairing.
+    A connect code works once and is valid for 24 hours. This message means the code didn't match an unused, unexpired one. Check for a typo, confirm you copied the whole `gc_...` string, or generate a fresh code from **Settings → Integrations → Google Chat** if the old one expired or has already been used to complete a pairing.
   </Accordion>
   <Accordion title="'Google Chat is already connected. Disconnect first to generate a new code.'">
-    `generateGoogleChatConnectCodeAction` refuses to issue a new code while the row already has a paired space, to avoid silently orphaning the current connection. Click **Disconnect** on the Settings card first, then generate a new code to pair a different space.
+    answerLoops won't issue a new code while a space is already paired, so the current connection is never dropped by accident. Click **Disconnect** on the Settings card first, then generate a new code to pair a different space.
   </Accordion>
   <Accordion title="Posted the code but the space never shows 'Connected'">
-    Confirm the message was posted as `/connect <code>` with nothing else in the message — the handler matches `^\/connect\s+(\S+)$` exactly. Also confirm the answerLoops app has actually joined the space (it needs to be added before it can see the message at all) and that `GOOGLE_CHAT_ENDPOINT_URL` on the server matches the HTTP endpoint URL configured in the Chat app's connection settings — a mismatch fails the inbound token's audience check and the event never reaches the pairing logic.
+    Confirm the message was posted as `/connect <code>` with nothing else in the message. Also confirm the answerLoops app has joined the space, since it can't see messages until it's added. On a self-hosted deployment, check that `GOOGLE_CHAT_ENDPOINT_URL` matches the HTTP endpoint URL in the Chat app's connection settings. If they differ, Google Chat events are rejected and the code never arrives.
   </Accordion>
   <Accordion title="Escalation mention never appears">
     The escalation user id must be the Chat resource name, formatted `users/<numeric id>` — not an email address or display name. Grab the correct id from the Google Chat API's people/membership lookups, or from a prior message by that user in the space.
@@ -155,7 +148,7 @@ See [Google Chat App Setup](/docs/self-hosting/google-chat-app) for the full one
     Confirm the space shows **Connected** on the Settings page (an unpaired space is simply ignored — not an error). Also check whether the message is very short (under 10 characters) with no attachment and isn't a reply inside an already-tracked thread; those are filtered as noise by design.
   </Accordion>
   <Accordion title="Webhook returns 403 Forbidden">
-    This means either `GOOGLE_CHAT_ENDPOINT_URL` isn't set on the server, or the inbound request's signed token failed verification — check that the configured endpoint URL matches character-for-character (including no trailing slash) what's set in the Chat app's connection settings in Google Cloud Console.
+    On a self-hosted deployment, this means `GOOGLE_CHAT_ENDPOINT_URL` isn't set on the server or doesn't match the Chat app's settings. Check that it matches the HTTP endpoint URL in the Chat app's connection settings in Google Cloud Console character for character, including any trailing slash.
   </Accordion>
 </AccordionGroup>
 
