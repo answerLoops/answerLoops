@@ -130,6 +130,17 @@
   background: #fff;
   min-width: 0;
 }
+.marketing-list {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+  padding-left: 1.1rem;
+  list-style: disc;
+  color: var(--marketing-muted);
+}
+.marketing-list li::marker {
+  color: var(--marketing-accent);
+}
 .marketing-card p {
   color: var(--marketing-muted);
   margin-top: 0.7rem;

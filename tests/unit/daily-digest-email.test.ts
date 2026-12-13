@@ -16,6 +16,7 @@ const ALL: DigestCounts = {
   canaries: 4,
   limitEvents: 6,
   mailboxDisconnected: 1,
+  overBudget: 1,
   resolved: 12,
 }
 
@@ -59,6 +60,13 @@ const LINES: { key: keyof DigestCounts; one: string; two: string; label: string;
     label: 'Reconnect',
     path: '/integrations?tab=email',
   },
+  {
+    key: 'overBudget',
+    one: 'Overage reached the monthly budget',
+    two: 'Overage reached the monthly budget',
+    label: 'Review budget',
+    path: '/billing',
+  },
 ]
 
 describe('buildDailyDigestEmail', () => {
@@ -78,7 +86,8 @@ describe('buildDailyDigestEmail', () => {
       const { text, html } = build({ [key]: 2 })
       expect(text).toContain(`☐ ${two} · ${label}`)
       expect(html).toContain(`☐ ${two}`)
-      expect(text).not.toContain(one)
+      // The budget line says the same thing for any count: there is one budget.
+      if (one !== two) expect(text).not.toContain(one)
     })
 
     it('is left out when its count is zero', () => {

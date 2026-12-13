@@ -1,10 +1,11 @@
 ---
 title: Running AI support inside a Discourse forum
 subtitle: Watch a category, answer from your own knowledge base, and let a human step in when the AI isn't sure
-description: How the Discourse integration turns new topics and replies in watched categories into a confidence-gated support pipeline, with setup steps and what it actually catches.
-overview: The Discourse integration connects through a webhook and a scoped API key you create yourself in your own admin panel — no shared app, no OAuth. New topics and posts in the categories you choose flow through triage, retrieval against your knowledge base, and a confidence check before answerLoops replies as a bot account, with low-confidence answers held for a human to approve.
+description: Run AI support in your Discourse forum. New topics and replies in watched categories get answers from your knowledge base, and unsure drafts wait for you.
+overview: answerLoops runs AI support inside a Discourse forum through a webhook and a scoped API key you create in your own admin panel, with no shared app or OAuth. New topics and replies in the categories you choose are answered from your knowledge base and posted by a bot account. Every draft waits for a person to approve it until you turn on Automatic Replies.
 author: Nathan Tarbert
 datePublished: "2026-08-09"
+dateModified: "2026-12-12"
 category: Integrations
 coverImage: /blog/discourse-forum-support/opengraph-image
 coverImageAlt: Setup guides and past discussions inform an answer to a new Discourse topic.
@@ -23,7 +24,7 @@ The Discourse integration is built around that specific problem rather than arou
 
 You pick the categories to watch — or leave the field blank and it watches all of them. Every new topic and every reply in those categories gets pulled through the same pipeline every other channel uses: triage, retrieval against your knowledge base, a confidence score, and then either a posted reply or a held draft. If the AI is confident, it replies in the topic as a bot account you control. If it isn't, the answer sits on the dashboard for someone to approve, edit, or dismiss — nothing goes out under your forum's name without a person having seen it, unless you've turned that off deliberately.
 
-That last part matters because Automatic Deflections is off by default here, same as on every channel. You review real drafts before the AI is allowed to post unsupervised.
+That last part matters because Automatic Replies is off by default here, same as on every channel. You review real drafts before the AI is allowed to post unsupervised.
 
 ## Setup, in practice
 
@@ -36,9 +37,11 @@ There's no OAuth screen and no shared platform app for Discourse — you create 
 
 A category's ID is right there in the URL — `/c/support/6` is category `6` — so there's no digging through settings to find it.
 
+If you'd rather build your own bot on the Discourse API, the [guide to Discourse API keys, webhooks and rate limits](/blog/discourse-api-answer-bot) covers the plumbing step by step.
+
 ## Why this is different from just having a bot reply
 
-The point isn't a bot that answers questions. Plenty of forums have tried that and ended up with a bot confidently making things up in a thread where a wrong answer costs someone real time. The retrieval step is grounded in your actual knowledge base, and the confidence threshold — 0.8 by default, adjustable per organization — is the gate between "reply directly" and "flag someone." Set an escalation user and a low-confidence topic mentions them by username instead of leaving the asker with silence.
+The point isn't a bot that answers questions. Plenty of forums have tried that and ended up with a bot confidently making things up in a thread where a wrong answer costs someone real time. The retrieval step is grounded in your actual knowledge base, and the confidence threshold — 0.8 by default, adjustable per channel — is the gate between "reply directly" and "flag someone." Set an escalation user and a low-confidence topic mentions them by username instead of leaving the asker with silence.
 
 The bot also recognizes its own posts and skips them, so it never enters a loop replying to itself, and it ignores anything under ten characters, so a one-word bump doesn't trigger a fresh answer.
 

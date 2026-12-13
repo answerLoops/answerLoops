@@ -28,6 +28,9 @@ const resourcePolicy = [
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://js.stripe.com https://*.js.stripe.com${cloudflareAnalytics ? ' https://static.cloudflareinsights.com' : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
+  // Marketing videos are served from the media host (lib/marketing/media.ts),
+  // not from public/, so large binaries stay out of the repository.
+  "media-src 'self' https://media.answerloops.com",
   "font-src 'self' data:",
   `connect-src 'self' https://api.stripe.com${cloudflareAnalytics ? ' https://cloudflareinsights.com' : ''}${isDev ? ' ws: wss:' : ''}`,
   "frame-src 'self' https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://checkout.stripe.com",

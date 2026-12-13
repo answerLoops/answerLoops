@@ -1,0 +1,18 @@
+/*
+ * Product demo loop. Used on marketing pages, blog posts and docs pages, which
+ * load different stylesheets, so it carries its own styles. Colors read the
+ * marketing palette when present, then the docs palette, then the same values.
+ */
+.demo-video {
+  max-width: 60rem;
+  margin: 2rem auto;
+}
+.demo-video-player {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--marketing-border, var(--docs-border, #dce2e9));
+  border-radius: 0.75rem;
+  background: var(--marketing-soft, var(--docs-soft, #f5f7fa));
+}

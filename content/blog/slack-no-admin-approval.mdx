@@ -1,10 +1,11 @@
 ---
 title: Running Slack support automation without admin approval
 subtitle: Two ways into a Slack workspace, and one of them skips the OAuth screen entirely
-description: How the Slack integration works with and without a workspace admin authorizing an OAuth app, including the private-channel limits and reaction-based feedback.
-overview: answerLoops connects to Slack either through 1-click OAuth with real-time Events API delivery, or through polling mode, which needs only a bot token and channel IDs pasted in by hand — no admin authorization, no public webhook, and no security review of an inbound endpoint.
+description: "How to run a Slack support bot without workspace admin approval: polling mode versus 1-click OAuth, plus private channel limits and reaction feedback."
+overview: You can run a Slack support bot without admin approval by using polling mode instead of an OAuth install. On self-hosted answerLoops, you paste a bot token, your Team ID and the channel IDs, with no authorization screen and no public webhook, and it checks for new messages every 60 seconds by default. On managed cloud, an admin approves a one-click install instead.
 author: Nathan Tarbert
 datePublished: "2026-09-05"
+dateModified: "2026-12-12"
 category: Integrations
 coverImage: /blog/slack-no-admin-approval/opengraph-image
 coverImageAlt: A Slack channel question receives a setup guide from the team knowledge base.
@@ -12,6 +13,15 @@ tags:
   - chat-integration
   - oauth
   - internal-support
+faq:
+  - question: Can I add a bot to Slack without workspace admin approval?
+    answer: Yes, on a self-hosted answerLoops deployment. Polling mode takes a bot token, the workspace's Team ID and the channel IDs you want watched, pasted in by hand, so there's no OAuth authorization screen for an admin to approve and no public webhook. Managed cloud uses the one-click Add to Slack install, which an admin approves.
+  - question: What's the difference between Slack's Events API and polling for a bot?
+    answer: With the Events API, Slack sends each message to answerLoops as it's posted, so tickets appear instantly, but you need a public webhook URL and a signing secret. With polling, answerLoops asks Slack for new messages every 60 seconds by default. Nothing calls in from Slack, at the cost of a short delay per message.
+  - question: What Slack permissions does a support bot need?
+    answer: "answerLoops asks for six bot scopes: channels:history, channels:read, channels:join, chat:write, reactions:write and users:read. Together they let it list and join public channels, read their messages, post answers, and show people's names on tickets. Saving your channel selection joins the bot to each public channel. Slack doesn't let any bot join a private channel by itself."
+  - question: How do people rate a Slack bot's answers?
+    answer: Through reactions. A thumbs up or thumbs down on the answer the bot posted counts as a feedback vote, and a number emoji from 1 to 5 on its rating prompt records a satisfaction score. Other emoji, and reactions on the original question, are ignored. Reactions arrive through the Events API webhook, which managed cloud sets up for you.
 ---
 
 Getting a Slack app authorized is its own project at a lot of companies.
@@ -55,10 +65,10 @@ token is enough.
 
 Every message in a watched channel becomes a ticket. If the AI's
 confidence clears your threshold (0.8 by default) and Automatic
-Deflections is on, the bot replies in the channel. If it's off — which
+Replies is on, the bot replies in the channel. If it's off — which
 it is for every workspace by default — the answer sits as a draft on
-the dashboard for someone to approve, edit, or dismiss, and Slack just
-gets a short acknowledgment instead. That's deliberate: you get to watch
+the dashboard for someone to approve, edit, or dismiss, and nothing is
+posted in Slack until they do. That's deliberate: you get to watch
 a run of drafts before the bot's answers go out on their own.
 
 Feedback comes back through reactions. A 👍 or 👎 on a bot reply counts
