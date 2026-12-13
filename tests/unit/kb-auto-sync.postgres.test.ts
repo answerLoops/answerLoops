@@ -203,11 +203,34 @@ describe.skipIf(!url)('automatic knowledge base sync on PostgreSQL', () => {
       expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async () => 'v2' })).toEqual({ queued: 1 })
     })
 
-    it('does not queue a GitHub sync when the head check fails', async () => {
-      await repo({ days: 5, synced: ago(8 * DAY), commit: 'old' })
-      expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async () => { throw new Error('boom') } })).toEqual({ queued: 0 })
-      const jobs = await client<{ kind: string }[]>`SELECT kind FROM kb_sync_jobs`
-      expect(jobs).toEqual([])
+    it('falls back to intervalDue when the head check throws', async () => {
+      const recent = await repo({ days: 5, synced: ago(1 * DAY), commit: 'old' })
+      const overdue = await repo({ days: 5, synced: ago(8 * DAY), commit: 'old' })
+      expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async () => { throw new Error('boom') } })).toEqual({ queued: 1 })
+      const jobs = await client<{ kind: string; repo_id: number | null; status: string }[]>`
+        SELECT kind, repo_id, status FROM kb_sync_jobs ORDER BY id`
+      expect(jobs).toEqual([{ kind: 'github_repo', repo_id: overdue, status: 'queued' }])
+      expect(recent).not.toBe(overdue)
+    })
+
+    it('waits out the interval after an early-return succeeded sync whose kb_last_synced did not move', async () => {
+      const earlyReturn = await repo({ days: 5, synced: ago(20 * DAY), commit: 'v1', checkedCommit: 'v2' })
+      await client`INSERT INTO kb_sync_jobs (org_id, kind, repo_id, status, created_at) VALUES (1, 'github_repo', ${earlyReturn}, 'succeeded', ${ago(60 * 60 * 1000)})`
+
+      // Same head and recent queued job: must not loop every hour.
+      expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async () => 'v2' })).toEqual({ queued: 0 })
+      // Once a newer commit arrives, it still syncs immediately.
+      expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async () => 'v3' })).toEqual({ queued: 1 })
+    })
+
+    it('retries a failed sync on the same checked commit once the six-hour back-off passes', async () => {
+      const failedNewHead = await repo({ days: 5, synced: ago(1 * DAY), commit: 'v1', checkedCommit: 'v2' })
+      await client`INSERT INTO kb_sync_jobs (org_id, kind, repo_id, status, created_at) VALUES (1, 'github_repo', ${failedNewHead}, 'failed', ${ago(7 * 60 * 60 * 1000)})`
+
+      expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async () => 'v2' })).toEqual({ queued: 1 })
+      const jobs = await client<{ repo_id: number | null; status: string }[]>`
+        SELECT repo_id, status FROM kb_sync_jobs WHERE status = 'queued'`
+      expect(jobs).toEqual([{ repo_id: failedNewHead, status: 'queued' }])
     })
 
     it('queues one job per due Notion source, and a second sweep queues nothing new', async () => {

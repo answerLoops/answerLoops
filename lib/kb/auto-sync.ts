@@ -37,6 +37,7 @@ interface DueGithubRepo {
   syncedCommit: string | null
   lastCheckedCommit: string | null
   intervalDue: boolean
+  latestJobStatus: string | null
 }
 
 export async function listDueAutoSyncs(limit = MAX_PER_SWEEP): Promise<DueSource[]> {
@@ -61,10 +62,20 @@ async function listDueGithubRepos(limit = MAX_PER_SWEEP): Promise<DueGithubRepo[
       r.kb_synced_commit,
       r.last_checked_commit,
       (
-        coalesce(r.kb_last_synced::timestamptz, 'epoch'::timestamptz)
-          + make_interval(days => r.sync_interval_days) <= now()
-      ) AS interval_due
+        GREATEST(
+          coalesce(r.kb_last_synced::timestamptz, 'epoch'::timestamptz),
+          coalesce(latest.created_at::timestamptz, 'epoch'::timestamptz)
+        ) + make_interval(days => r.sync_interval_days) <= now()
+      ) AS interval_due,
+      latest.status AS latest_job_status
     FROM github_repos r
+    LEFT JOIN LATERAL (
+      SELECT j.status, j.created_at
+      FROM kb_sync_jobs j
+      WHERE j.org_id = r.org_id AND j.kind = 'github_repo' AND j.repo_id = r.id
+      ORDER BY j.created_at::timestamptz DESC, j.id DESC
+      LIMIT 1
+    ) latest ON true
     WHERE r.kb_enabled = 1 AND r.sync_interval_days IS NOT NULL
       AND NOT EXISTS (
         SELECT 1 FROM kb_sync_jobs j
@@ -88,6 +99,7 @@ async function listDueGithubRepos(limit = MAX_PER_SWEEP): Promise<DueGithubRepo[
     kb_synced_commit: string | null
     last_checked_commit: string | null
     interval_due: boolean
+    latest_job_status: string | null
   }[]
   return rows.map((r) => ({
     orgId: r.org_id,
@@ -98,6 +110,7 @@ async function listDueGithubRepos(limit = MAX_PER_SWEEP): Promise<DueGithubRepo[
     syncedCommit: r.kb_synced_commit,
     lastCheckedCommit: r.last_checked_commit,
     intervalDue: Boolean(r.interval_due),
+    latestJobStatus: r.latest_job_status ?? null,
   }))
 }
 
@@ -137,11 +150,15 @@ async function githubRepoNeedsSync(source: DueGithubRepo, resolveHead: HeadCommi
     const head = await resolveHead(source)
     const headAlreadyHandled =
       (source.syncedCommit !== null && head === source.syncedCommit)
-      || (source.lastCheckedCommit !== null && head === source.lastCheckedCommit)
+      || (
+        source.lastCheckedCommit !== null
+        && head === source.lastCheckedCommit
+        && source.latestJobStatus !== 'failed'
+      )
     const needsSync = !headAlreadyHandled || source.intervalDue
     return { needsSync, head }
   } catch (err) {
-    // A transient GitHub or auth error should not block other sources; the next sweep retries.
+    // A transient GitHub or auth error should not block other sources; still honor an overdue interval fallback.
     logger.warn('could not check GitHub repo head for auto-sync', {
       module: MOD,
       orgId: source.orgId,
@@ -150,7 +167,7 @@ async function githubRepoNeedsSync(source: DueGithubRepo, resolveHead: HeadCommi
       repo: source.repo,
       error: err,
     })
-    return { needsSync: false, head: null }
+    return { needsSync: source.intervalDue, head: null }
   }
 }
 
