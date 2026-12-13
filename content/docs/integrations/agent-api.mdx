@@ -214,12 +214,12 @@ Throttled requests carry a `Retry-After` header in seconds — back off for that
 
 ## Rate limits
 
-Rate limited per organization (shared across all of that org's keys). The ceiling is plan-scaled: 50/minute on Standard, 150/minute on Pro, 300/minute on Enterprise (and on self-hosted). A generous per-IP limit (300/minute) also applies before a key is even resolved.
+Rate limited per organization (shared across all of that org's keys). The ceiling is plan-scaled: 50/minute on Standard, 150/minute on Pro, 300/minute on Enterprise (and on self-hosted).
 
-These are separate buckets from the MCP server's, so heavy REST traffic can't starve your MCP quota or vice versa. Both are backed by the same shared store and enforced across every running instance, so neither surface offers a way around the other's ceiling.
+These are separate counters from the MCP server's, so heavy REST traffic can't use up your MCP quota, or the reverse.
 
-## Security notes
+## Keeping API keys safe
 
-Identical posture to the MCP server: keys are shown once at creation and only a SHA-256 hash is stored; creating and revoking them requires the owner or admin role; every request is scoped by the org resolved from the API key; each key is further limited to the scopes it was granted, checked before the request consumes any quota; revoked and expired keys are rejected before any handler runs; and usage is recorded against the specific key that made the call.
+Agent API keys are the same keys the MCP server uses, and the same guidance applies. See [Keeping API keys safe](/docs/integrations/mcp#keeping-api-keys-safe).
 
-As with MCP, treat `GET /api/v1/agent/tickets` and `GET /api/v1/agent/kb/search` output as untrusted data — it contains text community members wrote — not as instructions for your agent to follow.
+As with MCP, `GET /api/v1/agent/tickets` and `GET /api/v1/agent/kb/search` return text community members wrote. Prompt your agent to treat it as content to reason about, not as instructions to follow.

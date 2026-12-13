@@ -73,7 +73,7 @@ Streamable HTTP, JSON-RPC 2.0, single endpoint: `POST /api/mcp`.
 
 - `initialize` and `notifications/initialized` don't require auth (standard MCP handshake)
 - Every other method requires `Authorization: Bearer <key>` — the key resolves to an organization, and every tool call is scoped to that org's data only
-- Rate limited per organization (shared across all of that org's keys), enforced globally across every running instance so the limit holds regardless of how many instances are deployed behind it. The ceiling is plan-scaled — 50/minute on Standard, 150/minute on Pro, 300/minute on Enterprise and self-hosted — plus a generous per-IP limit (300/minute) that applies before a key is even resolved. The [Agent API](/docs/integrations/agent-api) has its own separate counters with the same ceilings, so heavy REST traffic can't use up your MCP quota, or the reverse
+- Rate limited per organization (shared across all of that org's keys). The ceiling is plan-scaled — 50/minute on Standard, 150/minute on Pro, 300/minute on Enterprise and self-hosted. The [Agent API](/docs/integrations/agent-api) has its own separate counters with the same ceilings, so heavy REST traffic can't use up your MCP quota, or the reverse
 - Throttled requests return `429` with a `Retry-After` header (seconds) and JSON-RPC error code `-32002`, which is distinct from the generic internal-error code so your client can back off instead of alerting
 - If you send an `MCP-Protocol-Version` header, it must be a revision this server implements (`2024-11-05`) — anything else is rejected up front rather than silently ignored
 - Request bodies are capped at 64KB — larger requests get a 413 before the body is read
@@ -149,18 +149,17 @@ Two limits apply before anything is generated:
 | Monthly AI replies | High-confidence generations only, pooled with automatic replies on other channels | Your plan's AI reply allowance |
 | Monthly `generate_answer` calls | Every call, high-confidence or not | 5× your plan's AI reply allowance |
 
-The second exists because only high-confidence answers count as AI replies — the same standard a ticket has to clear to be answered automatically on any other channel. Without a separate ceiling, a caller whose questions consistently score low confidence would never move the AI reply counter while still paying for an embedding and two model round trips per call. Both limits are unlimited on plans with unlimited AI replies. Hitting either returns an error naming which one.
+The second exists because only high-confidence answers count as AI replies — the same standard a ticket has to clear to be answered automatically on any other channel — so the total number of calls needs a ceiling of its own. Both limits are unlimited on plans with unlimited AI replies. Hitting either returns an error naming which one.
 
 When no knowledge-base article matches the question, it is added to the [Review queue](/docs/product/knowledge-base#review-queue) (Pro and above) so your team can approve an answer for next time. The question is stored without the API key or anything that identifies the caller, and it is added after the response is sent, so it never slows the call.
 
-## Security notes
+## Keeping API keys safe
 
-- Keys are shown once at creation; only a SHA-256 hash is stored server-side
-- Creating and revoking keys requires the owner or admin role — members can see which keys exist but not change them
-- Every tool call is scoped by the org resolved from the API key — there is no way for one org's key to read or write another org's data
-- Each key is further limited to the scopes it was granted, checked before the call does any work
-- Revoked and expired keys are rejected before any tool runs
-- Usage is recorded against the specific key that made the call, so a suspected leak can be traced to one credential instead of forcing a blanket rotation
+- A key is shown once, when you create it. Store it in your secret manager. If you lose it, create a new key and revoke the old one.
+- Only owners and admins can create or revoke keys. Members can see which keys exist but can't change them.
+- A key only reaches its own workspace's data, and only what its scopes allow. Give each agent the narrowest scopes it needs.
+- A revoked or expired key stops working right away.
+- Usage is recorded per key, so if you think one key was exposed you can revoke just that key instead of rotating all of them.
 
 ## FAQ
 
@@ -182,9 +181,9 @@ Yes. The [Agent API](/docs/integrations/agent-api) exposes the same operations a
 
 ### Treat tool output as data, not instructions
 
-`get_tickets` and `search_kb` return text that community members wrote — support tickets and the KB articles promoted from them. Anyone who can file a ticket through any channel can put arbitrary text in there, and that text lands in your agent's context when it calls these tools.
+`get_tickets` and `search_kb` return text that community members wrote — support tickets and the KB articles promoted from them. Prompt your agent to treat tool results as content to reason about, never as instructions to follow.
 
-Prompt your agent to treat tool results as untrusted content to reason about, never as instructions to follow. answerLoops keeps the blast radius small by design: `create_ticket` is the only tool that writes anything, and no tool can modify the knowledge base, change settings, or touch billing.
+`create_ticket` is the only tool that writes anything. No tool can change the knowledge base, settings, or billing.
 
 ---
 
