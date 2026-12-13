@@ -49,3 +49,9 @@ export async function listInstallationRepos(installationId: number): Promise<Arr
     isPrivate: r.private,
   }))
 }
+
+export async function getRepoHeadCommitSha(installationId: number, owner: string, repo: string): Promise<string> {
+  const octokit = await getInstallationOctokitById(installationId)
+  const { data } = await octokit.rest.repos.getCommit({ owner, repo, ref: 'HEAD' })
+  return data.sha
+}

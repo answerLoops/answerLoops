@@ -15,11 +15,12 @@ beforeEach(() => {
 })
 
 describe('AutoSyncSelect', () => {
-  it('offers Off, 5, 10 and 30 days and shows the saved choice', () => {
+  it('offers Off, 5, 10 and 30 days, shows the saved choice, and notes hourly commit checks for repos', () => {
     render(<AutoSyncSelect kind="github_repo" repoId={4} value={10} lastSynced={null} />)
     const select = screen.getByRole('combobox', { name: /auto-sync/i }) as HTMLSelectElement
     expect([...select.options].map((o) => o.textContent)).toEqual(['Off', 'Every 5 days', 'Every 10 days', 'Every 30 days'])
     expect(select.value).toBe('10')
+    expect(screen.getByText(/also checks hourly for new commits/i)).toBeTruthy()
   })
 
   it('shows Off, and no next-sync date, when automatic sync is off', () => {
