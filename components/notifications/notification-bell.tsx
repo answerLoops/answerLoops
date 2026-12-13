@@ -16,6 +16,7 @@ export function notificationHref(n: Pick<Item, 'type' | 'ticket_number'>): strin
   if (n.ticket_number) return `/tickets/${n.ticket_number}`
   if (n.type === 'kb_canary_failing') return '/kb?tab=canaries'
   if (n.type === 'new_lead') return '/leads'
+  if (n.type === 'billing_alert') return '/billing'
   return null
 }
 

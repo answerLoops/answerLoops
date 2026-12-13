@@ -159,6 +159,10 @@ describe('notificationHref', () => {
     expect(notificationHref({ type: 'kb_canary_failing', ticket_number: null })).toBe('/kb?tab=canaries')
   })
 
+  it('sends a billing alert to the Billing page', () => {
+    expect(notificationHref({ type: 'billing_alert', ticket_number: null })).toBe('/billing')
+  })
+
   it('sends a new-lead notification to the Leads page', () => {
     expect(notificationHref({ type: 'new_lead', ticket_number: null })).toBe('/leads')
   })
