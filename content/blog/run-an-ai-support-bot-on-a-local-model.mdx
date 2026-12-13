@@ -1,10 +1,11 @@
 ---
 title: Run an AI support bot on a local model
 subtitle: We pointed answerLoops at a small open model on a laptop and a real Discourse forum. Here is what worked, what broke, and what it takes to go bigger.
-description: We ran the whole answerLoops pipeline on a local open model and a real Discourse forum. The setup, the numbers, five bugs it found, which models fit which hardware, and how you can try it yourself.
-overview: A hands-on experiment. answerLoops is open source, so we ran it end to end on a 3-billion-parameter model on a 16 GB laptop, wired to a real Discourse forum. This post has the setup, the measured timings, the five bugs the experiment shook out, a table of models with their real download sizes, and honest advice on hardware for the bigger ones.
+description: "Can an AI support bot run on a local model? We ran answerLoops on a 3B open model, a 16 GB laptop and a Discourse forum: setup, timings, hardware tips."
+overview: "Yes, an AI support bot can run on a local model, within limits. We ran answerLoops on a 3-billion-parameter open model on a 16 GB laptop, connected to a real Discourse forum. It triaged a question, found the right article and drafted an answer, but the laptop ran out of memory before the final approve-and-post step. Here are the setup, timings, five bugs and hardware advice."
 author: Nathan Tarbert
 datePublished: "2026-11-13"
+dateModified: "2026-12-12"
 category: Guides
 coverImage: /blog/run-an-ai-support-bot-on-a-local-model/opengraph-image
 coverImageAlt: Bars showing model sizes from 3 billion to 70 billion parameters against a 16 GB laptop's memory.
@@ -12,6 +13,17 @@ tags:
   - self-hosting
   - local-models
   - open-source
+faq:
+  - question: "Can I run an AI support bot on a laptop?"
+    answer: "Yes, with limits. We ran answerLoops on an Apple M1 Pro laptop with 16 GB of memory and a 3.2-billion-parameter model. It triaged a forum question, found the right article and drafted an answer. With Docker, the forum and a browser also running, the laptop ran out of memory before the final approve-and-post step finished."
+  - question: "What size local model is good enough for answering support questions?"
+    answer: "In our test, a 3-billion-parameter model was fine for drafts a person reviews, but it classified a password-recovery question as a general question with severity zero. Bigger models follow structured instructions better, and a 7B model is a reasonable ceiling for a 16 GB machine you also work on. We haven't measured the 7B model's triage."
+  - question: "How much memory do I need to run a larger open model?"
+    answer: "Plan for roughly the model's file size, plus a context cache and everything else on the machine. At 4 bits, mistral 7B is 4.4 GB, phi4 14B is 9.1 GB and gpt-oss 20B is 11.6 GB, which is more comfortable with 32 GB of memory. llama3.3 70B is 42.5 GB and wants 64 GB or more, or a GPU machine."
+  - question: "Can a self-hosted support bot run without a cloud AI service?"
+    answer: "Yes. A self-hosted answerLoops install can use any model server that speaks the OpenAI API, such as Docker Model Runner, Ollama, LM Studio or vLLM. Choose OpenAI-compatible under Settings, AI Model, and leave the API keys blank. In our test the forum, model, database and app all ran on one laptop, with no account, key or bill."
+  - question: "How long does a local model take to draft a support answer?"
+    answer: "On our busy 16 GB laptop, drafting one answer took 125 seconds, triage took 39 seconds and embedding the ticket took 195 seconds, with Docker, a forum and a browser competing for memory. Measured on its own, the warmed-up 3B chat model wrote a reply of about 150 words in 9 to 15 seconds. A dedicated machine would be faster."
 ---
 
 answerLoops is open source, which means the question "could this run entirely on my own machine?" has an actual answer. We wanted to find it out properly: no mock mode, no hosted model, a real forum, a small open model, and a laptop.
@@ -170,7 +182,7 @@ For embeddings, `embeddinggemma` and `nomic-embed-text-v1.5` are each 0.3 GB, `q
 
 **Count on several model calls per question.** Triage, embedding, drafting and grading are separate calls, so at least four. On a slow server they queue. That is fine for a review-first setup and painful for live chat.
 
-**Keep a person in the loop.** We left Automatic Deflections off: drafts wait for approval. With a small local model that is the right default, and a low-confidence answer is held back even when auto-answers are on.
+**Keep a person in the loop.** We left Automatic Replies off: drafts wait for approval. With a small local model that is the right default, and a low-confidence answer is held back even when automatic replies are on.
 
 **Choose the quantization on purpose.** The same 3B model is 2.0 GB at 4 bits and 6.4 GB at full precision. Four bits is usually the right trade on a laptop.
 

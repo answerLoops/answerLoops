@@ -1,18 +1,31 @@
 ---
-title: Connecting Discord to answerLoops
+title: "Discord support bot: turn messages into tracked tickets"
 subtitle: Turn text channels and forum posts into a tracked ticket queue, without asking your community to leave Discord
-description: How to connect Discord text and forum channels to answerLoops, what happens to each message, and why it saves moderators from answering the same question fifty times.
-overview: answerLoops connects to Discord in two ways — text channels, where every message becomes a ticket, and forum channels, where each new post starts one via Discord's ThreadCreate event. The bot replies in-thread once its confidence passes your threshold, with automatic replies off by default until you've reviewed enough drafts to trust it. Setup is one click through OAuth on managed cloud, or three environment variables if you self-host.
+description: A Discord support bot that turns text channel messages and forum posts into tracked tickets, replies in the thread, and holds answers until you trust it.
+overview: To turn Discord messages into support tickets, connect your server to answerLoops and pick the text and forum channels to watch. Every message in a selected text channel becomes a ticket, and each new forum post starts one, with replies in that thread attached to it. Answers post in the thread only once you turn on Automatic Replies. Until then they wait as drafts.
 author: Nathan Tarbert
 datePublished: "2026-07-30"
+dateModified: "2026-12-12"
 category: Integrations
 coverImage: /blog/discord-community-support/opengraph-image
 coverImageAlt: A question in a Discord support channel receives a reply in the same thread.
+video: discord-draft
 tags:
   - community-platforms
   - chat-integration
   - confidence-review
   - oauth
+faq:
+  - question: How do I turn Discord messages into support tickets?
+    answer: Connect your server with Add answerLoops to Discord, then pick the text and forum channels to watch. Every message in a selected text channel becomes a ticket, and each new forum post starts one, with later replies in that thread attached to it. Messages from bots, messages under 10 characters and unselected channels are skipped.
+  - question: Can a support bot answer posts in a Discord forum channel?
+    answer: Yes. Select the forum channel in the channel picker and no other setup is needed. Each new post becomes a ticket, and replies in its thread join that ticket. The answer is posted inside the post's thread, never as a separate top-level post, once Automatic Replies is on and the answer clears your confidence threshold.
+  - question: Does a Discord support bot reply in a thread or in the main channel?
+    answer: answerLoops replies where the question was asked. In a text channel it posts as a reply to the question message, and in a thread or forum post it replies inside that thread. It doesn't send direct messages. With Automatic Replies on, escalation mentions for less confident answers appear in the same channel or thread.
+  - question: What permissions does a Discord support bot need?
+    answer: When you connect, answerLoops asks Discord for View Channels, Send Messages, Read Message History, Add Reactions and Embed Links. The person approving must own the server or have Manage Server or Administrator there. If you self-host with your own Discord application, also enable the Message Content intent so the bot can read messages.
+  - question: Can I self-host a Discord support bot?
+    answer: Yes. Create your own Discord application, then set DISCORD_TOKEN, DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET on the app service, plus BOT_TARGET_URL so the bot can reach the app. Add DISCORD_APPLICATION_ID if you want the /ask and /summarize slash commands. Without DISCORD_TOKEN on the app service, the channel picker stays empty.
 ---
 
 Every active Discord server has a moderator who has answered the same setup question fifty times this month. Pinned messages get scrolled past. FAQ channels get ignored. The question shows up again in general, or worse, in five different forum threads, and someone has to type the same paragraph again before they've had coffee.
@@ -31,7 +44,7 @@ Both land in the same unified ticket list, tagged with a Discord badge, sitting 
 
 When the bot has an answer above your confidence threshold, it replies inside the thread — not as a separate DM, not as a top-level post breaking up the channel. Forum replies specifically stay inside the original thread, which matters more than it sounds: a forum channel with the bot posting loose replies at the top level is worse than no bot at all.
 
-Automatic Deflections is off by default on every newly connected server. While it's off, even a confident answer doesn't go out as-is — it sits as a draft on your dashboard for someone to approve, edit, or dismiss, and nothing is posted in Discord until someone does. You turn on automatic replies per-server once you've watched enough approved drafts to trust what the bot is producing. That's a deliberate sequencing decision, not a missing feature — a bot that's confidently wrong in public is worse than a bot that's slow.
+Automatic Replies is off by default on every newly connected server. While it's off, even a confident answer doesn't go out as-is — it sits as a draft on your dashboard for someone to approve, edit, or dismiss, and nothing is posted in Discord until someone does. You turn Automatic Replies on per server once you've watched enough approved drafts to trust what the bot is producing. That's a deliberate sequencing decision, not a missing feature — a bot that's confidently wrong in public is worse than a bot that's slow.
 
 Here's that supervised path end to end: the draft is written from your docs on the ticket, a teammate approves it, and the answer lands in the Discord thread.
 
@@ -47,7 +60,7 @@ You're not limited to one server either. Connect as many as you run; each gets i
 
 ## Slash commands, if you want them
 
-Two commands ship once `DISCORD_APPLICATION_ID` is set and registered: `/ask <question>` queries the knowledge base and answers inline, visible only to whoever asked. `/summarize` catches someone up on a thread or recent channel activity without them scrolling. Neither requires the deflection settings to be on — they work as an opt-in lookup tool even in channels where you'd rather keep automatic replies off.
+Two commands ship once `DISCORD_APPLICATION_ID` is set and registered: `/ask <question>` queries the knowledge base and posts the answer in the channel. `/summarize` catches someone up on a thread or recent channel activity without them scrolling. Neither requires Automatic Replies to be on — they work as an opt-in lookup tool even in channels where you'd rather keep automatic replies off.
 
 ## Why it actually matters to a community
 

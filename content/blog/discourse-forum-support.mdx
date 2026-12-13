@@ -41,7 +41,7 @@ If you'd rather build your own bot on the Discourse API, the [guide to Discourse
 
 ## Why this is different from just having a bot reply
 
-The point isn't a bot that answers questions. Plenty of forums have tried that and ended up with a bot confidently making things up in a thread where a wrong answer costs someone real time. The retrieval step is grounded in your actual knowledge base, and the confidence threshold — 0.8 by default, adjustable per organization — is the gate between "reply directly" and "flag someone." Set an escalation user and a low-confidence topic mentions them by username instead of leaving the asker with silence.
+The point isn't a bot that answers questions. Plenty of forums have tried that and ended up with a bot confidently making things up in a thread where a wrong answer costs someone real time. The retrieval step is grounded in your actual knowledge base, and the confidence threshold — 0.8 by default, adjustable per channel — is the gate between "reply directly" and "flag someone." Set an escalation user and a low-confidence topic mentions them by username instead of leaving the asker with silence.
 
 The bot also recognizes its own posts and skips them, so it never enters a loop replying to itself, and it ignores anything under ten characters, so a one-word bump doesn't trigger a fresh answer.
 
