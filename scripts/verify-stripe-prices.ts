@@ -25,7 +25,7 @@
  */
 
 import Stripe from 'stripe'
-import { ORDERED_PLANS, annualTotalPrice, stripePriceFor, type BillingInterval } from '../lib/billing/plans'
+import { ORDERED_PLANS, PLANS, annualTotalPrice, overagePriceId, stripePriceFor, type BillingInterval } from '../lib/billing/plans'
 
 const key = process.env.STRIPE_SECRET_KEY
 if (!key) {
@@ -91,13 +91,49 @@ async function main(): Promise<void> {
     }
   }
 
+  failures += await verifyOveragePrice()
+
   console.log('')
   if (failures) {
-    console.error(`${failures} of ${rows.length} configured prices do not match the code.`)
+    console.error(`${failures} of ${rows.length + 1} configured prices do not match the code.`)
     console.error('A customer would be charged something other than what the pricing page shows.')
     process.exit(1)
   }
-  console.log(`All ${rows.length} configured prices match the code.`)
+  console.log(`All ${rows.length + 1} configured prices match the code.`)
+}
+
+/**
+ * The Pro overage price: one block of 100 replies, billed once per invoice
+ * line at the month close (lib/billing/overage-invoice.ts multiplies it by the
+ * number of blocks). It must be one-time, not recurring, or the line would
+ * be refused on a standalone invoice.
+ */
+async function verifyOveragePrice(): Promise<number> {
+  const label = 'pro overage'.padEnd(22)
+  const expectedCents = PLANS.pro.overageRatePer100Cents ?? 0
+  const priceId = overagePriceId()
+  if (!priceId) {
+    console.error(`FAIL  ${label} STRIPE_PRICE_PRO_OVERAGE is not set — overage cannot be invoiced`)
+    return 1
+  }
+  let price: Stripe.Price
+  try {
+    price = await stripe.prices.retrieve(priceId)
+  } catch (err) {
+    console.error(`FAIL  ${label} ${priceId} could not be retrieved — ${err instanceof Error ? err.message : String(err)}`)
+    return 1
+  }
+  const problems: string[] = []
+  if (price.recurring) problems.push(`bills per ${price.recurring.interval}, expected one-time`)
+  if (price.unit_amount !== expectedCents) problems.push(`is ${money(price.unit_amount ?? 0)} per block, expected ${money(expectedCents)}`)
+  if (!price.active) problems.push('is not active')
+  if (price.currency !== 'usd') problems.push(`is in ${price.currency}, expected usd`)
+  if (problems.length) {
+    console.error(`FAIL  ${label} ${priceId} ${problems.join('; ')}`)
+    return 1
+  }
+  console.log(`ok    ${label} ${priceId}  ${money(price.unit_amount ?? 0)} per block of 100, one-time`)
+  return 0
 }
 
 main()

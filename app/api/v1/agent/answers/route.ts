@@ -22,7 +22,11 @@ export async function POST(req: NextRequest) {
   if (!result.ok) {
     const deflectionLimit = result.error.startsWith('Monthly deflection limit reached')
     const callLimit = result.error.startsWith('Monthly generate_answer call limit reached')
+    const budgetLimit = result.error.startsWith('Monthly overage budget reached')
+    const trialLimit = result.error.startsWith('Trial reply limit reached')
     if (deflectionLimit) return withHeaders(agentError(429, result.error, 'deflection_limit_reached'), auth.rateLimitHeaders)
+    if (budgetLimit) return withHeaders(agentError(429, result.error, 'budget_limit_reached'), auth.rateLimitHeaders)
+    if (trialLimit) return withHeaders(agentError(429, result.error, 'trial_limit_reached'), auth.rateLimitHeaders)
     if (callLimit) return withHeaders(agentError(429, result.error, 'call_limit_reached'), auth.rateLimitHeaders)
     return withHeaders(agentError(400, result.error), auth.rateLimitHeaders)
   }

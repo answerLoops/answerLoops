@@ -8,14 +8,17 @@ import {
   markApiGenerationBilled,
   deleteApiGeneration,
 } from '@/lib/db/queries/api-generations'
-import { getPlan, isOverLimit, blocksAtLimit, getDeploymentMode, isCloudMisconfigured, hasActiveAccess } from './plans'
+import { getPlan, isOverLimit, blocksAtLimit, getDeploymentMode, isCloudMisconfigured, hasActiveAccess, type Plan } from './plans'
+import { getOverageSettings } from '@/lib/db/queries/overage-settings'
+import { overageAllows, trialReplyAllowance } from './overage'
+import { isAppManagedTrial } from './trial'
+import { checkUsageAlerts } from './usage-alerts'
 import { logger } from '@/lib/logger'
+import { usagePeriodStart } from './period'
 
-export async function getMonthlyDeflections(orgId: number): Promise<number> {
+export async function getMonthlyDeflections(orgId: number, from?: Date): Promise<number> {
   const db = getDb()
-  const periodStart = new Date()
-  periodStart.setDate(1)
-  periodStart.setHours(0, 0, 0, 0)
+  const periodStart = from ?? usagePeriodStart(await getSubscription(orgId))
 
   const [[row], apiGenerations] = await Promise.all([
     db.execute(sql`
@@ -24,7 +27,7 @@ export async function getMonthlyDeflections(orgId: number): Promise<number> {
       JOIN tickets t ON t.id = a.ticket_id
       WHERE t.org_id = ${orgId}
         AND a.auto_deflected = 1
-        AND t.created_at >= ${periodStart.toISOString()}
+        AND t.created_at::timestamptz >= ${periodStart.toISOString()}::timestamptz
     `) as unknown as [{ n: number }],
     // generate_answer never creates a ticket, so its high-confidence calls
     // are tracked separately and folded into the same monthly count.
@@ -34,47 +37,58 @@ export async function getMonthlyDeflections(orgId: number): Promise<number> {
   return Number(row?.n ?? 0) + apiGenerations
 }
 
+/** What is stopping automated replies, for display; null when nothing is. */
+export type ReplyBlocker = 'plan' | 'budget' | 'trial' | null
+
 export async function checkDeflectionLimit(orgId: number): Promise<{
   allowed: boolean
   used: number
   limit: number | null
   planId: string
+  blockedBy: ReplyBlocker
 }> {
-  const [sub, used] = await Promise.all([
-    getSubscription(orgId),
-    getMonthlyDeflections(orgId),
-  ])
+  const sub = await getSubscription(orgId)
+  const periodStart = usagePeriodStart(sub)
+  const used = await getMonthlyDeflections(orgId, periodStart)
 
   // Cloud deployment missing its Stripe key is a misconfiguration, not a
   // valid unmetered state — never let this fall through to the self-hosted
   // branch below, which would grant unlimited free usage to paying orgs.
   if (isCloudMisconfigured()) {
-    return { allowed: false, used, limit: 0, planId: 'misconfigured' }
+    return { allowed: false, used, limit: 0, planId: 'misconfigured', blockedBy: 'plan' }
   }
 
   // Self-hosted, no Stripe wired up — not metered. `used` is still real
   // (worth showing in Settings), there's just no cap to check it against.
   if (getDeploymentMode() === 'self-hosted') {
-    return { allowed: true, used, limit: null, planId: 'self-hosted' }
+    return { allowed: true, used, limit: null, planId: 'self-hosted', blockedBy: null }
   }
 
   // No subscription row, or a status Stripe no longer considers paid
   // (canceled, unpaid, incomplete_expired, ...) — there is no free tier to
   // fall back to, so this is zero access, not a degraded plan.
   if (!hasActiveAccess(sub?.status)) {
-    return { allowed: false, used, limit: 0, planId: sub?.planId ?? 'none' }
+    return { allowed: false, used, limit: 0, planId: sub?.planId ?? 'none', blockedBy: 'plan' }
   }
 
   const plan = getPlan(sub?.planId)
   if (!plan) {
-    return { allowed: false, used, limit: 0, planId: sub?.planId ?? 'none' }
+    return { allowed: false, used, limit: 0, planId: sub?.planId ?? 'none', blockedBy: 'plan' }
   }
 
-  // trialing / active / past_due all use the plan's deflection limit. A
-  // soft-cap plan keeps answering past the quota (the overage is metered, not
-  // blocked), so only a hard cap flips `allowed` to false here.
-  const allowed = !(blocksAtLimit(plan) && isOverLimit(used, plan))
-  return { allowed, used, limit: plan.deflectionsPerMonth, planId: plan.id }
+  if (!isMetered(sub, plan)) {
+    return { allowed: true, used, limit: null, planId: plan.id, blockedBy: null }
+  }
+
+  // Same decision the reply paths make, read without the lock: this is for
+  // display, and the reply paths re-check under it.
+  const gate = await gateReply(getDb(), orgId, sub, plan, periodStart)
+  const blockedBy: ReplyBlocker = gate.allowed
+    ? null
+    : gate.reason === 'trial-limit' ? 'trial' : gate.reason === 'budget-limit' ? 'budget' : 'plan'
+  // For a trial, limit is the reply allowance. It is not shown to customers:
+  // the status route drops it.
+  return { allowed: gate.allowed, used, limit: gate.limit, planId: plan.id, blockedBy }
 }
 
 /**
@@ -101,16 +115,13 @@ export const GENERATION_ATTEMPT_MULTIPLIER = 5
  */
 const METERING_LOCK_CLASS = 8231
 
-function monthStart(): Date {
-  const d = new Date()
-  d.setDate(1)
-  d.setHours(0, 0, 0, 0)
-  return d
-}
-
 type Executor = { execute: (q: ReturnType<typeof sql>) => Promise<unknown> }
 
 /** Deflections so far this period: auto-deflected tickets plus billed generations. */
+// created_at is stored as text (now()::text, '2026-12-01 10:00:00+00'), so
+// every period comparison casts both sides to timestamptz. Compared as text,
+// the space sorts before the 'T' of an ISO bound and the 1st of the month
+// would never be counted.
 async function countDeflections(tx: Executor, orgId: number, periodStart: Date): Promise<number> {
   const rows = (await tx.execute(sql`
     SELECT (
@@ -119,13 +130,13 @@ async function countDeflections(tx: Executor, orgId: number, periodStart: Date):
       JOIN tickets t ON t.id = a.ticket_id
       WHERE t.org_id = ${orgId}
         AND a.auto_deflected = 1
-        AND t.created_at >= ${periodStart.toISOString()}
+        AND t.created_at::timestamptz >= ${periodStart.toISOString()}::timestamptz
     ) + (
       SELECT COUNT(*)::int
       FROM api_generations
       WHERE org_id = ${orgId}
         AND high_confidence = 1
-        AND created_at >= ${periodStart.toISOString()}
+        AND created_at::timestamptz >= ${periodStart.toISOString()}::timestamptz
     ) AS n
   `)) as unknown as [{ n: number }]
   return Number(rows[0]?.n ?? 0)
@@ -137,14 +148,112 @@ async function countAttempts(tx: Executor, orgId: number, periodStart: Date): Pr
     SELECT COUNT(*)::int AS n
     FROM api_generations
     WHERE org_id = ${orgId}
-      AND created_at >= ${periodStart.toISOString()}
+      AND created_at::timestamptz >= ${periodStart.toISOString()}::timestamptz
   `)) as unknown as [{ n: number }]
   return Number(rows[0]?.n ?? 0)
 }
 
 export type GenerationReservation =
   | { granted: true; generationId: number }
-  | { granted: false; reason: 'deflection-limit' | 'attempt-limit'; used: number; limit: number }
+  | { granted: false; reason: GenerationRefusal; used: number; limit: number; /** An app trial: its limits are not shown to the caller. */ trial?: true }
+
+/**
+ * Why a generation was turned down.
+ *
+ * - deflection-limit: no plan access, or a hard-cap plan at its allowance.
+ * - budget-limit: a soft-cap plan whose owner's overage budget (or the lack of
+ *   a card) stops answers.
+ * - trial-limit: the trial's automated reply allowance is used up.
+ * - attempt-limit: too many generate_answer calls for the period.
+ */
+export type GenerationRefusal = 'deflection-limit' | 'budget-limit' | 'trial-limit' | 'attempt-limit'
+
+type ReplyGate =
+  | { allowed: true; deflections: number; attemptLimit: number; limit: number | null }
+  | { allowed: false; reason: Exclude<GenerationRefusal, 'attempt-limit'>; used: number; limit: number }
+
+type Sub = Awaited<ReturnType<typeof getSubscription>>
+
+// The missing-setting error is logged once per process, not once per reply.
+let trialAllowanceMissingLogged = false
+
+/**
+ * Whether a metered org (a trial this app runs, or a plan with an allowance)
+ * may send one more automated reply, and how many generate_answer attempts its
+ * period allows. Callers run it inside the transaction that holds the org's
+ * metering lock, so the count and the settings it reads are current.
+ */
+async function gateReply(
+  tx: Executor,
+  orgId: number,
+  sub: Sub,
+  plan: Plan,
+  periodStart: Date
+): Promise<ReplyGate> {
+  const deflections = await countDeflections(tx, orgId, periodStart)
+
+  if (sub && isAppManagedTrial(sub)) {
+    const settings = await getOverageSettings(tx, orgId)
+    const allowance = trialReplyAllowance(settings.trialAllowanceOverride)
+    if (allowance === null) {
+      if (!trialAllowanceMissingLogged) {
+        trialAllowanceMissingLogged = true
+        logger.error('Trial reply allowance is not configured; refusing automated replies', {
+          module: 'billing/usage',
+          orgId,
+        })
+      }
+      return { allowed: false, reason: 'trial-limit', used: deflections, limit: 0 }
+    }
+    if (deflections >= allowance) {
+      return { allowed: false, reason: 'trial-limit', used: deflections, limit: allowance }
+    }
+    return { allowed: true, deflections, attemptLimit: allowance * GENERATION_ATTEMPT_MULTIPLIER, limit: allowance }
+  }
+
+  const included = plan.deflectionsPerMonth
+  if (included === null) {
+    return { allowed: true, deflections, attemptLimit: Number.POSITIVE_INFINITY, limit: null }
+  }
+
+  if (blocksAtLimit(plan)) {
+    if (isOverLimit(deflections, plan)) {
+      return { allowed: false, reason: 'deflection-limit', used: deflections, limit: included }
+    }
+    return { allowed: true, deflections, attemptLimit: included * GENERATION_ATTEMPT_MULTIPLIER, limit: included }
+  }
+
+  // Soft cap: answers continue past the allowance and the overage is invoiced
+  // at month close, unless the owner's budget (or a missing card) stops them.
+  const settings = await getOverageSettings(tx, orgId)
+  if (!overageAllows(plan, settings, deflections)) {
+    return { allowed: false, reason: 'budget-limit', used: deflections, limit: included }
+  }
+  // The attempt ceiling grows with paid overage, so an org answering past its
+  // allowance is not cut off by a ceiling sized for the allowance alone.
+  return {
+    allowed: true,
+    deflections,
+    attemptLimit: Math.max(included, deflections) * GENERATION_ATTEMPT_MULTIPLIER,
+    limit: included,
+  }
+}
+
+/**
+ * Budget and cap alerts, checked once the lock is released after a metered
+ * reply is counted or the budget refuses one. Not awaited: alerts send email,
+ * and a reply never waits on that or fails because of it.
+ */
+function checkAlertsAfterGate(orgId: number): void {
+  checkUsageAlerts(orgId).catch((error) => {
+    logger.error('usage alert check failed', { module: 'billing/usage', orgId, error })
+  })
+}
+
+/** Whether the org needs the metering lock and count at all. */
+function isMetered(sub: Sub, plan: Plan): boolean {
+  return plan.deflectionsPerMonth !== null || Boolean(sub && isAppManagedTrial(sub))
+}
 
 /**
  * Claims a generate_answer slot before any model work happens.
@@ -182,7 +291,7 @@ export async function reserveGeneration(
   }
 
   const sub = await getSubscription(orgId)
-  const periodStart = monthStart()
+  const periodStart = usagePeriodStart(sub)
 
   if (!hasActiveAccess(sub?.status)) {
     return { granted: false, reason: 'deflection-limit', used: 0, limit: 0 }
@@ -193,37 +302,35 @@ export async function reserveGeneration(
     return { granted: false, reason: 'deflection-limit', used: 0, limit: 0 }
   }
 
-  return getDb().transaction(async (tx) => {
+  if (!isMetered(sub, plan)) {
+    const generationId = await reserveApiGeneration(orgId, keyId)
+    return { granted: true, generationId }
+  }
+
+  const reservation = await getDb().transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${METERING_LOCK_CLASS}, ${orgId})`)
 
-    if (plan.deflectionsPerMonth !== null) {
-      const deflections = await countDeflections(tx, orgId, periodStart)
-      // Soft-cap plans meter the overage rather than blocking, so only a hard
-      // cap turns down a generation here.
-      if (blocksAtLimit(plan) && isOverLimit(deflections, plan)) {
-        return {
-          granted: false as const,
-          reason: 'deflection-limit' as const,
-          used: deflections,
-          limit: plan.deflectionsPerMonth,
-        }
-      }
+    const gate = await gateReply(tx, orgId, sub, plan, periodStart)
+    if (!gate.allowed) {
+      return { granted: false as const, reason: gate.reason, used: gate.used, limit: gate.limit }
+    }
 
-      const attemptLimit = plan.deflectionsPerMonth * GENERATION_ATTEMPT_MULTIPLIER
-      const attempts = await countAttempts(tx, orgId, periodStart)
-      if (attempts >= attemptLimit) {
-        return {
-          granted: false as const,
-          reason: 'attempt-limit' as const,
-          used: attempts,
-          limit: attemptLimit,
-        }
+    const attempts = await countAttempts(tx, orgId, periodStart)
+    if (attempts >= gate.attemptLimit) {
+      return {
+        granted: false as const,
+        reason: 'attempt-limit' as const,
+        used: attempts,
+        limit: gate.attemptLimit,
+        ...(sub && isAppManagedTrial(sub) ? { trial: true as const } : {}),
       }
     }
 
     const generationId = await reserveApiGeneration(orgId, keyId, tx)
     return { granted: true as const, generationId }
   })
+  if (!reservation.granted && reservation.reason === 'budget-limit') checkAlertsAfterGate(orgId)
+  return reservation
 }
 
 /**
@@ -285,25 +392,27 @@ export async function commitDeflection(orgId: number, generationId: number): Pro
   // this only decides whether it's billed as a deflection.
   if (!plan) return false
 
-  if (plan.deflectionsPerMonth === null) {
+  if (!isMetered(sub, plan)) {
     await markApiGenerationBilled(generationId)
     return true
   }
 
-  const periodStart = monthStart()
+  const periodStart = usagePeriodStart(sub)
 
-  return getDb().transaction(async (tx) => {
+  const counted = await getDb().transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${METERING_LOCK_CLASS}, ${orgId})`)
 
-    const deflections = await countDeflections(tx, orgId, periodStart)
-    // Hard cap: don't bill a slot the plan doesn't cover. Soft cap: bill it —
-    // the deflection went out and the count needs to stay accurate for the
-    // overage meter.
-    if (blocksAtLimit(plan) && isOverLimit(deflections, plan)) return false
+    // Don't count a slot the plan, the trial allowance or the owner's budget
+    // no longer covers. Inside the limits, count it: the reply went out, and
+    // the count drives the allowance and the month's overage invoice.
+    const gate = await gateReply(tx, orgId, sub, plan, periodStart)
+    if (!gate.allowed) return { counted: false, budgetRefused: gate.reason === 'budget-limit' }
 
     await markApiGenerationBilled(generationId, tx)
-    return true
+    return { counted: true, budgetRefused: false }
   })
+  if (counted.counted || counted.budgetRefused) checkAlertsAfterGate(orgId)
+  return counted.counted
 }
 
 /**
@@ -348,21 +457,20 @@ export async function reserveAutoDeflect(
     return false
   }
 
-  if (plan.deflectionsPerMonth === null) {
+  if (!isMetered(sub, plan)) {
     await writeDecision(db, true)
     return true
   }
 
-  const periodStart = monthStart()
+  const periodStart = usagePeriodStart(sub)
 
-  return db.transaction(async (tx) => {
+  const allowed = await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${METERING_LOCK_CLASS}, ${orgId})`)
 
-    const deflections = await countDeflections(tx, orgId, periodStart)
-    // Soft-cap plans keep auto-deflecting past the quota (overage is metered);
-    // only a hard cap withholds the answer.
-    const allowed = !(blocksAtLimit(plan) && isOverLimit(deflections, plan))
-    await writeDecision(tx, allowed)
-    return allowed
+    const gate = await gateReply(tx, orgId, sub, plan, periodStart)
+    await writeDecision(tx, gate.allowed)
+    return gate
   })
+  if (allowed.allowed || allowed.reason === 'budget-limit') checkAlertsAfterGate(orgId)
+  return allowed.allowed
 }

@@ -42,6 +42,9 @@ vi.mock('@/lib/billing/stripe', () => ({
         return JSON.parse(body)
       },
     },
+    // A subscription with a card on file; card presence has its own tests in
+    // overage-webhook.test.ts.
+    subscriptions: { retrieve: async () => ({ default_payment_method: 'pm_on_file', customer: 'cus_1' }) },
   }),
 }))
 

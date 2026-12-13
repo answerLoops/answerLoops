@@ -1,4 +1,7 @@
 import { getOrgMembers } from '@/lib/db/queries/members'
+import { getOrg } from '@/lib/db/queries/orgs'
+import { logger } from '@/lib/logger'
+import { PLANS } from '@/lib/billing/plans'
 import { appOrigin } from '@/lib/site'
 import { type EmailBlock } from '@/lib/email/layout'
 import { sendSystemEmail, systemEmailConfigured } from '@/lib/email/system'
@@ -211,6 +214,145 @@ export async function sendTrialEndingEmail(
       { type: 'smallprint', content: "You're receiving this because your answerLoops trial is about to end." },
     ],
   })
+}
+
+const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`
+const count = (n: number) => n.toLocaleString('en-US')
+
+const BUDGET_PERCENT = { budget_75: 75, budget_90: 90, budget_100: 100 } as const
+
+/**
+ * Tells a workspace's owners and admins that this month's Pro overage reached
+ * 75%, 90% or 100% of the budget they set. Sent once per threshold per budget
+ * (lib/billing/usage-alerts.ts claims it first).
+ */
+export async function sendBudgetAlertEmail(
+  orgId: number,
+  opts: { kind: keyof typeof BUDGET_PERCENT; spentCents: number; budgetCents: number; stopped: boolean },
+): Promise<boolean> {
+  const to = await getAdminEmails(orgId)
+  if (to.length === 0) return false
+  const percent = BUDGET_PERCENT[opts.kind]
+  const reached = opts.kind === 'budget_100'
+  const spent = dollars(opts.spentCents)
+  const budget = dollars(opts.budgetCents)
+
+  const status = !reached
+    ? `Overage this month is ${spent} of the ${budget} budget you set.`
+    : opts.stopped
+      ? `Overage this month has reached the ${budget} budget you set, so automated replies are paused until the month ends or you raise the budget.`
+      : `Overage this month is ${spent}, past the ${budget} budget you set. Replies keep answering because "Stop answering when budget is reached" is off.`
+
+  return sendSystemEmail({
+    label: 'overage budget alert',
+    logContext: { orgId, kind: opts.kind },
+    to,
+    replyTo: SUPPORT_EMAIL,
+    subject: reached
+      ? opts.stopped
+        ? 'Your overage budget is used up: automated replies are paused'
+        : 'Your answerLoops overage passed its monthly budget'
+      : `Your answerLoops overage is at ${percent}% of its monthly budget`,
+    blocks: [
+      {
+        type: 'heading',
+        text: reached ? 'Overage budget reached' : `${percent}% of your overage budget used`,
+        ...(reached && opts.stopped ? { tone: 'danger' as const } : {}),
+      },
+      { type: 'paragraph', content: status },
+      {
+        type: 'paragraph',
+        content: `Overage is billed in blocks of 100 AI replies past the ${count(PLANS.pro.deflectionsPerMonth ?? 0)} included each month, on a separate invoice after the month closes.`,
+      },
+      { type: 'button', label: 'Review budget', href: `${appBase()}/billing` },
+      personReadsIt('Questions about your bill?'),
+      { type: 'smallprint', content: "You're receiving this because you're an owner or admin of this answerLoops workspace." },
+    ],
+  })
+}
+
+/**
+ * Tells a workspace's owners and admins that its automated replies are
+ * approaching the cap that applies to it: the trial's reply allowance, or the
+ * included allowance on a Pro plan with no card to bill overage to. Our team
+ * gets a copy at TRIAL_LIMIT_ALERT_EMAIL so the cap can be raised in time.
+ *
+ * Returns whether the customer email went out.
+ */
+export async function sendCapApproachingEmail(
+  orgId: number,
+  opts: { used: number; limit: number; variant: 'trial' | 'no_card' },
+): Promise<boolean> {
+  const to = await getAdminEmails(orgId)
+  const trial = opts.variant === 'trial'
+  const usedLine = trial
+    ? `Your workspace has sent ${count(opts.used)} of the ${count(opts.limit)} automated replies in your trial. When it reaches ${count(opts.limit)}, automated replies pause.`
+    : `Your workspace has sent ${count(opts.used)} of the ${count(opts.limit)} automated replies included this month. When it reaches ${count(opts.limit)}, automated replies pause until next month.`
+
+  const blocks: EmailBlock[] = [
+    { type: 'heading', text: trial ? 'Close to your trial reply limit' : 'Close to your included replies' },
+    { type: 'paragraph', content: usedLine },
+  ]
+  if (trial) {
+    blocks.push({
+      type: 'paragraph',
+      content: ['Reply to this email if you need more, or ', { text: 'choose a plan', href: `${appBase()}/billing` }, ' to keep going.'],
+    })
+  } else {
+    blocks.push(
+      {
+        type: 'paragraph',
+        content: 'Add a card to keep answering past it. Replies past the included allowance are billed in blocks of 100, and you can set a monthly budget on the Billing page.',
+      },
+      { type: 'button', label: 'Add a card', href: `${appBase()}/billing` },
+    )
+  }
+  blocks.push({ type: 'smallprint', content: "You're receiving this because you're an owner or admin of this answerLoops workspace." })
+
+  const customerSent = to.length > 0
+    ? await sendSystemEmail({
+        label: 'reply cap approaching',
+        logContext: { orgId, variant: opts.variant },
+        to,
+        replyTo: SUPPORT_EMAIL,
+        subject: trial
+          ? 'Your answerLoops trial is close to its reply limit'
+          : 'Your answerLoops workspace is close to its included replies',
+        blocks,
+      })
+    : false
+
+  const staff = process.env.TRIAL_LIMIT_ALERT_EMAIL?.trim()
+  if (!staff) {
+    logger.warn('Reply cap warning has no team copy: TRIAL_LIMIT_ALERT_EMAIL is not set', { module: 'email/send', orgId })
+  } else {
+    const org = await getOrg(orgId).catch(() => null)
+    await sendSystemEmail({
+      label: 'reply cap approaching (team copy)',
+      logContext: { orgId, variant: opts.variant },
+      to: staff,
+      subject: `Reply cap approaching: ${org?.name ?? 'workspace'} (org ${orgId})`,
+      blocks: [
+        { type: 'heading', text: 'A workspace is near its reply cap' },
+        {
+          type: 'fields',
+          rows: [
+            { label: 'Workspace', value: `${org?.name ?? 'Unknown'} (org ${orgId})` },
+            { label: 'Cap', value: trial ? 'Trial reply allowance' : 'Pro without a card' },
+            { label: 'Used', value: `${count(opts.used)} of ${count(opts.limit)}` },
+          ],
+        },
+        {
+          type: 'paragraph',
+          content: trial
+            ? 'Raise orgs.trial_reply_allowance for this org if the workspace should keep answering.'
+            : 'It stops at the included allowance until the owner adds a card.',
+        },
+      ],
+    })
+  }
+
+  return customerSent
 }
 
 export const FEEDBACK_NOTIFY_DEFAULT = 'hello@answerloops.com'
