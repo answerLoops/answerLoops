@@ -48,10 +48,21 @@ const THREE_AM_FILM: DemoVideoSource = {
   uploadDate: '2026-12-12',
 }
 
+// The docs cut of the same film: it opens as a walkthrough ("How a question
+// gets answered") and ends on connecting a channel instead of a trial button.
+const THREE_AM_DOCS_FILM: DemoVideoSource = {
+  ...THREE_AM_FILM,
+  src: `${MARKETING_MEDIA_ORIGIN}/video/three-am-docs.mp4`,
+  poster: `${MARKETING_MEDIA_ORIGIN}/video/three-am-docs-poster.png`,
+  name: 'How answerLoops answers a community question',
+  uploadDate: '2026-12-13',
+}
+
 /** Demos by name, so MDX pages can embed one with <DemoVideo demo="..." />. */
 export const DEMO_VIDEOS = {
   'discord-draft': DISCORD_DRAFT_DEMO,
   'three-am': THREE_AM_FILM,
+  'three-am-docs': THREE_AM_DOCS_FILM,
 } satisfies Record<string, DemoVideoSource>
 
 export type DemoVideoName = keyof typeof DEMO_VIDEOS
