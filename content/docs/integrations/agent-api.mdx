@@ -1,8 +1,20 @@
 ---
 title: Agent API (REST)
-description: A plain REST API over the same knowledge base, FAQ, ticket, and answer-generation pipeline the MCP server exposes — for frameworks that speak HTTP + OpenAPI instead of JSON-RPC.
+metaTitle: REST API for AI support answers, tickets, and search
+description: Search your knowledge base, read tickets, open tickets, and generate grounded answers from any HTTP client with the answerLoops REST Agent API.
 icon: Code
+faq:
+  - question: Does the Agent API use the same API key as the MCP server?
+    answer: "Yes. One key from Settings, API Keys works for both, and each operation needs the matching scope, such as kb:read for search or answers:write for generating answers."
+  - question: Where is the answerLoops OpenAPI spec?
+    answer: It is published at /openapi.json and at /api/v1/agent/openapi.json on your answerLoops base URL. Both are identical, so you can point any OpenAPI client generator at either.
+  - question: What are the Agent API rate limits?
+    answer: Limits are per workspace and shared across its keys, at 50 requests a minute on Standard, 150 on Pro, and 300 on Enterprise and self-hosted. The Agent API counts separately from the MCP server, so heavy REST traffic does not use up your MCP quota.
+  - question: Is there an SDK for the Agent API?
+    answer: Yes. The @answerloops/agent-sdk npm package is a typed Node and browser client over the same endpoints. Other languages can call the REST endpoints directly or generate a client from the OpenAPI spec.
 ---
+
+The answerLoops Agent API is a REST API for searching your knowledge base, reading your FAQ and tickets, opening tickets, and generating source-grounded answers. It offers the same operations as the MCP server, with an OpenAPI spec and a Node SDK, for code that speaks plain HTTP.
 
 <IntegrationFlow
   platform="agent-api"
@@ -43,7 +55,7 @@ Uses the same API key as the MCP server — one key works for both surfaces.
 1. Go to **Settings → API Keys**
 2. Click **Create key** (or reuse an existing one)
 3. Under **Permissions**, check only the scopes the key needs (all are checked by default)
-4. Send it as `Authorization: Bearer al_live_...` on every request below
+4. Send it as `Authorization: Bearer <your-api-key>` on every request below
 
 ## OpenAPI spec
 
@@ -99,7 +111,7 @@ All paths below are relative to your base URL: `https://answerloops.com` on the 
 ### GET /api/v1/agent/kb/search
 
 ```bash
-curl -H "Authorization: Bearer al_live_..." \
+curl -H "Authorization: Bearer <your-api-key>" \
   "https://your-instance.example.com/api/v1/agent/kb/search?query=how+do+I+reset+my+api+key&limit=5"
 ```
 
@@ -112,7 +124,7 @@ curl -H "Authorization: Bearer al_live_..." \
 ### GET /api/v1/agent/kb/canaries
 
 ```bash
-curl -H "Authorization: Bearer al_live_..." \
+curl -H "Authorization: Bearer <your-api-key>" \
   https://your-instance.example.com/api/v1/agent/kb/canaries
 ```
 
@@ -147,7 +159,7 @@ No parameters. Returns the workspace's [canary questions](/docs/product/knowledg
 ### GET /api/v1/agent/faq
 
 ```bash
-curl -H "Authorization: Bearer al_live_..." \
+curl -H "Authorization: Bearer <your-api-key>" \
   https://your-instance.example.com/api/v1/agent/faq
 ```
 
@@ -156,7 +168,7 @@ No parameters. Returns the latest published FAQ digest, or `{ "message": "No FAQ
 ### GET /api/v1/agent/tickets
 
 ```bash
-curl -H "Authorization: Bearer al_live_..." \
+curl -H "Authorization: Bearer <your-api-key>" \
   "https://your-instance.example.com/api/v1/agent/tickets?status=open&priority=high&limit=10"
 ```
 
@@ -165,7 +177,7 @@ curl -H "Authorization: Bearer al_live_..." \
 ### POST /api/v1/agent/tickets
 
 ```bash
-curl -X POST -H "Authorization: Bearer al_live_..." -H "Content-Type: application/json" \
+curl -X POST -H "Authorization: Bearer <your-api-key>" -H "Content-Type: application/json" \
   -d '{"content": "Users report webhook retries are duplicated", "idempotencyKey": "a1b2c3d4"}' \
   https://your-instance.example.com/api/v1/agent/tickets
 ```
@@ -179,7 +191,7 @@ curl -X POST -H "Authorization: Bearer al_live_..." -H "Content-Type: applicatio
 ### POST /api/v1/agent/answers
 
 ```bash
-curl -X POST -H "Authorization: Bearer al_live_..." -H "Content-Type: application/json" \
+curl -X POST -H "Authorization: Bearer <your-api-key>" -H "Content-Type: application/json" \
   -d '{"question": "What is the rate limit on the widget API?"}' \
   https://your-instance.example.com/api/v1/agent/answers
 ```

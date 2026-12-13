@@ -1,8 +1,18 @@
 ---
 title: Agent Skills
-description: Installable Claude Code skills that set up self-hosted answerLoops and connect an agent to a running workspace.
+metaTitle: Claude Code skills to self-host and operate answerLoops
+description: Install two Claude Code skills that let an agent set up a self-hosted answerLoops instance or connect to a running workspace through MCP.
 icon: Wand
+faq:
+  - question: Which answerLoops skill do I need?
+    answer: Use answerloops-setup to stand up your own instance, and answerloops-operate to point an agent at a workspace that is already running, hosted or self-hosted. To self-host and then use it, install both and run setup first.
+  - question: Will the setup skill make up credentials?
+    answer: No. It generates AUTH_SECRET, ENCRYPTION_KEY, and the bundled database password with real randomness, and asks you for everything else, such as OAuth app details and AI provider keys, instead of guessing.
+  - question: How do I install only one of the skills?
+    answer: Run npx @answerloops/agent-sdk skills followed by just the skill you want. The command writes it into .claude/skills/ in your project.
 ---
+
+answerLoops Agent Skills are two Claude Code skills, answerloops-setup and answerloops-operate, that give a coding agent a reviewed procedure for self-hosting answerLoops or connecting to a running workspace. You install them with one npx command.
 
 <IntegrationFlow
   platform="agent-skills"

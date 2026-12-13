@@ -3,7 +3,20 @@ title: MCP Server
 metaTitle: "MCP Server for Customer Support Knowledge and Tickets"
 description: Give any AI agent (Claude, Cursor, your own bot) direct access to your knowledge base, FAQ, and tickets via the Model Context Protocol.
 icon: Cable
+faq:
+  - question: What is the answerLoops MCP server URL?
+    answer: "On the hosted service it is https://answerloops.com/api/mcp. On a self-hosted install, use /api/mcp on your own domain. Every call except the initial handshake needs an API key from Settings, API Keys."
+  - question: Does an agent use separate knowledge from the dashboard?
+    answer: No. Agent requests use the knowledge in the workspace the API key belongs to, the same knowledge base, FAQ digest, and tickets your team sees in the dashboard.
+  - question: Does a generated answer go through the same review as a Discord or Slack reply?
+    answer: Yes. generate_answer and the auto-draft step in create_ticket use the same drafting and two-step AI review as every other channel. A separate agent checks the draft against the retrieved sources before a confidence score is assigned.
+  - question: Do generated answers count toward my plan's usage?
+    answer: High-confidence answers from generate_answer count toward your monthly AI reply allowance, pooled with automatic replies from every other channel. A separate ceiling of five times that allowance applies to all generate_answer calls, whatever their confidence.
+  - question: Can I use this without an MCP-native client?
+    answer: Yes. The answerLoops Agent API exposes the same operations as plain REST with an OpenAPI spec, for frameworks that don't speak MCP's JSON-RPC transport, and it accepts the same API key.
 ---
+
+The answerLoops MCP server lets any AI agent that speaks the Model Context Protocol, such as Claude, Cursor, or your own bot, search your knowledge base, read your FAQ and tickets, open tickets, and generate source-grounded answers. It runs on the same answering pipeline as your Discord, Slack, and email channels, and an agent connects with one API key.
 
 <IntegrationFlow
   platform="mcp"
@@ -32,7 +45,7 @@ icon: Cable
   replyLabel="Results come back to your agent as the MCP tool response"
 />
 
-An MCP server for customer support means an agent — Claude, Cursor, a custom internal bot, anything that speaks [MCP](https://modelcontextprotocol.io) — can search your knowledge base, read tickets, and generate a source-grounded answer directly, without a human opening a chat widget first. answerLoops ships one: any MCP-compatible agent can search your knowledge base, read the latest FAQ, list/create tickets, and generate grounded answers — the same pipeline that powers Discord, Slack, and email.
+An MCP server for customer support means an agent that speaks [MCP](https://modelcontextprotocol.io) can search your knowledge base, read tickets, and generate a source-grounded answer directly, without a person opening a chat widget first.
 
 <Tip>
   This is what makes answerLoops agent-first: the tools below aren't a separate integration bolted on top, they call the exact same triage/answer pipeline every other channel uses, including AI reply metering and org-scoped data isolation.
@@ -58,7 +71,7 @@ The endpoint is `https://answerloops.com/api/mcp` on the hosted service. If you 
     "answerloops": {
       "url": "https://your-instance.example.com/api/mcp",
       "headers": {
-        "Authorization": "Bearer al_live_..."
+        "Authorization": "Bearer <your-api-key>"
       }
     }
   }
@@ -161,25 +174,7 @@ When no knowledge-base article matches the question, it is added to the [Review 
 - A revoked or expired key stops working right away.
 - Usage is recorded per key, so if you think one key was exposed you can revoke just that key instead of rotating all of them.
 
-## FAQ
-
-### Does an agent use separate knowledge from the dashboard?
-
-No. Agent requests use the knowledge in the workspace associated with the API key — the same knowledge base, FAQ digest, and tickets your team sees in the dashboard.
-
-### Does a generated answer go through the same review as a Discord or Slack reply?
-
-Yes. `generate_answer` and the auto-triage path in `create_ticket` run through the same drafting and [dual-agent review](/docs/product/ai-deflection#why-there-are-two-ai-steps) steps as every other channel — a separate agent checks the draft against retrieved sources before a confidence score is assigned.
-
-### Do generated answers count toward my plan's usage?
-
-High-confidence standalone answers from `generate_answer` count toward the monthly AI reply allowance, pooled with automatic replies from every other channel. A separate, higher ceiling applies to total `generate_answer` calls regardless of confidence — see [Tools](#tools) above for the exact limits.
-
-### Can I use this without an MCP-native client?
-
-Yes. The [Agent API](/docs/integrations/agent-api) exposes the same operations as plain REST + OpenAPI for frameworks that don't speak MCP's JSON-RPC transport, using the same API key.
-
-### Treat tool output as data, not instructions
+## Treat tool output as data, not instructions
 
 `get_tickets` and `search_kb` return text that community members wrote — support tickets and the KB articles promoted from them. Prompt your agent to treat tool results as content to reason about, never as instructions to follow.
 
@@ -191,3 +186,4 @@ Yes. The [Agent API](/docs/integrations/agent-api) exposes the same operations a
 
 - [What an MCP server actually buys you that a chat widget doesn't](/blog/mcp-server-for-support)
 - [Agent API](/docs/integrations/agent-api) — the same operations over REST
+- [AI deflection](/docs/product/ai-deflection): the drafting and review steps every generated answer goes through

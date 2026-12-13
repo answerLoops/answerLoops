@@ -1,9 +1,20 @@
 ---
 title: Telegram
-metaTitle: "Telegram Bot Integration for AI Support Answers"
-description: Connect a Telegram bot to answerLoops so questions in your group chats get AI-drafted answers and show up in your ticket list.
+metaTitle: Telegram AI support bot for groups and chats
+description: Connect a Telegram bot you create with BotFather to answerLoops so questions in your group chats get AI-drafted answers and show up as tickets.
 icon: Send
+faq:
+  - question: Why doesn't my Telegram bot see messages in a group?
+    answer: Telegram bots run in privacy mode in groups by default and only see commands, mentions, and replies to the bot. Message BotFather, send /setprivacy, select your bot, and choose Disable so answerLoops sees every group message.
+  - question: Which Telegram chats does answerLoops monitor?
+    answer: Every chat the bot is a member of, unless you enter specific chat IDs in Chat IDs to monitor. Group chat IDs are negative numbers, which is normal.
+  - question: Why didn't my Telegram message become a ticket?
+    answer: Messages from other bots and messages under 10 characters are skipped, as are chats outside your Chat IDs to monitor list. A reply to a message that already has a ticket is added to that ticket even when it is short.
+  - question: Does the Telegram bot reply automatically?
+    answer: Only when Automatic Deflections is on and the answer's confidence clears your threshold, 0.8 by default. Otherwise the answer waits as a draft on your dashboard and the chat gets no reply.
 ---
+
+The answerLoops Telegram integration connects a bot you create with BotFather, turns questions sent to it in groups and direct chats into tickets, and drafts an answer from your knowledge base. You paste the bot token into answerLoops and the webhook registers itself.
 
 <IntegrationFlow
   platform="telegram"
@@ -59,7 +70,7 @@ Telegram bots are created by talking to Telegram's own bot, [@BotFather](https:/
 1. Open a chat with **@BotFather** on Telegram
 2. Send `/newbot`
 3. Choose a display name, then a username ending in `bot` (e.g. `AcmeSupportBot`)
-4. BotFather replies with a token that looks like `123456789:AAHdqTcv...` — copy it
+4. BotFather replies with a token in the form `<bot-id>:<token-string>`. Copy it.
 
 ![BotFather's reply after creating a bot, showing the HTTP API token to copy](./telegram-botfather.png)
 

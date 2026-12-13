@@ -1,10 +1,11 @@
 ---
 title: Production Deployment
-description: Deploy answerLoops to a production server.
+metaTitle: Deploy self-hosted answerLoops to production
+description: Run self-hosted answerLoops on your own domain with HTTPS. Set up the server, work through the production checklist, add a reverse proxy and check health.
 icon: Globe
 ---
 
-This page shows how to run answerLoops on a real domain with HTTPS. When you are done, your team signs in at your own address, the bot runs in the background, and a health check confirms the app can reach its database.
+A production answerLoops deployment is the app behind HTTPS on your own domain, the bot service running in the background, and a Postgres database with `pgvector`. When you finish this page, your team signs in at your own address and a health check confirms the app is up.
 
 It assumes you have already worked through the [self-host quickstart](/docs/quickstart-self-host) locally. Production is the same app with real secrets, a real domain, and usually a database you manage outside the compose stack.
 
