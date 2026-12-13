@@ -4,8 +4,37 @@ import { test, expect } from '@playwright/test'
 // priority shows as its own card: the two hour fields carry their own labels,
 // are big enough to tap, and nothing on the page scrolls sideways.
 
-const fits = (page: import('@playwright/test').Page) =>
+type Page = import('@playwright/test').Page
+
+const fits = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+
+/**
+ * Where the first SLA row's two fields and its Save button sit, read once the
+ * page has stopped moving.
+ *
+ * The Workspace name and daily email sections above SLA Configuration load
+ * their data after the page renders, and each replaces a one-line "Loading…"
+ * with a full form, pushing everything below it down. Boxes read with
+ * separate calls can land on either side of that jump, so this waits for both
+ * sections to finish and then reads all three boxes in a single layout pass.
+ */
+async function firstRowBoxes(page: Page) {
+  await expect(page.getByText('Loading…', { exact: true })).toHaveCount(0)
+  const firstRow = page.locator('form').filter({ has: page.getByLabel('Response (hours)') }).first()
+  return firstRow.evaluate((form) => {
+    const box = (el: Element | null) => {
+      if (!el) return null
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return { x, y, width, height }
+    }
+    return {
+      response: box(form.querySelector('input[name="responseHours"]')),
+      resolve: box(form.querySelector('input[name="resolveHours"]')),
+      save: box(form.querySelector('button[type="submit"]')),
+    }
+  })
+}
 
 test.describe('phone width', () => {
   test.use({ viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true })
@@ -30,9 +59,7 @@ test.describe('phone width', () => {
     await expect(page.locator('[aria-hidden="true"]').getByText('Priority', { exact: true })).toBeHidden()
 
     // Save sits on its own line below the two fields, not squeezed beside them.
-    const firstRow = page.locator('form').filter({ has: page.getByLabel('Response (hours)') }).first()
-    const save = await firstRow.getByRole('button', { name: 'Save' }).boundingBox()
-    const field = await responseFields.first().boundingBox()
+    const { response: field, save } = await firstRowBoxes(page)
     expect(save && field && save.y >= field.y + field.height).toBe(true)
     expect(save?.height ?? 0).toBeGreaterThanOrEqual(44)
 
@@ -49,14 +76,7 @@ test.describe('desktop width', () => {
     await page.goto('/settings?tab=general')
     await expect(page.getByRole('heading', { name: 'SLA Configuration' })).toBeVisible()
 
-    const response = page.getByLabel('Response (hours)').first()
-    const resolve = page.getByLabel('Resolve (hours)').first()
-    const firstRow = page.locator('form').filter({ has: page.getByLabel('Response (hours)') }).first()
-    const [r, s, save] = await Promise.all([
-      response.boundingBox(),
-      resolve.boundingBox(),
-      firstRow.getByRole('button', { name: 'Save' }).boundingBox(),
-    ])
+    const { response: r, resolve: s, save } = await firstRowBoxes(page)
     // One row: both fields and Save share a line, left to right.
     expect(r && s && save).toBeTruthy()
     expect(Math.abs(r!.y - s!.y)).toBeLessThan(8)
