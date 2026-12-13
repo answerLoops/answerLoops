@@ -46,6 +46,7 @@ const COVERS = [
   ['telegram-community-support', 'A group chat', 'that never sleeps'],
   ['managing-every-community-platform-from-one-place', 'Every channel,', 'one inbox'],
   ['turn-support-answers-into-reusable-knowledge', 'Answer it', 'keep it'],
+  ['answering-community-questions-at-3am', 'Answered', 'at 3:01 AM'],
 ] as const
 
 const INTEGRATION_COVERS = [

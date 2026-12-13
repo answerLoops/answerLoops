@@ -66,6 +66,17 @@ export const blog = defineDocs({
       // overlap actually finds related posts instead of each post minting
       // its own one-off tag.
       tags: z.array(z.string()).optional(),
+      // Name of a film from lib/marketing/media.ts that the post embeds with
+      // <DemoVideo>. Adds a VideoObject to the post's JSON-LD so the film can
+      // appear as a video result.
+      video: z.string().optional(),
+      // Questions readers search for, answered in plain text. Rendered as a
+      // "Common questions" section at the end of the post and emitted as a
+      // FAQPage node in the post's JSON-LD, so the visible answer and the
+      // structured one are always the same words.
+      faq: z
+        .array(z.object({ question: z.string().min(1), answer: z.string().min(1) }))
+        .optional(),
     }),
   },
 })

@@ -2,6 +2,8 @@ import Link from 'next/link'
 import type { NavState } from './chrome'
 import { PageSchema, type PageSchemaProps } from './page-schema'
 import { MarketingPage, PageHero, TrialCta } from './layout'
+import { DemoVideo } from './demo-video'
+import type { DemoVideoName } from '@/lib/marketing/media'
 interface IntentPageProps {
   navState: NavState
   eyebrow: string
@@ -13,6 +15,8 @@ interface IntentPageProps {
   comparison: Array<{ question: string; answer: string }>
   docs: Array<{ label: string; href: string }>
   schema: PageSchemaProps
+  /** Optional product loop shown under the hero, with a link to the full walkthrough. */
+  demo?: DemoVideoName
 }
 export function IntentPage({
   navState,
@@ -25,6 +29,7 @@ export function IntentPage({
   comparison,
   docs,
   schema,
+  demo,
 }: IntentPageProps) {
   return (
     <MarketingPage navState={navState}>
@@ -52,6 +57,13 @@ export function IntentPage({
           ))}
         </div>
       </PageHero>
+      {demo ? (
+        <section className="marketing-section">
+          <div className="marketing-container">
+            <DemoVideo demo={demo} />
+          </div>
+        </section>
+      ) : null}
       <section className="marketing-section">
         <div className="marketing-container">
           <div className="marketing-grid marketing-capabilities">

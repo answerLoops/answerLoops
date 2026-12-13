@@ -7,6 +7,7 @@ import { Accordion, Accordions } from 'fumadocs-ui/components/accordion'
 import { Step, Steps } from 'fumadocs-ui/components/steps'
 import { Hotspots } from '@/components/docs/hotspots'
 import { IntegrationFlow } from '@/components/docs/integration-flow'
+import { DemoVideo } from '@/components/marketing/demo-video'
 import { Mermaid } from '@/components/docs/mermaid'
 import { IntegrationLogo } from '@/components/docs/integration-logo'
 import { LoopIllustration } from '@/components/docs/loop-illustration'
@@ -98,6 +99,8 @@ export function getMDXComponents(components?: MDXComponents): MDXComponents {
     SetupTour,
     TourStep,
     IntegrationFlow,
+    // Product demo loops served from the media host (lib/marketing/media.ts).
+    DemoVideo,
     IntegrationLogo,
     LoopIllustration,
     Screenshot,

@@ -1,0 +1,109 @@
+---
+title: "24/7 community support with AI: a 3 AM question, step by step"
+subtitle: One question, asked in a Discord help channel in the middle of the night, followed from the moment it's sent to the moment it's answered
+description: How a 3 AM Discord question gets answered while your team sleeps. One AI drafts from your docs, a second checks it, and your settings decide if it posts.
+overview: To answer community questions 24/7 without anyone on call, answerLoops turns each new message into a ticket, drafts a reply from your knowledge base, and has a second AI check each claim against those sources and score it from 0 to 1. Replies scoring 0.8 or higher post automatically on channels with Automatic Replies turned on. Everything else waits for your team.
+author: Nathan Tarbert
+datePublished: "2026-12-12"
+category: Guides
+coverImage: /blog/answering-community-questions-at-3am/opengraph-image
+coverImageAlt: A question in a Discord help channel at 3:00 AM is answered in the same thread at 3:01 AM.
+video: three-am
+tags:
+  - confidence-review
+  - dual-agent-review
+  - community-platforms
+  - chat-integration
+faq:
+  - question: How do I answer Discord support questions when my team is offline?
+    answer: Connect your Discord help channels to a tool that drafts answers from your own docs. In answerLoops, each message becomes a ticket, one AI drafts a reply from your knowledge base and a second checks it. If it clears your confidence threshold and Automatic Replies is on, it posts in the thread. Everything else waits for your team.
+  - question: Do I need someone on call overnight for a Discord community?
+    answer: Not necessarily. If your common questions are already answered in your docs, an AI can draft replies from them overnight and a second AI can check each one. Only answers that clear your confidence threshold post on their own, and only on channels where you turned Automatic Replies on. The rest wait for your team in the morning.
+  - question: Can an AI answer community questions using only my documentation?
+    answer: Yes. answerLoops searches your knowledge base and your team's earlier answers to similar questions, and drafts the reply from that material. A separate review step then checks each claim against those sources. A claim the sources don't support lowers the confidence score, so the answer is held for your team instead of being posted.
+  - question: How does answerLoops know an AI answer is accurate enough to post?
+    answer: A second AI checks the draft against the same sources it was written from and scores it from 0 to 1. Unsupported claims or a partial answer pull the score down. You set a threshold per channel, 0.8 by default, and only drafts at or above it can post automatically.
+  - question: Will the AI post answers in my community without my approval?
+    answer: Not unless you turn that on. Automatic Replies is off by default for every newly connected channel, so every draft waits for your team to approve, edit or dismiss, even with a high score. Answers that use code from connected GitHub repositories always wait for approval, even with Automatic Replies on.
+  - question: Which community platforms does answerLoops answer questions in?
+    answer: Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and AI Chat on your own website. They all share one knowledge base, one review step and one ticket queue.
+  - question: What happens when the knowledge base doesn't have the answer?
+    answer: The draft won't be well supported, so its score stays below the threshold and nothing posts automatically. The question waits in your ticket queue for a person. On the Pro plan and above it's also added to the Review queue, so your team can approve an answer that's ready the next time someone asks.
+  - question: How do I support a global community across time zones?
+    answer: Write the answers down once and let them work while you're offline. Keep your guides in a knowledge base, connect the channels where members ask, and let an AI answer what those guides already cover, with a second check before anything posts. Your team then spends the morning on questions that need a person.
+---
+
+At 3:00 AM in one time zone, it's the middle of the afternoon in another. Somewhere, a developer has just upgraded to your v2 release, their deploys have started failing, and they're typing a question into your Discord help channel while everyone who could answer it is asleep.
+
+<DemoVideo demo="three-am" />
+
+That's the story in the film above, and this post walks through it one step at a time. The server is a made-up one called Northwind, but every step is what answerLoops actually does with a question like this.
+
+## 3:00 AM: a question arrives and nobody is online
+
+Mira posts in #help: *"anyone awake? deploys fail with 401 since the v2 upgrade."* Two other members reply within a minute. One says "same here," the other says "following." Now three people are blocked on the same problem.
+
+This is the moment that decides how your community feels about you. Without anyone to answer, the thread just sits there. People bump it at 5 AM and again at 7 AM, and by the time your team logs on, the question has been waiting for six hours and three people have lost a morning.
+
+The fix for this one is already written down. Your v2 migration guide explains it. Nobody was awake to point at it.
+
+## Step 1: the question becomes a ticket
+
+Because #help is a [connected channel](/docs/integrations/discord), Mira's message becomes a ticket in answerLoops the moment it's posted. It sits in the same queue as questions from every other channel you've connected, marked as coming from Discord, so nothing about the overnight question depends on someone noticing it.
+
+## Step 2: an AI agent drafts a reply from your knowledge base
+
+The first agent searches your [knowledge base](/docs/product/knowledge-base) and your team's earlier answers to similar questions. Here it finds two articles that matter:
+
+- **Migrating to v2**, which says v2 replaced account-wide keys with scoped keys, and that old keys return 401.
+- **API keys**, which says how to create a new key under Settings → API keys and set it as `API_KEY` where you deploy.
+
+From those two articles it drafts a reply with two claims: why the 401 happens, and what to do about it. Each claim is tied to the article it came from.
+
+## Step 3: a second AI agent checks the draft and scores it
+
+This is the step a single-model tool can't do for itself. A model that writes an answer and then scores its own answer is grading its own homework, so answerLoops hands the draft to a separate agent whose only job is to check it. That split is what we call [dual-agent AI support](/dual-agent-ai-support).
+
+The review agent gets the question, the draft and the same source articles, then goes through the draft claim by claim. Does the migration guide really say old keys return 401? Yes. Does the API keys article really say where to create the new key? Yes. A claim the sources don't support would pull the score down. So would a draft that only half answers the question.
+
+Both claims check out, and the draft answers the whole question, so the review agent scores it **0.92**. We wrote more about [why the second agent exists](/blog/dual-agent-review) if you want the longer version.
+
+## Step 4: the confidence threshold decides whether it posts
+
+Every channel has a confidence threshold, 0.8 by default. A draft at or above it that also fully answers the question can be posted on its own. The draft scored 0.92, which clears the 0.8 threshold, and Automatic Replies is turned on for #help, so the answer goes out. You can [set the rules for automated replies](/support-workflow) per channel.
+
+Here's what the same 3 AM question looks like under each setting:
+
+| | Automatic Replies on | Automatic Replies off |
+|---|---|---|
+| Draft scores 0.8 or higher | Posted in the thread | Waits for your team to approve |
+| Draft scores below 0.8 | Waits in the ticket queue | Waits in the ticket queue |
+| What your team does in the morning | Reviews what was answered | Approves, edits or dismisses drafts |
+
+## 3:01 AM: the answer lands in the thread
+
+One minute after Mira asked, the reply appears inside the same thread, not as a DM and not as a new post in the channel:
+
+> v2 replaced account-wide keys with scoped keys, so old keys return 401. Create a new key under Settings → API keys and set it as `API_KEY` in your deploy environment.
+
+Mira creates the key, redeploys, and writes back *"that was it. thank you!!"* The two people who said "same here" get the answer from the same thread. The reply also asks for a thumbs up or down, which feeds your [customer satisfaction ratings](/docs/product/csat), so you find out whether it actually helped.
+
+Your team sees the full picture on the ticket: the draft, the two source articles, the confidence score and the reviewer's reasoning.
+
+## 9:04 AM: what your team finds in the morning
+
+Your team logs in to see what it missed, and finds answers, not a backlog. The overnight questions your docs already covered have been answered and marked as auto-answered. What's left in the queue is the smaller, more interesting set: [questions your knowledge base doesn't cover yet](/docs/product/knowledge-base#review-queue), or where the review agent wasn't confident enough to post on its own.
+
+Each of those is a chance to write the answer down once. Here's how to [turn support answers into reusable knowledge](/blog/turn-support-answers-into-reusable-knowledge) so the same question gets answered on its own next time.
+
+## Approving every AI answer first (the default)
+
+Not every community wants an AI posting answers without a person seeing them first, so answerLoops doesn't, until you say so. The **Automatic Replies** setting is off for every newly connected channel. With it off, the same thing happens at 3 AM up to step 3: the ticket, the search, the draft and the review. Then the draft waits on your dashboard instead of posting, and nothing is sent to the Discord thread. In the morning someone on your team reads the draft, checks its sources and clicks Approve, and the answer goes out then.
+
+Most teams start there, watch a few weeks of drafts, and turn Automatic Replies on channel by channel once the scores line up with their own judgment. The [automatic replies docs](/docs/product/ai-deflection) cover both settings in detail.
+
+## Which channels answer questions overnight
+
+The film follows one Discord thread, but the same steps run wherever your community asks: Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and AI Chat on your own website. You get [one ticket queue for every channel](/blog/managing-every-community-platform-from-one-place), with one knowledge base and one review step behind it, so an answer you approve once is ready the next time anyone, anywhere, asks. If your community lives in Discord and your issues live on GitHub, see how [Discord and GitHub support](/discord-github-support) fit together.
+
+If your community spans time zones, the questions are going to arrive while you're asleep. What you can decide is whether they wait for you.
