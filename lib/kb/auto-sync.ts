@@ -7,16 +7,17 @@ import type { AutoSyncIntervalDays } from './auto-sync-options'
 
 /**
  * Automatic re-sync of connected knowledge-base sources. GitHub repos with
- * auto-sync on are checked every hourly sweep: the latest commit on the branch
- * is compared with the commit the last sync recorded, and a sync is queued only
- * when they differ. An hour with no new commit costs one GitHub API call and no
- * embedding work. Notion has no commit to compare, so it keeps a day-based
- * interval. The queued jobs are ordinary sync jobs, run the same way as a push
- * or a click on Sync now.
+ * auto-sync on are checked on the hourly sweep: a sync is queued whenever the
+ * branch head differs from both the last synced commit and the last checked
+ * commit, OR as a fallback whenever `kb_last_synced` is older than
+ * `sync_interval_days` (catching partial syncs, answered Discussions, or folder
+ * changes even on an unchanged commit). Notion has no commit to compare, so it
+ * uses the day-based interval. The queued jobs are ordinary sync jobs, run the
+ * same way as a push or a click on Sync now.
  */
 
 const MOD = 'kb/auto-sync'
-/** A source that already had a job this recently is left alone, so one that keeps failing is not queued every hour. */
+/** A source that failed recently is left alone for six hours so it is not retried every hour. */
 const RETRY_AFTER_HOURS = 6
 /** Most sources queued per sweep; the rest are picked up by the next hourly sweep. */
 const MAX_PER_SWEEP = 20
@@ -34,12 +35,14 @@ interface DueGithubRepo {
   owner: string
   repo: string
   syncedCommit: string | null
+  lastCheckedCommit: string | null
+  intervalDue: boolean
 }
 
 export async function listDueAutoSyncs(limit = MAX_PER_SWEEP): Promise<DueSource[]> {
   const [githubDue, notionDue] = await Promise.all([listDueGithubRepos(limit), listDueNotionSources(limit)])
-  // Both lists are already ordered by last sync age; GitHub candidates come first because
-  // the sweep checks their branch head before queueing.
+  // GitHub candidates are ordered by oldest last_checked_at so every repo
+  // rotates through the sweep; Notion sources are ordered by oldest last sync.
   const combined: DueSource[] = [
     ...githubDue.map((r) => ({ kind: 'github_repo' as const, orgId: r.orgId, repoId: r.repoId })),
     ...notionDue,
@@ -49,17 +52,43 @@ export async function listDueAutoSyncs(limit = MAX_PER_SWEEP): Promise<DueSource
 
 async function listDueGithubRepos(limit = MAX_PER_SWEEP): Promise<DueGithubRepo[]> {
   const rows = (await getDb().execute(sql`
-    SELECT r.org_id, r.id AS repo_id, r.installation_id, r.owner, r.repo, r.kb_synced_commit, r.last_checked_at
+    SELECT
+      r.org_id,
+      r.id AS repo_id,
+      r.installation_id,
+      r.owner,
+      r.repo,
+      r.kb_synced_commit,
+      r.last_checked_commit,
+      (
+        coalesce(r.kb_last_synced::timestamptz, 'epoch'::timestamptz)
+          + make_interval(days => r.sync_interval_days) <= now()
+      ) AS interval_due
     FROM github_repos r
     WHERE r.kb_enabled = 1 AND r.sync_interval_days IS NOT NULL
       AND NOT EXISTS (
         SELECT 1 FROM kb_sync_jobs j
         WHERE j.org_id = r.org_id AND j.kind = 'github_repo' AND j.repo_id = r.id
-          AND j.created_at::timestamptz > now() - make_interval(hours => ${RETRY_AFTER_HOURS})
+          AND (
+            j.status IN ('queued', 'running')
+            OR (
+              j.status = 'failed'
+              AND j.created_at::timestamptz > now() - make_interval(hours => ${RETRY_AFTER_HOURS})
+            )
+          )
       )
     ORDER BY coalesce(r.last_checked_at::timestamptz, 'epoch'::timestamptz) ASC
     LIMIT ${limit}
-  `)) as unknown as { org_id: number; repo_id: number; installation_id: number; owner: string; repo: string; kb_synced_commit: string | null; last_checked_at: string | null }[]
+  `)) as unknown as {
+    org_id: number
+    repo_id: number
+    installation_id: number
+    owner: string
+    repo: string
+    kb_synced_commit: string | null
+    last_checked_commit: string | null
+    interval_due: boolean
+  }[]
   return rows.map((r) => ({
     orgId: r.org_id,
     repoId: r.repo_id,
@@ -67,6 +96,8 @@ async function listDueGithubRepos(limit = MAX_PER_SWEEP): Promise<DueGithubRepo[
     owner: r.owner,
     repo: r.repo,
     syncedCommit: r.kb_synced_commit,
+    lastCheckedCommit: r.last_checked_commit,
+    intervalDue: Boolean(r.interval_due),
   }))
 }
 
@@ -80,7 +111,13 @@ async function listDueNotionSources(limit = MAX_PER_SWEEP): Promise<DueSource[]>
       AND NOT EXISTS (
         SELECT 1 FROM kb_sync_jobs j
         WHERE j.org_id = c.org_id AND j.kind = 'notion'
-          AND j.created_at::timestamptz > now() - make_interval(hours => ${RETRY_AFTER_HOURS})
+          AND (
+            j.status IN ('queued', 'running')
+            OR (
+              j.status = 'failed'
+              AND j.created_at::timestamptz > now() - make_interval(hours => ${RETRY_AFTER_HOURS})
+            )
+          )
       )
     ORDER BY coalesce(c.kb_last_synced::timestamptz, 'epoch'::timestamptz) ASC
     LIMIT ${limit}
@@ -95,11 +132,14 @@ async function defaultHeadCommitResolver(source: DueGithubRepo): Promise<string>
   return getRepoHeadCommitSha(source.installationId, source.owner, source.repo)
 }
 
-async function githubRepoNeedsSync(source: DueGithubRepo, resolveHead: HeadCommitResolver): Promise<boolean> {
+async function githubRepoNeedsSync(source: DueGithubRepo, resolveHead: HeadCommitResolver): Promise<{ needsSync: boolean; head: string | null }> {
   try {
     const head = await resolveHead(source)
-    if (source.syncedCommit && head === source.syncedCommit) return false
-    return true
+    const headAlreadyHandled =
+      (source.syncedCommit !== null && head === source.syncedCommit)
+      || (source.lastCheckedCommit !== null && head === source.lastCheckedCommit)
+    const needsSync = !headAlreadyHandled || source.intervalDue
+    return { needsSync, head }
   } catch (err) {
     // A transient GitHub or auth error should not block other sources; the next sweep retries.
     logger.warn('could not check GitHub repo head for auto-sync', {
@@ -110,7 +150,7 @@ async function githubRepoNeedsSync(source: DueGithubRepo, resolveHead: HeadCommi
       repo: source.repo,
       error: err,
     })
-    return false
+    return { needsSync: false, head: null }
   }
 }
 
@@ -130,10 +170,20 @@ export async function enqueueDueAutoSyncs(opts: EnqueueDueAutoSyncsOptions = {})
 
   for (const source of githubReposDue) {
     try {
-      await getDb().execute(sql`
-        UPDATE github_repos SET last_checked_at = now()::text WHERE id = ${source.repoId} AND org_id = ${source.orgId}
-      `)
-      const needsSync = await githubRepoNeedsSync(source, resolveHead)
+      const { needsSync, head } = await githubRepoNeedsSync(source, resolveHead)
+      if (head !== null) {
+        await getDb().execute(sql`
+          UPDATE github_repos
+          SET last_checked_at = now()::text, last_checked_commit = ${head}
+          WHERE id = ${source.repoId} AND org_id = ${source.orgId}
+        `)
+      } else {
+        await getDb().execute(sql`
+          UPDATE github_repos
+          SET last_checked_at = now()::text
+          WHERE id = ${source.repoId} AND org_id = ${source.orgId}
+        `)
+      }
       if (!needsSync) continue
       const job = await enqueueKbSyncJob({ orgId: source.orgId, kind: 'github_repo', repoId: source.repoId })
       if (job.created) queued++

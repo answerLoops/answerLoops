@@ -55,7 +55,7 @@ export function AutoSyncSelect({
     })
   }
 
-  const next = kind === 'notion' ? nextAutoSyncAt(lastSynced, current, new Date(now)) : null
+  const next = nextAutoSyncAt(lastSynced, current, new Date(now))
   const dueNow = next !== null && next.getTime() <= now
 
   return (
@@ -63,21 +63,17 @@ export function AutoSyncSelect({
       <label htmlFor={id} className="font-medium text-gray-600">Auto-sync</label>
       <select
         id={id}
-        value={current === null ? 'off' : kind === 'github_repo' ? '5' : String(current)}
+        value={current === null ? 'off' : String(current)}
         disabled={pending}
         onChange={(e) => change(e.target.value)}
         className="rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700 disabled:opacity-60"
       >
         <option value="off">Off</option>
-        {kind === 'github_repo' ? (
-          <option value="5">On (check hourly)</option>
-        ) : (
-          AUTO_SYNC_INTERVAL_DAYS.map((days) => (
-            <option key={days} value={days}>Every {days} days</option>
-          ))
-        )}
+        {AUTO_SYNC_INTERVAL_DAYS.map((days) => (
+          <option key={days} value={days}>Every {days} days</option>
+        ))}
       </select>
-      {kind === 'github_repo' && current !== null && <span>Checks the branch every hour</span>}
+      {kind === 'github_repo' && current !== null && <span>Also checks hourly for new commits</span>}
       {next && (
         <span>{dueNow ? 'Next sync: within the hour' : `Next sync: ${next.toLocaleDateString()}`}</span>
       )}

@@ -83,15 +83,50 @@ describe.skipIf(!url)('automatic knowledge base sync on PostgreSQL', () => {
     })
   })
 
+  describe('migration 0110', () => {
+    const sqlFile = () => readFile('drizzle/0110_kb_auto_sync_last_checked.sql', 'utf8')
+
+    it('adds last_checked_at and last_checked_commit idempotently', async () => {
+      const migration = await sqlFile()
+      await client.unsafe(migration)
+      await client.unsafe(migration)
+      const cols = await client<{ column_name: string }[]>`
+        SELECT column_name FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'github_repos'
+          AND column_name IN ('last_checked_at', 'last_checked_commit')
+        ORDER BY column_name`
+      expect(cols.map((c) => c.column_name)).toEqual(['last_checked_at', 'last_checked_commit'])
+    })
+  })
+
   describe('which sources are due', () => {
     beforeEach(async () => {
       await client`TRUNCATE github_repos, notion_connections, kb_sync_jobs RESTART IDENTITY`
     })
 
-    async function repo(over: { org?: number; days?: number | null; synced?: string | null; enabled?: number; commit?: string | null } = {}) {
+    async function repo(over: {
+      org?: number
+      days?: number | null
+      synced?: string | null
+      enabled?: number
+      commit?: string | null
+      checkedAt?: string | null
+      checkedCommit?: string | null
+    } = {}) {
       const [row] = await client<{ id: number }[]>`
-        INSERT INTO github_repos (org_id, owner, repo, kb_enabled, kb_last_synced, sync_interval_days, kb_synced_commit, installation_id)
-        VALUES (${over.org ?? 1}, 'o', ${'r' + Math.random()}, ${over.enabled ?? 1}, ${over.synced === undefined ? ago(10 * DAY) : over.synced}, ${over.days === undefined ? 5 : over.days}, ${over.commit === undefined ? 'oldsha' : over.commit}, 1)
+        INSERT INTO github_repos (
+          org_id, owner, repo, kb_enabled, kb_last_synced, sync_interval_days,
+          kb_synced_commit, last_checked_at, last_checked_commit, installation_id
+        )
+        VALUES (
+          ${over.org ?? 1}, 'o', ${'r' + Math.random()}, ${over.enabled ?? 1},
+          ${over.synced === undefined ? ago(10 * DAY) : over.synced},
+          ${over.days === undefined ? 5 : over.days},
+          ${over.commit === undefined ? 'oldsha' : over.commit},
+          ${over.checkedAt ?? null},
+          ${over.checkedCommit ?? null},
+          1
+        )
         RETURNING id`
       return row.id
     }
@@ -124,22 +159,48 @@ describe.skipIf(!url)('automatic knowledge base sync on PostgreSQL', () => {
       expect(await listDueAutoSyncs()).toEqual([{ kind: 'notion', orgId: 3, repoId: null }])
     })
 
-    it('queues a GitHub sync only when the branch head differs from the synced commit', async () => {
-      const unchanged = await repo({ days: 5, synced: ago(8 * DAY), commit: 'same' })
-      const moved = await repo({ days: 5, synced: ago(8 * DAY), commit: 'old' })
+    it('queues a GitHub sync when the branch head moves, on interval fallback, or skips an already-checked head', async () => {
+      const unchangedRecent = await repo({ days: 5, synced: ago(2 * DAY), commit: 'same' })
+      const moved = await repo({ days: 5, synced: ago(2 * DAY), commit: 'old' })
+      const intervalFallback = await repo({ days: 5, synced: ago(8 * DAY), commit: 'same' })
+      const partialAlreadyChecked = await repo({ days: 5, synced: ago(2 * DAY), commit: 'older', checkedCommit: 'head-partial' })
       const neverSynced = await repo({ days: 5, synced: null, commit: null })
 
-      const heads = new Map<number, string>([[unchanged, 'same'], [moved, 'new'], [neverSynced, 'new']])
-      expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async (s) => heads.get(s.repoId)! })).toEqual({ queued: 2 })
+      const heads = new Map<number, string>([
+        [unchangedRecent, 'same'],
+        [moved, 'new'],
+        [intervalFallback, 'same'],
+        [partialAlreadyChecked, 'head-partial'],
+        [neverSynced, 'new'],
+      ])
+      expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async (s) => heads.get(s.repoId)! })).toEqual({ queued: 3 })
 
       const jobs = await client<{ kind: string; repo_id: number | null; status: string }[]>`
         SELECT kind, repo_id, status FROM kb_sync_jobs ORDER BY id`
       expect(jobs).toEqual([
         { kind: 'github_repo', repo_id: moved, status: 'queued' },
+        { kind: 'github_repo', repo_id: intervalFallback, status: 'queued' },
         { kind: 'github_repo', repo_id: neverSynced, status: 'queued' },
       ])
 
+      // Running a second sweep while those jobs are queued queues nothing new,
+      // and last_checked_commit was recorded on checked repos.
       expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async (s) => heads.get(s.repoId)! })).toEqual({ queued: 0 })
+      const checked = await client<{ id: number; last_checked_commit: string | null }[]>`
+        SELECT id, last_checked_commit FROM github_repos ORDER BY id`
+      expect(checked.find((r) => r.id === moved)?.last_checked_commit).toBe('new')
+    })
+
+    it('does not block hourly commit checks after a recent succeeded job, while blocking failed/queued/running jobs', async () => {
+      const afterSucceeded = await repo({ days: 5, synced: ago(1 * DAY), commit: 'v1' })
+      const afterFailed = await repo({ days: 5, synced: ago(1 * DAY), commit: 'v1' })
+      const whileRunning = await repo({ days: 5, synced: ago(1 * DAY), commit: 'v1' })
+      await client`INSERT INTO kb_sync_jobs (org_id, kind, repo_id, status, created_at) VALUES (1, 'github_repo', ${afterSucceeded}, 'succeeded', ${ago(10 * 60 * 1000)})`
+      await client`INSERT INTO kb_sync_jobs (org_id, kind, repo_id, status, created_at) VALUES (1, 'github_repo', ${afterFailed}, 'failed', ${ago(10 * 60 * 1000)})`
+      await client`INSERT INTO kb_sync_jobs (org_id, kind, repo_id, status, created_at) VALUES (1, 'github_repo', ${whileRunning}, 'running', ${ago(10 * 60 * 1000)})`
+
+      expect((await listDueAutoSyncs()).map((d) => d.repoId)).toEqual([afterSucceeded])
+      expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async () => 'v2' })).toEqual({ queued: 1 })
     })
 
     it('does not queue a GitHub sync when the head check fails', async () => {
