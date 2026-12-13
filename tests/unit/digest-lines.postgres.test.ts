@@ -42,6 +42,7 @@ describe('daily digest lines', () => {
       canaries: 0,
       limitEvents: 0,
       mailboxDisconnected: 0,
+      overBudget: 0,
     })
   })
 
@@ -105,6 +106,8 @@ describe.skipIf(!url)('daily digest lines on PostgreSQL', () => {
 
   /** Every row that should count for a workspace, so the decoy gets the same set. */
   async function seedQualifying(orgId: number): Promise<number[]> {
+    await client`UPDATE orgs SET overage_budget_cents = 5000 WHERE id = ${orgId}`
+    await client`INSERT INTO billing_alerts (org_id, scope, kind, basis) VALUES (${orgId}, '2026-12', 'budget_100', 5000)`
     const pastTarget = [
       // In progress and past the resolve target.
       await addTicket(orgId, { status: 'in_progress', resolveMet: 0, responseMet: 1 }),
@@ -156,7 +159,16 @@ describe.skipIf(!url)('daily digest lines on PostgreSQL', () => {
     // The tables the counts read, cut down to the columns they touch. The
     // limit events table and the canary marker come from the real migration.
     await client.unsafe(`
-      CREATE TABLE orgs (id SERIAL PRIMARY KEY, name TEXT NOT NULL);
+      CREATE TABLE orgs (id SERIAL PRIMARY KEY, name TEXT NOT NULL, overage_budget_cents INTEGER);
+      CREATE TABLE billing_alerts (
+        id SERIAL PRIMARY KEY,
+        org_id INTEGER NOT NULL REFERENCES orgs(id),
+        scope TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        basis INTEGER NOT NULL,
+        sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        UNIQUE (org_id, scope, kind, basis)
+      );
       CREATE TABLE users (id SERIAL PRIMARY KEY, email TEXT UNIQUE);
       CREATE TABLE tickets (
         id SERIAL PRIMARY KEY,
@@ -254,6 +266,18 @@ describe.skipIf(!url)('daily digest lines on PostgreSQL', () => {
              (${ids.org}, 'reached', 100, ${afterNow}, ${afterNow}::timestamptz + interval '1 day')
     `
     await client`INSERT INTO email_oauth_connections (org_id, status) VALUES (${ids.quiet}, 'connected')`
+    // Budget alerts that are not "reached this month at the current budget":
+    // last month's, a lower threshold, and one against a budget since raised
+    // (the counted workspace's budget is 5000; see seedQualifying).
+    await client`
+      INSERT INTO billing_alerts (org_id, scope, kind, basis)
+      VALUES (${ids.org}, '2026-11', 'budget_100', 5000),
+             (${ids.org}, '2026-12', 'budget_90', 5000),
+             (${ids.org}, '2026-12', 'budget_100', 2500),
+             (${ids.org}, '2026-12', 'cap_90', 3000)
+    `
+    // A workspace whose budget was cleared: a reached alert no longer counts.
+    await client`INSERT INTO billing_alerts (org_id, scope, kind, basis) VALUES (${ids.quiet}, '2026-12', 'budget_100', 5000)`
   })
 
   afterAll(async () => {
@@ -270,6 +294,7 @@ describe.skipIf(!url)('daily digest lines on PostgreSQL', () => {
     canaries: 1,
     limitEvents: 2,
     mailboxDisconnected: 1,
+    overBudget: 1,
   }
 
   it('counts exactly the qualifying rows of each line', async () => {

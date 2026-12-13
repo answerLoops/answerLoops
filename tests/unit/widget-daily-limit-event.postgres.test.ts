@@ -71,7 +71,14 @@ describe.skipIf(!url)('widget daily limit events on PostgreSQL', () => {
     // The tables the migration and the daily email's counts touch, cut down to
     // the columns they use. The events table itself comes from the migration.
     await client.unsafe(`
-      CREATE TABLE orgs (id SERIAL PRIMARY KEY, name TEXT NOT NULL);
+      CREATE TABLE orgs (id SERIAL PRIMARY KEY, name TEXT NOT NULL, overage_budget_cents INTEGER);
+      CREATE TABLE billing_alerts (
+        id SERIAL PRIMARY KEY,
+        org_id INTEGER NOT NULL REFERENCES orgs(id),
+        scope TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        basis INTEGER NOT NULL
+      );
       CREATE TABLE users (id SERIAL PRIMARY KEY, email TEXT UNIQUE);
       CREATE TABLE tickets (
         id SERIAL PRIMARY KEY,

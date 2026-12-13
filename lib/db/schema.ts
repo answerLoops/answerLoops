@@ -158,6 +158,15 @@ export const orgs = pgTable('orgs', {
   // reported. The migration time for existing workspaces, the creation time
   // for new ones.
   digestSince: timestamp('digest_since', { withTimezone: true }).notNull().default(now),
+  // Pro overage spend controls (migration 0109), set by the owner on Billing.
+  // overageBudgetCents: null = no budget. overageStopAtBudget pauses automated
+  // answers once the month's overage would cost more than the budget; the
+  // migration requires a budget when it is on.
+  overageBudgetCents: integer('overage_budget_cents'),
+  overageStopAtBudget: boolean('overage_stop_at_budget').notNull().default(false),
+  // Staff-set allowance for automated replies during the trial; null = the
+  // deployment's configured allowance. See lib/billing/overage.ts.
+  trialReplyAllowance: integer('trial_reply_allowance'),
   createdAt: text('created_at').notNull().default(now),
 })
 
@@ -1297,9 +1306,54 @@ export const subscriptions = pgTable('subscriptions', {
   // lib/billing/trial-reminders.ts.
   trialReminder3dSentAt: timestamp('trial_reminder_3d_sent_at', { withTimezone: true }),
   trialReminder1dSentAt: timestamp('trial_reminder_1d_sent_at', { withTimezone: true }),
+  // When the org started paying (checkout completed). The month a trial
+  // converts counts plan usage from here, not from the 1st (migration 0109).
+  paidStartedAt: timestamp('paid_started_at', { withTimezone: true }),
+  // Whether the Stripe subscription has a card to charge, kept current by the
+  // webhook. Without one, Pro answers stop at the included allowance.
+  hasPaymentMethod: boolean('has_payment_method').notNull().default(false),
   createdAt: text('created_at').notNull().default(now),
   updatedAt: text('updated_at').notNull().default(now),
 })
+
+export type OverageChargeStatus = 'pending' | 'invoiced' | 'paid' | 'payment_failed' | 'void'
+
+// One row per org per closed UTC calendar month with Pro overage (migration
+// 0109). The snapshot columns are written once when the month is closed; only
+// the Stripe ids, status and error change after. See lib/billing/overage-close.ts.
+export const overageCharges = pgTable('overage_charges', {
+  id: serial('id').primaryKey(),
+  orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  period: text('period').notNull(), // 'YYYY-MM', UTC
+  planId: text('plan_id').notNull(),
+  deflections: integer('deflections'),
+  included: integer('included'),
+  overageUnits: integer('overage_units'),
+  blocks: integer('blocks'),
+  rateCents: integer('rate_cents'),
+  amountCents: integer('amount_cents'),
+  status: text('status').$type<OverageChargeStatus>().notNull().default('pending'),
+  stripeInvoiceId: text('stripe_invoice_id'),
+  stripeInvoiceItemId: text('stripe_invoice_item_id'),
+  hostedInvoiceUrl: text('hosted_invoice_url'),
+  lastError: text('last_error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(now),
+}, (t) => [unique('overage_charges_org_period_unique').on(t.orgId, t.period)])
+
+export type BillingAlertKind = 'budget_75' | 'budget_90' | 'budget_100' | 'cap_90'
+
+// Usage alerts already sent (migration 0109), keyed by what they fired against
+// so a changed budget or raised allowance alerts again. See
+// lib/billing/usage-alerts.ts.
+export const billingAlerts = pgTable('billing_alerts', {
+  id: serial('id').primaryKey(),
+  orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  scope: text('scope').notNull(), // 'YYYY-MM' or 'trial'
+  kind: text('kind').$type<BillingAlertKind>().notNull(),
+  basis: integer('basis').notNull(),
+  sentAt: timestamp('sent_at', { withTimezone: true }).notNull().default(now),
+}, (t) => [unique('billing_alerts_unique').on(t.orgId, t.scope, t.kind, t.basis)])
 
 // Included platform AI usage on a paid plan, per workspace per UTC calendar
 // month ('YYYY-MM'), in micro-dollars. One upsert per metered call; see

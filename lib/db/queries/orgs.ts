@@ -2,6 +2,8 @@ import { and, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm'
 import { getDb } from '../drizzle'
 import { lockTicketActivity } from '../locks'
 import {
+  overageCharges,
+  billingAlerts,
   orgs,
   memberships,
   tickets,
@@ -247,6 +249,8 @@ export async function deleteOrgWithDependents(tx: Tx, orgId: number): Promise<vo
   await tx.delete(integrations).where(eq(integrations.orgId, orgId))
   await tx.delete(invitations).where(eq(invitations.orgId, orgId))
   await tx.delete(aiConfigs).where(eq(aiConfigs.orgId, orgId))
+  await tx.delete(overageCharges).where(eq(overageCharges.orgId, orgId))
+  await tx.delete(billingAlerts).where(eq(billingAlerts.orgId, orgId))
   await tx.delete(subscriptions).where(eq(subscriptions.orgId, orgId))
   await tx.delete(platformAiUsage).where(eq(platformAiUsage.orgId, orgId))
   await tx.delete(widgetLeads).where(eq(widgetLeads.orgId, orgId))

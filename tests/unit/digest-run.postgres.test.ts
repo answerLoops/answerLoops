@@ -259,7 +259,14 @@ describe.skipIf(!url)('daily digest runner on PostgreSQL', () => {
     // The tables the runner and the counts read, cut down to the columns they
     // touch. The digest columns and tables come from the real migrations.
     await client.unsafe(`
-      CREATE TABLE orgs (id SERIAL PRIMARY KEY, name TEXT NOT NULL, deleted_at TIMESTAMPTZ);
+      CREATE TABLE orgs (id SERIAL PRIMARY KEY, name TEXT NOT NULL, deleted_at TIMESTAMPTZ, overage_budget_cents INTEGER);
+      CREATE TABLE billing_alerts (
+        id SERIAL PRIMARY KEY,
+        org_id INTEGER NOT NULL REFERENCES orgs(id),
+        scope TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        basis INTEGER NOT NULL
+      );
       CREATE TABLE users (id SERIAL PRIMARY KEY, email TEXT UNIQUE);
       CREATE TABLE memberships (
         id SERIAL PRIMARY KEY,
