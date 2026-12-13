@@ -190,6 +190,12 @@
 .marketing-site .marketing-newsletter-success { font-weight: 600; color: var(--marketing-navy); margin: 0; }
 .marketing-site .marketing-post-call { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
 .marketing-site .marketing-post-call p { margin: 0; color: var(--marketing-ink); font-weight: 600; }
+/* Common questions at the end of a post. Every answer is always open, not
+   folded into a disclosure: the same text is the post's FAQPage JSON-LD, and
+   search engines weigh visible answers over hidden ones. */
+.marketing-site .marketing-post-faq { margin-top: 3rem; padding-top: 0.5rem; border-top: 1px solid var(--marketing-border); }
+.marketing-site .marketing-post-faq h3 { margin-top: 1.75rem; font-size: 1.125rem; color: var(--marketing-ink); }
+.marketing-site .marketing-post-faq p { margin-top: 0.5rem; color: var(--marketing-muted); }
 /* The "Google overview" block: a short, direct-answer paragraph meant to be
    liftable by featured snippets / AI Overviews, set apart from the article
    prose that follows it rather than reading as just the first paragraph. */

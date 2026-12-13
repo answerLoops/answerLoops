@@ -2,6 +2,7 @@
 export * from './covers/chat'
 export * from './covers/community'
 export * from './covers/platform'
+export * from './covers/story'
 import { PopTag } from './covers/kit'
 
 // All covers share the public site's palette and a 1200 × 630 canvas.

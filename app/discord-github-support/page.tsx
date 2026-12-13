@@ -23,6 +23,7 @@ export default async function Page() {
       eyebrow="Use case"
       title="Help developers keep moving in Discord and GitHub"
       intro="Draft answers from your project docs in Discord and GitHub. Follow up on questions from chat, Issues, and Discussions from one queue."
+      demo="discord-draft"
       audience="Maintainers and developer-support teams that handle questions in both community chat and GitHub."
       highlights={[
         {
