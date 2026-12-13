@@ -1,10 +1,11 @@
 ---
 title: Why we added a 2nd AI agent to check the first one's work
 subtitle: A single model has no incentive to doubt its own reasoning — so we made a separate one responsible for catching it
-description: Inside answerLoops' dual-agent review pipeline — why a draft-only AI support tool can't catch its own source-misalignment errors, and how a separate review step changes what "confidence" actually means.
-overview: Most AI support tools generate an answer and attach a confidence score to it — but that score comes from the same model that wrote the answer, which has no structural reason to doubt its own reasoning. answerLoops splits the job into two agents instead of one. One agent retrieves your documentation and drafts a reply. A separate agent then checks that draft against the retrieved sources before anything is allowed to post, and the confidence score comes from that second, independent check. We call this dual-agent review, and it's the reason "high confidence" in answerLoops means "a second AI checked this against the evidence," not "the first AI liked its own answer."
+description: Dual-agent review means one AI drafts a support answer from your docs and a second AI checks it against the sources, so its confidence score is earned.
+overview: Dual-agent review is a support pipeline where one AI drafts an answer from your documentation and a separate AI checks that draft against the retrieved sources before anything posts. The confidence score comes from that second check, not from the model that wrote the answer, so a high score means the evidence supports the reply rather than the drafter liking its own work.
 author: Nathan Tarbert
 datePublished: "2026-09-29"
+dateModified: "2026-12-12"
 category: Thought Leadership
 coverImage: /blog/dual-agent-review/opengraph-image
 coverImageAlt: One AI drafts an answer from your knowledge. A second AI checks it against the sources.
@@ -46,7 +47,7 @@ The review agent's job is narrower and more mechanical: does the retrieved evide
 
 ## What this means for how you configure it
 
-Automatic replies are off by default for every newly connected channel — a high-confidence draft still requires your team's approval until you turn that setting on. That's deliberate: the value of dual-agent review is that it gives you something worth trusting incrementally, not something you're asked to trust blindly on day one. Watch a batch of drafts, see how the review agent's confidence scores line up with your own judgment on the same questions, and only then decide whether — and for which channels — automatic replies make sense.
+Automatic Replies is off by default for every newly connected channel — a high-confidence draft still requires your team's approval until you turn that setting on. That's deliberate: the value of dual-agent review is that it gives you something worth trusting incrementally, not something you're asked to trust blindly on day one. Watch a batch of drafts, see how the review agent's confidence scores line up with your own judgment on the same questions, and only then decide whether — and for which channels — to turn Automatic Replies on.
 
 The questions the review agent isn't confident about don't disappear; they land in your ticket queue, which is usually a smaller, more interesting set of problems than "answer the same three questions again" — the things your knowledge base genuinely doesn't cover yet, or where getting it wrong actually matters.
 
