@@ -1,10 +1,11 @@
 ---
 title: Upgrading
-description: How to update your self-hosted answerLoops instance.
+metaTitle: Upgrade a self-hosted answerLoops instance
+description: Upgrade self-hosted answerLoops safely. Back up Postgres, pull the new image or code, let migrations run on startup, check health, and roll back if needed.
 icon: CircleArrowUp
 ---
 
-This page shows how to move your self-hosted instance to a newer version and how to go back if something looks wrong. When you are done, you are running the new version with your data intact and a backup you can fall back on.
+To upgrade a self-hosted answerLoops instance, back up the database, pull the new image or code, and restart. Database migrations run automatically when the app starts. This page walks through each step and shows how to roll back if something looks wrong.
 
 <Mermaid
   caption="The upgrade flow: back up first, fetch the new version, restart, let migrations run on startup, then confirm the instance is healthy."

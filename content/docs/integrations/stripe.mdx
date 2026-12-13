@@ -1,8 +1,20 @@
 ---
 title: Stripe
-description: How answerLoops connects billing to Stripe.
+metaTitle: Stripe billing, free trial, and webhook setup
+description: How answerLoops bills hosted plans through Stripe Checkout, how the 14-day free trial works, and which Stripe webhook events a deployment needs.
 icon: CreditCard
+faq:
+  - question: Do I need a card to start the answerLoops free trial?
+    answer: No. The 14-day trial starts when you accept the terms on a new hosted account and runs inside answerLoops, so no card is entered and Stripe is not involved until you subscribe.
+  - question: What happens when the answerLoops free trial ends?
+    answer: Access stops and you are sent to checkout to pick a plan. The workspace owner gets reminder emails three days and one day before the end date, and the dashboard shows a banner for the last three days.
+  - question: What happens if a subscription payment fails?
+    answer: Access continues and your billing page shows a past-due notice. Choose Manage subscription to add or update a payment method.
+  - question: Do self-hosted installs need Stripe?
+    answer: No. Self-hosted instances have no subscription and are never gated, and the month-close overage run does nothing on a self-hosted deployment.
 ---
+
+answerLoops uses Stripe Checkout to bill hosted-plan subscriptions, and a Stripe webhook keeps each workspace's subscription status in sync. The 14-day free trial runs inside answerLoops, so it needs no card and never touches Stripe.
 
 <IntegrationFlow
   platform="stripe"
@@ -29,26 +41,27 @@ icon: CreditCard
   replyLabel="Your billing page reflects the subscription state Stripe reported"
 />
 
-answerLoops uses Stripe Checkout for hosted-plan subscriptions. Stripe handles
-payment details, invoices, and the customer portal; the application stores the
-subscription state needed to grant access. The free trial is not a Stripe trial:
-it runs inside answerLoops, needs no card, and never touches Stripe.
+Stripe handles payment details, invoices, and the customer portal. answerLoops
+stores the subscription state it needs to grant access, so it never asks Stripe
+on each request.
 
-## The free trial
+## How does the free trial work?
 
-Accepting the terms on a new hosted account starts one 14-day trial with every
-feature included. The trial is a subscription record with the `trialing` status
-and no Stripe subscription behind it, so it ends on its own date: once that
-passes, the record reads as `trial_expired`, access stops, and the person is sent
-to checkout to subscribe. Checkout then charges the card immediately; Stripe
-sessions carry no trial period.
+Accepting the terms on a new hosted account starts a 14-day trial with every
+feature included. You don't enter a card, and each person can start one trial.
+Included AI usage still applies during the trial.
 
-A trial is limited to one per person. Each trial is written to a ledger
-(`trial_claims`) keyed by a hash of the normalized email (case, `+tag` and Gmail dots
-folded, so the ledger never holds an address) and by the sign-in provider's own
-account id, each with a unique constraint, so the database refuses a second claim. The ledger is not removed
-when a workspace or account is deleted. Sign-in is refused for an email the
-provider has not verified. Included AI usage still applies during the trial. Three days and one day before the trial ends, a background sweep on the bot service emails the workspace owner a link straight to checkout, and the dashboard shows a banner for the last three days. Each email is recorded on the subscription so it is sent at most once.
+Three days and one day before the trial ends, the workspace owner gets an email
+with a link straight to checkout, and the dashboard shows a banner for the last
+three days. Each reminder is sent at most once.
+
+When the trial's end date passes, access stops and you're sent to checkout to
+pick a plan. Checkout charges the card right away, because Stripe sessions
+carry no trial period of their own.
+
+For operators: the trial is a subscription record with the `trialing` status and
+no Stripe subscription behind it. Once its end date passes, the record reads as
+`trial_expired`.
 
 ## Customer lifecycle
 

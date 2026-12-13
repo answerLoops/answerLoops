@@ -1,8 +1,20 @@
 ---
 title: Anthropic
-description: Use Anthropic's Claude models for answer generation. Knowledge-base processing (embeddings) runs on OpenAI.
+metaTitle: Use Anthropic Claude models for support answers
+description: Draft and review answerLoops support answers with Anthropic Claude models on your own key, while knowledge-base search keeps running on OpenAI.
 icon: Cpu
+faq:
+  - question: Can Claude handle knowledge-base embeddings in answerLoops?
+    answer: No. Anthropic does not offer embeddings, so knowledge-base search uses OpenAI embeddings. On a hosted plan that runs on included AI usage unless you add an OpenAI key, and a self-hosted install needs an OpenAI key or a custom embedding endpoint.
+  - question: Which Claude models can I choose?
+    answer: The Model ID list suggests claude-sonnet-4-6, claude-opus-4-8, and claude-haiku-4-5-20251001. Click Refresh models to load the models your Anthropic account can use.
+  - question: What does Test connection check when I pick Anthropic?
+    answer: It checks your Claude key and model. If you also entered an OpenAI embedding key, it checks that key separately, and otherwise it tells you knowledge-base processing will use included AI usage.
+  - question: Which plans can use an Anthropic key?
+    answer: Every plan. Answer drafting and review are billed to your Anthropic account.
 ---
+
+The Anthropic integration lets answerLoops draft and review support answers with Claude models, billed to your own Anthropic account. Knowledge-base search still uses OpenAI embeddings, because Anthropic does not offer an embeddings API.
 
 <IntegrationFlow
   platform="anthropic"
@@ -29,8 +41,6 @@ icon: Cpu
   outcomesLabel="What you control"
   replyLabel="Answering is billed to your Anthropic account"
 />
-
-Anthropic's Claude models generate the answers answerLoops drafts. Claude handles **chat only**, because Anthropic doesn't offer embeddings.
 
 **OpenAI is the only provider that can handle knowledge-base processing
 (embeddings) today.** Google Gemini and Mistral are coming soon. On a hosted

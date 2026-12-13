@@ -1,9 +1,20 @@
 ---
 title: GitHub
-metaTitle: "GitHub Issues and Discussions Integration for AI Support"
-description: Ingest GitHub Issues and Discussions as tickets, and sync repo markdown and answered Discussions into the Knowledge Base.
+metaTitle: GitHub Issues and Discussions integration for AI support
+description: Turn GitHub Issues and Discussions into support tickets, and sync your repo's docs and answered Discussions into the answerLoops knowledge base.
 icon: GitBranch
+faq:
+  - question: Do maintainers' own GitHub issues become support tickets?
+    answer: No. Issues, comments, and discussions from anyone with write access to the repo, such as owners, org members, and collaborators, are skipped. A maintainer's comment on a tracked issue is kept in the ticket's conversation, labeled Maintainer.
+  - question: Which files does the GitHub knowledge base sync read?
+    answer: The .md, .mdx, and .txt files in the docs folders you choose in the folder picker. Hidden, dependency, build, and test folders are always skipped, and files over 1 MB are ignored.
+  - question: How often does answerLoops re-sync my GitHub docs?
+    answer: Every push to the default branch queues a sync of the changed files. Auto-sync can also re-sync the repository every 5, 10, or 30 days, and Sync now starts one by hand.
+  - question: Does answerLoops comment on GitHub issues automatically?
+    answer: Only when Automatic Deflections is on for that repo and the answer is confident enough. It is off by default, so drafts wait on your dashboard until your team sends a reply.
 ---
+
+The answerLoops GitHub integration turns new Issues and Discussions into support tickets and drafts a reply for each one. It also syncs your repository's docs files and answered Discussions into the knowledge base, so answers stay grounded in the docs you already keep in Git.
 
 <IntegrationFlow
   platform="github"

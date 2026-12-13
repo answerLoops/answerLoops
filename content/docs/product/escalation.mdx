@@ -1,10 +1,20 @@
 ---
 title: Human escalation
-description: Configure who should follow up when a question needs a person.
+metaTitle: Escalate AI support questions to a human
+description: Hand questions the AI cannot answer to the right person. Set an escalation role, user group, or address for each channel and follow up from the ticket.
 icon: UserRoundCheck
+faq:
+  - question: When does answerLoops escalate a question to a person?
+    answer: When the reviewer's confidence is below the channel's threshold, when it judges the draft does not fully answer the question, when a bug report or feature request has no matching earlier ticket or workaround, or when the monthly allowance of automatic answers is used up.
+  - question: Is the AI draft posted publicly when a question is escalated?
+    answer: No. The unreviewed draft stays on the ticket for your team to approve or rewrite. The channel only gets a short acknowledgment that a team member will follow up.
+  - question: Why was nobody mentioned in the channel when a question needed a person?
+    answer: The mention is part of the automatic reply, so it only appears when Automatic Deflections is on for that channel. With it off, nothing is posted to the channel, but the draft and the in-app notification are still created.
+  - question: Which plans include human escalation routing?
+    answer: Pro and Enterprise, and the self-hosted edition. On Standard, questions that need a person still wait in the ticket queue, but no one is tagged.
 ---
 
-Not every question should be answered by AI. When the reviewer is not confident enough, or the question is a bug report or feature request, the ticket is handed to your team. **Escalation** is the step that makes sure a specific person or group notices.
+Human escalation in answerLoops hands a question to your team when the AI should not answer it alone, and mentions a specific person or group so someone notices. It applies when the reviewer is not confident enough, or when the question is a bug report or feature request.
 
 <Callout type="info">
   Human escalation routing is available on **Pro and Enterprise**, and in the self-hosted edition. On other plans, questions that need a person still wait for your team in the [ticket queue](/docs/product/tickets); they just do not tag anyone.
@@ -19,7 +29,7 @@ Not every question should be answered by AI. When the reviewer is not confident 
   }}
 />
 
-## What escalation does
+## What happens when a question needs a person?
 
 When a ticket needs a person, answerLoops posts a short acknowledgment in the channel ("a team member will follow up shortly") and mentions your escalation contact in it. The unreviewed AI draft is never posted publicly. It stays on the ticket for you to approve or rewrite, and a notification appears in your workspace.
 

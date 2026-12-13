@@ -14,6 +14,14 @@ export const docs = defineDocs({
       // this lets a page carry the longer phrase people search for ("Discourse
       // API and webhook integration") without crowding the navigation.
       metaTitle: z.string().optional(),
+      // Questions readers search for about this page's topic, answered in
+      // plain text. app/docs/[...slug]/page.tsx renders them as a "Common
+      // questions" section after the page body and emits the same list as a
+      // FAQPage node in the page's JSON-LD, so the visible answer and the
+      // structured one are always the same words. Same shape as the blog's.
+      faq: z
+        .array(z.object({ question: z.string().min(1), answer: z.string().min(1) }))
+        .optional(),
     }),
   },
 })

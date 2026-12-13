@@ -8,6 +8,8 @@ interface Breadcrumb {
 
 export interface PageSchemaProps {
   name: string
+  /** A longer title for the TechArticle headline, when `name` is a short navigation label. Defaults to `name`. */
+  headline?: string
   description: string
   path: string
   breadcrumbs?: Breadcrumb[]
@@ -20,7 +22,7 @@ export interface PageSchemaProps {
   mainEntityId?: string
 }
 
-export function PageSchema({ name, description, path, breadcrumbs = [], type = 'WebPage', faq = [], article = false, mainEntityId }: PageSchemaProps) {
+export function PageSchema({ name, headline, description, path, breadcrumbs = [], type = 'WebPage', faq = [], article = false, mainEntityId }: PageSchemaProps) {
   const url = `https://answerloops.com${path}`
   const items = [{ name: 'answerLoops', path: '/' }, ...breadcrumbs, { name, path }]
     .filter((item, index, all) => all.findIndex((candidate) => candidate.path === item.path) === index)
@@ -76,7 +78,7 @@ export function PageSchema({ name, description, path, breadcrumbs = [], type = '
             {
               '@type': 'TechArticle',
               '@id': `${url}#article`,
-              headline: name,
+              headline: headline ?? name,
               description,
               url,
               isPartOf: { '@id': WEBSITE_ID },

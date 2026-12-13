@@ -1,10 +1,13 @@
 ---
 title: Self-host quickstart
-description: Run answerLoops on your own infrastructure with one command. The installer starts the published Docker image with a bundled Postgres, or uses your own database.
+metaTitle: Self-host answerLoops with Docker in one command
+description: Run answerLoops on your own server with one command. The installer starts the published Docker image with a bundled Postgres, or connects to your own database.
 icon: Terminal
 ---
 
-Use this guide to operate answerLoops on infrastructure you manage. You will configure the application, database, authentication, model services, and channel connections. External model providers and connected platforms still process relevant content; review those services separately from the application’s hosting location.
+You can self-host answerLoops on one machine with Docker by running `npx @answerloops/agent-sdk setup`, which writes your `.env`, generates secrets and starts the published image. This guide takes you from that command to a signed-in, healthy instance.
+
+You configure the application, database, sign-in, model provider and channel connections yourself. External model providers and connected platforms still process the content they receive, so review those services separately from where you host the app.
 
 This is the fast path: one machine, Docker, and one command. The [self-hosting guide](/docs/self-hosting/prerequisites) covers everything after it, including every environment variable, channel setup, production deployment, and upgrades.
 

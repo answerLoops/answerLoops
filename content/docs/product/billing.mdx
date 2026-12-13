@@ -1,10 +1,22 @@
 ---
 title: Billing
-description: Manage your plan, usage, and payment method from the Billing page.
+metaTitle: Plans, AI reply limits, and overage billing
+description: Compare answerLoops plans, track AI replies against your monthly limit, set a Pro overage budget, use the 14-day trial, and change or cancel your plan.
 icon: CreditCard
+faq:
+  - question: What counts as an AI reply?
+    answer: An AI reply is an answer answerLoops posts on its own, without a person stepping in. Drafts held for your team do not count, even if a team member later approves or edits them. High-confidence standalone answers from the MCP server or Agent API count too.
+  - question: What happens when the Standard plan reaches its monthly limit?
+    answer: Standard has a hard cap of 500 AI replies a month. At the limit, automatic answering pauses until the next calendar month (UTC) and new questions go to your human queue. There is no overage charge on Standard.
+  - question: How much does overage cost on Pro?
+    answer: Pro includes 3,000 AI replies a month. Replies past that cost $5 for each started block of 100, billed on a separate invoice after the month ends. The owner can set a monthly budget and choose whether answering stops when it is reached.
+  - question: Do I need a card to start the free trial?
+    answer: No. Every new hosted account starts with a 14-day free trial that includes every feature, with no card required. When it ends, access stops until you choose a plan and add a card at checkout.
+  - question: Can I restore a workspace after deleting it?
+    answer: Yes, for 30 days. During that window the owner can sign back in and choose Restore my account. After 30 days the data is permanently deleted.
 ---
 
-The **Billing** page shows which plan your workspace is on, how many AI replies you have used this month, and where to upgrade, change plan, or update your card. Open it from **Billing** in the **Configure** group of the sidebar. Everyone in the workspace can view it; starting an upgrade needs an owner or admin, and managing the subscription needs the owner.
+The **Billing** page in answerLoops shows which plan your workspace is on, how many AI replies you have used this month, and where to upgrade, change plan, or update your card. Open it from **Billing** in the **Configure** group of the sidebar. Everyone in the workspace can view it; starting an upgrade needs an owner or admin, and managing the subscription needs the owner.
 
 <Hotspots
   shot="billing"
@@ -98,7 +110,7 @@ Click **Manage subscription →**, in the card between the usage and the plan ca
 
 If a payment fails, the page shows a **Payment past due** badge. Choose **Manage subscription** to add or update a payment method. A subscription set to cancel shows a **Cancels** badge with the date.
 
-## Start with a trial
+## How does the free trial work?
 
 Every new hosted account starts with a 14-day free trial that includes every feature. No card is required, and nothing is charged. The trial banner shows the days remaining, and you can subscribe at any time from a plan card. When the trial ends, access stops until you choose a plan and add a card at checkout, and your card is charged when you confirm. Each person gets one trial. Your workspace and knowledge base are kept while you decide.
 

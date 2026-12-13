@@ -1,9 +1,20 @@
 ---
 title: Discourse
-metaTitle: "Discourse API and Webhook Integration"
+metaTitle: Discourse AI support answers via API and webhooks
 description: Connect Discourse to answerLoops with the Discourse API and webhooks. New topics get grounded AI answers, and low-confidence ones go to your team.
 icon: MessagesSquare
+faq:
+  - question: Do I need to install a Discourse plugin?
+    answer: No. answerLoops uses the standard Discourse REST API and a webhook you add in your Discourse admin, so nothing is installed on the forum.
+  - question: What API key scope does answerLoops need on Discourse?
+    answer: A granular key with topics write, tied to the bot account answerLoops posts as. That is enough to post answers; a global key also works but grants far more access than needed.
+  - question: Can I limit answerLoops to some Discourse categories?
+    answer: Yes. Enter the numeric category IDs in Watched category IDs. Leave the field blank to watch every category.
+  - question: Does answerLoops poll my forum for new topics?
+    answer: No. New topics and posts arrive through a Discourse webhook, so answerLoops adds no read traffic to your forum's API rate limits.
 ---
+
+answerLoops connects to Discourse as a bot user, turns new topics in the categories you watch into tickets, and posts grounded answers back into the topic. It uses the Discourse REST API and a webhook, so there is no plugin to install on your forum.
 
 <IntegrationFlow
   platform="discourse"

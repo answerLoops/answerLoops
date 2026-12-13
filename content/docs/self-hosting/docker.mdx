@@ -1,10 +1,11 @@
 ---
 title: Docker Setup
-description: Running answerLoops with Docker Compose.
+metaTitle: Self-host answerLoops with Docker Compose
+description: Run answerLoops with Docker Compose. Pick a compose file, start the app, bot and Postgres, read logs, open the database and keep your data volumes safe.
 icon: Container
 ---
 
-This page shows how to run answerLoops with Docker Compose: which compose file to use, what each one starts, and the day-to-day commands for stopping, watching logs, and looking inside the database. When you are done, you will have the app and the bot running and know how to operate them.
+answerLoops runs with Docker Compose as two services from one image, the app and the bot, plus Postgres when you use a bundled database. This page shows which compose file to use, what each one starts, and the day-to-day commands for stopping, watching logs and looking inside the database.
 
 It assumes you have cloned the repository and created a `.env` file with real values. The [self-host quickstart](/docs/quickstart-self-host) does both with one command, `npx @answerloops/agent-sdk setup`, and then runs the published-image commands below for you. Docker Compose on its own reads `.env`; it does not generate secrets or register sign-in clients for you.
 

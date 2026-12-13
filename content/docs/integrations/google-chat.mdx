@@ -1,9 +1,20 @@
 ---
 title: Google Chat
-metaTitle: "Google Chat Integration for AI Support Answers"
-description: Connect a Google Chat space to answerLoops with a one-time connect code — no OAuth flow required.
+metaTitle: Google Chat integration for AI support answers
+description: Pair a Google Chat space with answerLoops using a one-time connect code, so questions in that space become tickets with AI-drafted answers.
 icon: MessageCircle
+faq:
+  - question: How do I connect Google Chat to answerLoops?
+    answer: Generate a connect code in Integrations, Google Chat, add the answerLoops Chat app to your space, then post /connect followed by the code in that space. The Settings card switches to Connected once pairing completes.
+  - question: How long does a Google Chat connect code last?
+    answer: 24 hours. The code is single-use, and generating again while one is still valid shows the same code.
+  - question: Can I connect more than one Google Chat space?
+    answer: No. Each answerLoops workspace pairs with one Google Chat space.
+  - question: Why can't I add the answerLoops app to my Google Chat space?
+    answer: Your Google Workspace admin may not have enabled third-party Chat apps for your domain yet. They turn that on in the Admin Console, and then the app can be added.
 ---
+
+The answerLoops Google Chat integration turns messages in a paired Google Chat space into tickets and drafts an answer to each one from your knowledge base. Instead of an OAuth install, you pair the space by posting a one-time connect code in it.
 
 <IntegrationFlow
   platform="Google Chat"
