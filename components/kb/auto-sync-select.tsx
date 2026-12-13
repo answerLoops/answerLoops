@@ -5,8 +5,8 @@ import { setAutoSyncIntervalAction } from '@/lib/actions/kb-auto-sync'
 import { AUTO_SYNC_INTERVAL_DAYS, nextAutoSyncAt } from '@/lib/kb/auto-sync-options'
 
 /**
- * "Auto-sync: Off / Every 5 days / 10 / 30" for one connected source (a GitHub
- * docs repo or the Notion workspace), with when the next run is due. The
+ * Auto-sync control for one connected source. Notion uses a day interval; a
+ * GitHub docs repo is checked hourly and synced when its branch moves. The
  * choice is saved as soon as it changes. Only owners and admins can save it;
  * anyone else sees the server's refusal under the control.
  */
@@ -73,6 +73,7 @@ export function AutoSyncSelect({
           <option key={days} value={days}>Every {days} days</option>
         ))}
       </select>
+      {kind === 'github_repo' && current !== null && <span>Also checks hourly for new commits</span>}
       {next && (
         <span>{dueNow ? 'Next sync: within the hour' : `Next sync: ${next.toLocaleDateString()}`}</span>
       )}

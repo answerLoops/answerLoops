@@ -1,8 +1,20 @@
 ---
 title: Email
-description: Turn a customer-owned support domain into an AI-triaged ticket queue with managed email receiving.
+metaTitle: AI email support on your own support domain
+description: Point a support domain you own at answerLoops so incoming email becomes tickets with AI-drafted replies, threaded back into each conversation.
 icon: Mail
+faq:
+  - question: Does answerLoops read my Gmail or Outlook inbox?
+    answer: No. Connecting Gmail or Outlook only grants permission to send replies from that mailbox. Inbound support mail reaches answerLoops through the support domain you verify.
+  - question: Can I keep my company's existing email on the same domain?
+    answer: Yes, by using a support subdomain. If your root domain's MX records belong to Google Workspace or Microsoft 365, receive support mail on a subdomain so company mail is not redirected.
+  - question: Which address do answerLoops email replies come from?
+    answer: From noreply at your verified domain if you verified one, from your connected Gmail or Outlook mailbox if you connected one, and otherwise from the platform default address. Customer answers still come back to answerLoops, because replies set Reply-To to the address the customer wrote to.
+  - question: Why did a customer's reply open a new ticket?
+    answer: Threading relies on the In-Reply-To and References headers that most mail clients keep. If a reply cannot be matched to an existing conversation, answerLoops opens a new ticket rather than guessing.
 ---
+
+The answerLoops email integration turns mail sent to a support address on your own domain into tickets and drafts a reply to each one from your knowledge base. Replies are threaded back into the customer's existing email conversation.
 
 <IntegrationFlow
   platform="email"

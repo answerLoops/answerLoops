@@ -1,10 +1,20 @@
 ---
 title: AI Model
-description: Configure chat and embedding providers, test connections, and see your included AI usage.
+metaTitle: Choose an AI provider and bring your own key
+description: Pick the chat and embedding models answerLoops uses, connect your own OpenAI, Anthropic, Gemini, Groq, Mistral or xAI key, and test the connection.
 icon: Cpu
+faq:
+  - question: Do I need my own AI API key to use answerLoops?
+    answer: Not on a hosted plan. AI usage for answers and knowledge-base processing is included up to a limit. Add your own provider when you want to choose the models or remove that limit. A self-hosted install needs a key from the start.
+  - question: Which AI providers can answerLoops use?
+    answer: OpenAI, Anthropic, Google Gemini, Groq, Mistral, and xAI for answers, plus an OpenAI-compatible endpoint on Enterprise and in the self-hosted edition. OpenAI is the only provider that handles knowledge-base embeddings.
+  - question: Can I run answerLoops with a local model such as Ollama?
+    answer: Yes, through the OpenAI-compatible endpoint option, which is included on Enterprise and in the self-hosted edition. Self-hosted installs can point it at an http address on their own network.
+  - question: Do I have to re-upload my knowledge base after changing the embedding model?
+    answer: No. answerLoops re-embeds your knowledge base in the background from what you already added, and search keeps working while it runs.
 ---
 
-answerLoops uses two kinds of AI model. A **chat model** reads a question and drafts the answer. An **embedding model** turns your knowledge base into a searchable index so the right articles can be found. **Settings → AI Model** controls which provider and models your workspace uses. Owners and admins can change it.
+The AI Model settings choose which providers and models answerLoops uses to answer questions and to search your knowledge base. answerLoops uses two kinds of AI model. A **chat model** reads a question and drafts the answer. An **embedding model** turns your knowledge base into a searchable index so the right articles can be found. **Settings → AI Model** controls which provider and models your workspace uses. Owners and admins can change it.
 
 On a hosted plan you do not have to set anything up: AI usage is included. Add your own provider when you want to choose the models yourself, or remove the included-usage limit.
 

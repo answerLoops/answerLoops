@@ -1,10 +1,11 @@
 ---
 title: Production Deployment
-description: Deploy answerLoops to a production server.
+metaTitle: Deploy self-hosted answerLoops to production
+description: Run self-hosted answerLoops on your own domain with HTTPS. Set up the server, work through the production checklist, add a reverse proxy and check health.
 icon: Globe
 ---
 
-This page shows how to run answerLoops on a real domain with HTTPS. When you are done, your team signs in at your own address, the bot runs in the background, and a health check confirms the app can reach its database.
+A production answerLoops deployment is the app behind HTTPS on your own domain, the bot service running in the background, and a Postgres database with `pgvector`. When you finish this page, your team signs in at your own address and a health check confirms the app is up.
 
 It assumes you have already worked through the [self-host quickstart](/docs/quickstart-self-host) locally. Production is the same app with real secrets, a real domain, and usually a database you manage outside the compose stack.
 
@@ -136,7 +137,7 @@ Every five minutes the bot looks for tickets whose AI draft is still pending and
 
 Every six hours the bot also permanently deletes workspaces whose 30-day deletion grace period has ended. In the same pass it removes accounts that an earlier version created at sign-in but that nobody ever confirmed: no recorded acceptance of the terms, more than 24 hours old, and nothing set up in their starter workspace. An account whose workspace has content or paid billing, or that belongs to anyone else's workspace, is left alone.
 
-The bot also checks hourly for knowledge-base sources (a GitHub docs repository or the Notion workspace) whose **Auto-sync** interval has passed, and queues a sync for each. This needs the bot running with `BOT_SECRET` set, like the other background jobs; without it, sources sync only on a push or **Sync now**.
+The bot also checks knowledge-base sources hourly when **Auto-sync** is on. For a GitHub docs repository it compares the latest commit on the branch with the last synced and last checked commits and queues a sync whenever the head moves, or as a fallback once the saved day interval has passed. For a Notion workspace it queues a sync when the chosen interval has passed. This needs the bot running with `BOT_SECRET` set, like the other background jobs; without it, sources sync only on a push or **Sync now**.
 
 The bot reaches the app at `BOT_TARGET_URL` (default `http://localhost:3000`) and sends `BOT_SECRET` with its requests. Use the same `BOT_SECRET` value on both services. If the two are not on the same Docker network or host, set `BOT_TARGET_URL` to the app's address as the bot sees it. In the bundled compose files, the bot uses `http://app:3000`.
 

@@ -1,10 +1,11 @@
 ---
 title: Google Chat App Setup
-description: One-time Google Cloud configuration that lets a self-hosted answerLoops deployment receive and reply to Google Chat messages.
+metaTitle: Create the Google Chat app for self-hosted answerLoops
+description: Create the Google Chat app once in Google Cloud so a self-hosted answerLoops deployment can receive and reply to Google Chat messages in paired spaces.
 icon: MessageCircle
 ---
 
-Google Chat has no "install" button that answerLoops can drive for an arbitrary Workspace, so a self-hosted deployment needs its own Chat app. You create it once in Google Cloud, and every organization on your deployment then pairs a space to it with a connect code. This page is the one-time operator setup.
+A self-hosted answerLoops deployment needs its own Google Chat app, because Google Chat has no "install" button that answerLoops can drive for an arbitrary Workspace. You create it once in Google Cloud, and every organization on your deployment then pairs a space to it with a connect code. This page is the one-time operator setup.
 
 When you are done, your deployment has a Chat app listening at your public address, and your team can connect spaces from **Integrations → Google Chat**. What they do from there (generating a connect code, posting `/connect`, escalation and thresholds) is in the [Google Chat integration guide](/docs/integrations/google-chat).
 

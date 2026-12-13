@@ -398,6 +398,10 @@ export const githubRepos = pgTable('github_repos', {
   // Days between automatic re-syncs of this repo's docs; NULL is off. Repos
   // connected before migration 0108 are NULL, new ones default to 5.
   syncIntervalDays: integer('sync_interval_days').default(5),
+  // When the hourly auto-sync sweep last checked this repo's branch head and
+  // the commit SHA it saw (migration 0110).
+  lastCheckedAt: text('last_checked_at'),
+  lastCheckedCommit: text('last_checked_commit'),
   // Automatic Deflections for this repo — same meaning/default as
   // integrations.autoDeflectEnabled, but GitHub has no integrations row
   // (repos are connected per-repo, not one row per platform), so it lives

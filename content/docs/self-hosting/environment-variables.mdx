@@ -1,10 +1,11 @@
 ---
 title: Environment Variables
-description: The settings a self-hosted answerLoops needs to start, and where to find every other variable.
+metaTitle: Self-hosting environment variables (.env)
+description: The .env settings a self-hosted answerLoops needs to boot and let your team sign in, how to generate each secret, and where to find every other variable.
 icon: Settings
 ---
 
-A self-hosted answerLoops is configured through a `.env` file. The [installer](/docs/quickstart-self-host) creates it, generates the secrets, and tells you what else to add. For a manual setup, copy `.env.example` to `.env`, fill in the settings below, and restart. Docker Compose reads `.env` and passes it to the containers. When you are done, the app starts and you can sign in.
+A self-hosted answerLoops is configured through a `.env` file that Docker Compose passes to the app and bot. The minimum to boot is a database URL, your public address, two secrets and sign-in credentials. The [installer](/docs/quickstart-self-host) creates it, generates the secrets, and tells you what else to add. For a manual setup, copy `.env.example` to `.env`, fill in the settings below, and restart. When you are done, the app starts and you can sign in.
 
 ## Minimum to boot
 

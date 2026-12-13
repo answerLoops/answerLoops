@@ -1,10 +1,11 @@
 ---
 title: Dashboard
-description: Operate support, knowledge, and AI performance from one workspace.
+metaTitle: "Support dashboard: replies, drafts, and deflection"
+description: Use the answerLoops dashboard to see new customer replies, tickets past target, AI drafts awaiting approval, and your deflection rate on one home screen.
 icon: LayoutDashboard
 ---
 
-The dashboard is your workspace's home screen. It shows what needs attention right now and how the AI is doing.
+The answerLoops dashboard is your workspace's home screen. It shows what needs your team's attention right now, such as new customer replies and AI drafts to approve, and how the AI is doing.
 
 <Hotspots
   shot="dashboard"
@@ -32,7 +33,7 @@ To clear the backlog, expand **Activity**, select **Mark all as seen**, and conf
 | Card | What it shows | Opens |
 |---|---|---|
 | Auto-Answered | Every question the AI resolved automatically | Tickets filtered to auto-answered |
-| Deflection rate | Deflected / Answered — your key efficiency metric | Analytics |
+| Deflection rate | Deflected questions divided by answered questions | Analytics |
 | Open | Questions that still need attention, with how many of them are in progress | Open tickets |
 | Resolved | Completed support conversations | Resolved tickets |
 
@@ -58,11 +59,11 @@ If connected channels are set to manual review, a banner at the top of the dashb
 
 Tickets marked `duplicate` are left out of every stat card, the deflection rate, category breakdown, and SLA figures, so a repeated question is only counted once. Mark a ticket as duplicate from its status form on the ticket page.
 
-## Deflection rate
+## How is the deflection rate calculated?
 
-A deflection happens when the AI answers a question with confidence above your threshold (default 0.8) and the user doesn't escalate to a human. Higher = less manual support work.
+A deflection happens when the AI answers a question with confidence above your threshold (default 0.8) and the user doesn't escalate to a human. The deflection rate is deflected questions divided by answered questions. A higher rate means less manual support work.
 
-Tickets classified as `bug` are excluded from this metric entirely — the knowledge base can't contain a fix that doesn't exist yet, so declining to auto-answer a bug report is correct behaviour, not a miss. Deflection rate reflects how well answerLoops handles questions the knowledge base can actually answer.
+Tickets classified as `bug` or `feature_request` are left out of this metric entirely. The knowledge base can't contain a fix or feature that doesn't exist yet, so declining to auto-answer those tickets is correct behavior, not a miss. The deflection rate reflects how well answerLoops handles questions the knowledge base can actually answer. See [Analytics](/docs/product/analytics) for the daily trend.
 
 ## Live updates
 

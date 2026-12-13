@@ -1,8 +1,18 @@
 ---
 title: OpenAI
-description: Use your own OpenAI API key for answer generation and embeddings.
+metaTitle: OpenAI API key for support answers and KB search
+description: Use your own OpenAI API key in answerLoops for both answer drafting and knowledge-base embeddings, with one key and a built-in connection test.
 icon: Cpu
+faq:
+  - question: Do I need my own OpenAI API key to use answerLoops?
+    answer: No. A hosted workspace without a key runs on included AI usage up to a limit, and a self-hosted install uses the OpenAI key set in its server environment. Adding your own key removes the included-usage limit and bills usage to your OpenAI account.
+  - question: Which embedding model does answerLoops use with OpenAI?
+    answer: text-embedding-3-small by default. You can pick text-embedding-3-large instead in Settings, AI Model. The same OpenAI key covers embeddings and answers, so there is no second key to enter.
+  - question: Is OpenAI the default provider on a self-hosted install?
+    answer: Yes. OpenAI is the server-wide chat provider when DEFAULT_CHAT_PROVIDER is unset. A workspace's own AI Model settings take precedence over the server default.
 ---
+
+The OpenAI integration lets answerLoops draft and review support answers with an OpenAI model and build knowledge-base search embeddings, all from one API key. OpenAI is the default provider and the only one that covers both jobs with a single key.
 
 <IntegrationFlow
   platform="openai"
@@ -29,10 +39,6 @@ icon: Cpu
   outcomesLabel="What you control"
   replyLabel="Usage is billed to your OpenAI account"
 />
-
-OpenAI is the default AI provider. It's the one provider that covers **both**
-jobs answerLoops needs a model for — generating answers and creating the
-embeddings that power knowledge-base search — with a single key.
 
 A hosted workspace without its own key runs on included AI usage, up to a
 limit. Adding your own key here removes that limit and bills usage to your

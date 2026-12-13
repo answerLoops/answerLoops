@@ -1,7 +1,19 @@
 ---
 title: Knowledge Base
-description: Import, manage, and search your knowledge base so the AI can deflect questions accurately.
+metaTitle: Build the knowledge base your AI support answers from
+description: Add web pages, files, GitHub repos, Notion pages and written answers to the answerLoops knowledge base, review unanswered questions, and keep answers accurate.
 icon: BookText
+faq:
+  - question: What content can I add to the answerLoops knowledge base?
+    answer: You can import a web page or a whole site, upload a file, sync a GitHub repository or a Notion workspace, write an answer by hand, or promote a resolved ticket.
+  - question: How soon can the AI use a new article?
+    answer: Straight away. An article you write by hand is published immediately, with no draft step, and can be used for the very next question.
+  - question: How many articles can a workspace have?
+    answer: Up to 2,000 articles, shared by every source. Once the limit is reached, further adds, imports, and approvals are declined with a message.
+  - question: Do I need to re-upload content after changing the embedding model?
+    answer: No. answerLoops re-embeds your content in the background from what you already added, and search keeps working throughout.
+  - question: Which knowledge base features need the Pro plan?
+    answer: The Review queue, Flagged answers, and Knowledge gaps need Pro or above. Sources, Knowledge coverage, and Canary questions are available on every plan.
 ---
 
 The knowledge base is the material answerLoops answers from. When a question arrives, answerLoops searches your articles for the ones closest in meaning and hands them to the AI as reference material for the reply. Better, fresher articles mean more questions the AI can answer on its own.
@@ -111,7 +123,7 @@ Pick the method that matches where your knowledge already lives. Importing, uplo
 
     With **Knowledge Base** switched on, answerLoops also re-syncs automatically on every push to the default branch, and a Discussion is added the moment it is marked as answered.
 
-    To keep a source current even when nothing is pushed, set **Auto-sync** on its row to every 5, 10 or 30 days. A repository connected after this setting existed starts at every 5 days; one connected earlier stays off until you choose. A source is re-synced once its last sync is at least that many days old, and the row shows when the next sync is due. Only changed files are processed, so a run with no changes costs almost nothing. If a run fails, it is tried again no sooner than six hours later. Only owners and admins can change the setting.
+    To keep a source current even when nothing is pushed, turn **Auto-sync** on for its row. For a GitHub repository, the hourly sweep checks the latest commit on the default branch and queues a normal sync only when it differs from the commit the last sync recorded, so a missed webhook is picked up without a fixed wait. For a Notion workspace, the source is re-synced once its last sync is at least the chosen number of days old. Only changed files are processed, so a run with no changes costs almost nothing. If a run fails, it is tried again no sooner than six hours later. Only owners and admins can change the setting.
   </Tab>
   <Tab value="Notion workspace">
     Best for teams that keep support content in Notion rather than on a published docs site. This one is not a single click: Notion needs a credential created in Notion itself, and you then share pages with it. The full walkthrough is in the [Notion integration](/docs/integrations/notion) guide.
@@ -133,7 +145,7 @@ Pick the method that matches where your knowledge already lives. Importing, uplo
 
     Re-syncing replaces the previous Notion content. The workspace shows up as one entry named **Notion workspace**, and there is no environment variable to configure because Notion is set up per workspace.
 
-    Under **Integrations → Notion**, **Auto-sync** re-syncs the workspace every 5, 10 or 30 days after its first sync. A workspace connected after this setting existed starts at every 5 days; one connected earlier stays off until you choose.
+    Under **Integrations → Notion**, **Auto-sync** re-syncs the workspace every 5, 10 or 30 days after its first sync. A workspace connected after this setting existed starts at every 5 days; one connected earlier stays off until you choose. GitHub repositories use the same setting, but re-sync when the branch has a new commit instead of waiting for the interval to pass.
 
     <Callout type="warn">
       Notion content imports **unpublished**. It is searchable from the dashboard, but it is not used to answer customer questions or served to AI Chat until you click **Publish to AI Chat** in the Notion panel. Every other source publishes automatically on import; Notion is the exception because workspace docs are often internal drafts. Your publish choice is kept across re-syncs, and **Unpublish** reverses it.

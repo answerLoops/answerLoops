@@ -1,8 +1,20 @@
 ---
 title: Ollama
-description: Run answer generation on a local model through Ollama's OpenAI-compatible API.
+metaTitle: Run support answers on a local model with Ollama
+description: Point answerLoops at an Ollama server through the OpenAI-compatible provider so answers are drafted on your own hardware, with local or OpenAI embeddings.
 icon: HardDrive
+faq:
+  - question: Which plan do I need to use Ollama with answerLoops?
+    answer: On the hosted service, the OpenAI-compatible provider that Ollama uses is part of Custom AI model configuration on the Enterprise plan. Self-hosted deployments always have it.
+  - question: Do I need an API key for Ollama?
+    answer: No. Ollama does not authenticate, so leave the API key field blank and enter only the base URL and model ID.
+  - question: Can embeddings stay on my own machine too?
+    answer: Yes, if you serve an embedding model that outputs 1536-dimension vectors, the size the knowledge base stores. Otherwise keep embeddings on OpenAI, which is the only part that would leave your network.
+  - question: Why does Test connection fail when answerLoops runs in Docker?
+    answer: Ollama runs on the host, not inside the answerLoops container, so localhost points at the wrong machine. Use host.docker.internal on Mac or Windows, or the host's LAN IP on Linux, as the base URL.
 ---
+
+The Ollama integration lets answerLoops draft and review support answers with an open model running on your own machine, through Ollama's OpenAI-compatible API. Chat stays local, and embeddings can stay local too if you serve a 1536-dimension embedding model.
 
 <IntegrationFlow
   platform="ollama"
