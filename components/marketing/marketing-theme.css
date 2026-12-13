@@ -177,6 +177,9 @@
 .marketing-site .marketing-post-page .marketing-hero { padding-block: var(--post-space); }
 .marketing-site .marketing-post-page .marketing-post-cover { margin-block: var(--post-space) 0; }
 .marketing-site .marketing-post-page .marketing-section { padding-block: calc(var(--post-space) / 2); }
+/* Use-case pages stack many short sections; the default section padding left
+   a screen of white space between each one. */
+.marketing-site .marketing-intent-page .marketing-section { padding-block: clamp(2rem, 4vw, 3rem); }
 .marketing-site .marketing-post-page .marketing-hero + .marketing-section,
 .marketing-site .marketing-post-page .marketing-post-cover + .marketing-section { padding-top: var(--post-space); }
 .marketing-site .marketing-post-cover img { display: block; width: 100%; max-width: 46rem; margin-inline: auto; height: auto; border-radius: 12px; border: 1px solid var(--marketing-border); }

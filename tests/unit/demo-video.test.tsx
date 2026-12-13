@@ -143,4 +143,15 @@ describe('DemoVideo film', () => {
     expect(v.muted).toBe(true)
     expect(v.hasAttribute('playsinline')).toBe(true)
   })
+
+  it('plays the docs cut of the film as a film, from its own file', () => {
+    stubReducedMotion(false)
+    render(<DemoVideo demo="three-am-docs" />)
+    const v = screen.getByLabelText(DEMO_VIDEOS['three-am-docs'].description) as HTMLVideoElement
+    expect(v.getAttribute('src')).toBe(`${MARKETING_MEDIA_ORIGIN}/video/three-am-docs.mp4`)
+    expect(v.getAttribute('poster')).toBe(`${MARKETING_MEDIA_ORIGIN}/video/three-am-docs-poster.png`)
+    expect(v.controls).toBe(true)
+    expect(v.autoplay).toBe(false)
+    expect(play).not.toHaveBeenCalled()
+  })
 })
