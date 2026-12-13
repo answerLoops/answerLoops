@@ -1,10 +1,24 @@
 ---
 title: Automatic replies
-description: Configure answer review and automatic replies for connected channels.
+metaTitle: AI auto-replies and the confidence threshold
+description: Control when answerLoops posts an AI answer on its own. Set the confidence threshold and Automatic Deflections per channel, and see how drafts are reviewed.
 icon: Bot
+faq:
+  - question: Does answerLoops post an AI answer without anyone approving it?
+    answer: Only when Automatic Deflections is on for that channel and the reviewer's confidence score clears the channel's threshold, and the draft fully answers the question. Otherwise the draft waits on the ticket for your team to approve, edit, or replace.
+  - question: What is the default confidence threshold?
+    answer: The default is 0.8 on a scale from 0 to 1. You can change it per channel in the channel's settings. GitHub repositories always use 0.8.
+  - question: Is Automatic Deflections on by default?
+    answer: No. It is off for newly connected channels and GitHub repositories, so nothing is posted automatically until you turn it on.
+  - question: Do drafts my team approves count toward the monthly AI reply allowance?
+    answer: No. Only answers posted automatically count. Drafts held for your team do not, even if a team member later approves or edits them.
+  - question: Why did an answer that used code from GitHub wait for approval?
+    answer: An answer that uses code from your connected GitHub repositories always waits for your team to approve it, even on channels where Automatic Deflections is on. The customer gets a short note that a team member will follow up.
 ---
 
-When someone asks a question in a connected channel, answerLoops drafts an answer from your knowledge base, has a second AI check that draft, and then either posts it for you or holds it for your team. An answer that resolves a question without a person stepping in is an **AI reply** when it goes out on its own. Plans include a monthly allowance of them. The same answers are called *deflections* in [Analytics](/docs/product/analytics) and on the dashboard, and **Automatic Deflections** is the setting that lets them post.
+Automatic replies are answers that answerLoops posts in a connected channel without a person approving them first. answerLoops drafts an answer from your knowledge base, a second AI checks that draft, and the answer is posted only when your channel settings allow it. Otherwise it is held for your team.
+
+An answer that resolves a question without a person stepping in is an **AI reply** when it goes out on its own. Plans include a monthly allowance of them. The same answers are called *deflections* in [Analytics](/docs/product/analytics) and on the dashboard, and **Automatic Deflections** is the setting that lets them post.
 
 You decide how much trust to give the AI. Two settings control it: a **confidence threshold** (how sure the reviewer must be) and **Automatic Deflections** (whether qualifying answers are posted for you at all).
 
@@ -17,7 +31,7 @@ You decide how much trust to give the AI. Two settings control it: a **confidenc
   }}
 />
 
-## How an answer is prepared
+## How is an answer prepared and checked?
 
 <Steps>
   <Step title="A question arrives">
@@ -39,7 +53,7 @@ You decide how much trust to give the AI. Two settings control it: a **confidenc
 
 ### Why there are two AI steps
 
-We call this **dual-agent review**. The first agent drafts; a separate agent checks that draft before a score is assigned. The score therefore reflects whether the reviewer found the draft supported by the evidence, not how confident the drafting agent was in its own output. See [why we built it this way](/blog/dual-agent-review). For a worked example, see [how one 3 AM question is drafted, checked and posted](/blog/answering-community-questions-at-3am).
+We call this **dual-agent review**. The first agent drafts, and a separate agent checks that draft before a score is assigned. The score therefore reflects whether the reviewer found the draft supported by the evidence, not how confident the drafting agent was in its own output. See [why we built it this way](/blog/dual-agent-review). For a worked example, see [how one 3 AM question is drafted, checked and posted](/blog/answering-community-questions-at-3am).
 
 <Callout type="info">
   When [source support](/docs/product/knowledge-base#source-support) is turned on, a further check runs after the reply has been sent to see whether the supplied articles support what the answer says. It never changes the reply, the confidence score or whether the answer is posted automatically.
@@ -97,7 +111,7 @@ An answer that uses code from your connected GitHub repositories always waits fo
 
 The search step selects relevant content before drafting. Two numbers are easy to confuse. The **retrieval similarity** score says how closely a piece of content matches the question's wording, and the **confidence** score says how well the reviewer judged the finished answer. A close text match does not by itself establish that the answer is correct.
 
-Configure the chat and embedding services (embeddings are the numeric fingerprints used to match questions to content) in [AI Model](/docs/product/ai-config). If you change the embedding model, re-import your knowledge so the stored vectors match it.
+Configure the chat and embedding services (embeddings are the numeric fingerprints used to match questions to content) in [AI Model](/docs/product/ai-config). If you change the embedding model, answerLoops re-embeds your knowledge base in the background, so you do not need to re-import anything.
 
 ## Where to go next
 

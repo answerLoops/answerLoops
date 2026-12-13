@@ -1,10 +1,20 @@
 ---
 title: Troubleshooting
-description: Fixes for common issues encountered when self-hosting answerLoops.
+metaTitle: Troubleshoot a self-hosted answerLoops install
+description: Fix common self-hosted answerLoops problems by symptom, from startup and database errors to sign-in failures, missing AI drafts and silent channel bots.
 icon: LifeBuoy
+faq:
+  - question: Why does the answerLoops bot connect but never reply in the channel?
+    answer: Automatic Deflections is off by default. While it is off, answers wait on the dashboard as drafts for your team to approve, edit or dismiss, so nothing is posted on its own. Turn it on for the channel in its integration settings once you trust the answers.
+  - question: Why does my self-hosted sign-in page show no sign-in button?
+    answer: The sign-in page only offers a method when both its client ID and client secret are set. Set AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET, or AUTH_GITHUB_ID and AUTH_GITHUB_SECRET, in the .env file and restart the app.
+  - question: Why do knowledge-base syncs never finish on a self-hosted install?
+    answer: The bot service runs knowledge-base syncs and re-indexing, even when Discord is not connected. Check that the bot service is running and that BOT_SECRET has the same value on the app and the bot.
+  - question: Why did all my answerLoops data disappear after a restart?
+    answer: The database volume was deleted, most often by running docker compose down with the -v flag, which removes named volumes. The data cannot be recovered without a backup, so stop the stack without -v.
 ---
 
-Find your symptom below, open it, and follow the fix. Problems are grouped by where you notice them. For most of them, the first thing to check is the logs.
+This page lists fixes for the problems self-hosters of answerLoops run into most, grouped by where you notice them: startup and database, sign-in, answers and AI, and channels. Find your symptom, open it, and follow the fix. For most problems, the first thing to check is the logs.
 
 ```bash
 docker compose logs app --tail=50

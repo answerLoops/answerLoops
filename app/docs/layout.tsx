@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { Metadata } from 'next'
 import { LogoMark } from '@/components/logo'
 import { SIGNIN_HREF, SIGNIN_LABEL, START_HREF, START_LABEL } from '@/components/marketing/nav-shared'
 import { RootProvider } from 'fumadocs-ui/provider/next'
@@ -23,6 +24,15 @@ import { SiteChatWidget } from '@/components/site-chat-widget'
 // The gate test in marketing-surface-gate.test.ts still holds — this file
 // never names the flag, it only says why it must be read late.
 export const dynamic = 'force-dynamic'
+
+// Every docs page title carries the site name in the browser tab and in search
+// results, so a page titled "Team" reads "Team | answerLoops Docs" rather than
+// a bare word. Next applies a layout's template to child segments only, so the
+// docs home (app/docs/page.tsx, same segment as this layout) keeps its own
+// title, and Open Graph titles are left as each page sets them.
+export const metadata: Metadata = {
+  title: { template: '%s | answerLoops Docs', default: 'answerLoops docs' },
+}
 
 // Docs are intentionally outside the dashboard's session — this layout
 // nests under the app-wide RootLayout (app/layout.tsx supplies <html>/

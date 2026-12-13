@@ -1,9 +1,20 @@
 ---
 title: Slack
-metaTitle: "Slack Integration: AI Support Answers in Slack Channels"
-description: Connect a Slack workspace to answerLoops via 1-click OAuth, an optional Events API webhook, or polling mode with no admin approval required.
+metaTitle: Slack integration for AI support answers in channels
+description: Connect Slack to answerLoops with a 1-click install so questions in the channels you choose become tickets with AI-drafted answers your team reviews.
 icon: Hash
+faq:
+  - question: Does the answerLoops bot work in private Slack channels?
+    answer: Yes, once you invite it. Saving a channel joins the bot to public channels automatically, but Slack does not let any bot join a private channel by itself, so invite it with /invite or the channel's Add apps menu.
+  - question: Will connecting Slack import old messages as tickets?
+    answer: No. Only messages posted after the channel is connected become tickets, so an active channel does not flood your ticket list with its history.
+  - question: Can I connect Slack without a Slack admin?
+    answer: The 1-click install needs a Slack admin to approve it. On a self-hosted deployment you can instead use polling mode, which takes a bot token, team ID and channel IDs and needs no admin authorization.
+  - question: Does answerLoops post answers in Slack automatically?
+    answer: Only when Automatic Deflections is on for that workspace and the answer's confidence clears the threshold, 0.8 by default. While it is off, every answer waits as a draft on your dashboard.
 ---
+
+The answerLoops Slack integration turns questions in the Slack channels you choose into tickets and drafts an answer to each one from your knowledge base. On the hosted service you connect with a 1-click install; self-hosted deployments can also connect with a bot token in polling mode.
 
 <IntegrationFlow
   platform="slack"
@@ -28,7 +39,7 @@ icon: Hash
   replyLabel="Replies and escalation mentions appear in a thread under the question"
 />
 
-To connect Slack to answerLoops you need a **bot token** (`xoxb-…`), issued either through a 1-click OAuth install or by generating one manually from your Slack app's settings — no separate self-hosting setup path exists, both routes work the same on managed cloud and self-hosted deployments.
+Every Slack connection runs on a **bot token** (`xoxb-…`). On managed cloud the 1-click OAuth install issues it for you. On a self-hosted deployment you first create your own Slack app, then either use the same install flow or paste a token by hand in polling mode.
 
 ## Overview
 

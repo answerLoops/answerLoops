@@ -1,8 +1,18 @@
 ---
 title: Mistral
-description: Use Mistral's models for answer generation. Knowledge-base processing (embeddings) runs on OpenAI.
+metaTitle: Use Mistral models for support answers
+description: Draft and review answerLoops support answers with Mistral models using a La Plateforme API key, billed to your Mistral account. Search stays on OpenAI.
 icon: Cpu
+faq:
+  - question: Which Mistral model should I pick?
+    answer: mistral-large-latest gives the best answers and mistral-small-latest is cheaper. If your knowledge base is mostly code, try codestral-latest. Refresh models lists every model your key can use.
+  - question: Where do I get a Mistral API key?
+    answer: Create one in La Plateforme, Mistral's console, and add a payment method for production use. Paste it into Settings, AI Model with Mistral selected as the chat provider.
+  - question: Does Mistral handle knowledge-base embeddings in answerLoops?
+    answer: No. Knowledge-base search uses OpenAI embeddings. On a hosted plan that runs on included AI usage unless you add an OpenAI key, and a self-hosted install needs an OpenAI key or a custom embedding endpoint.
 ---
+
+The Mistral integration lets answerLoops draft and review support answers with Mistral models, using an API key from La Plateforme. Knowledge-base search keeps running on OpenAI embeddings.
 
 <IntegrationFlow
   platform="mistral"

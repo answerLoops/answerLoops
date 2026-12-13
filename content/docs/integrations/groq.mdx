@@ -1,8 +1,18 @@
 ---
 title: Groq
-description: Use Groq's fast inference for answer generation. Knowledge-base processing (embeddings) runs on OpenAI.
+metaTitle: Use Groq for fast, low-cost support answer drafts
+description: Run answerLoops answer drafting and review on open models such as Llama served by Groq, using your own Groq key. Knowledge-base search stays on OpenAI.
 icon: Cpu
+faq:
+  - question: Which Groq model should I use for support answers?
+    answer: llama-3.3-70b-versatile gives the best answers, and llama-3.1-8b-instant is the fastest and cheapest. gemma2-9b-it and mixtral-8x7b-32768 are also suggested, and Refresh models lists everything your Groq account offers.
+  - question: Can Groq handle knowledge-base embeddings?
+    answer: No. Groq does not offer embeddings, so knowledge-base search uses OpenAI embeddings. On a hosted plan that runs on included AI usage unless you add an OpenAI key, and a self-hosted install needs an OpenAI key or a custom embedding endpoint.
+  - question: How do I know my Groq key works before saving?
+    answer: Click Test connection in Settings, AI Model. It checks the key and model before you save, so a typo in the key shows up right away.
 ---
+
+The Groq integration lets answerLoops draft and review support answers with open models such as Llama, served by Groq for low latency. It covers answering only: knowledge-base search keeps using OpenAI embeddings.
 
 <IntegrationFlow
   platform="groq"
