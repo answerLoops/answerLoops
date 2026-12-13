@@ -127,6 +127,8 @@ export function buildAgentOpenApiSpec(origin = 'https://answerloops.com') {
         get: {
           operationId: 'searchKb',
           summary: "Semantically search the organization's knowledge base",
+          description:
+            "Search your workspace's knowledge base by meaning with the Agent API. GET /api/v1/agent/kb/search returns matching articles, most relevant first.",
           security: scoped('kb:read'),
           parameters: [
             { name: 'query', in: 'query', required: true, schema: { type: 'string', maxLength: 2000 } },
@@ -256,6 +258,8 @@ export function buildAgentOpenApiSpec(origin = 'https://answerloops.com') {
         get: {
           operationId: 'getFaq',
           summary: "Get the organization's most recently published FAQ digest",
+          description:
+            "Read your workspace's most recently published FAQ digest with the Agent API. GET /api/v1/agent/faq needs an API key with the faq:read scope.",
           security: scoped('faq:read'),
           responses: {
             '200': {
@@ -285,6 +289,8 @@ export function buildAgentOpenApiSpec(origin = 'https://answerloops.com') {
         get: {
           operationId: 'getTickets',
           summary: 'List support tickets for the organization',
+          description:
+            "List your workspace's support tickets with the Agent API, most recent first, filtered by status, priority, or category and paged with a cursor.",
           security: scoped('tickets:read'),
           parameters: [
             { name: 'status', in: 'query', required: false, schema: { type: 'string', enum: ['open', 'in_progress', 'resolved', 'closed', 'duplicate'] } },
