@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import BlogPostPage from '@/app/blog/[slug]/page'
+import BlogPostPage, { generateMetadata } from '@/app/blog/[slug]/page'
 
 const { getBlogPost } = vi.hoisted(() => ({ getBlogPost: vi.fn() }))
 
@@ -19,7 +19,7 @@ const FAQ = [
   { question: 'Does it post without approval?', answer: 'Not unless you turn automatic replies on.' },
 ]
 
-function post(faq?: typeof FAQ, video?: string) {
+function post(faq?: typeof FAQ, video?: string, extra: Record<string, unknown> = {}) {
   return {
     data: {
       title: 'A post',
@@ -32,13 +32,14 @@ function post(faq?: typeof FAQ, video?: string) {
       faq,
       video,
       body: () => <p>Body</p>,
+      ...extra,
     },
     slugs: ['a-post'],
   }
 }
 
-async function render(faq?: typeof FAQ, video?: string) {
-  getBlogPost.mockReturnValue(post(faq, video))
+async function render(faq?: typeof FAQ, video?: string, extra: Record<string, unknown> = {}) {
+  getBlogPost.mockReturnValue(post(faq, video, extra))
   const page = await BlogPostPage({ params: Promise.resolve({ slug: 'a-post' }) })
   const markup = renderToStaticMarkup(page)
   const doc = new DOMParser().parseFromString(markup, 'text/html')
@@ -97,5 +98,64 @@ describe('blog post video structured data', () => {
       const { graph } = await render(undefined, video)
       expect(graph.some((node: { '@type': string }) => node['@type'] === 'VideoObject')).toBe(false)
     }
+  })
+})
+
+describe('blog post article structured data', () => {
+  const extra = {
+    coverImage: '/blog/a-post/opengraph-image',
+    coverImageAlt: 'A cover',
+    tags: ['confidence-review', 'community-platforms'],
+    dateModified: '2026-12-20',
+  }
+
+  it('describes the post fully and links it into the blog and its breadcrumb trail', async () => {
+    const { graph } = await render(undefined, undefined, extra)
+    const article = graph.find((node: { '@type': string }) => node['@type'] === 'BlogPosting')
+    // Search engines ignore relative image URLs in structured data.
+    expect(article.image).toEqual({
+      '@type': 'ImageObject',
+      url: 'https://answerloops.com/blog/a-post/opengraph-image',
+      width: 1200,
+      height: 630,
+      caption: 'A cover',
+    })
+    expect(article).toMatchObject({
+      alternativeHeadline: 'Sub',
+      abstract: 'Overview',
+      articleSection: 'Guides',
+      keywords: 'confidence-review, community-platforms',
+      inLanguage: 'en',
+      dateModified: '2026-12-20',
+    })
+    expect(article.isPartOf).toContainEqual({ '@id': 'https://answerloops.com/blog#blog' })
+
+    const crumbs = graph.find((node: { '@type': string }) => node['@type'] === 'BreadcrumbList')
+    expect(article.mainEntityOfPage.breadcrumb).toEqual({ '@id': crumbs['@id'] })
+    expect(crumbs.itemListElement.map((c: { name: string; item: string; position: number }) => [c.position, c.name, c.item])).toEqual([
+      [1, 'answerLoops', 'https://answerloops.com'],
+      [2, 'Blog', 'https://answerloops.com/blog'],
+      [3, 'A post', 'https://answerloops.com/blog/a-post'],
+    ])
+  })
+
+  it('shows the updated date only when the post was revised', async () => {
+    const revised = await render(undefined, undefined, extra)
+    expect(revised.doc.querySelector('.marketing-meta')?.textContent).toContain('Updated 2026-12-20')
+    const original = await render(undefined, undefined, {})
+    expect(original.doc.querySelector('.marketing-meta')?.textContent).not.toContain('Updated')
+  })
+
+  it('marks the post as an article for link previews, with its dates and author', async () => {
+    getBlogPost.mockReturnValue(post(undefined, undefined, extra))
+    const metadata = await generateMetadata({ params: Promise.resolve({ slug: 'a-post' }) })
+    expect(metadata.openGraph).toMatchObject({
+      type: 'article',
+      publishedTime: '2026-12-12',
+      modifiedTime: '2026-12-20',
+      authors: ['Author'],
+      section: 'Guides',
+      tags: ['confidence-review', 'community-platforms'],
+    })
   })
 })

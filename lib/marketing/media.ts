@@ -18,7 +18,7 @@ export interface DemoVideoSource {
    *   reader to press play and always shows controls.
    */
   playback: 'loop' | 'film'
-  /** Films only: a title and length for the page's VideoObject structured data. */
+  /** A title and length for the page's VideoObject structured data. */
   name?: string
   /** ISO 8601 duration, e.g. PT58S. */
   duration?: string
@@ -32,6 +32,9 @@ const DISCORD_DRAFT_DEMO: DemoVideoSource = {
   description:
     'An AI draft answer is written from the docs on a ticket, a teammate clicks Approve, and the answer is posted in the Discord thread.',
   playback: 'loop',
+  name: 'Approving an AI draft answer for a Discord thread',
+  duration: 'PT9.5S',
+  uploadDate: '2026-12-11',
 }
 
 const THREE_AM_FILM: DemoVideoSource = {

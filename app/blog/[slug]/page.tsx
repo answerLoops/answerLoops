@@ -8,6 +8,7 @@ import { NewsletterForm } from '@/components/marketing/newsletter-form'
 import { TALK_TO_US_HREF } from '@/components/marketing/nav-shared'
 import { jsonLdHtml } from '@/lib/marketing/json-ld'
 import { ORGANIZATION_ID, WEBSITE_ID } from '@/lib/site-identity'
+import { BLOG_COVER_SIZE } from '@/lib/blog/cover-art'
 import { getBlogPost, getRelatedPosts, formatPostDate } from '@/lib/blog/posts'
 import { getMDXComponents } from '@/mdx-components'
 import { marketingSiteEnabled, MARKETING_URL } from '@/lib/site'
@@ -39,6 +40,10 @@ function BlogImage({ src, alt = '', ...props }: React.ComponentProps<'img'>) {
   )
 }
 
+// Same id the blog index declares for its Blog node, so each post's graph
+// connects to the blog it belongs to.
+const BLOG_ID = `${MARKETING_URL}/blog#blog`
+
 export const dynamic = 'force-dynamic'
 
 export async function generateStaticParams() {
@@ -59,6 +64,13 @@ export async function generateMetadata({
     description: post.data.description,
     path: `/blog/${slug}`,
     canonicalUrl: post.data.canonicalUrl,
+    article: {
+      publishedTime: post.data.datePublished,
+      modifiedTime: post.data.dateModified,
+      authors: [post.data.author],
+      section: post.data.category,
+      tags: post.data.tags,
+    },
   })
 }
 
@@ -75,10 +87,12 @@ export default async function BlogPostPage({
   const post = getBlogPost(slug)
   if (!post) notFound()
 
-  const { title, subtitle, overview, description, author, datePublished, dateModified, category, coverImage, coverImageAlt, faq = [], video: videoName } = post.data
+  const { title, subtitle, overview, description, author, datePublished, dateModified, category, coverImage, coverImageAlt, faq = [], video: videoName, tags = [] } = post.data
   const relatedPosts = getRelatedPosts(slug)
   const url = `${MARKETING_URL}/blog/${slug}`
-  const imageUrl = coverImage ?? `${MARKETING_URL}/blog/${slug}/opengraph-image`
+  // Structured data needs absolute URLs, and every cover is a site-relative
+  // path (usually the post's generated opengraph-image), so resolve it here.
+  const imageUrl = new URL(coverImage ?? `/blog/${slug}/opengraph-image`, MARKETING_URL).toString()
   const MDXContent = post.data.body
   const video: DemoVideoSource | undefined =
     videoName && videoName in DEMO_VIDEOS ? DEMO_VIDEOS[videoName as keyof typeof DEMO_VIDEOS] : undefined
@@ -90,15 +104,35 @@ export default async function BlogPostPage({
         '@type': 'BlogPosting',
         '@id': `${url}#article`,
         headline: title,
+        alternativeHeadline: subtitle,
         description,
-        image: imageUrl,
+        abstract: overview,
+        image: {
+          '@type': 'ImageObject',
+          url: imageUrl,
+          width: BLOG_COVER_SIZE.width,
+          height: BLOG_COVER_SIZE.height,
+          ...(coverImageAlt ? { caption: coverImageAlt } : {}),
+        },
         datePublished,
         dateModified: dateModified ?? datePublished,
         url,
+        inLanguage: 'en',
+        articleSection: category,
+        ...(tags.length > 0 ? { keywords: tags.join(', ') } : {}),
         author: { '@type': 'Person', name: author, url: `${MARKETING_URL}/about` },
         publisher: { '@id': ORGANIZATION_ID },
-        isPartOf: { '@id': WEBSITE_ID },
-        mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+        isPartOf: [{ '@id': BLOG_ID }, { '@id': WEBSITE_ID }],
+        mainEntityOfPage: { '@type': 'WebPage', '@id': url, breadcrumb: { '@id': `${url}#breadcrumb` } },
+      },
+      {
+        '@type': 'BreadcrumbList',
+        '@id': `${url}#breadcrumb`,
+        itemListElement: [
+          { name: 'answerLoops', item: MARKETING_URL },
+          { name: 'Blog', item: `${MARKETING_URL}/blog` },
+          { name: title, item: url },
+        ].map((crumb, index) => ({ '@type': 'ListItem', position: index + 1, ...crumb })),
       },
       ...(video
         ? [
@@ -144,6 +178,11 @@ export default async function BlogPostPage({
         <p className="marketing-meta">
           <Link href="/about">{author}</Link>{' '}
           · <time dateTime={datePublished}>{formatPostDate(datePublished)}</time>
+          {dateModified && dateModified !== datePublished && (
+            <>
+              {' '}· Updated <time dateTime={dateModified}>{formatPostDate(dateModified)}</time>
+            </>
+          )}
         </p>
       </PageHero>
       {coverImage && (

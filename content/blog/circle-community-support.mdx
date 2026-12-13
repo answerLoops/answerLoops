@@ -1,10 +1,11 @@
 ---
 title: Answering Circle community questions without living in the app
 subtitle: Route posts and comments from your Circle spaces into one queue, backed by your own knowledge base
-description: How the Circle integration turns new posts and comments in watched spaces into tickets with reviewed answers posted back as comments, with setup steps for the Workflow-based webhook.
-overview: The Circle integration connects through Circle Workflows. You create a webhook Workflow for published posts and another for new comments, pointed at answerLoops, plus an Admin API token that answerLoops uses to post replies and to fetch the full post when a webhook arrives without it. Answers are drafted from your knowledge base and reviewed by a separate AI check, then posted back as comments on the member's post, once your team approves them or automatically when Automatic Deflections is on.
+description: Answer Circle community questions from your knowledge base. New posts and comments become tickets, a second AI checks each draft, and your team approves.
+overview: To answer Circle community questions without living in the app, connect answerLoops through two Circle Workflows, one for published posts and one for new comments, plus an Admin API token. One AI drafts an answer from your knowledge base and a second checks it. The reply posts as a comment once your team approves it, or automatically when Automatic Replies is on.
 author: Nathan Tarbert
 datePublished: "2026-08-10"
+dateModified: "2026-12-12"
 category: Integrations
 coverImage: /blog/circle-community-support/opengraph-image
 coverImageAlt: A member asks a question in Circle and receives an answer grounded in the community's knowledge base.
@@ -35,9 +36,9 @@ Posts under ten characters get skipped outright — a "thanks!" or a stray comme
 
 ## Why you start with a person approving every answer
 
-A Circle community usually runs on trust in a way a big anonymous Discord doesn't. Members paid for access to this specific person's or team's answers. An AI reply that's confidently wrong in that context costs more than it would in a general chat channel. So Automatic Deflections starts off: every answer waits for someone on your team to read it first. The draft does the research and the writing. You keep the final say.
+A Circle community usually runs on trust in a way a big anonymous Discord doesn't. Members paid for access to this specific person's or team's answers. An AI reply that's confidently wrong in that context costs more than it would in a general chat channel. So Automatic Replies starts off: every answer waits for someone on your team to read it first. The draft does the research and the writing. You keep the final say.
 
-Once the approved drafts have earned that trust, turn Automatic Deflections on, and confident answers are posted on their own. Anything below your threshold still waits for a person.
+Once the approved drafts have earned that trust, turn Automatic Replies on, and confident answers are posted on their own. Anything below your threshold still waits for a person.
 
 ## The actual payoff
 

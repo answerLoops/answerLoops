@@ -21,6 +21,7 @@ describe('public route metadata', () => {
     expect(metadata.description).toBeTruthy()
     expect(metadata.alternates?.canonical).toBe(path)
     expect(metadata.openGraph).toMatchObject({
+      type: 'website',
       title,
       description: metadata.description,
       url: path,
