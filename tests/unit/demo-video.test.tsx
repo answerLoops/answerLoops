@@ -140,6 +140,7 @@ describe('DemoVideo film', () => {
     expect(v.autoplay).toBe(false)
     expect(v.controls).toBe(true)
     expect(v.loop).toBe(false)
+    expect(v.muted).toBe(true)
     expect(v.hasAttribute('playsinline')).toBe(true)
   })
 })

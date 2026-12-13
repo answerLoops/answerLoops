@@ -65,7 +65,8 @@ function LoopPlayer({ video }: { video: DemoVideoSource }) {
 
 // A film tells a story from start to finish, so it never starts on its own:
 // the reader presses play when they are ready to watch, and can pause or
-// scrub with the controls.
+// scrub with the controls. The films have no soundtrack and no speech, so
+// the player is muted and there is nothing to caption.
 function FilmPlayer({ video }: { video: DemoVideoSource }) {
   return (
     <video
@@ -73,6 +74,7 @@ function FilmPlayer({ video }: { video: DemoVideoSource }) {
       src={video.src}
       poster={video.poster}
       controls
+      muted
       playsInline
       preload="metadata"
       aria-label={video.description}
