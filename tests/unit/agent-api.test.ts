@@ -183,6 +183,8 @@ describe('app/api/v1/agent/answers/route: POST', () => {
   it('maps the deflection-limit-reached error to 429, distinct from a plain 400 validation error', () => {
     const s = src()
     expect(s).toContain("result.error.startsWith('Monthly deflection limit reached')")
+    expect(s).toContain("result.error.startsWith('Monthly overage budget reached')")
+    expect(s).toContain("result.error.startsWith('Trial reply limit reached')")
     expect(s).toContain('429')
     expect(s).toContain('400')
   })

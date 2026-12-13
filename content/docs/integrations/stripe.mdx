@@ -70,9 +70,42 @@ For a cloud deployment, configure Stripe to send these events to
 - `checkout.session.completed`
 - `customer.subscription.updated`
 - `customer.subscription.deleted`
+- `customer.updated`
+- `invoice.paid`
 - `invoice.payment_failed`
+
+`customer.updated` keeps track of whether the customer has a default card, and
+`invoice.paid` and `invoice.payment_failed` also update the status of Pro
+overage invoices (below). A failed overage invoice does not mark the
+subscription past due.
 
 Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in the deployment
 environment. The webhook is the source of truth for the local subscription
 record, so access can take a short moment to appear after Checkout redirects
 back to answerLoops.
+
+## Pro overage invoices
+
+Pro overage is billed after each calendar month (UTC) on its own invoice,
+separate from the subscription invoice. It uses a one-time Stripe price of $5,
+set as `STRIPE_PRICE_PRO_OVERAGE`; `pnpm verify:stripe-prices` checks that it
+exists, is active, is a one-time USD price, and costs exactly $5.
+
+The bot service runs a month-close sweep every hour. It calls
+`/api/billing/overage/run`, which closes the previous month once it has been
+over for at least an hour:
+
+1. For each Pro workspace with a Stripe subscription, it counts that month's AI
+   replies (from the start of the paid subscription, if it began mid-month) and
+   records the overage in `overage_charges`, one row per workspace and month.
+2. For each row not yet invoiced, it creates a Stripe invoice with one line,
+   quantity equal to the number of started blocks of 100, then finalizes it so
+   Stripe charges the default card.
+
+Every Stripe call carries an idempotency key derived from the workspace and
+month, and an existing invoice is found again by its metadata before a new one
+is made. A run that fails partway is picked up by the next hourly run without
+a second invoice. Runs on self-hosted deployments do nothing.
+
+The owner's monthly overage budget and stop setting live on the workspace; see
+[Billing](/docs/product/billing#overage-on-pro) for how they behave.

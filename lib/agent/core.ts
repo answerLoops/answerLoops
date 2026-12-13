@@ -387,6 +387,14 @@ export async function generateAnswerCore(
     return err(`Monthly deflection limit reached (${used}/${limit}). Upgrade the plan or wait for the next billing cycle before calling generate_answer again.`)
   }
 
+  if (!reservation.granted && reservation.reason === 'budget-limit') {
+    return err('Monthly overage budget reached. A workspace owner can raise the budget, turn off the stop or add a card on the Billing page, or wait for the next billing cycle.')
+  }
+
+  if (!reservation.granted && reservation.reason === 'trial-limit') {
+    return err('Trial reply limit reached. Choose a plan on the Billing page to keep answering.')
+  }
+
   if (!reservation.granted) {
     const attempts = { used: reservation.used, limit: reservation.limit }
     // Logged at warn because the multiplier behind this ceiling is a judgement
@@ -402,6 +410,9 @@ export async function generateAnswerCore(
       used: attempts.used,
       limit: attempts.limit,
     })
+    if (reservation.trial) {
+      return err('Monthly generate_answer call limit reached. This counts every call, including low-confidence ones. Choose a plan on the Billing page to keep answering.')
+    }
     return err(`Monthly generate_answer call limit reached (${attempts.used}/${attempts.limit}). This counts every call, including low-confidence ones that aren't billed as deflections. Upgrade the plan or wait for the next billing cycle.`)
   }
 

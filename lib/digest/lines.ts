@@ -4,7 +4,8 @@
  * Every count is scoped to one workspace. The ticket lines that cover "since
  * the last email" use the window [windowStart, now). The other lines count
  * what is still outstanding: leads not yet sent to the team, canary alerts not
- * yet reported, and a disconnected mailbox. The "past target" line uses the
+ * yet reported, a disconnected mailbox, and an overage budget reached this
+ * month. The "past target" line uses the
  * same condition as the /tickets?pastTarget=1 list it links to, so the number
  * in the email matches the list.
  *
@@ -16,8 +17,11 @@
 
 import { and, count, eq, gte, isNull, lt, sql, type SQL } from 'drizzle-orm'
 import { ticketCardConditions } from '@/lib/db/queries/tickets'
+import { formatPeriod } from '@/lib/billing/overage'
 import {
+  billingAlerts,
   emailOauthConnections,
+  orgs,
   kbCanaryQuestions,
   tickets,
   widgetDailyLimitEvents,
@@ -33,6 +37,7 @@ export interface DigestCounts {
   canaries: number
   limitEvents: number
   mailboxDisconnected: number
+  overBudget: number
 }
 
 export const EMPTY_DIGEST_COUNTS: DigestCounts = Object.freeze({
@@ -43,6 +48,7 @@ export const EMPTY_DIGEST_COUNTS: DigestCounts = Object.freeze({
   canaries: 0,
   limitEvents: 0,
   mailboxDisconnected: 0,
+  overBudget: 0,
 })
 
 /** True when no line has anything to report. */
@@ -117,11 +123,28 @@ export async function computeDigestCounts(
         .where(and(eq(emailOauthConnections.orgId, orgId), eq(emailOauthConnections.status, 'disconnected')))
       return row?.n ?? 0
     },
+    // This month's Pro overage has reached the budget the owner has now. An
+    // alert against a budget since raised or cleared no longer counts.
+    overBudget: async () => {
+      const [row] = await db
+        .select({ n: count() })
+        .from(billingAlerts)
+        .innerJoin(orgs, eq(orgs.id, billingAlerts.orgId))
+        .where(
+          and(
+            eq(billingAlerts.orgId, orgId),
+            eq(billingAlerts.scope, formatPeriod(now)),
+            eq(billingAlerts.kind, 'budget_100'),
+            eq(billingAlerts.basis, orgs.overageBudgetCents)
+          )
+        )
+      return row?.n ?? 0
+    },
   }
 
   const keys = Object.keys(queries) as (keyof DigestCounts)[]
   const values: number[] = []
-  // One after another: seven small counts for one workspace, and building
+  // One after another: eight small counts for one workspace, and building
   // several workspaces at once never takes most of the connection pool.
   for (const key of keys) values.push(await queries[key]())
   return Object.fromEntries(keys.map((key, i) => [key, values[i]])) as unknown as DigestCounts

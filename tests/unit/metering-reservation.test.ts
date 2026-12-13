@@ -41,6 +41,9 @@ vi.mock('@/lib/db/drizzle', async () => {
   // positional arrays in select order.
   function rowsFor(sqlText: string): unknown[] {
     if (sqlText.includes('pg_advisory_xact_lock')) return []
+    if (sqlText.includes('overage_budget_cents')) {
+      return [{ overage_budget_cents: null, overage_stop_at_budget: false, trial_reply_allowance: null, has_payment_method: true }]
+    }
     if (sqlText.includes('ai_assessments')) return [{ n: respond.deflections }]
     // Raw SQL in usage.ts is uppercase against an unquoted table name; the
     // query builder always emits lowercase against a quoted one.
@@ -85,7 +88,11 @@ const STANDARD_LIMIT = 500 // PLANS.standard.deflectionsPerMonth
 const ATTEMPT_LIMIT = STANDARD_LIMIT * 5 // GENERATION_ATTEMPT_MULTIPLIER
 
 function onPlan(planId: string | null, status = 'active') {
-  getSubscription.mockResolvedValue(planId === null ? null : { planId, status })
+  // A Stripe-managed subscription with a card, as checkout creates it. App
+  // trials and cards are covered in overage-enforcement.test.ts.
+  getSubscription.mockResolvedValue(
+    planId === null ? null : { planId, status, stripeSubscriptionId: 'sub_test', paidStartedAt: null, hasPaymentMethod: true }
+  )
 }
 
 const txCalls = () => calls.filter((c) => c.handle === 'tx')
@@ -338,7 +345,7 @@ describe('both counts are scoped to the current billing period', () => {
     vi.useRealTimers()
   })
 
-  it('binds the start of the current month, at local midnight', async () => {
+  it('binds the start of the current UTC month', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-07-24T15:30:00Z'))
 
@@ -353,10 +360,8 @@ describe('both counts are scoped to the current billing period', () => {
       const d = new Date(iso)
       // A period start that drifts (rolling 30 days, epoch, "today") either
       // resets an org's allowance mid-cycle or never resets it at all.
-      expect(d.getDate()).toBe(1)
-      expect(d.getMonth()).toBe(new Date().getMonth())
-      expect(d.getFullYear()).toBe(new Date().getFullYear())
-      expect([d.getHours(), d.getMinutes(), d.getSeconds()]).toEqual([0, 0, 0])
+      expect(iso).toBe('2026-07-01T00:00:00.000Z')
+      expect(d.getUTCDate()).toBe(1)
     }
   })
 

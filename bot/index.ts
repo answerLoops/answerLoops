@@ -389,6 +389,43 @@ function startTrialReminderSweep(): void {
   setInterval(() => { sweep().catch(() => {}) }, TRIAL_REMINDER_SWEEP_INTERVAL_MS)
 }
 
+// Pro overage month close. The app route snapshots last month's overage and
+// invoices it once the month has closed; this process only keeps the sweep
+// running. Hourly, so an invoice that failed is retried within the hour, and
+// every step is claimed in the database or keyed in Stripe, so a repeat or
+// overlapping run never bills twice.
+const OVERAGE_CLOSE_SWEEP_INTERVAL_MS = 60 * 60 * 1000
+const OVERAGE_CLOSE_REQUEST_TIMEOUT_MS = 5 * 60 * 1000
+
+function startOverageCloseSweep(): void {
+  const targetUrl = process.env.BOT_TARGET_URL ?? 'http://localhost:3000'
+  const botSecret = process.env.BOT_SECRET
+  let inFlight = false
+
+  const sweep = async () => {
+    if (!botSecret) return // the route requires BOT_SECRET; nothing to do without it
+    if (inFlight) return // the previous sweep is still running; never overlap
+    inFlight = true
+    try {
+      const res = await fetch(`${targetUrl}/api/billing/overage/run`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${botSecret}` },
+        signal: AbortSignal.timeout(OVERAGE_CLOSE_REQUEST_TIMEOUT_MS),
+      })
+      if (!res.ok) {
+        logger.warn('overage close sweep: request failed', { module: MOD, status: res.status })
+      }
+    } catch (err) {
+      // Must not crash the bot process; it retries on the next sweep.
+      logger.error('overage close sweep failed', { module: MOD, error: err })
+    } finally {
+      inFlight = false
+    }
+  }
+  sweep().catch(() => {})
+  setInterval(() => { sweep().catch(() => {}) }, OVERAGE_CLOSE_SWEEP_INTERVAL_MS)
+}
+
 // Daily email. Once a day at 08:45 New York time the bot calls the run route,
 // which builds and sends every due workspace's daily email. The app decides
 // who is due and sends; this process only decides when to call. It calls once
@@ -1151,6 +1188,7 @@ async function main() {
   startKbAutoSyncSweep()
   startTrialReminderSweep()
   startDailyDigestSchedule()
+  startOverageCloseSweep()
 
   // Last, so every job above is already running whatever happens with
   // Discord: no token logs once and stays off Discord, and a failed login is

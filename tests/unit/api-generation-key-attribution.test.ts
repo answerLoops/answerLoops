@@ -124,7 +124,7 @@ describe('lib/db/queries/api-generations: compiled SQL', () => {
     // unlimited compute by asking questions the KB can't answer.
     expect(q.sql).not.toContain('high_confidence')
     expect(q.sql).toContain('"org_id" = $1')
-    expect(q.sql).toContain('"created_at" >= $2')
+    expect(q.sql).toContain('"created_at"::timestamptz >= $2::timestamptz')
     expect(q.params).toEqual([42, '2026-07-01T00:00:00.000Z'])
   })
 

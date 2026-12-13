@@ -98,7 +98,7 @@ const cases: Case[] = [
         orgId: 7,
         orgName: HOSTILE,
         kind: 'member',
-        counts: { pastTarget: 3, waiting: 0, resolved: 2, leads: 1, canaries: 0, limitEvents: 0, mailboxDisconnected: 0 },
+        counts: { pastTarget: 3, waiting: 0, resolved: 2, leads: 1, canaries: 0, limitEvents: 0, mailboxDisconnected: 0, overBudget: 0 },
       })
       return sendSystemEmail({ label: 'daily digest', to: 'member@acme.test', subject: email!.subject, blocks: email!.blocks })
     },

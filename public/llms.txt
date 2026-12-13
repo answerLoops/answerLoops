@@ -44,7 +44,7 @@ Agents can search the knowledge base, read FAQs and tickets, generate answers, a
 
 ## Pricing
 
-Monthly subscriptions: Standard $49 with 500 estimated AI replies and a hard cap; Pro $149 with 3,000, then $5 per additional block of 100, rounded up; Enterprise has custom pricing with unlimited AI replies, so talk to us for a quote.
+Monthly subscriptions: Standard $49 with 500 estimated AI replies and a hard cap; Pro $149 with 3,000, then $5 per additional block of 100, rounded up, invoiced separately after each calendar month, with an owner-set monthly overage budget that can alert at 75%, 90% and 100% and optionally stop answering when reached; Enterprise has custom pricing with unlimited AI replies, so talk to us for a quote.
 
 Annual subscriptions: Standard $468 per year ($39 monthly equivalent) and Pro $1,428 ($119 equivalent).
 

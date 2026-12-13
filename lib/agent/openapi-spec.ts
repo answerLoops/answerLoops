@@ -78,9 +78,9 @@ export function buildAgentOpenApiSpec(origin = 'https://answerloops.com') {
                 message: { type: 'string' },
                 code: {
                   type: 'string',
-                  enum: ['rate_limited', 'deflection_limit_reached', 'call_limit_reached'],
+                  enum: ['rate_limited', 'deflection_limit_reached', 'call_limit_reached', 'budget_limit_reached', 'trial_limit_reached'],
                   description:
-                    'Present on 429 responses; distinguishes the per-minute rate limit (retry after `Retry-After` seconds) from the monthly AI reply quota and the monthly call-attempt quota (both need a plan upgrade or the next billing cycle, not a retry). Absent on other error statuses.',
+                    'Present on 429 responses; distinguishes the per-minute rate limit (retry after `Retry-After` seconds) from the monthly AI reply quota, the monthly call-attempt quota, the monthly overage budget the workspace owner set, and the trial reply limit. None of the last four clear on retry: they need a plan change, a budget change, or the next billing cycle. Absent on other error statuses.',
                 },
               },
               required: ['message'],

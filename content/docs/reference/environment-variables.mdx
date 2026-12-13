@@ -250,6 +250,7 @@ npx web-push generate-vapid-keys
 | `STRIPE_PUBLISHABLE_KEY` | **Managed service only.** Publishable key (`pk_...`) for the embedded checkout form on `/checkout`, read at request time. `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` is still accepted as a fallback. Without either, the page shows a disabled state instead of a card form |
 | `STRIPE_PRICE_STANDARD` / `STRIPE_PRICE_PRO` / `STRIPE_PRICE_ENTERPRISE` | **Managed service only.** Stripe Price IDs for each paid plan's checkout. Each must hold the price for the plan it names: the amount shown in the app comes from the code, the amount charged from Stripe |
 | `STRIPE_PRICE_STANDARD_ANNUAL` / `STRIPE_PRICE_PRO_ANNUAL` / `STRIPE_PRICE_ENTERPRISE_ANNUAL` | **Managed service only.** Yearly Price IDs for the same plans, used when a visitor picks annual billing. A plan without one declines annual checkout rather than billing the monthly price |
+| `STRIPE_PRICE_PRO_OVERAGE` | **Managed service only.** One-time Price ID for one block of 100 AI replies over the Pro allowance, at the Pro overage rate. Each month's overage is invoiced with it after the month closes. Without it, overage is not invoiced |
 | `FEEDBACK_WIDGET_ENABLED` | **Managed service only.** Set to `true` or `1` to show the product feedback board. Off by default; self-hosted installs have no board |
 
 <Callout type="info">

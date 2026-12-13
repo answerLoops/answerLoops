@@ -172,7 +172,7 @@ export interface RepoSyncResult {
 export interface Notification {
   id: number
   ticket_id: number | null
-  type: 'new_question' | 'sla_breach' | 'ai_draft_ready' | 'ticket_activity' | 'kb_canary_failing' | 'new_lead'
+  type: 'new_question' | 'sla_breach' | 'ai_draft_ready' | 'ticket_activity' | 'kb_canary_failing' | 'new_lead' | 'billing_alert'
   message: string
   read: 0 | 1
   created_at: string

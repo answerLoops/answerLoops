@@ -72,11 +72,16 @@ describe('each plan resolves the env var matching its own id', () => {
       m[1].toLowerCase(),
     )
 
-    // Two per plan, and no more: an extra var means a price nothing resolves.
-    expect(referenced.length).toBe(PLAN_IDS.length * 2)
+    // Two checkout prices per plan, and no more: an extra var means a price
+    // nothing resolves. The one-time overage price (STRIPE_PRICE_PRO_OVERAGE)
+    // is not a checkout price; it is resolved by overagePriceId() and checked
+    // below like the others, against a plan that exists.
+    const checkout = referenced.filter((name) => !name.endsWith('_overage'))
+    expect(checkout.length).toBe(PLAN_IDS.length * 2)
+    expect(referenced.filter((name) => name.endsWith('_overage'))).toEqual(['pro_overage'])
 
     for (const name of referenced) {
-      const planId = name.replace(/_annual$/, '')
+      const planId = name.replace(/_(annual|overage)$/, '')
       expect(
         PLAN_IDS as readonly string[],
         `plans.ts reads STRIPE_PRICE_${name.toUpperCase()}, which is not a current plan id`,

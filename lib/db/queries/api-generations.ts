@@ -1,4 +1,4 @@
-import { eq, and, gte, sql } from 'drizzle-orm'
+import { eq, and, sql } from 'drizzle-orm'
 import { getDb } from '../drizzle'
 import { apiGenerations } from '../schema'
 
@@ -58,6 +58,12 @@ export async function deleteApiGeneration(
 }
 
 /** Count of high-confidence generate_answer calls for the org since periodStart. */
+// created_at is text; compared as timestamps so rows from the 1st of the month
+// count (as text, '2026-12-01 10:00' sorts before '2026-12-01T00:00').
+function createdSince(periodStart: Date) {
+  return sql`${apiGenerations.createdAt}::timestamptz >= ${periodStart.toISOString()}::timestamptz`
+}
+
 export async function getMonthlyApiGenerations(orgId: number, periodStart: Date): Promise<number> {
   const [row] = await getDb()
     .select({ n: sql<number>`count(*)::int` })
@@ -66,7 +72,7 @@ export async function getMonthlyApiGenerations(orgId: number, periodStart: Date)
       and(
         eq(apiGenerations.orgId, orgId),
         eq(apiGenerations.highConfidence, 1),
-        gte(apiGenerations.createdAt, periodStart.toISOString())
+        createdSince(periodStart)
       )
     )
   return Number(row?.n ?? 0)
@@ -83,7 +89,7 @@ export async function getMonthlyApiGenerationAttempts(orgId: number, periodStart
     .select({ n: sql<number>`count(*)::int` })
     .from(apiGenerations)
     .where(
-      and(eq(apiGenerations.orgId, orgId), gte(apiGenerations.createdAt, periodStart.toISOString()))
+      and(eq(apiGenerations.orgId, orgId), createdSince(periodStart))
     )
   return Number(row?.n ?? 0)
 }
@@ -97,7 +103,7 @@ export async function getApiGenerationsByKey(
     .select({ keyId: apiGenerations.keyId, calls: sql<number>`count(*)::int` })
     .from(apiGenerations)
     .where(
-      and(eq(apiGenerations.orgId, orgId), gte(apiGenerations.createdAt, periodStart.toISOString()))
+      and(eq(apiGenerations.orgId, orgId), createdSince(periodStart))
     )
     .groupBy(apiGenerations.keyId)
   return rows.map((r) => ({ keyId: r.keyId, calls: Number(r.calls) }))

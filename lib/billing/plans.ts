@@ -30,11 +30,9 @@ export interface Plan {
   // out until the period resets or the org upgrades. A non-null rate is a soft
   // cap — deflections keep flowing past the quota and the overage is billed.
   //
-  // The metered charge is not wired to Stripe yet: a soft-cap plan currently
-  // keeps answering past its quota for free, and the dashboard shows the
-  // overage count so the number is visible before the billing lands. Enforcing
-  // the charge is a follow-up — until then this field only drives which plans
-  // block at the limit and what the UI says.
+  // The overage is charged on its own Stripe invoice after each UTC calendar
+  // month closes (lib/billing/overage-close.ts). The owner can set a budget and
+  // stop answering at it; see lib/billing/overage.ts.
   overageRatePer100Cents: number | null
   stripePriceId: string | null // monthly price; null = not configured
   stripePriceIdAnnual: string | null // annual price; null = not configured
@@ -223,7 +221,7 @@ export function overageUnits(deflections: number, plan: Plan): number {
 /**
  * What the overage used so far this period will cost, in cents, on a soft-cap
  * plan. Billed per whole or partial block of 100. Zero on hard-cap and
- * unlimited plans. (Display only until metered billing is wired to Stripe.)
+ * unlimited plans. The month-close invoice charges exactly this amount.
  */
 export function overageCostCents(deflections: number, plan: Plan): number {
   if (plan.overageRatePer100Cents === null) return 0
@@ -247,6 +245,15 @@ export type DeploymentMode = 'cloud' | 'self-hosted'
  * silently degraded every paying org to unmetered/unlimited — the same
  * branch a self-hoster gets on purpose. This flag decouples the two.
  */
+/**
+ * The one-time Stripe price for a block of 100 overage replies on Pro, or
+ * null when it is not configured. The month-close job will not invoice
+ * without it.
+ */
+export function overagePriceId(): string | null {
+  return process.env.STRIPE_PRICE_PRO_OVERAGE?.trim() || null
+}
+
 export function getDeploymentMode(): DeploymentMode {
   return process.env.DEPLOYMENT_MODE === 'cloud' ? 'cloud' : 'self-hosted'
 }

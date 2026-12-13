@@ -16,7 +16,12 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/billing/stripe', () => ({
-  getStripe: () => ({ webhooks: { constructEvent: () => h.event } }),
+  // A subscription with a card on file; card presence has its own tests in
+  // overage-webhook.test.ts.
+  getStripe: () => ({
+    webhooks: { constructEvent: () => h.event },
+    subscriptions: { retrieve: async () => ({ default_payment_method: 'pm_on_file', customer: 'cus_1' }) },
+  }),
 }))
 vi.mock('@/lib/db/queries/billing', () => ({
   upsertSubscription: h.upsert,

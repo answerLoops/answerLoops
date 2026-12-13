@@ -68,6 +68,12 @@ const ACTION_LINES: ActionLine[] = [
     label: 'Reconnect',
     path: '/integrations?tab=email',
   },
+  {
+    key: 'overBudget',
+    copy: () => 'Overage reached the monthly budget',
+    label: 'Review budget',
+    path: '/billing',
+  },
 ]
 
 const resolvedCopy = (n: number) => `${n} ${plural(n, 'ticket', 'tickets')} resolved`

@@ -7,7 +7,7 @@ import { appOrigin } from '@/lib/site'
  * that workspace before opening the page, so a member of several workspaces
  * lands on the right one.
  */
-export const DIGEST_LINK_PATHS = ['/tickets', '/leads', '/kb', '/ai-chat', '/integrations', '/dashboard'] as const
+export const DIGEST_LINK_PATHS = ['/tickets', '/leads', '/kb', '/ai-chat', '/integrations', '/dashboard', '/billing'] as const
 
 const PLACEHOLDER_ORIGIN = 'https://placeholder.invalid'
 
