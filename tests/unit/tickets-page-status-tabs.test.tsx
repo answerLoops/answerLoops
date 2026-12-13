@@ -118,3 +118,32 @@ describe('Tickets header actions', () => {
     expect(screen.queryByRole('button', { name: 'Filter' })).toBeNull()
   })
 })
+
+describe('Tickets sorting and pagination wiring', () => {
+  it('passes sort=oldest to getTickets, preserves it on status tabs and pagination, and reflects it in the sort select', async () => {
+    h.getTickets.mockResolvedValue(
+      Array.from({ length: 51 }, (_, i) => ({ id: i + 1, created_at: '2026-01-01T00:00:00.000Z', last_activity_at: '2026-01-02T00:00:00.000Z' }))
+    )
+    await renderPage({ status: 'open', sort: 'oldest' })
+
+    expect(h.getTickets).toHaveBeenCalledWith(expect.objectContaining({ status: 'open', sort: 'oldest' }), 7, 51, undefined, true)
+    expect((screen.getByRole('combobox', { name: 'Sort tickets' }) as HTMLSelectElement).value).toBe('oldest')
+
+    const tabHref = within(nav()).getByRole('link', { name: /^Resolved/ }).getAttribute('href')!
+    expect(new URLSearchParams(tabHref.split('?')[1]).get('sort')).toBe('oldest')
+
+    const loadMoreHref = screen.getByRole('link', { name: 'Load more' }).getAttribute('href')!
+    const loadMoreParams = new URLSearchParams(loadMoreHref.split('?')[1])
+    expect(loadMoreParams.get('status')).toBe('open')
+    expect(loadMoreParams.get('sort')).toBe('oldest')
+    expect(loadMoreParams.get('cursor')).toBe('cursor-1')
+  })
+
+  it('falls back to default newest-first sorting for invalid sort values and preserves activity sort', async () => {
+    await renderPage({ sort: 'invalid-sort' })
+    expect(h.getTickets).toHaveBeenLastCalledWith(expect.objectContaining({ sort: undefined }), 7, 51, undefined, true)
+
+    await renderPage({ sort: 'activity' })
+    expect(h.getTickets).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'activity' }), 7, 51, undefined, true)
+  })
+})

@@ -67,6 +67,7 @@ export function TicketFilters({ values }: { values: TicketFilterValues }) {
       </select>
       <select aria-label="Sort tickets" value={values.sort ?? ''} onChange={(e) => update('sort', e.target.value || null)} className={SELECT}>
         <option value="">Newest first</option>
+        <option value="oldest">Oldest first</option>
         <option value="activity">Latest activity</option>
       </select>
       <label className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-slate-700">

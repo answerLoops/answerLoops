@@ -1,4 +1,4 @@
-import { eq, and, or, inArray, sql, desc, lt, ne, isNotNull, isNull, gt, gte, getTableColumns, type SQL } from 'drizzle-orm'
+import { eq, and, or, inArray, sql, asc, desc, lt, ne, isNotNull, isNull, gt, gte, getTableColumns, type SQL } from 'drizzle-orm'
 import { isSourcePlatform } from '@/lib/tickets/platform-label'
 import { slaAnyBreachedSql } from '@/lib/sla/breach-sql'
 import { ticketActivityMessage } from '@/lib/tickets/activity'
@@ -173,7 +173,7 @@ export async function updateTicketTriage(
 }
 
 /**
- * Keyset cursor into the `getTickets` ordering — (created_at, id) both desc.
+ * Keyset cursor into the `getTickets` ordering — (sort key, id).
  * `created_at` alone isn't unique enough to seek on: two tickets can share a
  * timestamp, and seeking on it alone would silently skip or repeat rows
  * across a page boundary. `id` (serial, insertion-ordered) breaks every tie.
@@ -370,12 +370,14 @@ export async function getTickets(
     if (filters[filter]) conditions.push(ticketCardConditions[filter])
   }
   if (filters.newActivity) conditions.push(unseenActivityCondition)
-  // Strictly older than the cursor row on the same (sort key, id) ordering
-  // the query sorts by, so a page picks up exactly where the previous one
-  // stopped regardless of inserts/deletes elsewhere in the table. The cursor's
-  // `createdAt` carries the sort key: created_at, or last_activity_at when
-  // sorting by activity.
+  // Strictly after the cursor row in the active (sort key, id) ordering so a
+  // page picks up exactly where the previous one stopped regardless of
+  // inserts/deletes elsewhere in the table. The cursor's `createdAt` carries
+  // the sort key: created_at, or last_activity_at when sorting by activity.
   const byActivity = filters.sort === 'activity'
+  const oldestFirst = filters.sort === 'oldest'
+  const cmp = oldestFirst ? gt : lt
+  const dir = oldestFirst ? asc : desc
   if (cursor) {
     if (byActivity) {
       const at = new Date(cursor.createdAt)
@@ -388,8 +390,8 @@ export async function getTickets(
     } else {
       conditions.push(
         or(
-          lt(tickets.createdAt, cursor.createdAt),
-          and(eq(tickets.createdAt, cursor.createdAt), lt(tickets.id, cursor.id))
+          cmp(tickets.createdAt, cursor.createdAt),
+          and(eq(tickets.createdAt, cursor.createdAt), cmp(tickets.id, cursor.id))
         )!
       )
     }
@@ -402,7 +404,7 @@ export async function getTickets(
     })
     .from(tickets)
     .where(and(...conditions))
-    .orderBy(...(byActivity ? [desc(tickets.lastActivityAt), desc(tickets.id)] : [desc(tickets.createdAt), desc(tickets.id)]))
+    .orderBy(...(byActivity ? [desc(tickets.lastActivityAt), desc(tickets.id)] : [dir(tickets.createdAt), dir(tickets.id)]))
     .$dynamic()
   if (limit) query = query.limit(limit)
 
