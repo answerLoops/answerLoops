@@ -160,7 +160,7 @@ export function TelegramIntegrationCard() {
                 name="botToken"
                 type="password"
                 autoComplete="new-password"
-                placeholder={connected ? '••••••••• (leave blank to keep current)' : '123456789:AAHdqTcv... (from @BotFather)'}
+                placeholder={connected ? '••••••••• (leave blank to keep current)' : 'Paste the token from @BotFather'}
                 className="w-full rounded border border-gray-200 px-3 py-1.5 text-sm font-mono"
               />
               {connected && (
