@@ -136,13 +136,15 @@ export function annualTotalPrice(plan: Plan): number {
   return annualMonthlyPrice(plan) * 12
 }
 
-// There is no free tier. Every subscription starts on one of the three paid
-// plans above with a 14-day Stripe trial attached to it (checkout.session.completed
-// creates the row with status='trialing' and the plan the customer picked —
-// see app/api/billing/webhook/route.ts). An org with no subscription row, or
-// an unrecognized/legacy planId string, has no plan at all: getPlan returns
-// null rather than falling back to a free plan, and callers must treat null
-// as zero access.
+// There is no free tier. A new hosted org starts a TRIAL_DAYS trial when its
+// owner accepts the terms (startTrial in lib/billing/trial.ts). The trial is a
+// 'trialing' row on the top plan with no Stripe subscription behind it, and it
+// reads as 'trial_expired' once its end date passes (lib/db/queries/billing.ts).
+// A paid subscription is created at checkout on one of the three plans above,
+// with no Stripe trial period (see app/api/billing/webhook/route.ts). An org
+// with no subscription row, or an unrecognized/legacy planId string, has no
+// plan at all: getPlan returns null rather than falling back to a free plan,
+// and callers must treat null as zero access.
 export function getPlan(id: PlanId | string | null | undefined): Plan | null {
   return id ? PLANS[id as PlanId] ?? null : null
 }
