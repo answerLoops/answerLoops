@@ -187,9 +187,13 @@ export async function syncRepoToKB(
   // live rather than removing everything, and say why on the repo row.
   if (kbPaths && kbPaths.length > 0 && missingFolders.length === kbPaths.length && existingCount > 0) {
     logger.warn('github kb sync — no chosen docs folder exists, keeping live docs', { module: MOD, orgId, owner, repo })
-    await updateRepoSettings(repoId, orgId, { kbSyncResult: result })
+    await updateRepoSettings(repoId, orgId, {
+      kbLastSynced: new Date().toISOString(),
+      kbSyncedCommit: commitSha,
+      kbSyncResult: result,
+    })
     return { chunks: existingCount, result }
-  }
+}
 
   const ctx: SyncContext = { octokit, owner, repo, orgId, repoId, commitSha, sourceFilename, mdFiles, truncated, result, opts, guard: opts.guard }
   const records = existing ? await listSourceFiles(existing.id, orgId) : []
@@ -201,7 +205,14 @@ export async function syncRepoToKB(
   const chunks = needsRebuild
     ? await rebuildWithRecords(ctx, existing, existingCount, null)
     : await syncChangedFiles(ctx, existing, records, existingCount, null)
-  if (chunks === null) return { chunks: existingCount, result }
+  if (chunks === null) {
+    await updateRepoSettings(ctx.repoId, ctx.orgId, {
+      kbLastSynced: new Date().toISOString(),
+      kbSyncedCommit: ctx.commitSha,
+      kbSyncResult: ctx.result,
+    })
+    return { chunks: existingCount, result }
+  }
 
   await recordSync(ctx, chunks)
 

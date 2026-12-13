@@ -49,7 +49,7 @@ export async function listDueAutoSyncs(limit = MAX_PER_SWEEP): Promise<DueSource
 
 async function listDueGithubRepos(limit = MAX_PER_SWEEP): Promise<DueGithubRepo[]> {
   const rows = (await getDb().execute(sql`
-    SELECT r.org_id, r.id AS repo_id, r.installation_id, r.owner, r.repo, r.kb_synced_commit
+    SELECT r.org_id, r.id AS repo_id, r.installation_id, r.owner, r.repo, r.kb_synced_commit, r.last_checked_at
     FROM github_repos r
     WHERE r.kb_enabled = 1 AND r.sync_interval_days IS NOT NULL
       AND NOT EXISTS (
@@ -57,9 +57,9 @@ async function listDueGithubRepos(limit = MAX_PER_SWEEP): Promise<DueGithubRepo[
         WHERE j.org_id = r.org_id AND j.kind = 'github_repo' AND j.repo_id = r.id
           AND j.created_at::timestamptz > now() - make_interval(hours => ${RETRY_AFTER_HOURS})
       )
-    ORDER BY coalesce(r.kb_last_synced::timestamptz, 'epoch'::timestamptz) ASC
+    ORDER BY coalesce(r.last_checked_at::timestamptz, 'epoch'::timestamptz) ASC
     LIMIT ${limit}
-  `)) as unknown as { org_id: number; repo_id: number; installation_id: number; owner: string; repo: string; kb_synced_commit: string | null }[]
+  `)) as unknown as { org_id: number; repo_id: number; installation_id: number; owner: string; repo: string; kb_synced_commit: string | null; last_checked_at: string | null }[]
   return rows.map((r) => ({
     orgId: r.org_id,
     repoId: r.repo_id,
@@ -130,6 +130,9 @@ export async function enqueueDueAutoSyncs(opts: EnqueueDueAutoSyncsOptions = {})
 
   for (const source of githubReposDue) {
     try {
+      await getDb().execute(sql`
+        UPDATE github_repos SET last_checked_at = now()::text WHERE id = ${source.repoId} AND org_id = ${source.orgId}
+      `)
       const needsSync = await githubRepoNeedsSync(source, resolveHead)
       if (!needsSync) continue
       const job = await enqueueKbSyncJob({ orgId: source.orgId, kind: 'github_repo', repoId: source.repoId })
