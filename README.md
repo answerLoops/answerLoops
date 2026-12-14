@@ -8,7 +8,7 @@
 
 <h2 align="center"><strong>Make your community more valuable to members.</strong></h2>
 
-<p align="center">Open-source AI support that answers your members' questions from your docs, right where they ask.</p>
+<p align="center">AI support that answers your members' questions from your knowledge base, inside your community.</p>
 
 <p align="center"><sub>Works with Discord · Slack · GitHub · Discourse · Circle · Telegram · Email · Google Chat · your website</sub></p>
 
