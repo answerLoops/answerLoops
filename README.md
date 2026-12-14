@@ -82,7 +82,7 @@ When your articles don’t cover a question, AI Chat can ask for an email so you
 
 [![The cloud quickstart video: sign in, connect Discord, connect Notion and approve your first drafted answer](https://media.answerloops.com/video/cloud-quickstart-poster.png)](https://answerloops.com/docs/quickstart-cloud?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started-video)
 
-_Watch the 45-second setup in the [Cloud quickstart](https://answerloops.com/docs/quickstart-cloud?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started)._
+_Get up and running in minutes, check out the [Cloud quickstart](https://answerloops.com/docs/quickstart-cloud?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started)._
 
 <a id="self-host"></a>
 
