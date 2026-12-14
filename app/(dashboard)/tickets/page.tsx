@@ -134,7 +134,7 @@ export default async function TicketsPage(props: { searchParams: Promise<SearchP
         description={
           <>
             {tickets.length} conversation{tickets.length !== 1 ? 's' : ''} across every connected channel
-            {hasMore || cursor ? ' (showing the most recent page)' : ''}.
+            {hasMore || cursor ? ' (showing this page)' : ''}.
           </>
         }
         actions={

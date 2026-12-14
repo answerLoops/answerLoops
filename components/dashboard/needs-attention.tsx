@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { Ticket } from '@/types'
 import { StatusBadge, CategoryBadge } from '@/components/ui/badge'
+import { LocalRelativeTime } from '@/components/ui/local-date'
 import { parseAttachmentLines } from '@/lib/slack/attachment-lines'
 
 const MINUTE_MS = 60_000
@@ -177,10 +178,11 @@ export function NeedsAttention({
                             {opened && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <time dateTime={opened.dateTime} title={opened.full}>
-                                  Opened {opened.age}
-                                  <span className="sr-only"> ({opened.full})</span>
-                                </time>
+                                <LocalRelativeTime
+                                  iso={opened.dateTime}
+                                  label={`Opened ${opened.age}`}
+                                  fallback={opened.full}
+                                />
                               </>
                             )}
                           </p>

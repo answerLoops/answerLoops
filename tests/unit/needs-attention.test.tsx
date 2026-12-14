@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { act, render, screen, within } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
+import { hydrateRoot } from 'react-dom/client'
 import { NeedsAttention } from '@/components/dashboard/needs-attention'
+import { LocalDate } from '@/components/ui/local-date'
 import type { Ticket } from '@/types'
 
 const NOW = new Date('2026-12-13T12:00:00.000Z')
@@ -87,23 +90,67 @@ describe('NeedsAttention', () => {
   })
 
   it.each([
-    ['a few seconds ago', '2026-12-13T11:59:40.000Z', 'Opened just now', '2026-12-13T11:59:40.000Z', 'Dec 13, 2026, 11:59 AM UTC'],
-    ['future clock skew', '2026-12-13T12:00:30.000Z', 'Opened just now', '2026-12-13T12:00:30.000Z', 'Dec 13, 2026, 12:00 PM UTC'],
-    ['1 minute ago', '2026-12-13T11:59:00.000Z', 'Opened 1 minute ago', '2026-12-13T11:59:00.000Z', 'Dec 13, 2026, 11:59 AM UTC'],
-    ['59 minutes ago', '2026-12-13T11:01:00.000Z', 'Opened 59 minutes ago', '2026-12-13T11:01:00.000Z', 'Dec 13, 2026, 11:01 AM UTC'],
-    ['1 hour ago', '2026-12-13T11:00:00.000Z', 'Opened 1 hour ago', '2026-12-13T11:00:00.000Z', 'Dec 13, 2026, 11:00 AM UTC'],
-    ['3 hours ago', '2026-12-13T09:00:00.000Z', 'Opened 3 hours ago', '2026-12-13T09:00:00.000Z', 'Dec 13, 2026, 9:00 AM UTC'],
-    ['1 day ago', '2026-12-12T12:00:00.000Z', 'Opened 1 day ago', '2026-12-12T12:00:00.000Z', 'Dec 12, 2026, 12:00 PM UTC'],
-    ['14 days ago', '2026-11-29T12:00:00.000Z', 'Opened 14 days ago', '2026-11-29T12:00:00.000Z', 'Nov 29, 2026, 12:00 PM UTC'],
-    ['15 days ago (weeks transition)', '2026-11-28T12:00:00.000Z', 'Opened 2 weeks ago', '2026-11-28T12:00:00.000Z', 'Nov 28, 2026, 12:00 PM UTC'],
-    ['40 days ago', '2026-11-03T12:00:00.000Z', 'Opened 5 weeks ago', '2026-11-03T12:00:00.000Z', 'Nov 3, 2026, 12:00 PM UTC'],
-    ['postgres timestamp without tz', '2026-12-13 09:00:00', 'Opened 3 hours ago', '2026-12-13T09:00:00.000Z', 'Dec 13, 2026, 9:00 AM UTC'],
-  ])('formats opening age for %s', (_label, createdAt, expectedText, expectedIso, expectedTitle) => {
+    ['a few seconds ago', '2026-12-13T11:59:40.000Z', 'Opened just now', '2026-12-13T11:59:40.000Z'],
+    ['future clock skew', '2026-12-13T12:00:30.000Z', 'Opened just now', '2026-12-13T12:00:30.000Z'],
+    ['1 minute ago', '2026-12-13T11:59:00.000Z', 'Opened 1 minute ago', '2026-12-13T11:59:00.000Z'],
+    ['59 minutes ago', '2026-12-13T11:01:00.000Z', 'Opened 59 minutes ago', '2026-12-13T11:01:00.000Z'],
+    ['1 hour ago', '2026-12-13T11:00:00.000Z', 'Opened 1 hour ago', '2026-12-13T11:00:00.000Z'],
+    ['3 hours ago', '2026-12-13T09:00:00.000Z', 'Opened 3 hours ago', '2026-12-13T09:00:00.000Z'],
+    ['1 day ago', '2026-12-12T12:00:00.000Z', 'Opened 1 day ago', '2026-12-12T12:00:00.000Z'],
+    ['14 days ago', '2026-11-29T12:00:00.000Z', 'Opened 14 days ago', '2026-11-29T12:00:00.000Z'],
+    ['15 days ago (weeks transition)', '2026-11-28T12:00:00.000Z', 'Opened 2 weeks ago', '2026-11-28T12:00:00.000Z'],
+    ['40 days ago', '2026-11-03T12:00:00.000Z', 'Opened 5 weeks ago', '2026-11-03T12:00:00.000Z'],
+    ['postgres timestamp without tz', '2026-12-13 09:00:00', 'Opened 3 hours ago', '2026-12-13T09:00:00.000Z'],
+  ])('formats opening age and local timestamp for %s', (_label, createdAt, expectedText, expectedIso) => {
+    const expectedLocal = new Date(expectedIso).toLocaleString()
     render(<NeedsAttention counts={none} openTickets={[ticket({ created_at: createdAt })]} now={NOW} />)
-    const link = screen.getByRole('link', { name: new RegExp(`${expectedText} \\(${expectedTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`) })
+    const link = screen.getByRole('link', { name: new RegExp(`${expectedText} \\(${expectedLocal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`) })
     const timeEl = link.querySelector('time')
     expect(timeEl).not.toBeNull()
     expect(timeEl).toHaveAttribute('dateTime', expectedIso)
-    expect(timeEl).toHaveAttribute('title', expectedTitle)
+    expect(timeEl).toHaveAttribute('title', expectedLocal)
+    expect(timeEl?.querySelector('.sr-only')?.textContent).toBe(` (${expectedLocal})`)
+  })
+
+  it('hydrates from SSR UTC fallback to local timestamp without hydration warnings', () => {
+    const createdAt = '2026-12-13T09:00:00.000Z'
+    const element = <NeedsAttention counts={none} openTickets={[ticket({ created_at: createdAt })]} now={NOW} />
+    const ssrHtml = renderToString(element)
+    expect(ssrHtml).toContain('Dec 13, 2026, 9:00 AM UTC')
+
+    const container = document.createElement('div')
+    container.innerHTML = ssrHtml
+    document.body.appendChild(container)
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let root: ReturnType<typeof hydrateRoot> | undefined
+    try {
+      act(() => {
+        root = hydrateRoot(container, element)
+      })
+      expect(errorSpy).not.toHaveBeenCalled()
+
+      const expectedLocal = new Date(createdAt).toLocaleString()
+      const timeEl = container.querySelector('time')
+      expect(timeEl).toHaveAttribute('dateTime', createdAt)
+      expect(timeEl).toHaveAttribute('title', expectedLocal)
+      expect(timeEl?.querySelector('.sr-only')?.textContent).toBe(` (${expectedLocal})`)
+    } finally {
+      act(() => {
+        root?.unmount()
+      })
+      errorSpy.mockRestore()
+      container.remove()
+    }
+  })
+
+  it('preserves existing LocalDate formatting', () => {
+    const iso = '2026-12-13T09:00:00.000Z'
+    const d = new Date(iso)
+    const { rerender } = render(<LocalDate iso={iso} />)
+    expect(screen.getByText(d.toLocaleDateString())).toHaveAttribute('dateTime', iso)
+
+    rerender(<LocalDate iso={iso} time />)
+    expect(screen.getByText(d.toLocaleString())).toHaveAttribute('dateTime', iso)
   })
 })
