@@ -110,6 +110,7 @@ Every time the app starts, it compares the files in its `drizzle/` folder with t
 
 - **Each migration file is all or nothing.** A file's statements and the record that it ran are saved together in one transaction. If any statement fails, or the app stops partway through, none of that file's changes are kept and it is not marked as applied.
 - **Several app instances can start at once.** When you run more than one app container, or a new deploy starts before the old one stops, only one instance applies migrations at a time. The others wait, then see the files are already applied and skip them, so no migration runs twice. This works whether `DATABASE_URL` is a direct connection or goes through a connection pooler.
+- **A new deploy can start while the old one is serving.** The database triggers answerLoops relies on for live updates are installed only when they are missing, disabled, or have changed, so an ordinary restart doesn't lock those tables. If Postgres cancels a migration step to break a deadlock with the running app, the step is run again, up to five attempts.
 - **Changes that already exist are skipped.** A statement that creates a table, column, index, or constraint that is already there is skipped, and the rest of the file still applies.
 
 Because each file runs inside a transaction, a migration cannot contain statements Postgres refuses inside one, such as `CREATE INDEX CONCURRENTLY` or `VACUUM`. If one does, the app stops starting and the log says so.
