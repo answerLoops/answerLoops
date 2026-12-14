@@ -30,13 +30,11 @@
 
 <a id="why-answerloops"></a>
 
-![A member asks where to watch a workshop replay. AnswerLoops drafts from the replay guide and checks the answer against it. A qualifying reply can post automatically when enabled. Otherwise the question waits for your team.](./.github/readme/member-answer-workflow.svg)
+![A member asks where to watch a workshop replay. answerLoops drafts from the replay guide and checks the answer against it. A qualifying reply can post automatically when enabled. Otherwise the question waits for your team.](./.github/readme/member-answer-workflow.svg)
 
 When a member asks a question, answerLoops drafts a reply from your knowledge base. A second AI review checks it against the sources, and your team approves it before it posts. Automatic replies are off by default. Turn them on and anything that passes the check posts by itself.
 
 Questions your docs don't cover go to one shared inbox. Save the team's answer as an article and the next member who asks gets it from your docs.
-
-Start on the [hosted app](https://answerloops.com/login?plan=standard&interval=monthly&utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=hero&ref=readme), free for 14 days. No card, nothing to install, AI usage included.
 
 ## Answer website visitors from the same docs
 
@@ -59,11 +57,9 @@ Website chat uses the same knowledge base as your community and can match your s
 
 https://github.com/user-attachments/assets/70cfbdbb-2919-4f66-b96e-8510be58d077
 
-_Get up and running in minutes, check out the [Cloud quickstart](https://answerloops.com/docs/quickstart-cloud?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started)._
-
 **Start on the hosted app**
 
-[Start a free trial](https://answerloops.com/login?plan=standard&interval=monthly&utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started&ref=readme) and be live in under 10 minutes: connect your community, add your knowledge base, and go live. Every feature is free for 14 days with no card, there's nothing to install, and AI usage is included, so you don't need a model-provider key.
+[Start a free trial](https://answerloops.com/login?plan=standard&interval=monthly&utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started&ref=readme) and be live in under 10 minutes: connect your community, add your knowledge base, and go live. Every feature is free for 14 days with no card, there's nothing to install, and AI usage is included, so you don't need a model-provider key. The [Cloud quickstart](https://answerloops.com/docs/quickstart-cloud?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started) walks through each step.
 
 <a id="self-host"></a>
 

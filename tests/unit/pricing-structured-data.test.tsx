@@ -60,12 +60,29 @@ describe('pricing page subject', () => {
     expect(container.querySelector('.marketing-eyebrow')?.textContent).toBe('answerLoops pricing')
   })
 
-  it('names the page topic in its H1, matching the /pricing address', async () => {
+  it('leads with the trial length and the Standard monthly price, read from the plan data', async () => {
     const { container } = await renderPricing()
     const headings = container.querySelectorAll('h1')
     expect(headings).toHaveLength(1)
-    expect(headings[0].textContent).toBe('Plans and pricing for your community and website')
+    const standard = ORDERED_PLANS.find((plan) => plan.id === 'standard')!
+    const entryPrice = formatPrice(standard.priceMonthly)
+    expect(headings[0].textContent).toBe(`Free for ${TRIAL_DAYS} days, then ${entryPrice} a month`)
+    expect(metadata.description).toContain(`free for ${TRIAL_DAYS} days with no card, then ${entryPrice} a month`)
     expect(metadata.alternates?.canonical).toBe('/pricing')
+  })
+
+  it('puts the no-card promise and a start-trial button in the hero, before the plan cards', async () => {
+    const { container } = await renderPricing()
+    const hero = container.querySelector('.marketing-hero')!
+    expect(hero.textContent).toMatch(/No card required/)
+    const start = [...hero.querySelectorAll('a')].find((a) => /Start your free trial/.test(a.textContent ?? ''))
+    expect(start?.getAttribute('href')).toBeTruthy()
+    const plans = container.querySelector('#plans')!
+    expect(hero.compareDocumentPosition(plans) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The AI-usage detail sits after the comparison, not between the hero and the cards.
+    const costNote = container.querySelector('.pricing-cost-note')!
+    expect(plans.contains(costNote)).toBe(false)
+    expect(container.querySelector('#comparison')!.contains(costNote)).toBe(true)
   })
 })
 

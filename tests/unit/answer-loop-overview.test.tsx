@@ -81,7 +81,7 @@ describe('answer loop overview', () => {
     render(<AnswerLoopOverview />)
 
     expect(
-      screen.getByRole('heading', { name: 'Every interaction makes your community stronger' }),
+      screen.getByRole('heading', { name: 'Make your community more valuable to members' }),
     ).toBeVisible()
     for (const title of [
       'Ask in the community',
@@ -353,7 +353,7 @@ describe('answer loop overview', () => {
     render(<AnswerLoopOverview showTitle={false} />)
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
     expect(
-      screen.getByRole('figure', { name: 'Every interaction makes your community stronger' }),
+      screen.getByRole('figure', { name: 'Make your community more valuable to members' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Example' })).toBeInTheDocument()
   })
