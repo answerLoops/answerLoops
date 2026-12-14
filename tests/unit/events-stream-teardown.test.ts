@@ -62,7 +62,7 @@ vi.mock('@/lib/db/direct-url', () => ({
   getDirectDatabaseUrl: () => 'postgres://user@localhost:5432/db',
 }))
 const { warn } = vi.hoisted(() => ({ warn: vi.fn() }))
-vi.mock('@/lib/logger', () => ({ logger: { warn, info: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/logger', () => ({ logger: { debug: vi.fn(), warn, info: vi.fn(), error: vi.fn() } }))
 
 import { GET } from '@/app/api/events/stream/route'
 
