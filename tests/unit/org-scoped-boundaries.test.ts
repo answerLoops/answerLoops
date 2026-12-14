@@ -115,7 +115,7 @@ describe('Dashboard surfaces thread the session org into their queries', () => {
     expect(src).toContain('getTicketStats(orgId)')
     // Known Issue 128: bounded with a DB-level limit, not fetched unbounded
     // and sliced client-side afterward.
-    expect(src).toMatch(/getTickets\(\{ status: 'open' \}, orgId, 5\)/)
+    expect(src).toMatch(/getTickets\(\{ status: 'open', sort: 'oldest' \}, orgId, 5\)/)
     expect(src).not.toContain('.then((t) => t.slice(0, 5))')
   })
 

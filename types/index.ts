@@ -452,8 +452,8 @@ export interface TicketFilters {
   pastTarget?: boolean
   /** Tickets with customer replies the team hasn't opened yet. */
   newActivity?: boolean
-  /** Order by creation date (default) or by the most recent activity. */
-  sort?: 'created' | 'activity'
+  /** Order by creation date newest-first (default), oldest-first, or by most recent activity. */
+  sort?: 'created' | 'oldest' | 'activity'
 }
 
 export interface CreateTicketInput {

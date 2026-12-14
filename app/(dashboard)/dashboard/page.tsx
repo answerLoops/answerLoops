@@ -16,12 +16,17 @@ import { getDeploymentMode } from '@/lib/billing/plans'
 
 export const dynamic = 'force-dynamic'
 
+function getRequestNow(): Date {
+  return new Date()
+}
+
 export default async function DashboardPage() {
   const session = await auth()
   const orgId = session?.orgId ?? DEFAULT_ORG_ID
+  const now = getRequestNow()
   const [stats, openTickets, deflectionStats, activity] = await Promise.all([
     getTicketStats(orgId),
-    getTickets({ status: 'open' }, orgId, 5),
+    getTickets({ status: 'open', sort: 'oldest' }, orgId, 5),
     getDeflectionStats(orgId),
     getUnseenActivityTickets(orgId, ACTIVITY_PREVIEW_LIMIT),
   ])
@@ -70,6 +75,7 @@ export default async function DashboardPage() {
       <NeedsAttention
         counts={{ slaBreaches: stats.slaBreaches, pendingDrafts: stats.pendingDrafts, needsReview: stats.needsReview }}
         openTickets={openTickets}
+        now={now}
       />
     </Page>
   )
