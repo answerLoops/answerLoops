@@ -154,4 +154,66 @@ describe('DemoVideo film', () => {
     expect(v.autoplay).toBe(false)
     expect(play).not.toHaveBeenCalled()
   })
+
+  it('plays the cloud quickstart as a film, from its own file', () => {
+    stubReducedMotion(false)
+    render(<DemoVideo demo="cloud-quickstart" />)
+    const v = screen.getByLabelText(DEMO_VIDEOS['cloud-quickstart'].description) as HTMLVideoElement
+    expect(v.getAttribute('src')).toBe(`${MARKETING_MEDIA_ORIGIN}/video/cloud-quickstart.mp4`)
+    expect(v.getAttribute('poster')).toBe(`${MARKETING_MEDIA_ORIGIN}/video/cloud-quickstart-poster.png`)
+    expect(v.controls).toBe(true)
+    expect(v.autoplay).toBe(false)
+    expect(play).not.toHaveBeenCalled()
+  })
+})
+
+// On the landing page hero the film starts by itself, muted and on repeat,
+// so a visitor sees the product working without pressing play. Reduced
+// motion still wins: those visitors get the poster and the controls.
+describe('DemoVideo film with autoplay', () => {
+  function film() {
+    return screen.getByLabelText(DEMO_VIDEOS['three-am'].description) as HTMLVideoElement
+  }
+
+  it('starts playing muted and repeats, with controls shown', () => {
+    stubReducedMotion(false)
+    render(<DemoVideo demo="three-am" autoplay />)
+    const v = film()
+    expect(play).toHaveBeenCalledTimes(1)
+    expect(v.loop).toBe(true)
+    expect(v.muted).toBe(true)
+    expect(v.controls).toBe(true)
+    expect(v.hasAttribute('playsinline')).toBe(true)
+  })
+
+  it('does not start for a visitor who asked for reduced motion', () => {
+    stubReducedMotion(true)
+    render(<DemoVideo demo="three-am" autoplay />)
+    expect(play).not.toHaveBeenCalled()
+    expect(film().controls).toBe(true)
+  })
+
+  it('pauses when reduced motion is turned on while it plays, and resumes when it is off', () => {
+    const motion = stubReducedMotion(false)
+    render(<DemoVideo demo="three-am" autoplay />)
+    expect(play).toHaveBeenCalledTimes(1)
+    motion.set(true)
+    expect(pause).toHaveBeenCalledTimes(1)
+    motion.set(false)
+    expect(play).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops listening for the preference once it is removed', () => {
+    const motion = stubReducedMotion(false)
+    const { unmount } = render(<DemoVideo demo="three-am" autoplay />)
+    expect(motion.listenerCount()).toBe(1)
+    unmount()
+    expect(motion.listenerCount()).toBe(0)
+  })
+
+  it('does not listen for the preference when autoplay is off', () => {
+    const motion = stubReducedMotion(false)
+    render(<DemoVideo demo="three-am" />)
+    expect(motion.listenerCount()).toBe(0)
+  })
 })

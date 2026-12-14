@@ -14,6 +14,7 @@ import { PageSchema } from '@/components/marketing/page-schema'
 import { HOME_INTRO, ORGANIZATION_ID, PRODUCT_HEADLINE } from '@/lib/site-identity'
 import { TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
 import { ORDERED_PLANS } from '@/lib/billing/plans'
+import { MARKETED_CHANNELS } from '@/lib/marketing/channels'
 import { isCustomPriced } from '@/lib/marketing/pricing'
 
 type Node = Record<string, unknown> & { '@type': string; '@id'?: string }
@@ -95,9 +96,10 @@ describe('home page copy', () => {
 
   it('says the trial note once, under the hero button', () => {
     const { container } = render(<LandingPage />)
-    const notes = [...container.querySelectorAll('p')].filter((p) => p.textContent === TRIAL_CTA_NOTE)
+    const notes = [...container.querySelectorAll('p')].filter((p) => p.textContent?.includes(TRIAL_CTA_NOTE))
     expect(notes).toHaveLength(1)
     expect(notes[0].closest('.marketing-home-hero')).not.toBeNull()
+    expect(notes[0].textContent).toBe(`Live in under 10 minutes. ${TRIAL_CTA_NOTE}`)
     const midCta = container.querySelector('.mid-cta')?.textContent ?? ''
     expect(midCta).toContain('review the first drafts before anything is sent')
     expect(container.querySelector('.marketing-cta a[href]')).not.toBeNull()
@@ -113,6 +115,23 @@ describe('home page copy', () => {
 })
 
 describe('home page structured data facts', () => {
+  it('leads the hero with the trial button beside the 3 AM film, then lists every channel', () => {
+    const { container } = render(<LandingPage />)
+    const hero = container.querySelector('.marketing-home-hero')!
+    const buttons = [...hero.querySelectorAll('.marketing-actions a')]
+    expect(buttons.map((a) => a.textContent?.trim())).toEqual(['Start your free trial'])
+    const film = hero.querySelector('.home-hero-video video')
+    expect(film?.getAttribute('src')).toBe('https://media.answerloops.com/video/three-am.mp4')
+    expect((film as HTMLVideoElement).loop).toBe(true)
+    // The loop diagram moved to the docs; under the hero is the channel band.
+    expect(container.querySelector('.loop-overview')).toBeNull()
+    const band = container.querySelector('.home-channels')!
+    expect(band.previousElementSibling).toBe(hero)
+    const channels = [...band.querySelectorAll('#integrations a')]
+    expect(channels.map((a) => a.textContent)).toEqual(MARKETED_CHANNELS.map((c) => c.name))
+    expect(channels.map((a) => a.getAttribute('href'))).toEqual(MARKETED_CHANNELS.map((c) => c.href))
+  })
+
   it('names the page with its visible headline, accenting the benefit', () => {
     const { container } = render(<LandingPage />)
     const page = nodeOfType(graphNodes(container), 'WebPage')

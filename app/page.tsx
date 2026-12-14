@@ -6,7 +6,10 @@ import {
   TALK_TO_US_HREF,
 } from '@/components/marketing/nav-shared'
 import { redirect } from 'next/navigation'
-import { AnswerLoopOverview } from '@/components/marketing/answer-loop-overview'
+import { IntegrationIcon } from '@/components/marketing/integration-icon'
+import { SUPPORTED_CHANNELS_LABEL } from '@/components/marketing/supported-channels'
+import { MARKETED_CHANNELS } from '@/lib/marketing/channels'
+import { DemoVideo } from '@/components/marketing/demo-video'
 import { VerifiedAnswerMock, VerifiedAnswerSteps } from '@/components/marketing/verified-answer-mock'
 import { WebsiteChatMock, WebsiteChatSteps } from '@/components/marketing/website-chat-diagram'
 import { FeatureShowcase } from '@/components/marketing/feature-showcase'
@@ -168,10 +171,31 @@ export default function LandingPage() {
               </Link>
             </div>
             <p className="marketing-note">
-              {TRIAL_CTA_NOTE}
+              Live in under 10 minutes. {TRIAL_CTA_NOTE}
             </p>
           </div>
-          <AnswerLoopOverview />
+          <div className="home-hero-video">
+            <DemoVideo demo="three-am" autoplay />
+          </div>
+        </div>
+      </section>
+      {/* Right under the film, which shows Discord: every channel it works in,
+          each linking to its setup guide. */}
+      <section className="home-channels" aria-labelledby="home-channels-title">
+        <div className="marketing-container">
+          <h2 id="home-channels-title" className="home-channels-title">
+            {SUPPORTED_CHANNELS_LABEL}
+          </h2>
+          <ul id="integrations" className="marketing-channel-list scroll-mt-20">
+            {MARKETED_CHANNELS.map(({ name, href, color }) => (
+              <li key={href}>
+                <Link href={href}>
+                  <IntegrationIcon name={name} color={color} />
+                  <span>{name}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
       <section id="website-chat" className="marketing-section scroll-mt-20">

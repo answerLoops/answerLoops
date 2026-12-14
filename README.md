@@ -6,15 +6,15 @@
 
 <h1 align="center">answerLoops</h1>
 
-<h2 align="center"><strong>Make Your Community More Valuable to Members.</strong></h2>
+<h2 align="center"><strong>Make your community more valuable to members.</strong></h2>
 
-<p align="center">Turn your existing knowledge into trusted answers that keep members engaged.</p>
+<p align="center">AI support that answers your members' questions from your knowledge base, inside your community.</p>
+
+<p align="center"><sub>Works with Discord · Slack · GitHub · Discourse · Circle · Telegram · Email · Google Chat · your website</sub></p>
 
 <p align="center">
-  <a href="#get-started"><strong>Self-host →</strong></a> ·
-  <a href="https://answerloops.com/login?plan=standard&amp;interval=monthly&amp;utm_source=github&amp;utm_medium=readme&amp;utm_campaign=repo&amp;utm_content=hero&amp;ref=readme"><strong>Try hosted →</strong></a> ·
-  <a href="https://answerloops.com/docs/integrations/agent-skills?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=repo&amp;utm_content=hero">Connect your agent</a> ·
-  <a href="#give-website-visitors-answers-without-leaving-the-page">Website chat</a> ·
+  <a href="https://answerloops.com/login?plan=standard&amp;interval=monthly&amp;utm_source=github&amp;utm_medium=readme&amp;utm_campaign=repo&amp;utm_content=hero&amp;ref=readme"><strong>Start free trial →</strong></a> ·
+  <a href="https://answerloops.com/docs/quickstart-cloud?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=repo&amp;utm_content=hero">Watch the 45-second setup</a> ·
   <a href="https://answerloops.com/docs?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=repo&amp;utm_content=hero">Docs</a>
 </p>
 
@@ -32,37 +32,19 @@
 
 ![A member asks where to watch a workshop replay. AnswerLoops drafts from the replay guide and checks the answer against it. A qualifying reply can post automatically when enabled. Otherwise the question waits for your team.](./.github/readme/member-answer-workflow.svg)
 
-People join a community to learn something, solve a problem, or connect with others. A useful answer helps them do what they came for. Getting that help in the conversation they’re already in makes it easier to take part again. answerLoops is open-source AI support built around that idea.
+When a member asks a question, answerLoops drafts a reply from your knowledge base. A second AI review checks it against the sources, and your team approves it before it posts. Automatic replies are off by default. Turn them on and anything that passes the check posts by itself.
 
-- **Make your guides useful in the moment.** answerLoops drafts replies from the knowledge you already maintain. A separate AI checks each draft against its sources.
-- **Keep the conversation going.** Members can get back to the workshop, discussion, or project they came for. Your team has one inbox for questions that need a personal reply.
-- **Give members a reason to return.** When your team solves something new, save the answer as an article so it can help another member later.
-- **Support more people as you grow.** The same knowledge base powers answers in your community and on your website, where newcomers can get help before they decide to join.
+Questions your docs don't cover go to one shared inbox. Save the team's answer as an article and the next member who asks gets it from your docs.
 
-## How a member gets an answer
+Start on the [hosted app](https://answerloops.com/login?plan=standard&interval=monthly&utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=hero&ref=readme), free for 14 days. No card, nothing to install, AI usage included.
 
-When a member asks where to watch a workshop replay, answerLoops can find the right guide and draft a reply with the link. Your team can review the draft before it goes out or enable automatic replies for answers that qualify. Automatic replies are off by default. If the guides don’t cover the question, your team can follow up.
+## Answer website visitors from the same docs
 
+Website chat uses the same knowledge base as your community and can match your site's branding. If it can't answer, it asks for an email so your team can follow up.
 
-## Answer questions directly from your knowledge source on your website or docs
-
-Give people answers without making them sign up. Website chat uses the same guides that support your community. Try it [here](https://answerloops.com?ref=README).
-
-**Add chat to your website in three easy steps**
-
-1. Choose the guides visitors can get answers from.
-2. Add the chat bubble to your website.
-3. Ask a question to see what visitors will get.
-
+[Try it on our site](https://answerloops.com?ref=README) · [Add AI Chat to your site](https://answerloops.com/docs/product/ai-chat#set-it-up)
 
 ![Animated example: a player opens Lanternfall’s branded chat and asks about playing with friends on another platform. The assistant pauses, explains how to join, and links to the cross-play guide.](./.github/readme/website-chat-widget.svg)
-
-_Custom branding is available so the chat can match your site’s look and feel._
-
-When your articles don’t cover a question, AI Chat can ask for an email so your team can follow up.
-
-
-[Install AI Chat](https://answerloops.com/docs/product/ai-chat#set-it-up).
 
 <details>
 <summary><strong>See the workspace</strong></summary>
@@ -75,6 +57,16 @@ When your articles don’t cover a question, AI Chat can ask for an email so you
 
 ## Get started
 
+https://github.com/user-attachments/assets/70cfbdbb-2919-4f66-b96e-8510be58d077
+
+_Get up and running in minutes, check out the [Cloud quickstart](https://answerloops.com/docs/quickstart-cloud?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started)._
+
+**Start on the hosted app**
+
+[Start a free trial](https://answerloops.com/login?plan=standard&interval=monthly&utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started&ref=readme) and be live in under 10 minutes: connect your community, add your knowledge base, and go live. Every feature is free for 14 days with no card, there's nothing to install, and AI usage is included, so you don't need a model-provider key.
+
+<a id="self-host"></a>
+
 **Self-host with one command**
 
 ```bash
@@ -82,10 +74,6 @@ npx @answerloops/agent-sdk setup
 ```
 
 You'll need Node.js 18 or newer, Git, Docker with Compose, Google OAuth credentials, and an AI provider key. The command checks prerequisites, generates your secrets, starts the published image, and verifies `/api/health`. It runs a bundled PostgreSQL database for you, or uses your own if you set `DATABASE_URL`. If something is missing, it tells you what to add to `.env`. Add it and run the command again. See the [self-hosting guide](https://answerloops.com/docs/quickstart-self-host?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started) for each value, or the [Docker guide](https://answerloops.com/docs/self-hosting/docker?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started) if you'd rather run Compose yourself.
-
-**Use the hosted app**
-
-[Start a free trial](https://answerloops.com/login?plan=standard&interval=monthly&utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started&ref=readme) and add your docs.
 
 **Let your agent set it up**
 
