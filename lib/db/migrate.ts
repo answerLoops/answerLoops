@@ -46,11 +46,28 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 // one connection the pooler pins for the whole transaction and is released by
 // COMMIT or ROLLBACK, including when the process dies mid-transaction, so it
 // behaves the same behind a pooler and on a direct connection.
+//
+// Postgres aborts one side of a lock cycle with 40P01 (deadlock_detected). A
+// migration transaction can deadlock against a concurrent application
+// transaction because the advisory lock only serializes migration runners.
+// Every migration step is idempotent and runs in a single transaction, so a
+// deadlocked attempt has been rolled back entirely and can safely be retried.
+const DEADLOCK_DETECTED = '40P01'
+const MAX_LOCK_ATTEMPTS = 5
+
 async function withMigrationLock<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK_KEY}::bigint)`)
-    return fn(tx)
-  })
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK_KEY}::bigint)`)
+        return fn(tx)
+      })
+    } catch (err) {
+      if (pgErrorCode(err) !== DEADLOCK_DETECTED || attempt >= MAX_LOCK_ATTEMPTS) throw err
+      console.warn(`[migrate] deadlock detected, retrying (attempt ${attempt}/${MAX_LOCK_ATTEMPTS})`)
+      await new Promise((resolve) => setTimeout(resolve, 200 * attempt + Math.floor(Math.random() * 300)))
+    }
+  }
 }
 
 // Applies one migration file inside the caller's locked transaction and
