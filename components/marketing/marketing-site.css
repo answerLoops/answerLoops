@@ -1859,6 +1859,19 @@
 .home-hero-stacked .marketing-note {
   margin-inline: auto;
 }
+/* The 3 AM film fills the hero's second row, under the headline. */
+.home-hero-video {
+  grid-area: overview;
+  min-width: 0;
+}
+.home-hero-video .demo-video {
+  max-width: 64rem;
+  margin: 0 auto;
+}
+/* The answer loop diagram, moved out of the hero into its own section. */
+.home-loop-section {
+  padding-top: 1rem;
+}
 /* The benefit phrase in the home heading, in the wordmark's teal. */
 .home-heading-accent {
   color: #0d7889;

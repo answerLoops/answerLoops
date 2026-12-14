@@ -11,8 +11,9 @@
 <p align="center">Turn your existing knowledge into trusted answers that keep members engaged.</p>
 
 <p align="center">
-  <a href="#get-started"><strong>Self-host →</strong></a> ·
-  <a href="https://answerloops.com/login?plan=standard&amp;interval=monthly&amp;utm_source=github&amp;utm_medium=readme&amp;utm_campaign=repo&amp;utm_content=hero&amp;ref=readme"><strong>Try hosted →</strong></a> ·
+  <a href="https://answerloops.com/login?plan=standard&amp;interval=monthly&amp;utm_source=github&amp;utm_medium=readme&amp;utm_campaign=repo&amp;utm_content=hero&amp;ref=readme"><strong>Start free trial →</strong></a> ·
+  <a href="https://answerloops.com/docs/quickstart-cloud?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=repo&amp;utm_content=hero">Watch the 45-second setup</a> ·
+  <a href="#self-host">Self-host</a> ·
   <a href="https://answerloops.com/docs/integrations/agent-skills?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=repo&amp;utm_content=hero">Connect your agent</a> ·
   <a href="#give-website-visitors-answers-without-leaving-the-page">Website chat</a> ·
   <a href="https://answerloops.com/docs?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=repo&amp;utm_content=hero">Docs</a>
@@ -75,6 +76,16 @@ When your articles don’t cover a question, AI Chat can ask for an email so you
 
 ## Get started
 
+**Start on the hosted app**
+
+[Start a free trial](https://answerloops.com/login?plan=standard&interval=monthly&utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started&ref=readme) and be live in under 10 minutes: connect your community, add your knowledge base, and go live. Every feature is free for 14 days with no card, there's nothing to install, and AI usage is included, so you don't need a model-provider key.
+
+[![The cloud quickstart video: sign in, connect Discord, connect Notion and approve your first drafted answer](https://media.answerloops.com/video/cloud-quickstart-poster.png)](https://answerloops.com/docs/quickstart-cloud?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started-video)
+
+_Watch the 45-second setup in the [Cloud quickstart](https://answerloops.com/docs/quickstart-cloud?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started)._
+
+<a id="self-host"></a>
+
 **Self-host with one command**
 
 ```bash
@@ -82,10 +93,6 @@ npx @answerloops/agent-sdk setup
 ```
 
 You'll need Node.js 18 or newer, Git, Docker with Compose, Google OAuth credentials, and an AI provider key. The command checks prerequisites, generates your secrets, starts the published image, and verifies `/api/health`. It runs a bundled PostgreSQL database for you, or uses your own if you set `DATABASE_URL`. If something is missing, it tells you what to add to `.env`. Add it and run the command again. See the [self-hosting guide](https://answerloops.com/docs/quickstart-self-host?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started) for each value, or the [Docker guide](https://answerloops.com/docs/self-hosting/docker?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started) if you'd rather run Compose yourself.
-
-**Use the hosted app**
-
-[Start a free trial](https://answerloops.com/login?plan=standard&interval=monthly&utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started&ref=readme) and add your docs.
 
 **Let your agent set it up**
 
