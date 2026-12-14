@@ -135,6 +135,14 @@ describe('getTickets activity options', () => {
     expect(q).not.toMatch(/"tickets"\."last_activity_at" </)
   })
 
+  it('sort oldest orders by created_at asc then id asc and uses ascending cursor comparisons', async () => {
+    const { calls, tq } = await withDb()
+    await tq.getTickets({ sort: 'oldest' }, 3, 5, { createdAt: '2026-10-02T00:00:00.000Z', id: 9 })
+    const q = lower(calls[0].sql)
+    expect(q).toMatch(/\("tickets"\."created_at" > \$\d+ or \("tickets"\."created_at" = \$\d+ and "tickets"\."id" > \$\d+\)\)/)
+    expect(q).toMatch(/order by "tickets"\."created_at" asc, "tickets"\."id" asc limit \$\d+/)
+  })
+
   it('platform filter adds source_platform condition for valid platforms', async () => {
     const { calls, tq } = await withDb()
     await tq.getTickets({ platform: 'github' }, 3)
