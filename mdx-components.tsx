@@ -8,6 +8,7 @@ import { Step, Steps } from 'fumadocs-ui/components/steps'
 import { Hotspots } from '@/components/docs/hotspots'
 import { IntegrationFlow } from '@/components/docs/integration-flow'
 import { DemoVideo } from '@/components/marketing/demo-video'
+import { AnswerLoopOverview } from '@/components/marketing/answer-loop-overview'
 import { TrialCta } from '@/components/docs/trial-cta'
 import { Mermaid } from '@/components/docs/mermaid'
 import { IntegrationLogo } from '@/components/docs/integration-logo'
@@ -106,6 +107,8 @@ export function getMDXComponents(components?: MDXComponents): MDXComponents {
     TrialCta,
     IntegrationLogo,
     LoopIllustration,
+    // The interactive answer loop, with its two worked examples.
+    AnswerLoopOverview,
     Screenshot,
     Hotspots,
     Mermaid,

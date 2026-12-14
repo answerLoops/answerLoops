@@ -14,6 +14,7 @@ import { PageSchema } from '@/components/marketing/page-schema'
 import { HOME_INTRO, ORGANIZATION_ID, PRODUCT_HEADLINE } from '@/lib/site-identity'
 import { TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
 import { ORDERED_PLANS } from '@/lib/billing/plans'
+import { MARKETED_CHANNELS } from '@/lib/marketing/channels'
 import { isCustomPriced } from '@/lib/marketing/pricing'
 
 type Node = Record<string, unknown> & { '@type': string; '@id'?: string }
@@ -114,18 +115,21 @@ describe('home page copy', () => {
 })
 
 describe('home page structured data facts', () => {
-  it('leads the hero with the trial, then the setup video, then the 3 AM film', () => {
+  it('leads the hero with the trial button beside the 3 AM film, then lists every channel', () => {
     const { container } = render(<LandingPage />)
     const hero = container.querySelector('.marketing-home-hero')!
     const buttons = [...hero.querySelectorAll('.marketing-actions a')]
-    expect(buttons.map((a) => a.textContent?.trim())).toEqual([
-      'Start your free trial',
-      'Watch the 45-second setup',
-    ])
-    expect(buttons[1].getAttribute('href')).toBe('/docs/quickstart-cloud')
+    expect(buttons.map((a) => a.textContent?.trim())).toEqual(['Start your free trial'])
     const film = hero.querySelector('.home-hero-video video')
     expect(film?.getAttribute('src')).toBe('https://media.answerloops.com/video/three-am.mp4')
-    expect(container.querySelector('.home-loop-section .loop-overview')).not.toBeNull()
+    expect((film as HTMLVideoElement).loop).toBe(true)
+    // The loop diagram moved to the docs; under the hero is the channel band.
+    expect(container.querySelector('.loop-overview')).toBeNull()
+    const band = container.querySelector('.home-channels')!
+    expect(band.previousElementSibling).toBe(hero)
+    const channels = [...band.querySelectorAll('#integrations a')]
+    expect(channels.map((a) => a.textContent)).toEqual(MARKETED_CHANNELS.map((c) => c.name))
+    expect(channels.map((a) => a.getAttribute('href'))).toEqual(MARKETED_CHANNELS.map((c) => c.href))
   })
 
   it('names the page with its visible headline, accenting the benefit', () => {

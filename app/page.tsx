@@ -5,12 +5,10 @@ import {
   PRICING_HREF,
   TALK_TO_US_HREF,
 } from '@/components/marketing/nav-shared'
-
-// The secondary hero button: the 45-second cloud setup video, for visitors
-// who want to see how quick setup is before they sign in.
-const SETUP_VIDEO_HREF = '/docs/quickstart-cloud'
 import { redirect } from 'next/navigation'
-import { AnswerLoopOverview } from '@/components/marketing/answer-loop-overview'
+import { IntegrationIcon } from '@/components/marketing/integration-icon'
+import { SUPPORTED_CHANNELS_LABEL } from '@/components/marketing/supported-channels'
+import { MARKETED_CHANNELS } from '@/lib/marketing/channels'
 import { DemoVideo } from '@/components/marketing/demo-video'
 import { VerifiedAnswerMock, VerifiedAnswerSteps } from '@/components/marketing/verified-answer-mock'
 import { WebsiteChatMock, WebsiteChatSteps } from '@/components/marketing/website-chat-diagram'
@@ -171,25 +169,33 @@ export default function LandingPage() {
                 Start your free trial
                 <ArrowRight size={18} strokeWidth={2.25} aria-hidden="true" />
               </Link>
-              <Link
-                href={SETUP_VIDEO_HREF}
-                className="marketing-button marketing-button-secondary"
-              >
-                Watch the 45-second setup
-              </Link>
             </div>
             <p className="marketing-note">
               Live in under 10 minutes. {TRIAL_CTA_NOTE}
             </p>
           </div>
           <div className="home-hero-video">
-            <DemoVideo demo="three-am" />
+            <DemoVideo demo="three-am" autoplay />
           </div>
         </div>
       </section>
-      <section className="marketing-section home-loop-section" aria-labelledby="loop-overview-title">
+      {/* Right under the film, which shows Discord: every channel it works in,
+          each linking to its setup guide. */}
+      <section className="home-channels" aria-labelledby="home-channels-title">
         <div className="marketing-container">
-          <AnswerLoopOverview />
+          <h2 id="home-channels-title" className="home-channels-title">
+            {SUPPORTED_CHANNELS_LABEL}
+          </h2>
+          <ul id="integrations" className="marketing-channel-list scroll-mt-20">
+            {MARKETED_CHANNELS.map(({ name, href, color }) => (
+              <li key={href}>
+                <Link href={href}>
+                  <IntegrationIcon name={name} color={color} />
+                  <span>{name}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
       <section id="website-chat" className="marketing-section scroll-mt-20">
