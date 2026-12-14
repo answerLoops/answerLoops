@@ -18,7 +18,9 @@ import {
   replyLimitNote,
 } from '@/lib/marketing/pricing'
 export function PricingToggle({ plans }: { plans: Plan[] }) {
-  const [annual, setAnnual] = useState(true)
+  // Opens on monthly so the Standard card shows the same price the hero and
+  // every trial note quote ("then $49"). Annual is one click away.
+  const [annual, setAnnual] = useState(false)
   return (
     <>
       <div className="pricing-toolbar mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

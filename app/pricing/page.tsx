@@ -2,7 +2,8 @@ import { publicPageMetadata } from '@/lib/marketing/metadata'
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
-import { ORDERED_PLANS } from '@/lib/billing/plans'
+import { ArrowRight } from 'lucide-react'
+import { ORDERED_PLANS, PLANS, TRIAL_DAYS } from '@/lib/billing/plans'
 import { PricingToggle } from '@/components/marketing/pricing-toggle'
 import { PricingComparisonTable } from '@/components/marketing/pricing-comparison-table'
 import {
@@ -10,18 +11,24 @@ import {
   PageHero,
   TrialCta,
 } from '@/components/marketing/layout'
+import { START_HREF } from '@/components/marketing/nav-shared'
 import { PageSchema } from '@/components/marketing/page-schema'
 import { resolveNavState } from '@/lib/marketing/nav-state'
-import { isCustomPriced, PRICING_FAQ } from '@/lib/marketing/pricing'
+import { formatPrice, isCustomPriced, PRICING_FAQ } from '@/lib/marketing/pricing'
 import { INCLUDED_AI_POINTS } from '@/lib/marketing/plan-summary'
 import { ORGANIZATION_ID, PRODUCT_DESCRIPTION, SOFTWARE_ID } from '@/lib/site-identity'
 import { jsonLdHtml } from '@/lib/marketing/json-ld'
 import { marketingSiteEnabled } from '@/lib/site'
 export const dynamic = 'force-dynamic'
+// The first screen answers the one question a visitor arrives with: what it
+// costs to start. The entry price is the Standard monthly price, the same
+// figure every "then $X" trial note on the site quotes, read from the plan
+// table so the two cannot drift.
+const ENTRY_PRICE = formatPrice(PLANS.standard.priceMonthly)
+const PRICING_HEADLINE = `Free for ${TRIAL_DAYS} days, then ${ENTRY_PRICE} a month`
 export const metadata: Metadata = publicPageMetadata({
   title: 'answerLoops pricing: Standard, Pro and Enterprise plans',
-  description:
-    'answerLoops pricing for the Standard, Pro and Enterprise plans. See monthly and annual prices, included AI replies, model costs and trial terms.',
+  description: `answerLoops pricing: free for ${TRIAL_DAYS} days with no card, then ${ENTRY_PRICE} a month for Standard. Compare Standard, Pro and Enterprise, included AI replies and model costs.`,
   path: '/pricing',
 })
 function PricingStructuredData() {
@@ -107,15 +114,17 @@ export default async function PricingPage({
         faq={PRICING_FAQ.map((item) => ({ question: item.q, answer: item.a }))}
       />
       <PricingStructuredData />
-      <PageHero
-        eyebrow="answerLoops pricing"
-        title="Plans and pricing for your community and website"
-        compact
-      >
+      <PageHero eyebrow="answerLoops pricing" title={PRICING_HEADLINE} compact>
         <p>
-          Give members answers in the channels they use and help website visitors
-          take their next step. Both use the same knowledge base.
+          No card required. Every feature and AI usage are included while you
+          try it, and nothing is charged until you pick a plan.
         </p>
+        <div className="marketing-actions">
+          <Link href={START_HREF} className="marketing-button marketing-button-hero">
+            Start your free trial
+            <ArrowRight size={18} strokeWidth={2.25} aria-hidden="true" />
+          </Link>
+        </div>
       </PageHero>
       <section
         id="plans"
@@ -152,20 +161,6 @@ export default async function PricingPage({
               </div>
             )}
           <PricingToggle plans={ORDERED_PLANS} />
-          <div className="pricing-cost-note mt-8 rounded-xl border p-6">
-            <h3>Plan your total cost</h3>
-            {INCLUDED_AI_POINTS.map((point) => (
-              <p key={point} className="mt-3 text-slate-600">
-                {point}
-              </p>
-            ))}
-            <Link
-              className="marketing-text-link mt-4"
-              href="/docs/product/ai-config"
-            >
-              Provider and model requirements
-            </Link>
-          </div>
         </div>
       </section>
       <section
@@ -187,6 +182,23 @@ export default async function PricingPage({
             </a>{' '}
             to define your enterprise agreement.
           </p>
+          {/* How included AI usage works, for buyers sizing a plan. It sits
+              after the comparison rather than under the cards, so the first
+              screen stays on price, trial and the start button. */}
+          <div className="pricing-cost-note mt-8 rounded-xl border bg-white p-6">
+            <h3>Plan your total cost</h3>
+            {INCLUDED_AI_POINTS.map((point) => (
+              <p key={point} className="mt-3 text-slate-600">
+                {point}
+              </p>
+            ))}
+            <Link
+              className="marketing-text-link mt-4"
+              href="/docs/product/ai-config"
+            >
+              Provider and model requirements
+            </Link>
+          </div>
         </div>
       </section>
       <section id="faq" className="marketing-section scroll-mt-24">

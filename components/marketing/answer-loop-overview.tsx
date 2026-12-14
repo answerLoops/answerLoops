@@ -110,7 +110,7 @@ function ExampleLine({ example }: { example: Example }) {
   )
 }
 
-const TITLE = 'Every interaction makes your community stronger'
+const TITLE = 'Make your community more valuable to members'
 
 interface AnswerLoopOverviewProps {
   /**
