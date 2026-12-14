@@ -30,7 +30,7 @@
 
 <a id="why-answerloops"></a>
 
-![A member asks where to watch a workshop replay. AnswerLoops drafts from the replay guide and checks the answer against it. A qualifying reply can post automatically when enabled. Otherwise the question waits for your team.](./.github/readme/member-answer-workflow.svg)
+![A member asks where to watch a workshop replay. answerLoops drafts from the replay guide and checks the answer against it. A qualifying reply can post automatically when enabled. Otherwise the question waits for your team.](./.github/readme/member-answer-workflow.svg)
 
 When a member asks a question, answerLoops drafts a reply from your knowledge base. A second AI review checks it against the sources, and your team approves it before it posts. Automatic replies are off by default. Turn them on and anything that passes the check posts by itself.
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="570" viewBox="0 0 1200 570" role="img" aria-labelledby="title desc">
-  <title id="title">Every Interaction Makes Your Community Stronger</title>
-  <desc id="desc">A member asks in community chat or a forum. AnswerLoops finds relevant guides, drafts an answer, and checks it against the sources. With auto-reply enabled, a qualifying answer can post in the channel. Teams can save useful resolutions as knowledge for future questions. Supported channels include Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and website chat.</desc>
+  <title id="title">Make Your Community More Valuable to Members</title>
+  <desc id="desc">A member asks in community chat or a forum. answerLoops finds relevant guides, drafts an answer, and checks it against the sources. With auto-reply enabled, a qualifying answer can post in the channel. Teams can save useful resolutions as knowledge for future questions. Supported channels include Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and website chat.</desc>
   <defs>
     <linearGradient id="surface" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop stop-color="#f7f0e4"/>
@@ -27,7 +27,7 @@
     .channel{fill:#164365;font-size:14px;font-weight:650;text-anchor:middle}
   </style>
   <rect x="1" y="1" width="1198" height="568" rx="27" fill="url(#surface)" stroke="#cbdade"/>
-  <text x="42" y="62" class="heading">Every Interaction Makes Your Community Stronger</text>
+  <text x="42" y="62" class="heading">Make Your Community More Valuable to Members</text>
   <g>
     <rect x="902" y="32" width="256" height="40" rx="20" fill="#fff" fill-opacity=".9"/>
     <circle cx="927" cy="52" r="4" fill="#168fa3"/>
@@ -49,7 +49,7 @@
     <rect width="264" height="244" rx="18" fill="#fff" filter="url(#shadow)"/>
     <g transform="translate(20 17)" fill="none" stroke="#168fa3" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h12l7 7v17H7z M19 3v7h7 M12 15h9 M12 20h9"/></g>
     <text x="20" y="70" class="card-title"><tspan x="20" dy="0">Get an answer</tspan><tspan x="20" dy="23">from your guides</tspan></text>
-    <text x="20" y="117" class="body"><tspan x="20" dy="0">AnswerLoops finds relevant</tspan><tspan x="20" dy="22">articles and drafts a reply.</tspan></text>
+    <text x="20" y="117" class="body"><tspan x="20" dy="0">answerLoops finds relevant</tspan><tspan x="20" dy="22">articles and drafts a reply.</tspan></text>
     <rect x="18" y="151" width="228" height="74" rx="11" fill="#edf5f6"/>
     <g><text x="31" y="179" class="sample"><tspan x="31" dy="0">Workshop replay guide</tspan><tspan x="31" dy="22">Member resource library</tspan></text></g>
   </g>
