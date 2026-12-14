@@ -35,16 +35,27 @@ const LISTEN_HEARTBEAT_MS = 4 * 60 * 1000
 
 export async function GET(_request: NextRequest) {
   const session = await auth()
-  if (!session?.user) return new Response('Unauthorized', { status: 401 })
+  // A browser's EventSource treats any non-200 answer as final and stops
+  // trying, so a refused stream means live updates quietly stop for that tab.
+  // Each refusal is logged with its reason so that is visible from the server.
+  // The user key is left out because it can be an email address.
+  if (!session?.user) {
+    logger.debug('SSE stream refused', { module: MOD, reason: 'unauthenticated', status: 401 })
+    return new Response('Unauthorized', { status: 401 })
+  }
 
   const orgId = (session as { orgId?: number }).orgId ?? DEFAULT_ORG_ID
 
   const url = getDirectDatabaseUrl()
-  if (!url) return new Response('database not configured', { status: 503 })
+  if (!url) {
+    logger.warn('SSE stream refused', { module: MOD, orgId, reason: 'database not configured', status: 503 })
+    return new Response('database not configured', { status: 503 })
+  }
 
   const userKey = String(session.user.id ?? session.user.email ?? 'anonymous')
   const releaseSlot = acquireStreamSlot(userKey, orgId)
   if (!releaseSlot) {
+    logger.warn('SSE stream refused', { module: MOD, orgId, reason: 'too many open streams', status: 429 })
     return new Response('Too many open streams', { status: 429, headers: { 'Retry-After': '30' } })
   }
 

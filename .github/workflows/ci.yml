@@ -387,3 +387,17 @@ jobs:
             nextjs-e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - run: pnpm test:e2e
+
+      # Keep the traces and failure context from a failed run, so a failure that
+      # only shows up now and then can be read afterwards instead of re-run
+      # blind. Everything in them comes from this run's throwaway database and
+      # its per-run session secret (playwright.config.ts), so none of it works
+      # anywhere else.
+      - name: Upload e2e results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-results
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore

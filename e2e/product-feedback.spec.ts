@@ -35,6 +35,62 @@ test.beforeEach(async () => {
 
 const pill = (page: Page) => page.getByRole('button', { name: /open product feedback/i })
 
+// Every live assertion here depends on the dashboard's one EventSource, and a
+// stream that never connects fails all of them the same way, with nothing
+// saying why. So each test records what that stream did, from both ends: the
+// HTTP status of every /api/events/stream response, and in the page, whether an
+// EventSource was created at all, the page's visibility (lib/live-events.ts
+// opens no stream while the tab is hidden), and every stream event and error.
+// A failing test gets that record attached to its report.
+const streamStatuses = new WeakMap<Page, string[]>()
+
+async function liveStreamReport(page: Page): Promise<string> {
+  const statuses = streamStatuses.get(page) ?? []
+  let pageLog: unknown = 'page already closed'
+  try {
+    pageLog = await page.evaluate(() => (window as unknown as { liveStreamLog?: unknown }).liveStreamLog ?? 'no log')
+  } catch {
+    // Page gone: the server side still tells part of the story.
+  }
+  return [
+    `stream responses: ${statuses.length ? statuses.join(', ') : 'none'}`,
+    `page log: ${JSON.stringify(pageLog, null, 2)}`,
+  ].join('\n')
+}
+
+test.beforeEach(async ({ page }) => {
+  const statuses: string[] = []
+  streamStatuses.set(page, statuses)
+  page.on('response', (res) => {
+    if (res.url().includes('/api/events/stream')) statuses.push(`${res.status()} ${res.statusText()}`.trim())
+  })
+  await page.addInitScript(() => {
+    const log: { ms: number; what: string }[] = []
+    ;(window as unknown as { liveStreamLog: typeof log }).liveStreamLog = log
+    const started = performance.now()
+    const note = (what: string) => log.push({ ms: Math.round(performance.now() - started), what })
+    note(`loaded, visibility ${document.visibilityState}`)
+    document.addEventListener('visibilitychange', () => note(`visibility ${document.visibilityState}`))
+    const NativeEventSource = window.EventSource
+    window.EventSource = class extends NativeEventSource {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init)
+        note(`EventSource created for ${String(url)}`)
+        this.addEventListener('open', () => note('stream open'))
+        this.addEventListener('error', () => note(`stream error, readyState ${this.readyState}`))
+        for (const name of ['connected', 'feedback_changed', 'resync', 'cycle']) {
+          this.addEventListener(name, () => note(`event ${name}`))
+        }
+      }
+    }
+  })
+})
+
+test.afterEach(async ({ page }, testInfo) => {
+  if (testInfo.status === testInfo.expectedStatus) return
+  await testInfo.attach('live stream', { body: await liveStreamReport(page), contentType: 'text/plain' })
+})
+
 // The dashboard is listening once its own EventSource has received the
 // server's `connected` event, which the server sends only after its LISTEN is
 // registered. Watched through the DevTools protocol, so this is the widget's
@@ -42,12 +98,25 @@ const pill = (page: Page) => page.getByRole('button', { name: /open product feed
 // that mounts the widget; await it before any write the open dashboard is
 // expected to notice live. A fixed sleep here would pass on a fast machine
 // and prove nothing on a slow one.
+//
+// It gives up after CONNECT_TIMEOUT_MS with the stream report above, so a
+// stream that never connects fails here with the reason instead of running
+// out the whole test timeout with no message.
+const CONNECT_TIMEOUT_MS = 15_000
+
 async function liveConnected(page: Page): Promise<void> {
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Network.enable')
-  return new Promise<void>((resolve) => {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      void cdp.detach().catch(() => undefined)
+      void liveStreamReport(page).then((report) =>
+        reject(new Error(`The live stream sent no "connected" event within ${CONNECT_TIMEOUT_MS / 1000}s.\n${report}`))
+      )
+    }, CONNECT_TIMEOUT_MS)
     cdp.on('Network.eventSourceMessageReceived', (event) => {
       if (event.eventName !== 'connected') return
+      clearTimeout(timer)
       void cdp.detach().catch(() => undefined)
       resolve()
     })
