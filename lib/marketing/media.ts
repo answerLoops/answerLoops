@@ -58,11 +58,24 @@ const THREE_AM_DOCS_FILM: DemoVideoSource = {
   uploadDate: '2026-12-13',
 }
 
+// The cloud setup clicked through on real screens, for the cloud quickstart.
+const CLOUD_QUICKSTART_FILM: DemoVideoSource = {
+  src: `${MARKETING_MEDIA_ORIGIN}/video/cloud-quickstart.mp4`,
+  poster: `${MARKETING_MEDIA_ORIGIN}/video/cloud-quickstart-poster.png`,
+  description:
+    'The four setup steps appear: Workspace, Connect, Seed KB and Go live. A pointer adds answerLoops to a Discord server, ticks the #support channel and connects it, then pastes a Notion access token and connects the team wiki as the knowledge base. A member asks whether RoverKit runs on macOS, and a notification says the answer is ready to send at 92% confidence. Opening it shows the ticket with an AI draft answer written from the docs. The pointer clicks Approve and the answer is posted to Discord.',
+  playback: 'film',
+  name: 'Cloud quickstart: from sign-in to your first answer',
+  duration: 'PT45.4S',
+  uploadDate: '2026-12-13',
+}
+
 /** Demos by name, so MDX pages can embed one with <DemoVideo demo="..." />. */
 export const DEMO_VIDEOS = {
   'discord-draft': DISCORD_DRAFT_DEMO,
   'three-am': THREE_AM_FILM,
   'three-am-docs': THREE_AM_DOCS_FILM,
+  'cloud-quickstart': CLOUD_QUICKSTART_FILM,
 } satisfies Record<string, DemoVideoSource>
 
 export type DemoVideoName = keyof typeof DEMO_VIDEOS
