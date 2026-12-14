@@ -81,7 +81,7 @@ describe('answer loop overview', () => {
     render(<AnswerLoopOverview />)
 
     expect(
-      screen.getByRole('heading', { name: 'Every Interaction Makes Your Community Stronger' }),
+      screen.getByRole('heading', { name: 'Every interaction makes your community stronger' }),
     ).toBeVisible()
     for (const title of [
       'Ask in the community',
@@ -345,5 +345,23 @@ describe('answer loop overview', () => {
     )?.[1]
     expect(visibilityListener).toBeDefined()
     expect(removeDocument).toHaveBeenCalledWith('visibilitychange', visibilityListener)
+  })
+
+  // On a docs page the page's own heading names the section and the
+  // page lists the channels elsewhere, so both can be switched off.
+  it('drops its heading but stays named for screen readers when the title is off', () => {
+    render(<AnswerLoopOverview showTitle={false} />)
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+    expect(
+      screen.getByRole('figure', { name: 'Every interaction makes your community stronger' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Example' })).toBeInTheDocument()
+  })
+
+  it('leaves out the channel row when channels are off, and keeps the steps', () => {
+    render(<AnswerLoopOverview showChannels={false} />)
+    expect(screen.queryByRole('group', { name: 'Supported channels' })).toBeNull()
+    expect(document.getElementById('integrations')).toBeNull()
+    expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(4)
   })
 })

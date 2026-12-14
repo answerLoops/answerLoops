@@ -13,9 +13,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { SupportedChannels } from './supported-channels'
-//import { IntegrationIcon } from '@/components/marketing/integration-icon'
-//import { MARKETED_CHANNELS } from '@/lib/marketing/channels'
-//import Link from 'next/link'
+import './answer-loop-overview.css'
 
 const STEPS = [
   {
@@ -112,7 +110,23 @@ function ExampleLine({ example }: { example: Example }) {
   )
 }
 
-export function AnswerLoopOverview() {
+const TITLE = 'Every interaction makes your community stronger'
+
+interface AnswerLoopOverviewProps {
+  /**
+   * Show the diagram's own heading. Off on a docs page, where the page's
+   * heading above it already names the section and belongs in the table of
+   * contents. The figure is still named for screen readers.
+   */
+  showTitle?: boolean
+  /** Show the row of supported channels under the loop. */
+  showChannels?: boolean
+}
+
+export function AnswerLoopOverview({
+  showTitle = true,
+  showChannels = true,
+}: AnswerLoopOverviewProps = {}) {
   const [run, setRun] = useState(0)
   const [stage, setStage] = useState(FINAL_STAGE)
   const [paused, setPaused] = useState(true)
@@ -168,16 +182,19 @@ export function AnswerLoopOverview() {
 
   return (
     <figure
-      className="loop-overview"
-      aria-labelledby="loop-overview-title"
+      className="loop-overview not-prose"
+      aria-labelledby={showTitle ? 'loop-overview-title' : undefined}
+      aria-label={showTitle ? undefined : TITLE}
       data-stage={animated ? stage : undefined}
       data-run={run}
       data-playing={(animated && !paused) || undefined}
     >
-      <div className="loop-overview-head">
-        <h2 id="loop-overview-title" className="loop-overview-title">
-          Every Interaction Makes Your Community Stronger
-        </h2>
+      <div className="loop-overview-head" data-untitled={!showTitle || undefined}>
+        {showTitle && (
+          <h2 id="loop-overview-title" className="loop-overview-title">
+            {TITLE}
+          </h2>
+        )}
         <div className="loop-overview-controls">
           <div className="loop-run-picker" role="group" aria-label="Example">
             {RUNS.map((item, index) => (
@@ -249,16 +266,17 @@ export function AnswerLoopOverview() {
           Turn useful answers into guides for future questions
         </span>
       </div>
-      
-      <div
-        id="integrations"
-        className="loop-channels scroll-mt-20"
-        role="group"
-        aria-label="Supported channels"
-      >
-        <SupportedChannels variant="labels" />
-      </div>
 
+      {showChannels && (
+        <div
+          id="integrations"
+          className="loop-channels scroll-mt-20"
+          role="group"
+          aria-label="Supported channels"
+        >
+          <SupportedChannels variant="labels" />
+        </div>
+      )}
     </figure>
   )
 }
