@@ -1869,12 +1869,26 @@
   max-width: 64rem;
   margin: 0 auto;
 }
+/* From 1024px the headline column is a fixed 24rem and the film takes the
+   rest of the nav-width container, so the film is as large as it can be
+   while both columns stay aligned with the nav. On short windows the film is
+   also capped by the height left after the nav, the channel band and the
+   hero padding, so it never pushes the channel row below the fold. */
 @media (min-width: 1024px) {
   .marketing-home-grid.home-hero-stacked {
     grid-template-areas: 'copy overview';
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
     align-items: center;
     gap: 3rem;
+    /* The nav's content width (max-w-7xl less its 2rem side padding), so the
+       headline starts under the logo and the film ends under Start trial at
+       every desktop width, not only from 1344px where the two widths meet. */
+    width: min(100% - 4rem, 76rem);
+  }
+  .home-hero-video .demo-video {
+    max-width: none;
+    width: min(100%, calc((100svh - 21rem) * 16 / 9));
+    margin-inline: auto 0;
   }
   .home-hero-stacked .home-hero-copy {
     max-width: none;
