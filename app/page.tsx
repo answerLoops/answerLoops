@@ -150,54 +150,58 @@ export default function LandingPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdHtml(schema) }}
       />
-      <section className="marketing-home-hero">
-        <div className="marketing-container marketing-home-grid home-hero-stacked">
-          <div className="home-hero-copy">
-            <h1>
-              {HEADLINE_BEFORE}
-              <span className="home-heading-accent">{HEADLINE_ACCENT}</span>
-              {HEADLINE_AFTER}
-            </h1>
-            <p className="marketing-intro">
-              {HOME_INTRO}
-            </p>
-            <div className="marketing-actions">
-              <Link
-                href={START_HREF}
-                className="marketing-button marketing-button-hero"
-              >
-                Start your free trial
-                <ArrowRight size={18} strokeWidth={2.25} aria-hidden="true" />
-              </Link>
-            </div>
-            <p className="marketing-note">
-              Live in under 10 minutes. {TRIAL_CTA_NOTE}
-            </p>
-          </div>
-          <div className="home-hero-video">
-            <DemoVideo demo="three-am" autoplay />
-          </div>
-        </div>
-      </section>
-      {/* Right under the film, which shows Discord: every channel it works in,
-          each linking to its setup guide. */}
-      <section className="home-channels" aria-labelledby="home-channels-title">
-        <div className="marketing-container">
-          <h2 id="home-channels-title" className="home-channels-title">
-            {SUPPORTED_CHANNELS_LABEL}
-          </h2>
-          <ul id="integrations" className="marketing-channel-list scroll-mt-20">
-            {MARKETED_CHANNELS.map(({ name, href, color }) => (
-              <li key={href}>
-                <Link href={href}>
-                  <IntegrationIcon name={name} color={color} />
-                  <span>{name}</span>
+      {/* Hero and channel row together fill the first screen on desktop, so
+          the channel logos sit at the fold instead of the next section. */}
+      <div className="home-first-screen">
+        <section className="marketing-home-hero">
+          <div className="marketing-container marketing-home-grid home-hero-stacked">
+            <div className="home-hero-copy">
+              <h1>
+                {HEADLINE_BEFORE}
+                <span className="home-heading-accent">{HEADLINE_ACCENT}</span>
+                {HEADLINE_AFTER}
+              </h1>
+              <p className="marketing-intro">
+                {HOME_INTRO}
+              </p>
+              <div className="marketing-actions">
+                <Link
+                  href={START_HREF}
+                  className="marketing-button marketing-button-hero"
+                >
+                  Start your free trial
+                  <ArrowRight size={18} strokeWidth={2.25} aria-hidden="true" />
                 </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+              </div>
+              <p className="marketing-note">
+                Live in under 10 minutes. {TRIAL_CTA_NOTE}
+              </p>
+            </div>
+            <div className="home-hero-video">
+              <DemoVideo demo="three-am" autoplay />
+            </div>
+          </div>
+        </section>
+        {/* Right under the film, which shows Discord: every channel it works in,
+            each linking to its setup guide. */}
+        <section className="home-channels" aria-labelledby="home-channels-title">
+          <div className="marketing-container">
+            <h2 id="home-channels-title" className="home-channels-title">
+              {SUPPORTED_CHANNELS_LABEL}
+            </h2>
+            <ul id="integrations" className="marketing-channel-list scroll-mt-20">
+              {MARKETED_CHANNELS.map(({ name, href, color }) => (
+                <li key={href}>
+                  <Link href={href}>
+                    <IntegrationIcon name={name} color={color} />
+                    <span>{name}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      </div>
       <section id="website-chat" className="marketing-section scroll-mt-20">
         <div className="marketing-container chat-section">
           <div className="chat-section-copy">

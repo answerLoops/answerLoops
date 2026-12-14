@@ -1894,6 +1894,22 @@
     justify-content: flex-start;
   }
 }
+/* Desktop: the hero grows so it and the channel band together fill the first
+   screen under the sticky nav (82px). The next section starts below the fold
+   and the channel logos sit at its bottom edge. Shorter windows keep their
+   natural height, since the content is already taller than the screen. */
+@media (min-width: 1024px) {
+  .home-first-screen {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - 5.125rem);
+  }
+  .home-first-screen > .marketing-home-hero {
+    display: grid;
+    flex: 1 0 auto;
+    align-content: center;
+  }
+}
 /* The channel band under the hero: one quiet heading over the channel list. */
 .home-channels {
   padding: 2rem 0 2.5rem;
