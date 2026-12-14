@@ -154,4 +154,15 @@ describe('DemoVideo film', () => {
     expect(v.autoplay).toBe(false)
     expect(play).not.toHaveBeenCalled()
   })
+
+  it('plays the cloud quickstart as a film, from its own file', () => {
+    stubReducedMotion(false)
+    render(<DemoVideo demo="cloud-quickstart" />)
+    const v = screen.getByLabelText(DEMO_VIDEOS['cloud-quickstart'].description) as HTMLVideoElement
+    expect(v.getAttribute('src')).toBe(`${MARKETING_MEDIA_ORIGIN}/video/cloud-quickstart.mp4`)
+    expect(v.getAttribute('poster')).toBe(`${MARKETING_MEDIA_ORIGIN}/video/cloud-quickstart-poster.png`)
+    expect(v.controls).toBe(true)
+    expect(v.autoplay).toBe(false)
+    expect(play).not.toHaveBeenCalled()
+  })
 })
