@@ -95,9 +95,10 @@ describe('home page copy', () => {
 
   it('says the trial note once, under the hero button', () => {
     const { container } = render(<LandingPage />)
-    const notes = [...container.querySelectorAll('p')].filter((p) => p.textContent === TRIAL_CTA_NOTE)
+    const notes = [...container.querySelectorAll('p')].filter((p) => p.textContent?.includes(TRIAL_CTA_NOTE))
     expect(notes).toHaveLength(1)
     expect(notes[0].closest('.marketing-home-hero')).not.toBeNull()
+    expect(notes[0].textContent).toBe(`Live in under 10 minutes. ${TRIAL_CTA_NOTE}`)
     const midCta = container.querySelector('.mid-cta')?.textContent ?? ''
     expect(midCta).toContain('review the first drafts before anything is sent')
     expect(container.querySelector('.marketing-cta a[href]')).not.toBeNull()
@@ -113,6 +114,20 @@ describe('home page copy', () => {
 })
 
 describe('home page structured data facts', () => {
+  it('leads the hero with the trial, then the setup video, then the 3 AM film', () => {
+    const { container } = render(<LandingPage />)
+    const hero = container.querySelector('.marketing-home-hero')!
+    const buttons = [...hero.querySelectorAll('.marketing-actions a')]
+    expect(buttons.map((a) => a.textContent?.trim())).toEqual([
+      'Start your free trial',
+      'Watch the 45-second setup',
+    ])
+    expect(buttons[1].getAttribute('href')).toBe('/docs/quickstart-cloud')
+    const film = hero.querySelector('.home-hero-video video')
+    expect(film?.getAttribute('src')).toBe('https://media.answerloops.com/video/three-am.mp4')
+    expect(container.querySelector('.home-loop-section .loop-overview')).not.toBeNull()
+  })
+
   it('names the page with its visible headline, accenting the benefit', () => {
     const { container } = render(<LandingPage />)
     const page = nodeOfType(graphNodes(container), 'WebPage')
