@@ -33,7 +33,7 @@ const STREAM_MAX_AGE_MS = 15 * 60 * 1000
 // minutes instead of one.
 const LISTEN_HEARTBEAT_MS = 4 * 60 * 1000
 
-export async function GET(_request: NextRequest) {
+export async function GET(request: NextRequest) {
   const session = await auth()
   // A browser's EventSource treats any non-200 answer as final and stops
   // trying, so a refused stream means live updates quietly stop for that tab.
@@ -50,6 +50,15 @@ export async function GET(_request: NextRequest) {
   if (!url) {
     logger.warn('SSE stream refused', { module: MOD, orgId, reason: 'database not configured', status: 503 })
     return new Response('database not configured', { status: 503 })
+  }
+
+  // The browser can leave while auth() is still running: a redirect or a quick
+  // navigation away from the page. The response is then already closed when it
+  // is handed back, so Next never pipes the stream and never calls cancel()
+  // below. Opening a LISTEN now would hold a stream slot and a Postgres
+  // connection for nobody until the 15-minute recycle.
+  if (request.signal.aborted) {
+    return new Response(null, { status: 499 })
   }
 
   const userKey = String(session.user.id ?? session.user.email ?? 'anonymous')
@@ -203,6 +212,19 @@ export async function GET(_request: NextRequest) {
       releaseSlot()
     },
   })
+
+  // The same disconnect can land after this point and before Next starts
+  // piping, when it again skips cancel(). The request's signal fires on every
+  // disconnect, so it ends the stream whichever way the browser left. close()
+  // is idempotent, so a cancel() that does arrive as well changes nothing.
+  request.signal.addEventListener(
+    'abort',
+    () => {
+      teardown()
+      releaseSlot()
+    },
+    { once: true }
+  )
 
   return new Response(stream, {
     headers: {
