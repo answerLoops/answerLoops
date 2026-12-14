@@ -76,13 +76,13 @@ When your articles don’t cover a question, AI Chat can ask for an email so you
 
 ## Get started
 
-**Start on the hosted app**
-
-[Start a free trial](https://answerloops.com/login?plan=standard&interval=monthly&utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started&ref=readme) and be live in under 10 minutes: connect your community, add your knowledge base, and go live. Every feature is free for 14 days with no card, there's nothing to install, and AI usage is included, so you don't need a model-provider key.
-
 [![The cloud quickstart video: sign in, connect Discord, connect Notion and approve your first drafted answer](https://media.answerloops.com/video/cloud-quickstart-poster.png)](https://answerloops.com/docs/quickstart-cloud?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started-video)
 
 _Get up and running in minutes, check out the [Cloud quickstart](https://answerloops.com/docs/quickstart-cloud?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started)._
+
+**Start on the hosted app**
+
+[Start a free trial](https://answerloops.com/login?plan=standard&interval=monthly&utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started&ref=readme) and be live in under 10 minutes: connect your community, add your knowledge base, and go live. Every feature is free for 14 days with no card, there's nothing to install, and AI usage is included, so you don't need a model-provider key.
 
 <a id="self-host"></a>
 
