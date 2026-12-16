@@ -5,7 +5,7 @@ description: "Can an AI support bot run on a local model? We ran answerLoops on 
 overview: "Yes, an AI support bot can run on a local model, within limits. We ran answerLoops on a 3-billion-parameter open model on a 16 GB laptop, connected to a real Discourse forum. It triaged a question, found the right article and drafted an answer, but the laptop ran out of memory before the final approve-and-post step. Here are the setup, timings, five bugs and hardware advice."
 author: Nathan Tarbert
 datePublished: "2026-11-13"
-dateModified: "2026-12-12"
+dateModified: "2026-12-15"
 category: Guides
 coverImage: /blog/run-an-ai-support-bot-on-a-local-model/opengraph-image
 coverImageAlt: Bars showing model sizes from 3 billion to 70 billion parameters against a 16 GB laptop's memory.
@@ -156,7 +156,7 @@ Read these as "a busy 16 GB laptop", not as a benchmark. Docker's virtual machin
 
 ## Which models can you run?
 
-Anything that speaks the OpenAI API works: Docker Model Runner, Ollama, LM Studio, vLLM, or a proxy in front of a hosted model. Docker's public catalog alone lists 136 models today. These are real download sizes from its registry, for the 4-bit builds:
+Anything that speaks the OpenAI API works: Docker Model Runner, Ollama, LM Studio, vLLM, or a proxy in front of a hosted model. Docker's public catalog alone lists 156 models today. These are real download sizes from its registry, for the 4-bit builds:
 
 | Model | Size | What it is good for |
 | --- | --- | --- |
