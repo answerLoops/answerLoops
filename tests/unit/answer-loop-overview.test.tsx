@@ -85,13 +85,13 @@ describe('answer loop overview', () => {
     ).toBeVisible()
     for (const title of [
       'Ask in the community',
-      'Get an answer from your guides',
-      'See the sources',
-      'Get help and move forward',
+      'Draft from your docs',
+      'Check the draft',
+      'Reply or hand off',
     ]) {
       expect(screen.getByRole('heading', { name: title })).toBeVisible()
     }
-    expect(screen.getByText('Turn useful answers into guides for future questions')).toBeVisible()
+    expect(screen.getByText('Save good answers to the knowledge base for next time')).toBeVisible()
     // Channels are shown as labels, not links, so the hero's only actions are
     // the trial button and the example picker.
     for (const { name } of MARKETED_CHANNELS) {

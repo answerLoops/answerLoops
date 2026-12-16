@@ -12,6 +12,9 @@
   --loop-navy: #082e50;
   --loop-link: #315e81;
   color-scheme: light;
+  /* Layout follows the diagram's own width, not the screen's: in the docs
+     column a wide screen still leaves too little room for four cards. */
+  container: loop-overview / inline-size;
   position: relative;
   min-width: 0;
   margin: 0;
@@ -154,15 +157,16 @@
 }
 .loop-example-sources {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .loop-example-sources li {
-  padding: 1px 8px;
-  border-radius: 999px;
+  padding: 2px 8px;
+  border-radius: 6px;
   background: #e1f0f2;
   color: var(--loop-link);
   font-size: 0.875rem;
@@ -360,31 +364,59 @@
   }
 }
 
-/* Narrow screens: cards stack, arrows point down, and the return arrow
-   becomes a plain label under the reply card. */
-@media (max-width: 899px) {
+/* Narrow diagram (the docs column, tablets, phones): each step becomes a
+   row, icon on the left, the step in the middle and its example on the
+   right. Arrows point down between rows and the return arrow becomes a
+   plain label under the reply. */
+@container loop-overview (max-width: 899px) {
   .loop-steps {
     grid-template-columns: minmax(0, 1fr);
-    max-width: 28rem;
-    margin-inline: auto;
+    gap: 1.5rem;
   }
+  .loop-step {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 15rem);
+    grid-template-areas: 'icon text example';
+    column-gap: 1rem;
+    align-items: center;
+    padding: 1rem 1.2rem;
+  }
+  .loop-step > svg {
+    grid-area: icon;
+    align-self: start;
+  }
+  .loop-step-text {
+    grid-area: text;
+  }
+  .loop-step h3 {
+    margin-top: 0;
+  }
+  .loop-example {
+    grid-area: example;
+    min-height: 0;
+    margin-top: 0;
+  }
+  .loop-step[data-state='active'] {
+    transform: none;
+  }
+  /* Down arrow under the icon column. */
   .loop-step:not(:last-child)::after {
     top: auto;
     right: auto;
-    left: 50%;
+    left: calc(1.2rem + 13px);
     bottom: calc(var(--loop-gap) / -2 - 8px);
     width: 2px;
     height: 16px;
-    transform: translateX(-50%);
+    transform: none;
     background:
       linear-gradient(var(--loop-teal), var(--loop-teal)) top / 2px 10px no-repeat;
   }
   .loop-step:not(:last-child)::before {
     top: auto;
     right: auto;
-    left: 50%;
+    left: calc(1.2rem + 9px);
     bottom: calc(var(--loop-gap) / -2 - 8px);
-    transform: translateX(-50%);
+    transform: none;
     border: 5px solid transparent;
     border-top: 7px solid var(--loop-teal);
     border-bottom-width: 0;
@@ -394,7 +426,7 @@
   }
   .loop-return {
     height: auto;
-    margin: 1.1rem 0 1.75rem;
+    margin: 1.1rem 0 0.25rem;
     text-align: center;
   }
   .loop-return::before,
@@ -411,9 +443,19 @@
     flex-shrink: 0;
   }
 }
+/* Narrowest: the example drops under the step's text. */
+@container loop-overview (max-width: 559px) {
+  .loop-step {
+    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-areas:
+      'icon text'
+      'icon example';
+    row-gap: 0.7rem;
+  }
+}
 @keyframes loop-nudge-down {
   50% {
-    transform: translate(-50%, 3px);
+    transform: translateY(3px);
   }
 }
 @media (max-width: 767px) {

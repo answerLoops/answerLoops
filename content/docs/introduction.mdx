@@ -19,18 +19,13 @@ answerLoops gives community members and website visitors answers from one worksp
 
 It works with developer, art, crypto, course, membership, and general-interest communities. Add [AI Chat](/docs/product/ai-chat) to a website or documentation site that supports custom JavaScript. AI Chat answers visitors using published articles from the same knowledge base.
 
-## Watch a question get answered
-
-A member asks in a Discord help channel at 3 AM. This film follows that question from the moment it's posted to the answer in the thread, and what your team sees in the morning.
+## How questions get answered
 
 <DemoVideo demo="three-am-docs" />
 
-[Read the step-by-step walkthrough](/blog/answering-community-questions-at-3am) for what happens at each stage and which settings control it.
+When someone asks in a connected channel, answerLoops drafts a reply from your knowledge base, and a second AI checks the draft against the sources it used. If [Automatic Deflections](/docs/product/ai-deflection) is on for that channel and the check clears your confidence threshold, answerLoops posts the answer in the thread on your behalf, at any hour. Otherwise the draft waits on the ticket for your team to approve, edit, or replace. Either way, the ticket keeps the question, the reply, and the score, so your team can see what was answered while they were away.
 
-<Screenshot
-  shot="ticket-detail"
-  caption="An auto-answered ticket: the original question, the drafted reply, and the reviewer's confidence score."
-/>
+[Read the step-by-step walkthrough](/blog/answering-community-questions-at-3am) for what happens at each stage and which settings control it.
 
 ## How it works
 
@@ -44,7 +39,12 @@ Pick an example to see what each step produces, including what happens when your
 4. **Send or review manually.** Automatic replies must be enabled and meet the configured confidence threshold. Other drafts remain available to your team.
 5. **Maintain knowledge.** Promote useful resolved answers and update articles as your product changes.
 
-To see these steps applied to a real question, follow [one overnight question from ticket to answer](/blog/answering-community-questions-at-3am).
+Every question becomes a ticket your team can open. This one was answered automatically, and the ticket keeps the original message, the reply that was sent, and the confidence score behind it.
+
+<Screenshot
+  shot="ticket-detail"
+  caption="An auto-answered ticket: the original question, the drafted reply, and the reviewer's confidence score."
+/>
 
 <Callout type="warn" title="Confidence is not correctness">
   A confidence score is an AI assessment, not a guarantee that an answer is correct. Test representative questions before enabling automatic replies.
