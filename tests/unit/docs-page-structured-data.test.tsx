@@ -150,3 +150,35 @@ describe('docs page titles', () => {
     expect(docsLayoutMetadata.title).toEqual({ template: '%s | answerLoops Docs', default: 'answerLoops docs' })
   })
 })
+
+describe('docs page videos', () => {
+  it('emits one VideoObject per listed film, in order, linked from the page node', async () => {
+    const { graph, find } = await render('/docs/introduction', { videos: ['three-am-docs', 'one-knowledge-base'] })
+    const videos = graph.filter((node) => node['@type'] === 'VideoObject')
+    expect(videos.map((node) => node['@id'])).toEqual([
+      'https://answerloops.com/docs/introduction#video-1',
+      'https://answerloops.com/docs/introduction#video-2',
+    ])
+    expect(find('WebPage')!.video).toEqual(videos.map((node) => ({ '@id': node['@id'] })))
+    const film = videos[1]
+    expect(film).toMatchObject({
+      name: 'One knowledge base for every channel',
+      contentUrl: 'https://media.answerloops.com/video/one-knowledge-base.mp4',
+      thumbnailUrl: 'https://media.answerloops.com/video/one-knowledge-base-poster.png',
+      uploadDate: '2026-12-16',
+      isPartOf: { '@id': 'https://answerloops.com/docs/introduction#webpage' },
+    })
+    expect(film.duration).toMatch(/^PT\d+(\.\d+)?S$/)
+    expect(String(film.description).length).toBeGreaterThan(50)
+  })
+
+  it('emits no VideoObject and no video link on a page without films', async () => {
+    const { graph, find } = await render('/docs/integrations/slack')
+    expect(graph.some((node) => node['@type'] === 'VideoObject')).toBe(false)
+    expect(find('WebPage')!.video).toBeUndefined()
+  })
+
+  it('fails loudly on a film name that is not registered', async () => {
+    await expect(render('/docs/introduction', { videos: ['no-such-film'] })).rejects.toThrow(/Unknown demo video "no-such-film"/)
+  })
+})

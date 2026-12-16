@@ -3,7 +3,11 @@ title: Knowledge Base
 metaTitle: Build the knowledge base your AI support answers from
 description: Add web pages, files, GitHub repos, Notion pages and written answers to the answerLoops knowledge base, review unanswered questions, and keep answers accurate.
 icon: BookText
+videos:
+  - one-knowledge-base
 faq:
+  - question: Does each channel need its own knowledge base?
+    answer: No. Every channel in a workspace answers from the same knowledge base, including Discord, Slack, GitHub, email and AI Chat on your website. An answer your team saves from a resolved ticket in one channel is used for drafts in all of them.
   - question: What content can I add to the answerLoops knowledge base?
     answer: You can import a web page or a whole site, upload a file, sync a GitHub repository or a Notion workspace, write an answer by hand, or promote a resolved ticket.
   - question: How soon can the AI use a new article?
@@ -34,6 +38,14 @@ Open **Knowledge Base** from the **Improve** group in the sidebar. The page has 
 <Callout type="info">
   The Sources, Knowledge coverage and Canary questions tabs are available on every plan. The Review queue, Flagged answers and Knowledge gaps need the Pro plan or above. Self-hosted deployments have every feature unlocked.
 </Callout>
+
+## One knowledge base for every channel
+
+Your workspace has one knowledge base, and every connected channel answers from it. An answer your team gives in Discord can be saved from the resolved ticket with **Promote to KB**, and from then on the same question in Slack, a GitHub issue, or AI Chat on your website gets a draft written from it.
+
+<DemoVideo demo="one-knowledge-base" />
+
+The knowledge base also keeps up with your docs. A connected GitHub repository syncs on every push, and with **Auto-sync** on it is checked every hour for new commits, so a missed push is still picked up. A Notion workspace re-syncs every 5, 10 or 30 days. The GitHub and Notion tabs under [Add content](#add-content) cover each setting.
 
 ## How it fits together
 

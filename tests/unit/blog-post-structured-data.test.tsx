@@ -93,11 +93,15 @@ describe('blog post video structured data', () => {
     expect(video.description.length).toBeGreaterThan(0)
   })
 
-  it('adds no VideoObject for a post without a film or with an unknown one', async () => {
-    for (const video of [undefined, 'no-such-film']) {
-      const { graph } = await render(undefined, video)
-      expect(graph.some((node: { '@type': string }) => node['@type'] === 'VideoObject')).toBe(false)
-    }
+  it('adds no VideoObject for a post without a film', async () => {
+    const { graph } = await render(undefined, undefined)
+    expect(graph.some((node: { '@type': string }) => node['@type'] === 'VideoObject')).toBe(false)
+  })
+
+  // A misspelled film name would otherwise drop the video from the post's
+  // structured data and the sitemap without anyone noticing.
+  it('fails loudly on a film name that is not registered', async () => {
+    await expect(render(undefined, 'no-such-film')).rejects.toThrow(/Unknown demo video "no-such-film"/)
   })
 })
 

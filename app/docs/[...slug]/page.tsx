@@ -6,6 +6,7 @@ import { DocsPage, DocsBody, DocsDescription, DocsTitle } from 'fumadocs-ui/page
 import { docsSource } from '@/lib/docs/source'
 import { getMDXComponents } from '@/mdx-components'
 import { PageSchema } from '@/components/marketing/page-schema'
+import { demoVideosByName } from '@/lib/marketing/media'
 
 const FALLBACK_DESCRIPTION = 'Setup and product guides for answerLoops community support.'
 const FAQ_HEADING_ID = 'common-questions'
@@ -51,6 +52,7 @@ export default async function DocPage({
         path={page.url}
         breadcrumbs={sectionCrumbs(page.url)}
         faq={faq}
+        videos={demoVideosByName(page.data.videos)}
         article
       />
       <DocsTitle>{page.data.title}</DocsTitle>
