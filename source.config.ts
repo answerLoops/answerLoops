@@ -22,6 +22,11 @@ export const docs = defineDocs({
       faq: z
         .array(z.object({ question: z.string().min(1), answer: z.string().min(1) }))
         .optional(),
+      // Names of the films from lib/marketing/media.ts that the page embeds
+      // with <DemoVideo>, in page order. Each becomes a VideoObject in the
+      // page's JSON-LD and a video entry in the sitemap. A test checks this
+      // list against the page's <DemoVideo> tags so the two never drift.
+      videos: z.array(z.string()).optional(),
     }),
   },
 })
