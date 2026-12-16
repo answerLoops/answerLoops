@@ -56,7 +56,9 @@ export default async function DocPage({
         article
       />
       <DocsTitle>{page.data.title}</DocsTitle>
-      <DocsDescription>{page.data.description}</DocsDescription>
+      {/* The page column already spaces its children, so the summary's own
+          default bottom margin would double the gap above the body. */}
+      <DocsDescription className="mb-2">{page.data.description}</DocsDescription>
       <DocsBody>
         <MDXContent components={getMDXComponents()} />
         {faq.length > 0 && (
