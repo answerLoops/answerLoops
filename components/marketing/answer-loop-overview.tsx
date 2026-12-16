@@ -23,18 +23,18 @@ const STEPS = [
   },
   {
     icon: FileText,
-    title: 'Get an answer from your guides',
-    body: 'AnswerLoops finds the relevant articles and drafts a reply.',
+    title: 'Draft from your docs',
+    body: 'answerLoops finds the closest articles and drafts a reply that cites them.',
   },
   {
     icon: ShieldCheck,
-    title: 'See the sources',
-    body: 'A second AI checks that the reply matches its sources.',
+    title: 'Check the draft',
+    body: 'A second AI checks the reply against its sources and scores its confidence.',
   },
   {
     icon: Send,
-    title: 'Get help and move forward',
-    body: 'Members get a reply where they asked. Your team can take over when more help is needed.',
+    title: 'Reply or hand off',
+    body: 'Confident replies post where the member asked. Anything else goes to your team.',
   },
 ]
 
@@ -241,8 +241,10 @@ export function AnswerLoopOverview({
             data-state={stepState(index)}
           >
             <Icon size={28} strokeWidth={1.8} aria-hidden="true" />
-            <h3>{title}</h3>
-            <p>{body}</p>
+            <div className="loop-step-text">
+              <h3>{title}</h3>
+              <p>{body}</p>
+            </div>
             <div
               className="loop-example"
               data-tone={
@@ -263,7 +265,7 @@ export function AnswerLoopOverview({
       >
         <span>
           <RotateCcw size={13} aria-hidden="true" />
-          Turn useful answers into guides for future questions
+          Save good answers to the knowledge base for next time
         </span>
       </div>
 
