@@ -1,0 +1,129 @@
+---
+title: "One knowledge base for Discord, Slack, GitHub and your site"
+subtitle: One answer, given once in Discord, followed as the same question turns up in Slack, on GitHub and on your website
+description: How one shared knowledge base answers the same question in Discord, Slack, GitHub and on your website, and keeps up as your docs change.
+overview: "To give one answer everywhere your community asks, connect every channel to a single knowledge base. In answerLoops, a team member resolves a question once, an owner or admin promotes the ticket to the knowledge base, and from then on Slack, GitHub and AI Chat on your website draft replies from that same article. Connected GitHub docs sync on every push and are checked hourly with Auto-sync on, so answers follow your docs as they change."
+author: Nathan Tarbert
+datePublished: "2026-12-16"
+category: Guides
+coverImage: /blog/one-knowledge-base-for-every-channel/opengraph-image
+coverImageAlt: One saved answer in a knowledge base, used to answer the same question in Discord, Slack, GitHub and a website chat.
+video: one-knowledge-base
+tags:
+  - knowledge-base
+  - community-platforms
+  - chat-integration
+  - multi-channel
+faq:
+  - question: Does each community channel need its own knowledge base?
+    answer: No. In answerLoops every channel in a workspace answers from the same knowledge base, including Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat and AI Chat on your website. An answer saved once is used for drafts in all of them.
+  - question: How do I reuse a Discord answer in Slack and on GitHub?
+    answer: Resolve the question in Discord as usual. The question becomes a ticket in answerLoops, and once it's resolved an owner or admin clicks Promote to KB on the ticket. The question and answer are saved as a knowledge-base article, and the next time the question comes up in Slack or a GitHub issue, the draft is written from that article.
+  - question: Why didn't my website chat know an answer my team gave in Discord?
+    answer: AI Chat on your website answers from published knowledge-base articles only, never from past tickets, because tickets are written for one person and can contain account details. Promote the resolved ticket to the knowledge base and AI Chat can use the answer for the next visitor who asks.
+  - question: Will answerLoops post the same answer automatically in every channel?
+    answer: Only where you allow it. Automatic Deflections is off by default for every newly connected channel and GitHub repository, so drafts wait for your team to approve, edit or dismiss. Turn it on per channel, and only answers that clear that channel's confidence threshold, 0.8 by default, post on their own.
+  - question: How does the knowledge base stay up to date when my docs change?
+    answer: Connect your docs from GitHub. A connected repository syncs on every push to its default branch, and with Auto-sync on, answerLoops also checks it every hour for new commits, so a missed push is still picked up. A connected Notion workspace re-syncs every 5, 10 or 30 days.
+  - question: Do imported web pages update automatically?
+    answer: No. An imported page stays as it was when it was imported, and running the same import again only adds pages it hasn't seen. If your docs change often, connect the repository or Notion workspace they live in, so changes are synced for you.
+  - question: How long does it take to set up answerLoops?
+    answer: On answerLoops Cloud, most teams are live in under 10 minutes. Sign in with Google or GitHub to start the 14-day trial, connect a channel, add your docs, and review your first draft. No card, server or AI provider key is needed.
+  - question: Can I connect Discord, Slack and GitHub to the same workspace?
+    answer: Yes. Connect Discord, Slack, GitHub and any other supported channel to the same workspace. Questions from all of them arrive in one ticket queue, drafts are written from one knowledge base, and the same review step checks every draft before anything is sent.
+---
+
+Most communities don't live in one place. People ask in your Discord server, your partners ask in a shared Slack channel, developers open GitHub issues, and visitors type into the chat on your docs site. It's often the same handful of questions, asked four different ways, in four different places.
+
+<DemoVideo demo="one-knowledge-base" />
+
+The film above follows one of those questions. The company is a made-up one called RoverKit that makes robot kits, but every step is what answerLoops actually does: one answer, given once, reused everywhere the question shows up next. This post walks through each scene in more detail.
+
+## The problem: four channels, four answers
+
+When every channel is its own island, the same question gets answered from scratch each time. Someone on your team explains a fix in Discord on Monday. On Wednesday a partner asks the same thing in Slack and a different person answers it slightly differently. On Friday it turns up as a GitHub issue and sits for two days. Your website chat, meanwhile, has never heard of the fix at all.
+
+The answer existed the whole time. It just lived in a Discord thread nobody else could see.
+
+answerLoops fixes this with [one knowledge base per workspace](/docs/product/knowledge-base#one-knowledge-base-for-every-channel), shared by every channel you connect. An answer your team writes down once becomes the answer everywhere.
+
+## Scene 1: a question in Discord, answered by your team
+
+A RoverKit customer posts in `#rover-help`: *updated the firmware and now my lidar distances all read 0?*
+
+Because `#rover-help` is a [connected Discord channel](/docs/integrations/discord), the message becomes a ticket in answerLoops the moment it's posted. This is a new problem, so there's nothing in the knowledge base yet, and the AI's draft isn't confident enough to send. The question waits for a person.
+
+Maya from the RoverKit team picks it up. She knows the firmware update resets the sensor calibration, so she replies in the thread: go to Settings, then Sensors, then Calibrate, and restart the scan. The customer writes back a few minutes later to say it worked, and the ticket is resolved.
+
+That's a good answer. The trouble is it only lives in one thread.
+
+## Scene 2: save the answer to your knowledge base
+
+On the resolved ticket, the **Knowledge Base** panel offers **Promote to KB**. One click, by an owner or admin, saves the question and Maya's answer as a knowledge-base article. The panel changes to **In knowledge base** and links to the new article, and the article keeps a note of the ticket it came from.
+
+Before you promote, it's worth a quick read. A reply written for one person sometimes includes their name or account details, and the article is going to be read by everyone. The [tickets docs](/docs/product/tickets) cover what the panel shows, and we wrote a longer guide on [turning support answers into reusable knowledge](/blog/turn-support-answers-into-reusable-knowledge) if you want to go further, including how to write answers by hand and spot gaps.
+
+From this point on, the fix isn't Maya's answer anymore. It's RoverKit's answer.
+
+## Scene 3: the same question in Slack
+
+That afternoon, an engineer at one of RoverKit's partners asks in a shared Slack channel: *lidar shows zeros since this morning's update, anyone seen this?*
+
+Different words, different person, different platform. The question arrives from the [connected Slack channel](/docs/integrations/slack) as a new ticket, and answerLoops searches the knowledge base by meaning, not exact words. It finds the article Maya's answer became and drafts a reply from it.
+
+A second AI checks the draft against that article and scores how well it's supported. In the film, the team approves the draft and it's posted in the Slack thread. That's the default: **Automatic Deflections** is off for every newly connected channel, so even a confident draft waits for someone on your team to approve, edit or dismiss it. Nobody had to remember Monday's thread or retype the fix. They read the draft, checked its source, and clicked Approve.
+
+## Scene 4: the same question as a GitHub issue
+
+The next morning someone opens an issue on the `roverkit/firmware` repository: *Lidar distances are 0 after upgrading the firmware.*
+
+With [GitHub connected](/docs/integrations/github), new issues and discussions become tickets too. The draft comes from the same article, and this time the RoverKit team has turned Automatic Deflections on for that repository. The draft clears the confidence threshold, so answerLoops posts the fix as a comment on the issue, with no one stepping in.
+
+GitHub has a couple of rules of its own. Issues opened by people with write access to the repository, such as maintainers and collaborators, are skipped, since they don't need answering. And an answer that uses code from your connected repositories always waits for your team to approve it, even with Automatic Deflections on. This answer came from a knowledge-base article, so it could post.
+
+## Scene 5: the same question on your website
+
+Later that day, a visitor on RoverKit's docs site opens the chat bubble in the corner and types: *my lidar says 0 cm for everything*.
+
+This is [AI Chat](/docs/product/ai-chat), the answerLoops chat widget for websites and docs sites. It answers from the same knowledge base, with one important difference: it only uses **published knowledge-base articles**, never past tickets. Tickets are written for one person and can carry their details, and a website visitor is anonymous.
+
+That's why the promote step in scene 2 matters so much. Without it, the website chat would never have seen Maya's answer. With it, the visitor gets the calibration steps straight away, without creating an account or waiting for anyone.
+
+## One answer, four channels
+
+Here's where the one answer went, and what decided whether it posted on its own:
+
+| Channel | Where the question came from | What happened |
+|---|---|---|
+| Discord | A thread in `#rover-help` | Answered by the team, then promoted to the knowledge base |
+| Slack | A shared partner channel | Drafted from the article, approved by the team |
+| GitHub | A new issue on the firmware repo | Drafted from the article, posted automatically |
+| Website | AI Chat on the docs site | Answered from the published article |
+
+The same holds for every channel answerLoops connects to: Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat and AI Chat on your website. You get [one ticket queue for every channel](/blog/managing-every-community-platform-from-one-place), with one knowledge base and one review step behind it.
+
+## Scene 6: your docs change, the knowledge base keeps up
+
+Saved answers aren't the only thing in the knowledge base. Most teams also bring in the docs they already have: a GitHub repository, a Notion workspace, or pages imported from their docs site. In the film, RoverKit's knowledge base has all three side by side.
+
+Docs change, and an answer drafted from an old page is a wrong answer. So answerLoops keeps connected sources in step:
+
+- **GitHub repositories** sync on every push to the default branch. With **Auto-sync** on, answerLoops also checks every hour whether the branch has new commits, so a push that was missed is still picked up within the hour.
+- **Notion workspaces** re-sync on a schedule you choose: every 5, 10 or 30 days. Our post on [syncing a Notion knowledge base](/blog/notion-knowledge-base-sync) covers setup.
+- **Imported web pages** stay as they were when you imported them. Importing the same site again adds new pages, but doesn't refresh the ones you already have. If your docs change often, connect the repository or workspace they live in instead.
+
+The [Add content section of the knowledge base docs](/docs/product/knowledge-base#add-content) walks through each source and its settings.
+
+## Approving answers before they post
+
+Nothing in this story posts on its own unless you say so. Automatic Deflections is off for every newly connected channel and repository, so on day one every draft waits on your dashboard. Most teams watch a few weeks of drafts, compare the scores with their own judgment, and then turn it on channel by channel, often starting with the busiest one. The [automatic replies docs](/docs/product/ai-deflection) cover the confidence threshold and every setting involved.
+
+## Go live in under 10 minutes
+
+You don't need to wire all of this up at once. On answerLoops Cloud, most teams are live in under 10 minutes: sign in with Google or GitHub, connect the channel where your community asks the most, add your docs, and review your first draft. The [Cloud quickstart](/docs/quickstart-cloud) walks through each step, and the 14-day trial needs no card, no server and no AI provider key.
+
+<TrialCta title="Give your community one answer, everywhere">
+  Connect a channel and your docs, and see your first draft in under 10 minutes.
+</TrialCta>
+
+Start with one channel and one saved answer. Then connect the next channel, and watch that answer show up there too.

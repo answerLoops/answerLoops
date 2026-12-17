@@ -47,6 +47,7 @@ const COVERS = [
   ['managing-every-community-platform-from-one-place', 'Every channel,', 'one inbox'],
   ['turn-support-answers-into-reusable-knowledge', 'Answer it', 'keep it'],
   ['answering-community-questions-at-3am', 'Answered', 'at 3:01 AM'],
+  ['one-knowledge-base-for-every-channel', 'Answer once,', 'reuse it'],
 ] as const
 
 const INTEGRATION_COVERS = [

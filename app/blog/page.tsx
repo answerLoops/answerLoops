@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import Image from 'next/image'
 import { notFound } from 'next/navigation'
-import { MarketingPage, PageHero } from '@/components/marketing/layout'
+import { MarketingPage } from '@/components/marketing/layout'
 import { PageSchema } from '@/components/marketing/page-schema'
 import { NewsletterForm } from '@/components/marketing/newsletter-form'
 import { getBlogPosts, formatPostDate } from '@/lib/blog/posts'
@@ -69,10 +69,10 @@ export default function BlogIndexPage() {
       />
       {/* blogJsonLd is built from the blog's own post front matter, never user input; jsonLdHtml escapes `<` so the payload can't break out of the script tag. */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(blogJsonLd) }} />
-      <PageHero title={`The ${NAME}: better support for growing communities`} compact>
-        <p>{DESCRIPTION}</p>
-      </PageHero>
       <section className="marketing-section marketing-post-top">
+        {/* The header already makes it plain this is the blog, so the title is
+            kept for search engines and screen readers rather than shown. */}
+        <h1 className="sr-only">The {NAME}: better support for growing communities</h1>
         {featuredPost && (
           <div className="marketing-container">
             <article className="marketing-post-featured">

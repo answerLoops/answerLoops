@@ -353,7 +353,9 @@
   --post-top-space: clamp(1.5rem, 3vw, 2.5rem);
   padding-top: var(--post-top-space);
 }
-.marketing-site .marketing-hero-compact + .marketing-post-top {
+/* The blog index has no visible hero, so its first row starts right under
+   the header and takes the same space above it as below. */
+.marketing-site .marketing-post-top {
   padding-top: var(--post-top-space);
 }
 /* The plans section and the comparison section that follows each carry the

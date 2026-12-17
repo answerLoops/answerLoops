@@ -3,7 +3,7 @@ import { getBlogPost } from '@/lib/blog/posts'
 import { INTEGRATION_MARKS } from '@/lib/blog/covers/marks'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { BLOG_COVER_SIZE, CircleSupportCover, DiscordSupportCover, DiscourseApiCover, DiscourseSupportCover, LocalModelCover, DualAgentReviewCover, EmailSupportCover, GitHubSupportCover, GoogleChatSupportCover, McpSupportCover, NotionKnowledgeCover, SlackSupportCover, TelegramSupportCover, MultiplatformSupportCover, SupportAnswersKnowledgeCover, ThreeAmCover } from '@/lib/blog/cover-art'
+import { BLOG_COVER_SIZE, CircleSupportCover, DiscordSupportCover, DiscourseApiCover, DiscourseSupportCover, LocalModelCover, DualAgentReviewCover, EmailSupportCover, GitHubSupportCover, GoogleChatSupportCover, McpSupportCover, NotionKnowledgeCover, SlackSupportCover, TelegramSupportCover, MultiplatformSupportCover, SupportAnswersKnowledgeCover, ThreeAmCover, OneKnowledgeBaseCover } from '@/lib/blog/cover-art'
 
 const COVER_ART = new Map([
   ['dual-agent-review', DualAgentReviewCover],
@@ -22,6 +22,7 @@ const COVER_ART = new Map([
   ['managing-every-community-platform-from-one-place', MultiplatformSupportCover],
   ['turn-support-answers-into-reusable-knowledge', SupportAnswersKnowledgeCover],
   ['answering-community-questions-at-3am', ThreeAmCover],
+  ['one-knowledge-base-for-every-channel', OneKnowledgeBaseCover],
 ])
 
 // Auto-generated cover art: a post only needs a `coverImage` in its
