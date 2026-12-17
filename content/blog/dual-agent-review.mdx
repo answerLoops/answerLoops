@@ -7,6 +7,10 @@ author: Nathan Tarbert
 datePublished: "2026-09-29"
 dateModified: "2026-12-12"
 category: Thought Leadership
+docs:
+  - /docs/product/ai-deflection
+  - /docs/product/tickets
+  - /docs/product/knowledge-gaps
 coverImage: /blog/dual-agent-review/opengraph-image
 coverImageAlt: One AI drafts an answer from your knowledge. A second AI checks it against the sources.
 tags:
@@ -21,7 +25,7 @@ We built answerLoops around a different assumption: a draft and a review are two
 
 ## What actually happens to a question
 
-Every question that reaches answerLoops — through Discord, Slack, Discourse, Circle, GitHub, Telegram, email, the website widget, or an agent calling the MCP server directly — goes through the same pipeline:
+Every question that reaches answerLoops — through Discord, Slack, Discourse, Circle, GitHub, Telegram, email, the website widget, or an agent calling [the MCP server](/blog/mcp-server-for-support) directly — goes through the same pipeline:
 
 1. The question arrives and gets triaged.
 2. answerLoops retrieves the documentation, past resolutions, and connected source material relevant to that specific question.
@@ -49,6 +53,6 @@ The review agent's job is narrower and more mechanical: does the retrieved evide
 
 Automatic Replies is off by default for every newly connected channel — a high-confidence draft still requires your team's approval until you turn that setting on. That's deliberate: the value of dual-agent review is that it gives you something worth trusting incrementally, not something you're asked to trust blindly on day one. Watch a batch of drafts, see how the review agent's confidence scores line up with your own judgment on the same questions, and only then decide whether — and for which channels — to turn Automatic Replies on.
 
-The questions the review agent isn't confident about don't disappear; they land in your ticket queue, which is usually a smaller, more interesting set of problems than "answer the same three questions again" — the things your knowledge base genuinely doesn't cover yet, or where getting it wrong actually matters.
+The questions the review agent isn't confident about don't disappear; they land in your [ticket queue](/docs/product/tickets), which is usually a smaller, more interesting set of problems than "answer the same three questions again" — the things your [knowledge base genuinely doesn't cover yet](/docs/product/knowledge-gaps), or where getting it wrong actually matters.
 
 [See how the drafting and review pipeline works end to end](/agentic-support) · [Configure answer review and confidence thresholds](/docs/product/ai-deflection)

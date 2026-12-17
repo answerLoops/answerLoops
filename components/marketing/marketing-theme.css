@@ -231,6 +231,20 @@
 .marketing-site .marketing-post-table tbody tr:last-child td { border-bottom: 0; }
 .marketing-site .marketing-post-table td:first-child { font-weight: 600; color: var(--marketing-navy); }
 .marketing-site .marketing-faq details[open] { border-bottom-color: #8fafba; }
+/* Cross-links into the docs: a "Set it up" box under the overview and an
+   "In the docs" list after the article (lib/blog/crosslinks.ts). */
+.marketing-site .marketing-post-setup { display: grid; gap: 0.35rem; margin: -1rem 0 2rem; padding: 1rem 1.25rem; border: 1px solid var(--marketing-border); border-radius: 12px; background: var(--marketing-aqua); }
+.marketing-site .marketing-post-setup-label { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--marketing-muted); }
+.marketing-site .marketing-post-setup a { font-size: 1.1rem; font-weight: 600; color: var(--marketing-navy); text-decoration: none; overflow-wrap: anywhere; }
+.marketing-site .marketing-post-setup a:hover { text-decoration: underline; }
+.marketing-site .marketing-post-setup p { margin: 0; color: var(--marketing-muted); font-size: 0.9375rem; }
+.marketing-site .marketing-post-docs { margin-top: 2.5rem; }
+.marketing-site .marketing-post-docs h2 { margin: 0 0 1rem; font-size: 1.5rem; }
+.marketing-site .marketing-post-docs ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 1rem; list-style: none; margin: 0; padding: 0; }
+.marketing-site .marketing-post-docs li { border: 1px solid var(--marketing-border); border-left: 3px solid var(--marketing-accent); border-radius: 0 12px 12px 0; padding: 1rem 1.25rem; }
+.marketing-site .marketing-post-docs li a { font-weight: 600; color: var(--marketing-navy); text-decoration: none; overflow-wrap: anywhere; }
+.marketing-site .marketing-post-docs li a:hover { text-decoration: underline; }
+.marketing-site .marketing-post-docs li p { margin: 0.4rem 0 0; color: var(--marketing-muted); font-size: 0.9375rem; }
 .marketing-site .marketing-related-posts h2 { margin: 0 0 1rem; font-size: 1.5rem; }
 .marketing-site .marketing-related-posts ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.25rem; list-style: none; margin: 0; padding: 0; }
 .marketing-site .marketing-related-posts li { border: 1px solid var(--marketing-border); border-radius: 12px; padding: 1.25rem; }

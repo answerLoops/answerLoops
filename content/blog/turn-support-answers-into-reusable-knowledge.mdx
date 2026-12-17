@@ -7,6 +7,12 @@ author: Nathan Tarbert
 datePublished: "2026-10-20"
 dateModified: "2026-12-12"
 category: Thought Leadership
+docs:
+  - /docs/product/knowledge-base
+  - /docs/product/knowledge-gaps
+  - /docs/product/ai-chat
+  - /docs/integrations/notion
+  - /docs/integrations/github
 coverImage: /blog/turn-support-answers-into-reusable-knowledge/opengraph-image
 coverImageAlt: A support reply is saved as a knowledge-base article and then found by a customer's search.
 tags:
@@ -70,16 +76,16 @@ saving what the team learns for future questions.
 ![Ticket and website chat workflows in answerLoops](/blog/turn-support-answers-into-reusable-knowledge/chat-workflows.png)
 
 answerLoops is an open-source AI support tool that brings questions from
-Discord, Slack, GitHub, Telegram, and other connected channels into one
-dashboard. It uses your knowledge base to help prepare answers.
+Discord, Slack, GitHub, Telegram, and other connected channels into
+[one dashboard](/blog/managing-every-community-platform-from-one-place). It uses your knowledge base to help prepare answers.
 
 For knowledge-based replies in the ticket pipeline, a Mastra agent generates a
-draft and a separate agent scores its confidence and whether it fully answers
+draft and a [separate agent](/blog/dual-agent-review) scores its confidence and whether it fully answers
 the question. Automatic replies are off by default. When enabled, answers that
 meet the configured criteria can be sent automatically; other drafts remain
 available for human review.
 
-There's also an embeddable website chat widget built with CopilotKit and
+There's also an embeddable [website chat widget](/docs/product/ai-chat) built with CopilotKit and
 connected to a Mastra support agent. Visitors can ask questions directly, with
 published knowledge-base articles supplied as reference material.
 
@@ -128,11 +134,11 @@ You can also populate the knowledge base from existing content:
 
 - **Documentation URLs:** import a page or crawl a documentation site.
 - **Files:** upload PDF, DOCX, Markdown, text, or CSV files.
-- **GitHub:** sync Markdown and MDX files, with optional syncs when changes
+- **[GitHub](/docs/integrations/github):** sync Markdown and MDX files, with optional syncs when changes
   are pushed to the default branch.
-- **Notion:** connect pages and databases your team wants to use.
+- **[Notion](/docs/integrations/notion):** connect pages and databases your team wants to use.
 
-Notion content imports unpublished. Your team can inspect it before making it
+[Notion content imports unpublished](/blog/notion-knowledge-base-sync). Your team can inspect it before making it
 available for customer-facing answers, and that publishing choice is preserved
 across syncs.
 
@@ -186,7 +192,7 @@ work from and a place to review the answer before publishing it.
 
 ![The review queue and Knowledge Gaps provide separate paths to adding published articles](/blog/turn-support-answers-into-reusable-knowledge/review-queue-and-gaps.png)
 
-The **Knowledge gaps** tab on the Knowledge Base page provides another view of where support needs
+The [**Knowledge gaps**](/docs/product/knowledge-gaps) tab on the Knowledge Base page provides another view of where support needs
 attention.
 
 It surfaces tickets with low-confidence answers, tickets that need a person,

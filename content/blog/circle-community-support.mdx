@@ -7,6 +7,10 @@ author: Nathan Tarbert
 datePublished: "2026-08-10"
 dateModified: "2026-12-12"
 category: Integrations
+docs:
+  - /docs/integrations/circle
+  - /docs/product/knowledge-base
+  - /docs/product/knowledge-gaps
 coverImage: /blog/circle-community-support/opengraph-image
 coverImageAlt: A member asks a question in Circle and receives an answer grounded in the community's knowledge base.
 tags:
@@ -24,11 +28,11 @@ Circle doesn't have native webhook subscriptions the way some platforms do, so t
 
 You also generate an Admin V2 API token from **Settings → Developers → Tokens**. answerLoops uses it to post replies as comments. Workflow payloads also sometimes arrive thin, with a post ID but not the full text, so answerLoops calls Circle's API with that token to fetch the complete post when it needs to.
 
-From there you pick which spaces to watch (or leave it blank to cover the whole community), and every new post or comment in those spaces runs through triage, retrieval against your knowledge base, and a confidence check before anything gets drafted.
+From there you pick which spaces to watch (or leave it blank to cover the whole community), and every new post or comment in those spaces runs through triage, retrieval against your [knowledge base](/docs/product/knowledge-base), and a confidence check before anything gets drafted.
 
 ## What actually happens to a new post
 
-A member posts a question. answerLoops pulls the full content if the webhook payload didn't include it, checks it against what your community actually has documented, and produces a draft. A separate AI reviews the draft and scores it. The draft then waits on the ticket in your queue. Someone on your team reads it, edits it if needed, and clicks **Approve**. answerLoops posts the answer as a comment on the member's post. If the score falls below your threshold, 0.8 by default, the draft is flagged as low-confidence so your team gives it a closer look first.
+A member posts a question. answerLoops pulls the full content if the webhook payload didn't include it, checks it against what your community actually has documented, and produces a draft. A [separate AI reviews the draft](/blog/dual-agent-review) and scores it. The draft then waits on the ticket in your queue. Someone on your team reads it, edits it if needed, and clicks **Approve**. answerLoops posts the answer as a comment on the member's post. If the score falls below your threshold, 0.8 by default, the draft is flagged as low-confidence so your team gives it a closer look first.
 
 Replies go out as the member you choose, a "Support" account for example, or as the admin who created the API token. Comments from your own team can be kept on the ticket for context, so the conversation reads in full without each one turning into a ticket.
 
@@ -42,6 +46,6 @@ Once the approved drafts have earned that trust, turn Automatic Replies on, and 
 
 ## The actual payoff
 
-The questions that repeat — where's the replay of last week's call, how do I cancel, what's included in this tier — stop needing someone to write them from scratch every time they come up. Those arrive with the answer already drafted, and what needs real thought is the smaller set of things your knowledge base doesn't cover yet, which is a much better use of a creator's or a community manager's actual time than typing the same three answers on a loop.
+The questions that repeat — where's the replay of last week's call, how do I cancel, what's included in this tier — stop needing someone to write them from scratch every time they come up. Those arrive with the answer already drafted, and what needs real thought is the smaller set of [things your knowledge base doesn't cover yet](/docs/product/knowledge-gaps), which is a much better use of a creator's or a community manager's actual time than typing the same three answers on a loop.
 
 [See the Circle integration setup](/docs/integrations/circle)

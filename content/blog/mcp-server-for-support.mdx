@@ -7,6 +7,10 @@ author: Nathan Tarbert
 datePublished: "2026-09-23"
 dateModified: "2026-12-12"
 category: Integrations
+docs:
+  - /docs/integrations/mcp
+  - /docs/integrations/agent-api
+  - /docs/product/knowledge-base
 coverImage: /blog/mcp-server-for-support/opengraph-image
 coverImageAlt: An agent connects to your support knowledge, tickets, and answers through MCP.
 tags:
@@ -21,7 +25,7 @@ A chat widget is reactive: it sits on your website until a visitor opens it and 
 
 ## The six tools, and what they're actually for
 
-answerLoops' MCP server exposes six tools at a single endpoint (`POST /api/mcp`, Streamable HTTP, JSON-RPC 2.0), each requiring a scope on the API key that calls it:
+answerLoops' MCP server exposes six tools at a single endpoint (`POST /api/mcp`, Streamable HTTP, JSON-RPC 2.0), each requiring a [scope on the API key](/docs/integrations/agent-api#scopes) that calls it:
 
 ```json
 { "name": "search_kb", "arguments": { "query": "how do I reset my API key", "limit": 5 } }
@@ -41,7 +45,7 @@ answerLoops' MCP server exposes six tools at a single endpoint (`POST /api/mcp`,
 
 `generate_answer` is the one that looks the most like "just answer this," and it's the one worth being most precise about: it returns `{ answer, confidence, answered_fully, high_confidence, category }`, and that confidence number comes from the same [dual-agent review](/docs/product/ai-deflection#why-there-are-two-ai-steps) step every channel uses — a separate check against the retrieved sources, not the drafting model grading itself. An agent calling this tool doesn't get a shortcut around that check; it gets the same standard a Discord reply has to clear.
 
-`get_canaries`, `get_faq` and `get_tickets` round out the set. `get_canaries` returns each canary question and its latest result, so an agent can confirm a docs change landed; the other two give read access to the latest FAQ digest and the ticket queue, filterable by status, priority, or category, useful for an agent that needs situational awareness before it acts rather than just an answer to one question.
+`get_canaries`, `get_faq` and `get_tickets` round out the set. `get_canaries` returns each [canary question](/docs/product/knowledge-base#canary-questions) and its latest result, so an agent can confirm a docs change landed; the other two give read access to the latest FAQ digest and the ticket queue, filterable by status, priority, or category, useful for an agent that needs situational awareness before it acts rather than just an answer to one question.
 
 ## What still requires a human
 

@@ -7,6 +7,10 @@ author: Nathan Tarbert
 datePublished: "2026-09-05"
 dateModified: "2026-12-12"
 category: Integrations
+docs:
+  - /docs/integrations/slack
+  - /docs/product/ai-deflection
+  - /docs/product/csat
 coverImage: /blog/slack-no-admin-approval/opengraph-image
 coverImageAlt: A Slack channel question receives a setup guide from the team knowledge base.
 tags:
@@ -64,7 +68,7 @@ token is enough.
 ## What connecting actually gets you
 
 Every message in a watched channel becomes a ticket. If the AI's
-confidence clears your threshold (0.8 by default) and Automatic
+confidence clears your [threshold](/docs/product/ai-deflection#confidence-threshold) (0.8 by default) and Automatic
 Replies is on, the bot replies in the channel. If it's off — which
 it is for every workspace by default — the answer sits as a draft on
 the dashboard for someone to approve, edit, or dismiss, and nothing is
@@ -72,7 +76,7 @@ posted in Slack until they do. That's deliberate: you get to watch
 a run of drafts before the bot's answers go out on their own.
 
 Feedback comes back through reactions. A 👍 or 👎 on a bot reply counts
-as a vote; a 1️⃣ through 5️⃣ on the CSAT prompt records a rating. Nothing
+as a vote; a 1️⃣ through 5️⃣ on the [CSAT prompt](/docs/product/csat) records a rating. Nothing
 else is read — an emoji on the original question does nothing, only a
 reaction on the message answerLoops actually posted counts.
 

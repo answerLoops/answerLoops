@@ -39,6 +39,8 @@ vi.mock('fumadocs-ui/layouts/docs', () => ({ DocsLayout: () => null }))
 vi.mock('@/components/logo', () => ({ LogoMark: () => null }))
 vi.mock('next/script', () => ({ default: () => null }))
 vi.mock('@/mdx-components', () => ({ getMDXComponents: () => ({}) }))
+// Blog cross-links are covered in blog-docs-crosslinks-render.test.tsx.
+vi.mock('@/lib/blog/crosslinks', () => ({ getPostsForDocsPage: () => ({ primary: [], all: [] }) }))
 vi.mock('fumadocs-ui/page', () => ({
   DocsPage: ({ children, toc }: { children: ReactNode; toc: { url: string }[] }) => (
     <main data-toc={toc.map((item) => item.url).join(' ')}>{children}</main>
