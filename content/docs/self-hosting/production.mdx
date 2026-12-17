@@ -139,6 +139,8 @@ Every six hours the bot also permanently deletes workspaces whose 30-day deletio
 
 The bot also checks knowledge-base sources hourly when **Auto-sync** is on. For a GitHub docs repository it compares the latest commit on the branch with the last synced and last checked commits and queues a sync whenever the head moves, or as a fallback once the saved day interval has passed. For a Notion workspace it queues a sync when the chosen interval has passed. This needs the bot running with `BOT_SECRET` set, like the other background jobs; without it, sources sync only on a push or **Sync now**.
 
+After an upgrade that adds the knowledge-base list sort time, the bot fills it in once for articles that already exist. It works in batches of 5,000 articles until none are left, then stops. If a pass fails, it tries again after a minute. Until it finishes, older articles can appear last in the "newest first" list. This also needs the bot running.
+
 The bot reaches the app at `BOT_TARGET_URL` (default `http://localhost:3000`) and sends `BOT_SECRET` with its requests. Use the same `BOT_SECRET` value on both services. If the two are not on the same Docker network or host, set `BOT_TARGET_URL` to the app's address as the bot sees it. In the bundled compose files, the bot uses `http://app:3000`.
 
 The sync itself runs inside the app's `POST /api/kb/sync-jobs/run` route, which keeps working after it responds. Deploy the app on a runtime without a short per-request time limit. The standard `pnpm start` Node server is fine; a serverless function platform may cut a large sync off.
@@ -151,6 +153,26 @@ curl https://app.yourdomain.com/api/health
 ```
 
 The endpoint runs a trivial query against the database, so a failure can mean the database is unreachable and not just that the app is down. The Docker image checks it every 30 seconds for the app container. The bot has no web port, so its health check is turned off in the compose files. Watch its logs instead.
+
+## Keep the search index in shape
+
+Knowledge-base search runs on an index over every stored article. After you delete a very large part of your knowledge base, rebuild the index so it shrinks and stays fast. Run this against your database:
+
+```sql
+REINDEX INDEX CONCURRENTLY idx_kb_articles_embedding_hv;
+```
+
+`CONCURRENTLY` rebuilds the index without blocking searches or writes while it runs.
+
+### Before you upgrade a very large knowledge base
+
+An upgrade that adds this index builds it over every stored article when the app starts. Migrations run with a 10-minute limit on each statement, and the files that build indexes over every article raise it to two hours for themselves. On a very large knowledge base give the build the memory it needs to finish quickly:
+
+1. Take a database backup (see [Upgrading](/docs/self-hosting/upgrading#upgrade) for `pg_dump`).
+2. Raise `maintenance_work_mem` on the database to 512MB or more, for example with `ALTER SYSTEM SET maintenance_work_mem = '512MB';` followed by `SELECT pg_reload_conf();`, or through your managed provider's parameter settings.
+3. Start the new version and let the app apply its migrations.
+
+Once the upgrade finishes, you can return `maintenance_work_mem` to its previous value.
 
 ## Alternative: Railway or another platform
 
