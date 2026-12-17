@@ -159,3 +159,13 @@ describe('schema.ts matches the migrations', () => {
     expect(cfg.columns).toHaveLength(2)
   })
 })
+
+describe('schema.ts source_doc_id', () => {
+  it('kb_articles.source_doc_id is a nullable text column, matching migration 0118', () => {
+    const col = getTableConfig(kbArticles).columns.find((c) => c.name === 'source_doc_id')
+    expect(col).toBeDefined()
+    expect(col!.getSQLType()).toBe('text')
+    expect(col!.notNull).toBe(false)
+    expect(col!.hasDefault).toBe(false)
+  })
+})
