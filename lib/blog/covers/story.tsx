@@ -55,3 +55,66 @@ export function ThreeAmCover({ logoSrc }: { logoSrc: string }) {
     </PopFrame>
   )
 }
+
+/* One knowledge base: one saved answer, reused in four channels */
+export function OneKnowledgeBaseCover({ logoSrc }: { logoSrc: string }) {
+  const green = '#22c55e'
+  const channels = [
+    { name: 'Discord', color: '#5865f2' },
+    { name: 'Slack', color: '#4a154b' },
+    { name: 'GitHub', color: '#24292f' },
+    { name: 'Website', color: pop.navy },
+  ]
+  return (
+    <PopFrame
+      logoSrc={logoSrc}
+      accent={green}
+      glow={pop.orange}
+      ring={pop.teal}
+      tag="ONE KNOWLEDGE BASE"
+      headline={[{ text: 'Answer once,' }, { text: 'reuse it', highlight: true }, { text: 'everywhere' }]}
+      headlineSize={72}
+      highlightText={pop.navy}
+    >
+      {/* the saved answer */}
+      <PopCard left={670} top={70} width={460} rotate={-2} padding="18px 24px">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', fontSize: 22, fontWeight: 700, color: pop.navy, background: pop.line, padding: '4px 14px', borderRadius: 10 }}>Knowledge base</div>
+          <div style={muted}>saved</div>
+        </div>
+        <div style={{ display: 'flex', marginTop: 14, fontSize: 30, fontWeight: 700, letterSpacing: -1, lineHeight: 1.15 }}>Lidar reads 0 after a firmware update</div>
+        <Line w={380} mt={16} />
+        <Line w={300} mt={10} />
+      </PopCard>
+
+      {/* the channels that reuse it */}
+      <div style={{ position: 'absolute', left: 680, top: 330, width: 450, display: 'flex', flexWrap: 'wrap' }}>
+        {channels.map((channel, index) => (
+          <div
+            key={channel.name}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              width: 210,
+              marginRight: index % 2 === 0 ? 24 : 0,
+              marginBottom: 20,
+              padding: '14px 18px',
+              borderRadius: 18,
+              background: pop.white,
+              color: pop.ink,
+              boxShadow: '0 10px 0 rgba(6,31,56,0.28)',
+              transform: `rotate(${index % 2 === 0 ? -1.5 : 1.5}deg)`,
+            }}
+          >
+            <div style={{ display: 'flex', width: 18, height: 18, borderRadius: 9, background: channel.color, marginRight: 12 }} />
+            <div style={{ display: 'flex', fontSize: 24, fontWeight: 700 }}>{channel.name}</div>
+          </div>
+        ))}
+      </div>
+
+      <PopSticker color={pop.yellow} textColor={pop.navy} rotate={-8} style={{ position: 'absolute', left: 990, top: 24 }}>
+        SAME ANSWER
+      </PopSticker>
+    </PopFrame>
+  )
+}
