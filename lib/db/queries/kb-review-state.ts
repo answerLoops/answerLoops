@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { getDb } from '../drizzle'
+import { forgetArticleReviewStateCounts } from './kb-list-counts-cache'
 import { kbArticles } from '../schema'
 import { recordArticleEvent } from './kb-events'
 import { contentHash } from '@/lib/kb/revision'
@@ -52,7 +53,7 @@ async function transition(
   },
   set: (tx: Tx) => Promise<Partial<typeof kbArticles.$inferInsert> | 'invalid_replacement'>
 ): Promise<ReviewStateChangeResult> {
-  return getDb().transaction(async (tx) => {
+  const result: ReviewStateChangeResult = await getDb().transaction(async (tx) => {
     const article = await lockArticle(tx, input.articleId, input.orgId)
     if (!article) return { ok: false, reason: 'not_found' }
     if (!input.from.includes(article.reviewState as ArticleReviewState)) return { ok: false, reason: 'wrong_state' }
@@ -74,6 +75,8 @@ async function transition(
     })
     return { ok: true }
   })
+  if (result.ok) forgetArticleReviewStateCounts(input.orgId)
+  return result
 }
 
 /** Asks the team to take another look. The article keeps answering customers. */

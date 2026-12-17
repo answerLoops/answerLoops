@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   // Existing articles the duplicate lookup returns for the question.
   candidates: [] as { id: number; question: string; answer: string }[],
   inserted: [] as unknown[],
+  forModes: [] as string[],
 }))
 
 function makeTx() {
@@ -18,9 +19,20 @@ function makeTx() {
       const isCount = !h.order.includes('count')
       return {
         from: () => ({
-          where: async () => {
-            h.order.push(isCount ? 'count' : 'duplicate-lookup')
-            return isCount ? [{ n: h.count }] : h.candidates
+          where: () => {
+            const read = async () => {
+              h.order.push(isCount ? 'count' : 'duplicate-lookup')
+              return isCount ? [{ n: h.count }] : h.candidates
+            }
+            return {
+              // Awaited directly: the duplicate lookup and the unlocked headroom read.
+              then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => read().then(res, rej),
+              // The cap check reads the counter row FOR UPDATE.
+              for: async (mode: string) => {
+                h.forModes.push(mode)
+                return read()
+              },
+            }
           },
         }),
       }
@@ -41,13 +53,14 @@ vi.mock('@/lib/db/drizzle', () => ({
   getDb: () => ({ transaction: async (fn: (tx: unknown) => unknown) => fn(makeTx()) }),
 }))
 
-import { ArticleCapReachedError, assertWithinArticleCap, createArticleFromSourceWithinCap } from '@/lib/db/queries/kb-article-cap'
+import { ArticleCapReachedError, articleHeadroom, assertWithinArticleCap, createArticleFromSourceWithinCap } from '@/lib/db/queries/kb-article-cap'
 
 const input = { question: 'q', answer: 'a', embedding: [0.1, 0.2], model: 'm', sourceId: 5 }
 
 beforeEach(() => {
   h.order.length = 0
   h.inserted.length = 0
+  h.forModes.length = 0
   h.count = 0
   h.candidates = []
 })
@@ -124,6 +137,23 @@ describe('assertWithinArticleCap', () => {
     await expect(assertWithinArticleCap(makeTx() as never, 3, 4)).resolves.toBeUndefined()
   })
 
+  it('reads the counter row with FOR UPDATE after the lock', async () => {
+    h.count = 5
+    await assertWithinArticleCap(makeTx() as never, 3, 2000)
+    expect(h.forModes).toEqual(['update'])
+    expect(h.order).toEqual(['lock', 'count'])
+  })
+
+  it('counts the number being added against the cap', async () => {
+    h.count = 8
+    await expect(assertWithinArticleCap(makeTx() as never, 3, 10, 3)).rejects.toBeInstanceOf(ArticleCapReachedError)
+    await expect(assertWithinArticleCap(makeTx() as never, 3, 10, 2)).resolves.toBeUndefined()
+  })
+
+  it.each([0, -1, 1.5])('rejects adding = %s', async (adding) => {
+    await expect(assertWithinArticleCap(makeTx() as never, 3, 10, adding)).rejects.toBeInstanceOf(RangeError)
+  })
+
   it('names the error so callers can recognise it', () => {
     const err = new ArticleCapReachedError()
     expect(err).toBeInstanceOf(Error)
@@ -144,5 +174,19 @@ describe('createArticleFromSourceWithinCap error handling', () => {
     const { createArticleFromSourceWithinCap: create } = await import('@/lib/db/queries/kb-article-cap')
     await expect(create(input, 3, 2000)).rejects.toBe(boom)
     vi.doUnmock('@/lib/db/drizzle')
+  })
+})
+
+describe('articleHeadroom', () => {
+  it.each([[8, 2], [10, 0], [12, 0]])('with %i articles under a cap of 10 there is room for %i', async (n, room) => {
+    h.count = n
+    await expect(articleHeadroom(makeTx() as never, 3, 10)).resolves.toBe(room)
+  })
+
+  it('takes no lock and does not lock the counter row', async () => {
+    h.count = 8
+    await articleHeadroom(makeTx() as never, 3, 10)
+    expect(h.order).toEqual(['count'])
+    expect(h.forModes).toEqual([])
   })
 })

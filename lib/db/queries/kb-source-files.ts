@@ -1,5 +1,7 @@
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { getDb } from '../drizzle'
+import { forgetArticleReviewStateCounts } from './kb-list-counts-cache'
+import { lockArticleCounter } from './kb-article-cap'
 import { kbArticles, kbSourceFiles, kbSources } from '../schema'
 import { recordArticleEvent } from './kb-events'
 import { flagResolutionsNearChunks, type Tx } from './kb-sources'
@@ -82,7 +84,10 @@ export async function replaceFileSections(input: {
   flag: FlagOptions | null
   guard?: WriteGuard
 }): Promise<{ fileId: number; flagged: number }> {
-  return getDb().transaction(async (tx) => {
+  const result = await getDb().transaction(async (tx) => {
+    // Adds and removes articles, so the workspace's article lock comes first,
+    // in the same order as every other article write (see lockArticleCounter).
+    await lockArticleCounter(tx, input.orgId)
     await input.guard?.(tx)
     // The source must be this workspace's, and is held so a concurrent swap
     // can't delete it under the write.
@@ -161,6 +166,8 @@ export async function replaceFileSections(input: {
     }
     return { fileId: file.id, flagged }
   })
+  forgetArticleReviewStateCounts(input.orgId)
+  return result
 }
 
 /**
@@ -169,7 +176,9 @@ export async function replaceFileSections(input: {
  * isn't in this workspace.
  */
 export async function removeSourceFile(input: { orgId: number; fileId: number; flag: FlagOptions | null; guard?: WriteGuard }): Promise<number> {
-  return getDb().transaction(async (tx) => {
+  const removed = await getDb().transaction(async (tx) => {
+    // Removes articles, so the workspace's article lock comes first.
+    await lockArticleCounter(tx, input.orgId)
     await input.guard?.(tx)
     const owned = await tx
       .select({ id: kbSourceFiles.id })
@@ -193,4 +202,6 @@ export async function removeSourceFile(input: { orgId: number; fileId: number; f
     await tx.delete(kbSourceFiles).where(and(eq(kbSourceFiles.id, input.fileId), eq(kbSourceFiles.orgId, input.orgId)))
     return sections.length
   })
+  if (removed > 0) forgetArticleReviewStateCounts(input.orgId)
+  return removed
 }

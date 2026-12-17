@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { drizzle } from 'drizzle-orm/pg-proxy'
-import { getTableColumns } from 'drizzle-orm'
+import { eq, getTableColumns } from 'drizzle-orm'
 import { kbArticles } from '@/lib/db/schema'
 import { contentHash } from '@/lib/kb/revision'
 
 /**
- * Article verification (lib/db/queries/kb.ts verifyArticle and listArticles),
+ * Article verification (lib/db/queries/kb.ts verifyArticle and the article list select),
  * driven through drizzle's pg-proxy driver so the compiled statements are real.
  * Pins what a verification records, that it is locked to the text the verifier
  * saw, that it is scoped to the workspace, and that nothing that rewrites an
@@ -51,6 +51,14 @@ const articleRow = (over: Record<string, unknown> = {}): unknown[] =>
             ? 1
             : 'x'
   )
+
+const EMBEDDING_COLUMNS = ['embedding', 'embedding_vec', 'embedding_next', 'embedding_vec_next']
+
+/** An article row as the list select returns it: every column but the embeddings. */
+const listArticleRow = (over: Record<string, unknown> = {}): unknown[] => {
+  const full = articleRow({ sort_at: null, ...over })
+  return full.filter((_, i) => !EMBEDDING_COLUMNS.includes(cols[i].name))
+}
 
 const verbs = () => calls.map((c) => c.sql.split(' ').slice(0, 3).join(' '))
 const eventInserts = () => calls.filter((c) => c.sql.startsWith('insert into "kb_article_events"'))
@@ -185,9 +193,15 @@ describe('verifyArticle', () => {
   })
 })
 
-describe('listArticles verification', () => {
+describe('article list verification', () => {
+  // The list select for one workspace, mapped the way the dashboard reads it.
+  async function listWorkspaceArticles(orgId: number) {
+    const { listedArticlesQuery, toListedArticle } = await import('@/lib/db/queries/kb')
+    const rows = await listedArticlesQuery(orgId).where(eq(kbArticles.orgId, orgId))
+    return rows.map(toListedArticle)
+  }
   const listRow = (over: Record<string, unknown>, ticketNumber: number | null, name: string | null, email: string | null) => [
-    ...articleRow(over),
+    ...listArticleRow(over),
     ticketNumber,
     name,
     email,
@@ -200,8 +214,7 @@ describe('listArticles verification', () => {
       listRow({ id: 2, question: 'q', answer: 'a', verified_at: '2026-10-01T00:00:00.000Z', verified_by: 12, verified_content_hash: hash, verification_note: 'v2.4' }, null, 'Dana', 'dana@example.com'),
       listRow({ id: 3, question: 'q', answer: 'a edited', verified_at: '2026-10-01T00:00:00.000Z', verified_by: 12, verified_content_hash: hash }, null, 'Dana', null),
     ]
-    const { listArticles } = await import('@/lib/db/queries/kb')
-    const out = await listArticles(false, 3)
+    const out = await listWorkspaceArticles(3)
     expect(out.map((a) => [a.id, a.verification?.status])).toEqual([
       [1, 'never'],
       [2, 'verified'],
@@ -217,15 +230,13 @@ describe('listArticles verification', () => {
       listRow({ id: 2, ...base, verified_by: 13 }, null, null, 'sam@example.com'),
       listRow({ id: 3, ...base, verified_by: null }, null, null, null),
     ]
-    const { listArticles } = await import('@/lib/db/queries/kb')
-    const out = await listArticles(false, 3)
+    const out = await listWorkspaceArticles(3)
     expect(out.map((a) => a.verification?.verified_by_name)).toEqual(['Dana', 'sam@example.com', null])
   })
 
   it("joins the verifier's name from users and scopes the list to the workspace", async () => {
     respond = () => []
-    const { listArticles } = await import('@/lib/db/queries/kb')
-    await listArticles(true, 3)
+    await listWorkspaceArticles(3)
     expect(calls[0].sql).toContain('left join "users"')
     expect(calls[0].sql).toContain('"kb_articles"."verified_by"')
     expect(calls[0].params).toContain(3)

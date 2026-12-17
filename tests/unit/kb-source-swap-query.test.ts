@@ -4,14 +4,22 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 // Postgres) and checks which statements it emits.
 
 type Call = { sql: string; params: unknown[] }
-const { calls, responses } = vi.hoisted(() => ({
+const { calls, lockCalls, responses } = vi.hoisted(() => ({
   calls: [] as Call[],
+  // The article lock statements, with how many other statements ran before each.
+  lockCalls: [] as Array<Call & { at: number }>,
   responses: [] as Array<Array<Record<string, unknown>>>,
 }))
 
 vi.mock('@/lib/db/drizzle', async () => {
   const { drizzle } = await import('drizzle-orm/pg-proxy')
   const db = drizzle(async (sqlText: string, params: unknown[]) => {
+    // The workspace's article lock (advisory lock, then the counter row) is
+    // recorded apart and comes back empty; scripted rows answer the rest.
+    if (/pg_advisory_xact_lock|"kb_org_article_counts"/.test(sqlText)) {
+      lockCalls.push({ sql: sqlText, params, at: calls.length })
+      return { rows: [] }
+    }
     calls.push({ sql: sqlText, params })
     return { rows: responses.shift() ?? [] }
   })
@@ -32,6 +40,7 @@ await import('@/lib/db/queries/kb-sources')
 
 beforeEach(() => {
   calls.length = 0
+  lockCalls.length = 0
   responses.length = 0
 })
 
@@ -67,5 +76,19 @@ describe('swapKBSource', () => {
     const order = calls.map((c) => c.sql.toLowerCase().split(' ')[0])
     expect(order.indexOf('select')).toBeLessThan(order.indexOf('delete'))
     expect(order.filter((s) => s === 'update')).toHaveLength(2)
+  })
+
+  it("takes the workspace's article lock before any other statement", async () => {
+    const { swapKBSource } = await import('@/lib/db/queries/kb-sources')
+    responses.push([{ id: 200 }])
+
+    await swapKBSource(input)
+
+    expect(lockCalls).toHaveLength(2)
+    expect(lockCalls[0].sql.toLowerCase()).toContain('pg_advisory_xact_lock')
+    expect(lockCalls[0].params).toContain(3)
+    expect(lockCalls[1].sql.toLowerCase()).toContain('for update')
+    expect(lockCalls[1].params).toContain(3)
+    expect(lockCalls.every((c) => c.at === 0)).toBe(true)
   })
 })

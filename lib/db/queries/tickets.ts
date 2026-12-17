@@ -3,6 +3,7 @@ import { isSourcePlatform } from '@/lib/tickets/platform-label'
 import { slaAnyBreachedSql } from '@/lib/sla/breach-sql'
 import { ticketActivityMessage } from '@/lib/tickets/activity'
 import { getDb } from '../drizzle'
+import { forgetArticleReviewStateCounts } from './kb-list-counts-cache'
 import { lockTicketActivity } from '../locks'
 import {
   tickets,
@@ -1159,9 +1160,11 @@ export async function recordThreadContext(
 // this ticket was promoted into — detached (set null), never deleted.
 export async function deleteTicket(id: number): Promise<void> {
   const db = getDb()
+  let orgId: number | null = null
   await db.transaction(async (tx) => {
     const [ticket] = await tx.select({ orgId: tickets.orgId }).from(tickets).where(eq(tickets.id, id)).limit(1)
     if (!ticket) return
+    orgId = ticket.orgId
 
     // Deletion removes dependents before the ticket. Exclude bulk updates
     // and new reply writes before taking any of those row locks.
@@ -1180,4 +1183,6 @@ export async function deleteTicket(id: number): Promise<void> {
     await tx.delete(aiAssessments).where(eq(aiAssessments.ticketId, id))
     await tx.delete(tickets).where(eq(tickets.id, id))
   }, { isolationLevel: 'read committed' })
+  // Detaching saved articles from the ticket changes the resolutions-only counts.
+  if (orgId !== null) forgetArticleReviewStateCounts(orgId)
 }
