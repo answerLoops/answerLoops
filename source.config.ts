@@ -79,6 +79,14 @@ export const blog = defineDocs({
       // overlap actually finds related posts instead of each post minting
       // its own one-off tag.
       tags: z.array(z.string()).optional(),
+      // Docs pages this post is about, as site paths ("/docs/integrations/
+      // slack"), most important first. Drives the cross-links in both
+      // directions (lib/blog/crosslinks.ts): the first entry is the "Set it
+      // up" box at the top of the post and every entry is listed under "In the
+      // docs" at its end, and each listed docs page shows this post under
+      // "From the blog". Required so a new post can't ship without a path
+      // into the docs; a test checks every entry resolves to a real page.
+      docs: z.array(z.string().regex(/^\/docs(\/[a-z0-9-]+)*$/)).min(1),
       // Name of a film from lib/marketing/media.ts that the post embeds with
       // <DemoVideo>. Adds a VideoObject to the post's JSON-LD so the film can
       // appear as a video result.

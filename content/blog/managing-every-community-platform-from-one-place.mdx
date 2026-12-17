@@ -7,6 +7,10 @@ author: Nathan Tarbert
 datePublished: "2026-07-20"
 dateModified: "2026-12-12"
 category: Thought Leadership
+docs:
+  - /docs/integrations
+  - /docs/product/escalation
+  - /docs/product/ai-deflection
 coverImage: /blog/managing-every-community-platform-from-one-place/opengraph-image
 coverImageAlt: Discord, Slack, GitHub, and email connect to one shared inbox backed by a knowledge base.
 tags:
@@ -50,12 +54,12 @@ AI Chat on your website is the deliberate exception: there's no draft-review hol
 
 ## One knowledge base behind every row
 
-The retrieval step in that pipeline — and therefore the quality of every draft — pulls from one workspace knowledge base shared across all nine channels, not nine separate ones. The drafting step searches it, a separate AI review agent compares the draft against what retrieval actually returned, and the resulting confidence score is what the table above routes on. Better documentation makes every channel's answers better at once; a gap in the knowledge base shows up as a low-confidence hold everywhere a question about that gap gets asked, not just on whichever channel happened to surface it first.
+The retrieval step in that pipeline — and therefore the quality of every draft — pulls from one workspace knowledge base shared across all nine channels, not nine separate ones. The drafting step searches it, a [separate AI review agent](/blog/dual-agent-review) compares the draft against what retrieval actually returned, and the resulting confidence score is what the table above routes on. Better documentation makes every channel's answers better at once; a gap in the knowledge base shows up as a low-confidence hold everywhere a question about that gap gets asked, not just on whichever channel happened to surface it first.
 
-When a resolved ticket contains an explanation future questions will need, promoting it into the knowledge base is what makes it available to every other channel — including AI Chat, which can't draw on raw ticket history at all.
+When a resolved ticket contains an explanation future questions will need, [promoting it into the knowledge base](/blog/turn-support-answers-into-reusable-knowledge) is what makes it available to every other channel — including AI Chat, which can't draw on raw ticket history at all.
 
 ## Turning a channel on deliberately
 
-Because Automatic Replies defaults to off, connecting a new channel never means the AI starts replying unsupervised on day one. The practical rollout for each channel is the same: connect it, review the drafts it produces against real questions, adjust the confidence threshold if the default `0.8` is too strict or too loose for that community, then switch Automatic Replies on once the approved drafts have earned that trust. Each channel's setup guide is listed in the [integrations docs](/docs/integrations), and [escalation](/docs/product/escalation) covers how each one pulls in your team.
+Because Automatic Replies defaults to off, connecting a new channel never means the AI starts replying unsupervised on day one. The practical rollout for each channel is the same: connect it, review the drafts it produces against real questions, adjust the [confidence threshold](/docs/product/ai-deflection#confidence-threshold) if the default `0.8` is too strict or too loose for that community, then switch Automatic Replies on once the approved drafts have earned that trust. Each channel's setup guide is listed in the [integrations docs](/docs/integrations), and [escalation](/docs/product/escalation) covers how each one pulls in your team.
 
 [See the support workflow](/support-workflow)

@@ -12,6 +12,8 @@ vi.mock('@/lib/blog/posts', () => ({
 }))
 vi.mock('@/lib/site', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/site')>()), marketingSiteEnabled: () => true }))
 vi.mock('@/components/marketing/newsletter-form', () => ({ NewsletterForm: () => null }))
+// Docs cross-links are covered in blog-docs-crosslinks-render.test.tsx.
+vi.mock('@/lib/blog/crosslinks', () => ({ getDocsForPost: () => [] }))
 
 // What the MDX compiler hands an image: the imported static asset, not a path.
 const staticImage = { src: '/_next/static/media/chat-workflows.abc123.png', width: 1537, height: 784 }

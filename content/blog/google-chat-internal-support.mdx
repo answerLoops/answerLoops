@@ -7,6 +7,10 @@ author: Nathan Tarbert
 datePublished: "2026-08-18"
 dateModified: "2026-12-12"
 category: Integrations
+docs:
+  - /docs/integrations/google-chat
+  - /docs/self-hosting/google-chat-app
+  - /docs/product/escalation
 coverImage: /blog/google-chat-internal-support/opengraph-image
 coverImageAlt: A team question in Google Chat answered with an onboarding guide from the team knowledge base.
 tags:
@@ -25,7 +29,7 @@ into each one.
 
 Google Chat doesn't have anything like Slack's "Add to Slack" button,
 so we couldn't build an OAuth install for it the way we did for
-Slack or Discord. There's no redirect flow that hands back a space
+[Slack](/blog/slack-no-admin-approval) or Discord. There's no redirect flow that hands back a space
 id. So the setup works differently, and it's worth explaining exactly
 how, because it's arguably simpler than either of those.
 
@@ -69,7 +73,7 @@ aren't obvious from that one sentence:
   context gets dropped as noise. A lone "ok" or a thumbs-up emoji
   doesn't turn into a ticket.
 - When AI confidence is below your threshold, one specific Chat user
-  gets an escalation mention. Google Chat has no role or group-mention
+  gets an [escalation mention](/docs/product/escalation). Google Chat has no role or group-mention
   equivalent, so escalation always targets a named person, not a
   group — worth knowing before you set it up expecting Slack-style
   usergroup pings.

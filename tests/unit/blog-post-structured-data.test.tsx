@@ -13,6 +13,8 @@ vi.mock('@/lib/blog/posts', () => ({
 }))
 vi.mock('@/lib/site', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/site')>()), marketingSiteEnabled: () => true }))
 vi.mock('@/components/marketing/newsletter-form', () => ({ NewsletterForm: () => null }))
+// Docs cross-links are covered in blog-docs-crosslinks-render.test.tsx.
+vi.mock('@/lib/blog/crosslinks', () => ({ getDocsForPost: () => [] }))
 
 const FAQ = [
   { question: 'Can the AI answer at night?', answer: 'Yes, when the answer clears your threshold.' },

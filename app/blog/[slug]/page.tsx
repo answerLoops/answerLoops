@@ -10,6 +10,7 @@ import { jsonLdHtml } from '@/lib/marketing/json-ld'
 import { ORGANIZATION_ID, WEBSITE_ID } from '@/lib/site-identity'
 import { BLOG_COVER_SIZE } from '@/lib/blog/cover-art'
 import { getBlogPost, getRelatedPosts, formatPostDate } from '@/lib/blog/posts'
+import { getDocsForPost } from '@/lib/blog/crosslinks'
 import { getMDXComponents } from '@/mdx-components'
 import { marketingSiteEnabled, MARKETING_URL } from '@/lib/site'
 import { demoVideosByName, videoObjectJsonLd } from '@/lib/marketing/media'
@@ -89,6 +90,8 @@ export default async function BlogPostPage({
 
   const { title, subtitle, overview, description, author, datePublished, dateModified, category, coverImage, coverImageAlt, faq = [], video: videoName, tags = [] } = post.data
   const relatedPosts = getRelatedPosts(slug)
+  const docsLinks = getDocsForPost(slug)
+  const setupDoc = docsLinks[0]
   const url = `${MARKETING_URL}/blog/${slug}`
   // Structured data needs absolute URLs, and every cover is a site-relative
   // path (usually the post's generated opengraph-image), so resolve it here.
@@ -200,9 +203,32 @@ export default async function BlogPostPage({
             into the article prose.
           */}
           <p className="marketing-post-overview">{overview}</p>
+          {/* The docs page that walks through setting this up, above the
+              article so a reader who wants to do it now doesn't have to
+              scroll for the link. */}
+          {setupDoc && (
+            <aside className="marketing-post-setup" aria-label="Set it up in the docs">
+              <span className="marketing-post-setup-label">Set it up</span>
+              <Link href={setupDoc.url}>{setupDoc.title} in the docs →</Link>
+              {setupDoc.description && <p>{setupDoc.description}</p>}
+            </aside>
+          )}
           <article className="space-y-6">
             <MDXContent components={getMDXComponents({ img: BlogImage, table: BlogTable })} />
           </article>
+          {docsLinks.length > 0 && (
+            <section className="marketing-post-docs" aria-labelledby="post-docs-title">
+              <h2 id="post-docs-title">In the docs</h2>
+              <ul>
+                {docsLinks.map((doc) => (
+                  <li key={doc.url}>
+                    <Link href={doc.url}>{doc.title}</Link>
+                    {doc.description && <p>{doc.description}</p>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {faq.length > 0 && (
             <section className="marketing-post-faq" aria-labelledby="post-faq-title">
               <h2 id="post-faq-title">Common questions</h2>

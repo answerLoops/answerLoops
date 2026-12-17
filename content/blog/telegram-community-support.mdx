@@ -7,6 +7,9 @@ author: Nathan Tarbert
 datePublished: "2026-09-11"
 dateModified: "2026-12-12"
 category: Integrations
+docs:
+  - /docs/integrations/telegram
+  - /docs/product/escalation
 coverImage: /blog/telegram-community-support/opengraph-image
 coverImageAlt: A Telegram paper plane follows a curved path above a group question answered from the knowledge base.
 tags:
@@ -36,7 +39,7 @@ There's no shared answerLoops bot sitting in the middle of every workspace's Tel
 
 Once the token validates, answerLoops calls Telegram's `setWebhook` API for you — no manual webhook wiring, no exposing infrastructure yourself. Add the bot to your group, and by default it listens to every chat it's a member of. If you want it scoped down, @userinfobot will hand you a chat ID (group IDs come back as negative numbers — that's expected, not a bug) and you can paste one or more into **Chat IDs to monitor**.
 
-Every message 10+ characters long, from a real person rather than another bot, becomes a ticket. Under the hood, the same drafting and review pipeline that runs on your other channels runs here too.
+Every message 10+ characters long, from a real person rather than another bot, becomes a ticket. Under the hood, the same [drafting and review pipeline](/blog/dual-agent-review) that runs on your other channels runs here too.
 
 ## Why the reply behavior matters more in Telegram than most channels
 
@@ -48,6 +51,6 @@ If you connect a bot, add it to a group, and it just sits there silently, this i
 
 ## Setting an escalation username
 
-You can put a Telegram username (no `@`) into **Escalation username** so that when Automatic Replies is on and a message's confidence score comes in under threshold, that person gets tagged instead of the question just sitting in a queue nobody's watching. For a community running across time zones, this is usually the difference between "someone catches it within the hour" and "someone catches it in three days."
+You can put a Telegram username (no `@`) into **Escalation username** so that when Automatic Replies is on and a message's confidence score comes in under threshold, that person [gets tagged](/docs/product/escalation) instead of the question just sitting in a queue nobody's watching. For a community running across time zones, this is usually the difference between "someone catches it within the hour" and "someone catches it in three days."
 
 [See the Telegram integration docs](/docs/integrations/telegram)

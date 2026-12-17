@@ -7,6 +7,10 @@ author: Nathan Tarbert
 datePublished: "2026-07-30"
 dateModified: "2026-12-12"
 category: Integrations
+docs:
+  - /docs/integrations/discord
+  - /docs/self-hosting/discord-bot
+  - /docs/product/tickets
 coverImage: /blog/discord-community-support/opengraph-image
 coverImageAlt: A question in a Discord support channel receives a reply in the same thread.
 video: discord-draft
@@ -38,7 +42,7 @@ answerLoops watches two kinds of channels, and they work differently under the h
 
 In a **text channel**, every message you select for monitoring is ingested as a ticket. In a **forum channel**, a new post fires Discord's `ThreadCreate` event, and that initial post becomes the ticket body — then every reply inside that thread comes in through `MessageCreate` and attaches to the same ticket, so the whole conversation stays together instead of getting flattened into a stream of unrelated messages.
 
-Both land in the same unified ticket list, tagged with a Discord badge, sitting next to whatever comes in from your other channels.
+Both land in the same [unified ticket list](/docs/product/tickets), tagged with a Discord badge, sitting next to whatever comes in from your other channels.
 
 ## Replies stay in-thread, and start out supervised
 
@@ -54,7 +58,7 @@ Here's that supervised path end to end: the draft is written from your docs on t
 
 If you're on managed cloud, there's no Discord Developer Portal work at all. Click **Add answerLoops to Discord**, pick your server, approve the permissions, then select which text and forum channels the bot should watch. The bot joins immediately — no token to copy, no manifest to upload. You can come back and add or remove channels later without re-authorizing. Every step, including the self-hosted variables below, is in the [Discord setup guide](/docs/integrations/discord).
 
-Self-hosting means creating your own Discord application and setting `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, and `DISCORD_CLIENT_SECRET` (plus `DISCORD_APPLICATION_ID` if you want slash commands). One detail that trips people up: `DISCORD_TOKEN` has to be set on the **app** service, not just the bot service — the channel picker calls the Discord API directly and needs it there too.
+[Self-hosting](/docs/self-hosting/discord-bot) means creating your own Discord application and setting `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, and `DISCORD_CLIENT_SECRET` (plus `DISCORD_APPLICATION_ID` if you want slash commands). One detail that trips people up: `DISCORD_TOKEN` has to be set on the **app** service, not just the bot service — the channel picker calls the Discord API directly and needs it there too.
 
 You're not limited to one server either. Connect as many as you run; each gets its own card, its own channel picker, and its own escalation role, and they come apart independently if you ever need to remove one.
 

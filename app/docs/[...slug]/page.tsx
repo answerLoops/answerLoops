@@ -1,4 +1,5 @@
 import { publicPageMetadata } from '@/lib/marketing/metadata'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { getBreadcrumbItems } from 'fumadocs-core/breadcrumb'
@@ -7,9 +8,13 @@ import { docsSource } from '@/lib/docs/source'
 import { getMDXComponents } from '@/mdx-components'
 import { PageSchema } from '@/components/marketing/page-schema'
 import { demoVideosByName } from '@/lib/marketing/media'
+import { getPostsForDocsPage } from '@/lib/blog/crosslinks'
+import { Callout } from 'fumadocs-ui/components/callout'
+import { Card, Cards } from 'fumadocs-ui/components/card'
 
 const FALLBACK_DESCRIPTION = 'Setup and product guides for answerLoops community support.'
 const FAQ_HEADING_ID = 'common-questions'
+const BLOG_HEADING_ID = 'from-the-blog'
 
 /**
  * The trail above a page for its BreadcrumbList: Docs, then every enclosing
@@ -36,12 +41,17 @@ export default async function DocPage({
   const MDXContent = page.data.body
   const description = page.data.description ?? FALLBACK_DESCRIPTION
   const faq = page.data.faq ?? []
-  // The FAQ section is rendered here, not in the MDX, so add it to the page's
-  // table of contents by hand.
-  const toc =
-    faq.length > 0
-      ? [...page.data.toc, { title: 'Common questions', url: `#${FAQ_HEADING_ID}`, depth: 2 }]
-      : page.data.toc
+  // Blog posts that name this page in their `docs` frontmatter. A post whose
+  // first entry is this page is its walkthrough and gets a box at the top;
+  // every one is listed under "From the blog" at the end.
+  const posts = getPostsForDocsPage(page.url)
+  // The blog and FAQ sections are rendered here, not in the MDX, so add them
+  // to the page's table of contents by hand.
+  const toc = [
+    ...page.data.toc,
+    ...(posts.all.length > 0 ? [{ title: 'From the blog', url: `#${BLOG_HEADING_ID}`, depth: 2 }] : []),
+    ...(faq.length > 0 ? [{ title: 'Common questions', url: `#${FAQ_HEADING_ID}`, depth: 2 }] : []),
+  ]
 
   return (
     <DocsPage toc={toc} full={page.data.full}>
@@ -60,7 +70,25 @@ export default async function DocPage({
           default bottom margin would double the gap above the body. */}
       <DocsDescription className="mb-2">{page.data.description}</DocsDescription>
       <DocsBody>
+        {posts.primary.map((post) => (
+          <Callout key={post.url} type="info" title="Read the walkthrough">
+            <p>
+              <Link href={post.url}>{post.title}</Link>
+            </p>
+            <p>{post.subtitle}</p>
+          </Callout>
+        ))}
         <MDXContent components={getMDXComponents()} />
+        {posts.all.length > 0 && (
+          <section aria-labelledby={BLOG_HEADING_ID}>
+            <h2 id={BLOG_HEADING_ID}>From the blog</h2>
+            <Cards>
+              {posts.all.map((post) => (
+                <Card key={post.url} href={post.url} title={post.title} description={post.subtitle} />
+              ))}
+            </Cards>
+          </section>
+        )}
         {faq.length > 0 && (
           <section aria-labelledby={FAQ_HEADING_ID}>
             <h2 id={FAQ_HEADING_ID}>Common questions</h2>
