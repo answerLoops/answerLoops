@@ -13,7 +13,7 @@ import { createKBSource, deleteKBSource, updateKBSourceChunkCount } from '@/lib/
 import { rateLimitShared } from '@/lib/ratelimit'
 import { readBodyBytesCapped } from '@/lib/http/read-body-capped'
 import { logger } from '@/lib/logger'
-import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
+import { articleCapForOrg } from '@/lib/kb/limits'
 
 const MOD = 'api/kb/upload'
 const MAX_FILE_BYTES = 10 * 1024 * 1024 // 10 MB
@@ -73,9 +73,10 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: 'Unsupported file type. Supported: PDF, DOCX, MD, TXT, CSV.' }, { status: 400 })
   }
 
+  const cap = await articleCapForOrg(orgId)
   const existing = await countArticles(orgId)
-  if (existing >= MAX_ARTICLES_PER_ORG) {
-    return Response.json({ error: `Knowledge base is full (${MAX_ARTICLES_PER_ORG} articles). Delete some before uploading more.` }, { status: 400 })
+  if (existing >= cap) {
+    return Response.json({ error: `Knowledge base is full (${cap.toLocaleString('en-US')} articles). Delete some before uploading more.` }, { status: 400 })
   }
 
   // Refuse before parsing when this workspace has no usable embedding provider.
@@ -126,7 +127,7 @@ export async function POST(req: NextRequest) {
     sizeBytes: file.size,
   })
 
-  const budget = Math.min(chunks.length, MAX_ARTICLES_PER_ORG - existing)
+  const budget = Math.min(chunks.length, cap - existing)
   let created = 0
   // Sections whose exact text is already in the knowledge base, left out.
   let duplicates = 0
@@ -150,9 +151,9 @@ export async function POST(req: NextRequest) {
         embedding,
         model,
         sourceId: source.id,
-      }, orgId, MAX_ARTICLES_PER_ORG)
+      }, orgId, cap)
       if (!row) {
-        stoppedBecause = `Knowledge base is full (${MAX_ARTICLES_PER_ORG} articles). Delete some before uploading more.`
+        stoppedBecause = `Knowledge base is full (${cap.toLocaleString('en-US')} articles). Delete some before uploading more.`
         break
       }
       if ('duplicateOf' in row) {

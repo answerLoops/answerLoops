@@ -1,6 +1,8 @@
 'use server'
 
 import { z } from 'zod'
+import { SdkError } from '@mendable/firecrawl-js'
+import { isScrapeRateLimit, ScrapeEmptyError } from '@/lib/ingest/scrape-errors'
 import { requireOrgAccess } from '@/lib/auth/org'
 import { ingestValidatedUrl, ingestValidatedSite, IngestLimitError } from '@/lib/ingest/url'
 import { assertImportableUrl, UrlValidationError } from '@/lib/ingest/url-validation'
@@ -89,10 +91,18 @@ export async function ingestUrlAction(
     if (msg.includes('API key is missing') || msg.includes('AI_LoadAPIKeyError')) {
       return { error: 'No AI provider configured. Check the server default provider and API key environment variables, or configure a provider in Settings → AI Model.' }
     }
-    if (msg.includes('Rate limit exceeded') || msg.includes('FirecrawlSdkError')) {
+    if (isScrapeRateLimit(err)) {
       return { error: 'Import rate limit exceeded. Wait a minute and try again, or use Single page mode instead of Entire site.' }
     }
-    logger.error('ingest-url failed', { module: 'actions/ingest-url', error: err })
+    // Scrape service errors were already logged where they happened.
+    if (err instanceof SdkError || err instanceof ScrapeEmptyError) {
+      return { error: 'Import failed. Check the URL and try again.' }
+    }
+    logger.error('ingest-url failed', {
+      module: 'actions/ingest-url',
+      orgId,
+      errorName: err instanceof Error ? err.name : typeof err,
+    })
     return { error: 'Import failed. Check the URL and try again.' }
   }
 }

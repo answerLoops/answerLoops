@@ -97,9 +97,13 @@ export async function POST(request: Request) {
       if (res.truncated) notes.push('the knowledge-base article cap was hit')
       if (res.pagesCapped) notes.push('the page limit was hit')
       if (res.databasesCapped) notes.push('the database limit was hit')
-      detail = notes.length
-        ? `Synced ${res.synced} chunks from Notion — ${notes.join(' and ')}, some content was skipped`
-        : `Synced ${res.synced} chunks from Notion`
+      if (!res.changed && (res.pagesCapped || res.databasesCapped)) {
+        detail = 'Notion lists more pages or databases than one sync can read, so the existing articles were kept and nothing was replaced'
+      } else {
+        detail = notes.length
+          ? `Synced ${res.synced} chunks from Notion — ${notes.join(' and ')}, some content was skipped`
+          : `Synced ${res.synced} chunks from Notion`
+      }
     } else if (job.kind === 'github_repo') {
       if (!job.repo_id) throw new Error('github_repo job has no repo_id')
       const repo = await getRepoById(job.repo_id, job.org_id)

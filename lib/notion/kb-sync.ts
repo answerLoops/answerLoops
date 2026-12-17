@@ -23,7 +23,7 @@ import {
 } from '@/lib/notion/client'
 import { blocksToMarkdown } from '@/lib/notion/blocks-to-markdown'
 import type { KbSyncProgressOpts } from '@/lib/kb-sync/progress'
-import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
+import { articleCapForOrg } from '@/lib/kb/limits'
 
 const MOD = 'notion/kb-sync'
 
@@ -81,7 +81,8 @@ export async function syncNotionToKB(
   // Budget is the org-wide article cap minus everything that isn't the current
   // Notion source — those rows are about to be replaced, so they don't count.
   const existingNotionChunks = existing?.chunk_count ?? 0
-  const budget = Math.max(0, MAX_ARTICLES_PER_ORG - ((await countArticles(orgId)) - existingNotionChunks))
+  const cap = await articleCapForOrg(orgId)
+  const budget = Math.max(0, cap - ((await countArticles(orgId)) - existingNotionChunks))
   if (budget === 0) {
     logger.warn('kb full — skipping notion sync', { module: MOD, orgId })
     return { synced: existingNotionChunks, truncated: true, pagesCapped, databasesCapped, changed: false }
@@ -89,6 +90,7 @@ export async function syncNotionToKB(
 
   // ---- Fetch phase: everything that can fail on Notion's side, up front. ----
   interface NotionDoc {
+    id: string
     title: string
     markdown: string
   }
@@ -97,6 +99,7 @@ export async function syncNotionToKB(
 
   if (MOCK_EXTERNALS) {
     docs.push({
+      id: 'mock-notion-page',
       title: 'Mock Notion Page',
       markdown: '# Mock Notion Page\n\nThis is a mock Notion page body used in tests and local mock mode.',
     })
@@ -135,11 +138,19 @@ export async function syncNotionToKB(
       try {
         const blocks = await notionBlockChildren(token, item.id)
         const markdown = await blocksToMarkdown(blocks, (blockId) => notionBlockChildren(token, blockId))
-        if (markdown.trim()) docs.push({ title: item.title, markdown })
+        if (markdown.trim()) docs.push({ id: item.id, title: item.title, markdown })
       } catch (err) {
         logger.warn('notion page fetch failed', { module: MOD, orgId, pageId: item.id, error: err })
       }
     }
+  }
+
+  // A listing cut off by the page or database limit cannot see everything the
+  // workspace holds, so a rebuild from it would delete live articles that were
+  // only left out of the listing. Keep the live source and report it.
+  if (existing && (pagesCapped || databasesCapped)) {
+    logger.warn('notion listing hit a limit — keeping live articles', { module: MOD, orgId, pagesCapped, databasesCapped })
+    return { synced: existingNotionChunks, truncated: false, pagesCapped, databasesCapped, changed: false }
   }
 
   // ---- Build phase: stage the replacement under a temp filename. ----
@@ -171,6 +182,7 @@ export async function syncNotionToKB(
               embedding,
               model,
               sourceId: source.id,
+              sourceDocId: doc.id,
               published: 0,
             },
             orgId

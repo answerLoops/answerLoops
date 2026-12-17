@@ -190,12 +190,12 @@ describe('syncNotionToKB — happy path swaps atomically', () => {
     expect(h.createKBSource).toHaveBeenCalled()
   })
 
-  it('reports per-document progress and returns the search cap flags', async () => {
+  it('reports per-document progress', async () => {
     h.blocksToMarkdown.mockResolvedValue('# P\n\nbody')
     h.notionSearchAll.mockResolvedValue({
       pages: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }],
       databases: [],
-      pagesCapped: true,
+      pagesCapped: false,
       databasesCapped: false,
     })
     const onProgress = vi.fn()
@@ -203,8 +203,7 @@ describe('syncNotionToKB — happy path swaps atomically', () => {
     expect(onProgress).toHaveBeenCalledWith(0, 2, 'A')
     expect(onProgress).toHaveBeenCalledWith(1, 2, 'B')
     expect(onProgress).toHaveBeenLastCalledWith(2, 2)
-    expect(res.pagesCapped).toBe(true)
-    expect(res.databasesCapped).toBe(false)
+    expect(res).toMatchObject({ pagesCapped: false, databasesCapped: false, changed: true })
   })
 })
 
@@ -231,5 +230,37 @@ describe('syncNotionToKB — staging cleanup and lease loss', () => {
     expect(h.swapKBSource).not.toHaveBeenCalled()
     expect(h.updateKBSourceChunkCount).not.toHaveBeenCalled()
     expect(h.updateNotionKbState).not.toHaveBeenCalled()
+  })
+})
+
+describe('syncNotionToKB — page id and listing limit', () => {
+  it('records each Notion page id on its articles', async () => {
+    await run()
+    expect(h.createArticleFromSource).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceDocId: 'pg1', sourceId: 200 }),
+      7,
+    )
+  })
+
+  it.each([
+    { name: 'pages', capped: { pagesCapped: true, databasesCapped: false } },
+    { name: 'databases', capped: { pagesCapped: false, databasesCapped: true } },
+  ])('keeps the live articles when the $name listing was cut off', async ({ capped }) => {
+    h.notionSearchAll.mockResolvedValue({ pages: [{ id: 'pg1', title: 'Page One' }], databases: [], ...capped })
+    const res = await run()
+    expect(res).toMatchObject({ synced: 12, changed: false, ...capped })
+    expect(h.createKBSource).not.toHaveBeenCalled()
+    expect(h.createArticleFromSource).not.toHaveBeenCalled()
+    expect(h.swapKBSource).not.toHaveBeenCalled()
+    expect(h.updateNotionKbState).not.toHaveBeenCalled()
+  })
+
+  it('still builds a first sync from a cut-off listing, as there is nothing live to lose', async () => {
+    h.getKBSourceByFilename.mockImplementation(lookup(null))
+    h.countArticles.mockResolvedValue(0)
+    h.notionSearchAll.mockResolvedValue({ pages: [{ id: 'pg1', title: 'Page One' }], databases: [], pagesCapped: true, databasesCapped: false })
+    const res = await run()
+    expect(res).toMatchObject({ synced: 1, changed: true, pagesCapped: true })
+    expect(h.swapKBSource).toHaveBeenCalledTimes(1)
   })
 })

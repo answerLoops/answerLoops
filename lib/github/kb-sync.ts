@@ -26,7 +26,7 @@ import { recordFileFailure } from '@/lib/github/file-failure'
 import { logger } from '@/lib/logger'
 import { selectDocFiles, toTreeEntries, MAX_DOC_FILE_BYTES, ROOT_FOLDER, type TreeEntry } from './doc-folders'
 import { cleanDocsFile } from '@/lib/ingest/docs-file'
-import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
+import { articleCapForOrg } from '@/lib/kb/limits'
 import type { KBSource, RepoSyncResult } from '@/types'
 import { listSourceFiles, removeSourceFile, replaceFileSections, type EmbeddedSection, type FlagOptions, type SourceFileRecord, type WriteGuard } from '@/lib/db/queries/kb-source-files'
 import { planRepoSync, type SyncItem } from './sync-plan'
@@ -301,7 +301,7 @@ async function syncChangedFiles(
   const reprocess = reprocessWith ?? (plan.stale.length > 0 ? await reprocessEmbedder(orgId) : null)
   const stale = reprocess ? plan.stale : []
   const normal = normalEmbedder(orgId)
-  let room = MAX_ARTICLES_PER_ORG - (await countArticles(orgId))
+  let room = (await articleCapForOrg(orgId)) - (await countArticles(orgId))
 
   const counts = { updated: 0, added: 0, removed: 0, unchanged: plan.unchanged + (reprocess ? 0 : plan.stale.length) }
   const total = plan.removed.length + plan.edited.length + stale.length + plan.added.length
@@ -396,7 +396,7 @@ async function rebuildWithRecords(
   await deleteKBSourcesByFilename(orgId, staging)
 
   // The source being replaced does not count against the cap.
-  const budget = Math.max(0, MAX_ARTICLES_PER_ORG - ((await countArticles(orgId)) - existingCount))
+  const budget = Math.max(0, (await articleCapForOrg(orgId)) - ((await countArticles(orgId)) - existingCount))
   if (budget === 0) {
     logger.warn('kb full — skipping github sync', { module: MOD, orgId })
     result.skippedForRoom = mdFiles.length
@@ -642,7 +642,7 @@ export async function syncDiscussionsToKB(
 
   await deleteKBSourcesByFilename(orgId, staging)
 
-  const budget = Math.max(0, MAX_ARTICLES_PER_ORG - ((await countArticles(orgId)) - existingCount))
+  const budget = Math.max(0, (await articleCapForOrg(orgId)) - ((await countArticles(orgId)) - existingCount))
   if (budget === 0) {
     logger.warn('kb full — skipping github discussion sync', { module: MOD, orgId })
     return existingCount

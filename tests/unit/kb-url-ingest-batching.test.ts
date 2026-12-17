@@ -101,10 +101,11 @@ describe('user-facing import errors do not name the upstream vendor', () => {
     expect(src).toContain('URL import is not configured for this workspace. Contact your administrator.')
   })
 
-  it('still detects the same underlying SDK error to decide which message to show', () => {
+  it('decides the busy-service message from the error status, not its text', () => {
     const src = read('lib/actions/ingest-url.ts')
-    // Detection stays keyed on the real error content; only the wording shown to the user changed.
-    expect(src).toContain("msg.includes('Rate limit exceeded') || msg.includes('FirecrawlSdkError')")
+    expect(src).toContain('isScrapeRateLimit(err)')
+    expect(src).not.toContain("msg.includes('Rate limit exceeded')")
+    expect(src).not.toContain("msg.includes('FirecrawlSdkError')")
   })
 })
 
