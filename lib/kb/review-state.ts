@@ -24,6 +24,9 @@ export const REVIEW_NOTE_MAX = 500
 /** Longest documentation link a superseded article can point to. */
 export const REPLACEMENT_URL_MAX = 2000
 
+/** Longest text the replacement picker may send to the title search. */
+export const TITLE_SEARCH_MAX = 200
+
 /**
  * What each action does to customer answers, stated before the person confirms
  * it. The dashboard shows these words on the confirmation step, and the tests
@@ -57,3 +60,6 @@ export function parseReplacementUrl(input: string): string | null {
   if (!url.hostname) return null
   return url.toString()
 }
+
+/** Which review state the article list shows: everything, or one state. */
+export type ReviewFilter = 'all' | 'needs_review' | 'superseded'

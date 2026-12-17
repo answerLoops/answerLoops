@@ -58,7 +58,8 @@ function json(body: unknown, ok = true, status = ok ? 200 : 402) {
 function route(review: () => Promise<Response>) {
   h.fetchMock.mockImplementation((url: string) => {
     if (url === '/api/kb/review?limit=0') return review()
-    if (url === '/api/kb' || url === '/api/kb/sources') return json([])
+    if (url.startsWith('/api/kb?')) return json({ articles: [], nextCursor: null, counts: { all: 0, needs_review: 0, superseded: 0 } })
+    if (url.startsWith('/api/kb/sources')) return json({ sources: [], nextCursor: null, totals: { sources: 0, chunks: 0 } })
     return json({})
   })
 }
@@ -230,7 +231,7 @@ describe('KB page: add-knowledge form', () => {
   it('reloads the article list after an article is added', async () => {
     await renderPage()
     await userEvent.click(screen.getByRole('button', { name: '+ Write answer' }))
-    const listCalls = () => h.fetchMock.mock.calls.filter(([url]) => url === '/api/kb').length
+    const listCalls = () => h.fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/kb?')).length
     const before = listCalls()
     expect(h.onAdded.current).toBeTypeOf('function')
     await act(async () => {
@@ -315,21 +316,23 @@ describe('KB page: deleting articles and sources', () => {
     id, filename: `file-${id}.pdf`, file_type: 'pdf', chunk_count: 4, created_at: '2026-01-01',
   })
 
-  function routeWithContent(deleteStatus: (url: string) => number) {
+  function routeWithContent(deleteStatus: (call: number) => number, articleCount = 2) {
+    let bulkCall = 0
     h.fetchMock.mockImplementation((url: string, init?: { method?: string }) => {
-      if (init?.method === 'DELETE') {
-        const status = deleteStatus(url)
-        return json({}, status >= 200 && status < 300, status)
+      if (url === '/api/kb/bulk-delete' && init?.method === 'POST') {
+        const status = deleteStatus(++bulkCall)
+        const ok = status >= 200 && status < 300
+        return json(ok ? { deleted: 1 } : { error: status === 403 ? 'Forbidden' : 'Internal server error' }, ok, status)
       }
       if (url === '/api/kb/review?limit=0') return json({ counts: { pending: 0 } })
-      if (url === '/api/kb') return json([article(1), article(2)])
-      if (url === '/api/kb/sources') return json([source(10), source(11)])
+      if (url.startsWith('/api/kb?')) return json({ articles: Array.from({ length: articleCount }, (_, i) => article(i + 1)), nextCursor: null, counts: { all: articleCount, needs_review: 0, superseded: 0 } })
+      if (url.startsWith('/api/kb/sources')) return json({ sources: [source(10), source(11)], nextCursor: null, totals: { sources: 2, chunks: 0 } })
       return json({})
     })
   }
 
-  const deleteCalls = () => h.fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE')
-  const listCalls = () => h.fetchMock.mock.calls.filter(([url]) => url === '/api/kb').length
+  const deleteCalls = () => h.fetchMock.mock.calls.filter(([url]) => url === '/api/kb/bulk-delete')
+  const listCalls = () => h.fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/kb?')).length
 
   async function bulkDeleteArticles() {
     await renderPage()
@@ -350,7 +353,8 @@ describe('KB page: deleting articles and sources', () => {
     )
     expect(screen.getByText('Question 1')).toBeTruthy()
     expect(screen.getByText('Question 2')).toBeTruthy()
-    expect(deleteCalls().length).toBe(2)
+    expect(deleteCalls().length).toBe(1)
+    expect(JSON.parse((deleteCalls()[0][1] as { body: string }).body)).toEqual({ kind: 'article', ids: [1, 2] })
   })
 
   it('does not reload the list when nothing was deleted', async () => {
@@ -374,17 +378,19 @@ describe('KB page: deleting articles and sources', () => {
     expect(alert.textContent).not.toMatch(/owners and admins/)
   })
 
+  // Per-id deletes no longer exist; the equivalent partial case is a selection
+  // split into several requests where a later request fails.
   it('reports partial success accurately and reloads', async () => {
-    routeWithContent((url) => (url.endsWith('/1') ? 204 : 500))
+    routeWithContent((call) => (call === 1 ? 200 : 500), 501)
     await renderPage()
     await screen.findByText('Question 1')
     const before = listCalls()
     const box = screen.getAllByRole('checkbox')
-    await userEvent.click(box[box.length - 3]) // select all articles
+    await userEvent.click(box[box.length - 502]) // select all articles
     await userEvent.click(screen.getAllByRole('button', { name: 'Delete selected' }).pop()!)
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toMatch(/^Deleted 1 of 2 articles\./)
+    expect(alert.textContent).toMatch(/^Deleted 500 of 501 articles\./)
     await waitFor(() => expect(listCalls()).toBe(before + 1))
   })
 

@@ -61,14 +61,14 @@ async function renderPage() {
 }
 
 const card = (question: string) => screen.getByRole('heading', { name: question }).closest('li') as HTMLElement
-const articleLoads = () => h.fetchMock.mock.calls.filter(([url]) => url === '/api/kb').length
+const articleLoads = () => h.fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/kb?')).length
 
 beforeEach(() => {
   cleanup()
   vi.clearAllMocks()
   h.verifyArticleAction.mockResolvedValue({ ok: true })
   h.articles.current = []
-  h.fetchMock.mockImplementation((url: string) => json(url === '/api/kb' ? h.articles.current : url === '/api/kb/sources' ? [] : {}))
+  h.fetchMock.mockImplementation((url: string) => url.startsWith('/api/kb?') ? json({ articles: h.articles.current, nextCursor: null, counts: { all: h.articles.current.length, needs_review: 0, superseded: 0 } }) : json(url.startsWith('/api/kb/sources') ? { sources: [], nextCursor: null, totals: { sources: 0, chunks: 0 } } : {}))
 })
 
 describe('KB manage tab article verification', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeAge, isResolution, sortBySaved } from '@/lib/kb/resolution-age'
+import { describeAge, isResolution } from '@/lib/kb/resolution-age'
 
 const NOW = Date.parse('2026-11-05T12:00:00.000Z')
 const DAY = 24 * 60 * 60 * 1000
@@ -56,46 +56,6 @@ describe('describeAge', () => {
   it('defaults to the current time when no now is given', () => {
     expect(describeAge(new Date().toISOString())).toBe('today')
     expect(describeAge(new Date(Date.now() - 3 * DAY).toISOString())).toBe('3 days ago')
-  })
-})
-
-describe('sortBySaved', () => {
-  const row = (id: number, updated_at: string) => ({ id, updated_at })
-
-  it('puts the most recently saved first when newest', () => {
-    const rows = [row(1, '2026-01-01T00:00:00Z'), row(2, '2026-03-01T00:00:00Z'), row(3, '2026-02-01T00:00:00Z')]
-    expect(sortBySaved(rows, 'newest').map((r) => r.id)).toEqual([2, 3, 1])
-  })
-
-  it('puts the least recently saved first when oldest', () => {
-    const rows = [row(1, '2026-01-01T00:00:00Z'), row(2, '2026-03-01T00:00:00Z'), row(3, '2026-02-01T00:00:00Z')]
-    expect(sortBySaved(rows, 'oldest').map((r) => r.id)).toEqual([1, 3, 2])
-  })
-
-  it('keeps the original order for equal dates in both directions', () => {
-    const same = '2026-05-05T00:00:00Z'
-    const rows = [row(1, same), row(2, same), row(3, same), row(4, '2026-06-01T00:00:00Z')]
-    expect(sortBySaved(rows, 'newest').map((r) => r.id)).toEqual([4, 1, 2, 3])
-    expect(sortBySaved(rows, 'oldest').map((r) => r.id)).toEqual([1, 2, 3, 4])
-  })
-
-  it('always sorts unreadable dates last, in both orders, keeping their relative order', () => {
-    const rows = [row(1, 'garbage'), row(2, '2026-01-01T00:00:00Z'), row(3, ''), row(4, '2026-03-01T00:00:00Z')]
-    expect(sortBySaved(rows, 'newest').map((r) => r.id)).toEqual([4, 2, 1, 3])
-    expect(sortBySaved(rows, 'oldest').map((r) => r.id)).toEqual([2, 4, 1, 3])
-  })
-
-  it('does not change the input array', () => {
-    const rows = [row(1, '2026-01-01T00:00:00Z'), row(2, '2026-03-01T00:00:00Z')]
-    const snapshot = [...rows]
-    const out = sortBySaved(rows, 'newest')
-    expect(out).not.toBe(rows)
-    expect(rows).toEqual(snapshot)
-    expect(rows.map((r) => r.id)).toEqual([1, 2])
-  })
-
-  it('handles an empty list', () => {
-    expect(sortBySaved([], 'newest')).toEqual([])
   })
 })
 
