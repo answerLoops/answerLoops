@@ -42,6 +42,45 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 const DEADLOCK_DETECTED = '40P01'
 const MAX_DEADLOCK_ATTEMPTS = 5
 
+// A statement that waited LOCK_TIMEOUT for a lock and did not get it,
+// typically because the previous deploy is still writing to that table. The
+// file's transaction is rolled back in full, so it is safe to run again.
+const LOCK_NOT_AVAILABLE = '55P03'
+const MAX_LOCK_ATTEMPTS = 10
+const LOCK_TIMEOUT = '5s'
+const STATEMENT_TIMEOUT = '10min'
+
+// The first migration file that gets STATEMENT_TIMEOUT from the runner. Older
+// files were written when the runner set no statement limit, and some of them
+// run for a long time on a large knowledge base (0043 fills in every article's
+// vector and builds a vector index), so an install upgrading from an old
+// version must still be able to apply them. Files are compared by the number
+// their name starts with.
+export const FIRST_TIME_LIMITED_MIGRATION = '0111_kb_answer_hash_index.sql'
+
+function migrationNumber(file: string): number | null {
+  const match = /^(\d+)_/.exec(file)
+  return match ? Number(match[1]) : null
+}
+
+const FIRST_TIME_LIMITED_NUMBER = migrationNumber(FIRST_TIME_LIMITED_MIGRATION) as number
+
+// A file whose name does not start with a number is not one of the older files,
+// so it gets the limit.
+function hasRunnerTimeLimit(file: string): boolean {
+  const number = migrationNumber(file)
+  return number === null || number >= FIRST_TIME_LIMITED_NUMBER
+}
+
+// Wait before retry number `attempt` (1-based) after a lock timeout: 1s, 2s,
+// 4s, 8s, 16s, then 30s, each plus up to 1s of jitter so replicas that started
+// together do not retry in step.
+function lockRetryDelayMs(attempt: number): number {
+  return Math.min(30_000, 1_000 * 2 ** (attempt - 1)) + Math.random() * 1_000
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
 // Runs fn in a transaction that first takes the migration advisory lock.
 //
 // The lock is transaction-scoped (pg_advisory_xact_lock), not session-scoped:
@@ -54,19 +93,52 @@ const MAX_DEADLOCK_ATTEMPTS = 5
 // COMMIT or ROLLBACK, including when the process dies mid-transaction, so it
 // behaves the same behind a pooler and on a direct connection.
 //
-// A transaction cancelled to break a deadlock is rolled back in full, so it is
-// run again from the start.
-async function withMigrationLock<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
+// Two failures roll the transaction back in full and leave nothing behind, so
+// it is run again from the start: a deadlock (40P01), up to
+// MAX_DEADLOCK_ATTEMPTS attempts, and a lock that was not granted within
+// LOCK_TIMEOUT (55P03), up to MAX_LOCK_ATTEMPTS attempts with a growing wait.
+// The other process is usually a request that finishes in moments, and failing
+// here would stop the app from starting. `label` names the step in the log and
+// in the error raised when the attempts run out. Any other error, including a
+// statement timeout, is not retried.
+async function withMigrationLock<T>(
+  db: Db,
+  label: string,
+  fn: (tx: Tx) => Promise<T>
+): Promise<T> {
+  let deadlocks = 0
+  let lockTimeouts = 0
+  for (;;) {
     try {
       return await db.transaction(async (tx) => {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK_KEY}::bigint)`)
         return fn(tx)
       })
     } catch (err) {
-      if (pgErrorCode(err) !== DEADLOCK_DETECTED || attempt >= MAX_DEADLOCK_ATTEMPTS) throw err
-      console.warn(`[migrate] deadlock, retrying (attempt ${attempt} of ${MAX_DEADLOCK_ATTEMPTS})`)
-      await new Promise((resolve) => setTimeout(resolve, 200 * attempt + Math.random() * 300))
+      const code = pgErrorCode(err)
+      if (code === DEADLOCK_DETECTED && ++deadlocks < MAX_DEADLOCK_ATTEMPTS) {
+        console.warn(
+          `[migrate] ${label}: deadlock, retrying (attempt ${deadlocks + 1} of ${MAX_DEADLOCK_ATTEMPTS})`
+        )
+        await sleep(200 * deadlocks + Math.random() * 300)
+        continue
+      }
+      if (code === LOCK_NOT_AVAILABLE && ++lockTimeouts < MAX_LOCK_ATTEMPTS) {
+        console.warn(
+          `[migrate] ${label}: could not get a lock within ${LOCK_TIMEOUT}, ` +
+            `retrying (attempt ${lockTimeouts + 1} of ${MAX_LOCK_ATTEMPTS})`
+        )
+        await sleep(lockRetryDelayMs(lockTimeouts))
+        continue
+      }
+      if (code === LOCK_NOT_AVAILABLE) {
+        throw new Error(
+          `[migrate] ${label}: gave up after ${lockTimeouts} attempts, each waiting more than ` +
+            `${LOCK_TIMEOUT} for a lock another connection held.\n${String(err)}`,
+          { cause: err }
+        )
+      }
+      throw err
     }
   }
 }
@@ -82,7 +154,7 @@ async function withMigrationLock<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise
 async function ensureTrigger(db: Db, table: string, name: string, ddl: string) {
   const fingerprint = `definition:${createHash('sha256').update(ddl.replace(/\s+/g, ' ').trim()).digest('hex')}`
 
-  await withMigrationLock(db, async (tx) => {
+  await withMigrationLock(db, name, async (tx) => {
     const current = (await tx.execute(sql`
       SELECT 1 FROM pg_trigger
       WHERE tgrelid = to_regclass(${table})
@@ -105,6 +177,15 @@ async function applyFile(tx: Tx, file: string, statements: string[]): Promise<bo
     sql`SELECT 1 FROM __custom_migrations WHERE filename = ${file}`
   )) as unknown as unknown[]
   if (recorded.length > 0) return false
+
+  // Bound how long each statement can wait for a lock and, from
+  // FIRST_TIME_LIMITED_MIGRATION on, how long it can run. SET LOCAL lasts until
+  // the file's transaction ends. A lock timeout is retried by withMigrationLock;
+  // a statement timeout is not.
+  await tx.execute(sql.raw(`SET LOCAL lock_timeout = '${LOCK_TIMEOUT}'`))
+  if (hasRunnerTimeLimit(file)) {
+    await tx.execute(sql.raw(`SET LOCAL statement_timeout = '${STATEMENT_TIMEOUT}'`))
+  }
 
   for (const stmt of statements) {
     // Each statement runs under a savepoint. An error aborts the whole
@@ -165,7 +246,7 @@ async function applyFile(tx: Tx, file: string, statements: string[]): Promise<bo
 export async function runMigrations() {
   const db = getDb()
 
-  await withMigrationLock(db, async (tx) => {
+  await withMigrationLock(db, 'setup', async (tx) => {
     await tx.execute(sql`
       CREATE TABLE IF NOT EXISTS __custom_migrations (
         filename TEXT PRIMARY KEY,
@@ -203,7 +284,7 @@ export async function runMigrations() {
       .filter(Boolean)
 
     console.log(`[migrate] applying ${file}`)
-    const didApply = await withMigrationLock(db, (tx) => applyFile(tx, file, statements))
+    const didApply = await withMigrationLock(db, file, (tx) => applyFile(tx, file, statements))
     console.log(didApply ? `[migrate] ${file} done` : `[migrate] ${file} already applied by another process`)
   }
 
@@ -212,7 +293,7 @@ export async function runMigrations() {
   // fails with "tuple concurrently updated"), so it runs under the same lock.
   // Row-level security and the trigger functions lock no table that already has
   // them; the triggers themselves are installed one at a time afterwards.
-  await withMigrationLock(db, async (tx) => {
+  await withMigrationLock(db, 'row-level security and trigger functions', async (tx) => {
     // Enables row-level security on every table in public that doesn't have it
     // yet, run after migrations so newly-created tables are covered too. The
     // app connects as a role that may not own every table (managed Postgres
