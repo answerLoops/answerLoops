@@ -42,6 +42,7 @@ import { purgeExpiredFlagText } from '../lib/db/queries/widget-answer-flags'
 import { pruneArticleUsage } from '../lib/db/queries/kb-usage'
 import { pruneAnswerReferences } from '../lib/db/queries/kb-answers'
 import { sweepSupportAssessments } from '../lib/db/queries/kb-support'
+import { retireUrlDedupeArchives } from '../lib/db/queries/kb-archive-retention'
 import { runArticleSortAtBackfill } from '../lib/kb/sort-at-backfill'
 import { getDirectDatabaseUrl } from '../lib/db/direct-url'
 import { getDeploymentMode } from '../lib/billing/plans'
@@ -71,6 +72,9 @@ function startKbRetentionSweep(): void {
       // then the answers they hang from (which would remove any left anyway).
       const support = await sweepSupportAssessments()
       const prunedAnswers = await pruneAnswerReferences()
+      // Copies kept by the URL source cleanup migration, dropped after their window.
+      const archivesDropped = await retireUrlDedupeArchives()
+      if (archivesDropped) logger.info('url source cleanup archives dropped', { module: MOD })
       if (cleared > 0 || clearedFlags > 0 || pruned > 0 || prunedAnswers > 0 || support.excerptsCleared > 0 || support.assessmentsDeleted > 0) {
         logger.info('kb retention sweep complete', {
           module: MOD,

@@ -21,6 +21,14 @@ const RUN_TIMEOUT_MS = 6 * 60_000
 const SHUTDOWN_GRACE_MS = 10_000
 const STALL_LIMIT = 3
 
+const DEFAULT_WORKERS = 2
+
+/** An unset or blank KB_SITE_IMPORT_WORKERS (compose files often leave `NAME=`) means the default. */
+function siteWorkersFromEnv(): number {
+  const raw = process.env.KB_SITE_IMPORT_WORKERS?.trim()
+  return raw ? Number(raw) : DEFAULT_WORKERS
+}
+
 export type KbSiteSliceProcessor = (job: KbSyncJob, signal: AbortSignal) => Promise<void>
 
 /** Start a site lane with a registered slice processor. The queue stores
@@ -28,7 +36,7 @@ export type KbSiteSliceProcessor = (job: KbSyncJob, signal: AbortSignal) => Prom
  */
 export function startKbSiteLane({
   run,
-  workers = Number(process.env.KB_SITE_IMPORT_WORKERS ?? 2),
+  workers = siteWorkersFromEnv(),
 }: {
   run: KbSiteSliceProcessor
   workers?: number

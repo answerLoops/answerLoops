@@ -177,7 +177,10 @@ export async function enqueueKbSyncJob(input: SiteEnqueue | SyncEnqueue): Promis
     }
     return { id: active.id, status: active.status, created: false }
   }
-  return input.kind === 'url_site' ? null : { id: 0, status: 'running', created: false }
+  // Still contended after every attempt. Same answer for every kind, so a site
+  // caller can tell this (`id` 0, try again later) from a null, which only ever
+  // means the site is missing or being deleted.
+  return { id: 0, status: 'running', created: false }
 }
 
 function siteClaimEligibility() {
@@ -283,6 +286,7 @@ export async function requestCancelKbSyncJob(
         status = CASE WHEN d.stop_now THEN 'cancelled' ELSE j.status END,
         cancel_requested = true,
         not_before = CASE WHEN j.status = 'queued' THEN now() ELSE j.not_before END,
+        detail = CASE WHEN d.stop_now THEN 'Import stopped before it started' ELSE j.detail END,
         finished_at = CASE WHEN d.stop_now THEN now()::text ELSE j.finished_at END
       FROM decision d WHERE j.id = d.id
       RETURNING j.id, j.status
@@ -396,8 +400,10 @@ export async function reclaimStuckKbSyncJobs(thresholdMs: number, maxAttempts: n
     UPDATE kb_sync_jobs SET
       status = CASE WHEN ${exhausted} THEN 'failed' ELSE 'queued' END,
       detail = CASE WHEN ${exhausted} THEN 'Sync did not finish after repeated attempts' ELSE detail END,
-      finished_at = CASE WHEN ${exhausted} THEN now()::text ELSE NULL END,
-      queued_at = now(),
+      finished_at = CASE WHEN ${exhausted} THEN now()::text ELSE finished_at END,
+      -- Only site jobs go to the back of the line when taken back; the other
+      -- lanes keep their place, as they did before queued_at existed.
+      queued_at = CASE WHEN kind = 'url_site' THEN now() ELSE queued_at END,
       stalls = CASE WHEN kind = 'url_site' THEN stalls + 1 ELSE stalls END
     WHERE status = 'running' AND ${target}
       AND COALESCE(heartbeat_at, started_at::timestamptz) < now() - (${thresholdMs}::double precision * interval '1 millisecond')

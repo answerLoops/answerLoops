@@ -166,11 +166,29 @@ describe.skipIf(!url)('site import queue on PostgreSQL', () => {
     const siteId = await site(orgA, 'docs.example.org', '/')
     const queued = await queue(orgA, siteId)
     await expect(requestCancelKbSyncJob(orgA, siteId)).resolves.toBe('cancelled')
-    expect(await getKbSyncJob(queued)).toMatchObject({ status: 'cancelled' })
+    expect(await getKbSyncJob(queued)).toMatchObject({ status: 'cancelled', detail: 'Import stopped before it started' })
     const replacement = await queue(orgA, siteId)
     await claimNextKbSyncJob('site')
     await expect(requestCancelKbSyncJob(orgA, siteId)).resolves.toBe('requested')
     expect(await getKbSyncJob(replacement)).toMatchObject({ status: 'running', cancel_requested: true })
+  })
+
+  it('keeps a taken-back sync job in its place and leaves site jobs to go to the back', async () => {
+    const [notion] = await first<{ id: number }[]>`
+      INSERT INTO kb_sync_jobs (org_id, kind, status, attempts, started_at, heartbeat_at, queued_at)
+      VALUES (${orgA}, 'notion', 'running', 1, now() - interval '1 hour', now() - interval '1 hour', now() - interval '2 hours')
+      RETURNING id
+    `
+    const siteId = await site(orgB, 'docs.example.org', '/')
+    const siteJob = await queue(orgB, siteId)
+    await first`UPDATE kb_sync_jobs SET status = 'running', attempts = 1, heartbeat_at = now() - interval '1 hour', queued_at = now() - interval '2 hours' WHERE id = ${siteJob}`
+
+    await expect(reclaimStuckKbSyncJobs(60_000, 5)).resolves.toBe(2)
+
+    const [kept] = await first`SELECT status, finished_at, queued_at < now() - interval '1 hour' AS in_place FROM kb_sync_jobs WHERE id = ${notion.id}`
+    expect(kept).toMatchObject({ status: 'queued', finished_at: null, in_place: true })
+    const [moved] = await first`SELECT status, queued_at < now() - interval '1 hour' AS in_place FROM kb_sync_jobs WHERE id = ${siteJob}`
+    expect(moved).toMatchObject({ status: 'queued', in_place: false })
   })
 
   it('pulls forward queued work that still has an active batch so it can stop cleanly', async () => {
