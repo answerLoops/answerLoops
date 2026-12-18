@@ -47,6 +47,25 @@ async function notionFetch(
   return fetch(`${NOTION_BASE}${path}`, { ...init, headers, signal: init.signal ?? AbortSignal.timeout(10_000) })
 }
 
+/** A Notion API answer that was not 2xx. `status` lets callers tell a missing page from an outage. */
+export class NotionApiError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'NotionApiError'
+    this.status = status
+  }
+}
+
+/**
+ * True when retrying will not help: the page or database is gone or no longer
+ * shared with the connection (404, 403). Timeouts, rate limits (429), 5xx and
+ * network errors are not permanent.
+ */
+export function isPermanentNotionError(err: unknown): boolean {
+  return err instanceof NotionApiError && (err.status === 404 || err.status === 403)
+}
+
 async function notionJson<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
   const res = await notionFetch(token, path, init)
   if (!res.ok) {
@@ -57,7 +76,7 @@ async function notionJson<T>(token: string, path: string, init: RequestInit = {}
     } catch {
       /* keep the status-only message */
     }
-    throw new Error(message)
+    throw new NotionApiError(res.status, message)
   }
   return (await res.json()) as T
 }

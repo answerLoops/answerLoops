@@ -20,6 +20,7 @@ import {
   notionBlockChildren,
   queryDatabaseRows,
   getNotionPageTitle,
+  isPermanentNotionError,
 } from '@/lib/notion/client'
 import { blocksToMarkdown } from '@/lib/notion/blocks-to-markdown'
 import type { KbSyncProgressOpts } from '@/lib/kb-sync/progress'
@@ -135,6 +136,8 @@ export async function syncNotionToKB(
         }
       } catch (err) {
         logger.warn('notion database query failed', { module: MOD, orgId, databaseId: db.id, error: err })
+        // A database that is gone or no longer shared will never read; skip it.
+        if (isPermanentNotionError(err)) continue
         throw new KbSyncUserError('Could not read a Notion database. Try syncing again.')
       }
     }
@@ -147,6 +150,10 @@ export async function syncNotionToKB(
         if (markdown.trim()) docs.push({ id: item.id, title: item.title, markdown })
       } catch (err) {
         logger.warn('notion page fetch failed', { module: MOD, orgId, pageId: item.id, error: err })
+        // A page that is gone or no longer shared will never read; skip it so
+        // it cannot block every later sync. Transient failures still stop the
+        // sync and leave the live articles in place.
+        if (isPermanentNotionError(err)) continue
         throw new KbSyncUserError('Could not read a Notion page. Try syncing again.')
       }
     }

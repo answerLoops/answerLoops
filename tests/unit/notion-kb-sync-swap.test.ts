@@ -1,3 +1,4 @@
+import { NotionApiError } from '@/lib/notion/client'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // Behavioural coverage for the Notion KB sync data-loss fix. The old flow
@@ -52,7 +53,11 @@ vi.mock('@/lib/db/queries/kb', () => ({
   createArticleFromSource: h.createArticleFromSource,
   countArticles: h.countArticles,
 }))
-vi.mock('@/lib/notion/client', () => ({
+vi.mock('@/lib/notion/client', async (importActual) => ({
+  ...(await (async () => {
+    const actual = await importActual<typeof import('@/lib/notion/client')>()
+    return { isPermanentNotionError: actual.isPermanentNotionError, NotionApiError: actual.NotionApiError }
+  })()),
   notionSearchAll: h.notionSearchAll,
   notionBlockChildren: h.notionBlockChildren,
   queryDatabaseRows: h.queryDatabaseRows,
@@ -120,6 +125,51 @@ describe('syncNotionToKB — fetch failure never touches the live source', () =>
     expect(h.createKBSource).not.toHaveBeenCalled()
     expect(h.swapKBSource).not.toHaveBeenCalled()
     expect(h.updateNotionKbState).not.toHaveBeenCalled()
+  })
+
+  it.each([404, 403])('skips a page Notion answers %i for and still swaps the rest', async (status) => {
+    h.notionSearchAll.mockResolvedValue({
+      pages: [{ id: 'pg1', title: 'Gone' }, { id: 'pg2', title: 'Page Two' }],
+      databases: [],
+      pagesCapped: false,
+      databasesCapped: false,
+    })
+    h.notionBlockChildren.mockImplementation(async (_token, id) => {
+      if (id === 'pg1') throw new NotionApiError(status, 'Could not find page')
+      return [{ type: 'paragraph' }]
+    })
+
+    await run()
+    expect(h.createArticleFromSource).toHaveBeenCalledTimes(1)
+    expect(h.createArticleFromSource.mock.calls[0][0]).toMatchObject({ sourceDocId: 'pg2' })
+    expect(h.swapKBSource).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([429, 500, 503])('still keeps live articles when a page fails with %i', async (status) => {
+    h.notionSearchAll.mockResolvedValue({
+      pages: [{ id: 'pg1', title: 'Page One' }],
+      databases: [],
+      pagesCapped: false,
+      databasesCapped: false,
+    })
+    h.notionBlockChildren.mockRejectedValue(new NotionApiError(status, 'try later'))
+
+    await expect(run()).rejects.toThrow(/could not read/i)
+    expect(h.swapKBSource).not.toHaveBeenCalled()
+  })
+
+  it('skips a database Notion answers 404 for and keeps going', async () => {
+    h.notionSearchAll.mockResolvedValue({
+      pages: [{ id: 'pg1', title: 'Page One' }],
+      databases: [{ id: 'db1' }],
+      pagesCapped: false,
+      databasesCapped: false,
+    })
+    h.queryDatabaseRows.mockRejectedValueOnce(new NotionApiError(404, 'Could not find database'))
+    h.notionBlockChildren.mockResolvedValue([{ type: 'paragraph' }])
+
+    await run()
+    expect(h.swapKBSource).toHaveBeenCalledTimes(1)
   })
 
   it('keeps live articles when it cannot list rows in a database', async () => {
