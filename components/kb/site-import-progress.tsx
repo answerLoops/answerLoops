@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react'
+
 export interface SiteImportJob {
   status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
   phase?: 'finding' | 'reading' | 'adding'
@@ -19,16 +21,44 @@ function quantity(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`
 }
 
-function waitingUntilTomorrow(notBefore: SiteImportJob['notBefore'], now: Date): boolean {
-  const startOfTomorrow = new Date(now)
-  startOfTomorrow.setUTCHours(24, 0, 0, 0)
-  return Boolean(notBefore && Date.parse(notBefore) >= startOfTomorrow.getTime())
+const UTC_DAY_MS = 86_400_000
+
+function getUtcDay(): number {
+  return Math.floor(Date.now() / UTC_DAY_MS)
+}
+
+function getServerUtcDay(): null {
+  return null
+}
+
+function subscribeToUtcDay(onChange: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout>
+
+  function scheduleNextMidnight() {
+    const now = Date.now()
+    const nextMidnight = (Math.floor(now / UTC_DAY_MS) + 1) * UTC_DAY_MS
+    timer = setTimeout(() => {
+      onChange()
+      scheduleNextMidnight()
+    }, nextMidnight - now)
+  }
+
+  scheduleNextMidnight()
+  return () => clearTimeout(timer)
+}
+
+function QueuedImportLabel({ notBefore, now }: { notBefore: string; now?: Date }) {
+  const currentDay = useSyncExternalStore(subscribeToUtcDay, getUtcDay, getServerUtcDay)
+  const referenceDay = now ? Math.floor(now.getTime() / UTC_DAY_MS) : currentDay
+  const scheduledDay = Math.floor(Date.parse(notBefore) / UTC_DAY_MS)
+  const waiting = referenceDay !== null && scheduledDay > referenceDay
+  return waiting ? 'Waiting until tomorrow to read more pages.' : 'Queued…'
 }
 
 export function SiteImportProgress({
   job,
   counts,
-  now = new Date(),
+  now,
 }: {
   job: SiteImportJob
   counts: SiteImportOutcome
@@ -56,16 +86,17 @@ export function SiteImportProgress({
   let label = 'Finding pages…'
 
   if (job.status === 'cancelled') label = 'Stopped'
-  else if (job.status === 'queued') {
-    label = waitingUntilTomorrow(job.notBefore, now) ? 'Waiting until tomorrow to read more pages.' : 'Queued…'
-  } else if (working) {
+  else if (job.status === 'queued') label = 'Queued…'
+  else if (working) {
     label = `${phaseLabel} · ${done} of ${total}`
     if (phase === 'adding' && job.currentItem) label += ` · ${job.currentItem}`
   }
 
   return (
     <div role="status" className="min-w-0 space-y-1 text-sm text-slate-600">
-      <p className="[overflow-wrap:anywhere]">{label}</p>
+      <p className="[overflow-wrap:anywhere]">
+        {job.status === 'queued' && job.notBefore ? <QueuedImportLabel notBefore={job.notBefore} now={now} /> : label}
+      </p>
       {working && <progress className="block h-2 w-full accent-brand-600" value={done} max={total} aria-label={phaseLabel} />}
     </div>
   )
