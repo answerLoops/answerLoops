@@ -7,6 +7,7 @@ import {
   updateKbSyncJobProgress,
 } from '@/lib/db/queries/kb-sync-jobs'
 import { KbSyncUserError, KbSyncLeaseLostError, KB_SYNC_GENERIC_FAILURE } from '@/lib/kb-sync/errors'
+import { ArticleCapReachedError } from '@/lib/db/queries/kb-article-cap'
 import { throttleProgress } from '@/lib/kb-sync/progress'
 import { getRepoById } from '@/lib/db/queries/github'
 import { syncNotionToKB } from '@/lib/notion/kb-sync'
@@ -179,6 +180,7 @@ export async function POST(request: Request) {
 }
 
 function userFacingFailure(err: unknown): string {
+  if (err instanceof ArticleCapReachedError) return 'The knowledge base is full. Delete some articles and try syncing again.'
   if (err instanceof NoAIProviderConfiguredError) {
     return aiUnavailableMessage(err, 'No AI provider is set up for this workspace — add one in Settings → AI Model, then sync again.')
   }

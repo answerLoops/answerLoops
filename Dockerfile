@@ -28,6 +28,7 @@ RUN pnpm build
 # The bot runs from one bundled file, so the runner needs no node_modules,
 # TypeScript sources or tsx for it.
 RUN pnpm bot:build
+RUN pnpm db:migrate:build
 
 # ── runner ────────────────────────────────────────────────────────────
 # Lean production image: no build toolchain, no dev dependencies, no source.
@@ -75,7 +76,7 @@ COPY --chown=app:app --from=build /app/.next/static ./.next/static
 COPY --chown=app:app --from=build /app/public ./public
 COPY --chown=app:app --from=build /app/drizzle ./drizzle
 COPY --chown=app:app --from=build /app/lib/marketing/fonts ./lib/marketing/fonts
-COPY --chown=app:app --from=build /app/dist/bot.cjs ./bot.cjs
+COPY --chown=app:app --from=build /app/dist/bot.cjs /app/dist/migrate.cjs ./
 COPY --chown=app:app --from=build /app/docker/runtime.package.json ./package.json
 USER app
 

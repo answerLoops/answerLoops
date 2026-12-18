@@ -45,8 +45,7 @@ interface NotionSyncResult {
   /** Ditto for databases. */
   databasesCapped: boolean
   /**
-   * Whether the knowledge base was rebuilt from Notion. False only when the
-   * knowledge base was already full and nothing was replaced.
+   * Whether the knowledge base was rebuilt from Notion.
    */
   changed: boolean
 }
@@ -113,6 +112,12 @@ export async function syncNotionToKB(
     pagesCapped = search.pagesCapped
     databasesCapped = search.databasesCapped
 
+    // An incomplete listing cannot safely replace a live source.
+    if (existing && (pagesCapped || databasesCapped)) {
+      logger.warn('notion listing hit a limit — keeping live articles', { module: MOD, orgId, pagesCapped, databasesCapped })
+      return { synced: existingNotionChunks, truncated: false, pagesCapped, databasesCapped, changed: false }
+    }
+
     // De-duped work list: standalone pages + every row of every database.
     const seen = new Set<string>()
     const work: { id: string; title: string }[] = []
@@ -130,6 +135,7 @@ export async function syncNotionToKB(
         }
       } catch (err) {
         logger.warn('notion database query failed', { module: MOD, orgId, databaseId: db.id, error: err })
+        throw new KbSyncUserError('Could not read a Notion database. Try syncing again.')
       }
     }
     workCount = work.length
@@ -141,16 +147,9 @@ export async function syncNotionToKB(
         if (markdown.trim()) docs.push({ id: item.id, title: item.title, markdown })
       } catch (err) {
         logger.warn('notion page fetch failed', { module: MOD, orgId, pageId: item.id, error: err })
+        throw new KbSyncUserError('Could not read a Notion page. Try syncing again.')
       }
     }
-  }
-
-  // A listing cut off by the page or database limit cannot see everything the
-  // workspace holds, so a rebuild from it would delete live articles that were
-  // only left out of the listing. Keep the live source and report it.
-  if (existing && (pagesCapped || databasesCapped)) {
-    logger.warn('notion listing hit a limit — keeping live articles', { module: MOD, orgId, pagesCapped, databasesCapped })
-    return { synced: existingNotionChunks, truncated: false, pagesCapped, databasesCapped, changed: false }
   }
 
   // ---- Build phase: stage the replacement under a temp filename. ----
@@ -215,12 +214,17 @@ export async function syncNotionToKB(
   await updateKBSourceChunkCount(source.id, created)
 
   // ---- Swap phase: retire the old source and promote the new one atomically. ----
-  await swapKBSource({
-    orgId,
-    newSourceId: source.id,
-    targetFilename: NOTION_SOURCE_FILENAME,
-    published: wasPublished ? 1 : 0,
-  })
+  try {
+    await swapKBSource({
+      orgId,
+      newSourceId: source.id,
+      targetFilename: NOTION_SOURCE_FILENAME,
+      published: wasPublished ? 1 : 0,
+    })
+  } catch (err) {
+    if (!(err instanceof KbSyncLeaseLostError)) await deleteKBSource(source.id, orgId)
+    throw err
+  }
 
   await updateNotionKbState(orgId, {
     kbLastSynced: new Date().toISOString(),

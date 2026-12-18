@@ -105,6 +105,7 @@ describe('knowledge base scale migrations', () => {
 
   it('0113 brings an old pgvector extension up to date before the half precision index', () => {
     const text = code(read('0113'))
+    expect(text).toMatch(/ARRAY\[0, 8\]/)
     expect(text).toMatch(/ALTER EXTENSION vector UPDATE/)
     expect(text.indexOf('ALTER EXTENSION vector UPDATE')).toBeLessThan(text.indexOf('CREATE INDEX'))
     // A lock timeout or deadlock is raised so the runner tries the file again.

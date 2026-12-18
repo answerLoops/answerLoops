@@ -1,8 +1,9 @@
 import { eq, ne, lt, and, desc, sql, inArray } from 'drizzle-orm'
 import { getDb } from '../drizzle'
 import { forgetArticleReviewStateCounts } from './kb-list-counts-cache'
-import { lockArticleCounter } from './kb-article-cap'
-import { kbSources, kbArticles } from '../schema'
+import { ArticleCapReachedError, lockArticleCounter } from './kb-article-cap'
+import { kbSources, kbArticles, kbOrgArticleCounts } from '../schema'
+import { articleCapForOrg } from '@/lib/kb/limits'
 import { changedChunkIds, MAX_CHANGED_CHUNKS, RELATED_DOCS_SIMILARITY } from '@/lib/kb/docs-change'
 import { logger } from '@/lib/logger'
 import type { KBSource } from '@/types'
@@ -225,6 +226,7 @@ export async function swapKBSource(input: {
   flagRelatedResolutions?: boolean
 }): Promise<void> {
   const ts = new Date().toISOString()
+  const cap = await articleCapForOrg(input.orgId)
   await getDb().transaction(async (tx) => {
     // Retiring the old source removes its articles, so the workspace's article
     // lock comes first, as in every other article write.
@@ -250,6 +252,13 @@ export async function swapKBSource(input: {
           ne(kbSources.id, input.newSourceId)
         )
       )
+    // The counter already includes the staged articles. The delete updates it
+    // to the net count, with the workspace lock still held. A failed check
+    // rolls back the retirement and leaves the old source live.
+    const [count] = await tx.select({ n: kbOrgArticleCounts.n })
+      .from(kbOrgArticleCounts)
+      .where(eq(kbOrgArticleCounts.orgId, input.orgId))
+    if ((count?.n ?? 0) > cap) throw new ArticleCapReachedError()
     await tx
       .update(kbSources)
       .set({ filename: input.targetFilename, published: input.published, updatedAt: ts })

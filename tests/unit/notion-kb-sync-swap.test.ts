@@ -106,6 +106,37 @@ beforeEach(() => {
 })
 
 describe('syncNotionToKB — fetch failure never touches the live source', () => {
+  it.each([
+    { name: 'the only page', pages: [{ id: 'pg1', title: 'Page One' }] },
+    { name: 'one of two pages', pages: [{ id: 'pg1', title: 'Page One' }, { id: 'pg2', title: 'Page Two' }] },
+  ])('keeps live articles when it cannot read $name', async ({ pages }) => {
+    h.notionSearchAll.mockResolvedValue({ pages, databases: [], pagesCapped: false, databasesCapped: false })
+    h.notionBlockChildren.mockImplementation(async (_token, id) => {
+      if (id === 'pg1') throw new Error('page temporarily unavailable')
+      return [{ type: 'paragraph' }]
+    })
+
+    await expect(run()).rejects.toThrow(/could not read/i)
+    expect(h.createKBSource).not.toHaveBeenCalled()
+    expect(h.swapKBSource).not.toHaveBeenCalled()
+    expect(h.updateNotionKbState).not.toHaveBeenCalled()
+  })
+
+  it('keeps live articles when it cannot list rows in a database', async () => {
+    h.notionSearchAll.mockResolvedValue({
+      pages: [{ id: 'pg1', title: 'Page One' }],
+      databases: [{ id: 'db1' }],
+      pagesCapped: false,
+      databasesCapped: false,
+    })
+    h.queryDatabaseRows.mockRejectedValueOnce(new Error('database temporarily unavailable'))
+
+    await expect(run()).rejects.toThrow(/could not read/i)
+    expect(h.createKBSource).not.toHaveBeenCalled()
+    expect(h.swapKBSource).not.toHaveBeenCalled()
+    expect(h.updateNotionKbState).not.toHaveBeenCalled()
+  })
+
   it('aborts before any source write when notionSearchAll throws', async () => {
     h.notionSearchAll.mockRejectedValue(new Error('Notion 503'))
     await expect(run()).rejects.toThrow('Notion 503')

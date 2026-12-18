@@ -400,7 +400,10 @@ function SourcesList({
                   key={f.id}
                   type="button"
                   aria-pressed={filter === f.id}
-                  onClick={() => { if (f.id !== filter) void load(f.id) }}
+                  onClick={() => {
+                    if (f.id === filter) loadSeq.current++
+                    else void load(f.id)
+                  }}
                   className={[
                     'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
                     filter === f.id ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900',

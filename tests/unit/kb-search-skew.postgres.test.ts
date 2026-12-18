@@ -108,7 +108,7 @@ describe.skipIf(!url)('search in a skewed workspace on PostgreSQL', () => {
       const exact = await client.begin(async (tx) => {
         await tx`select set_config('enable_indexscan', 'off', true)`
         return tx`SELECT id FROM kb_articles WHERE org_id = 1 AND published = 1
-          ORDER BY embedding_vec::halfvec(1536) <=> ${literal}::halfvec(1536) LIMIT 10`
+          ORDER BY embedding_vec <=> ${literal}::vector LIMIT 10`
       })
       const truth = new Set(exact.map((r) => Number(r.id)))
       // A bar of -1 keeps every row, so the comparison is about ordering only.

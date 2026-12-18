@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { getDb } from '../drizzle'
 import { forgetArticleReviewStateCounts } from './kb-list-counts-cache'
-import { lockArticleCounter } from './kb-article-cap'
+import { ArticleCapReachedError, lockArticleCounter } from './kb-article-cap'
 import { kbArticles, kbSourceFiles, kbSources } from '../schema'
 import { recordArticleEvent } from './kb-events'
 import { flagResolutionsNearChunks, type Tx } from './kb-sources'
@@ -82,12 +82,14 @@ export async function replaceFileSections(input: {
   sections: EmbeddedSection[]
   published: 0 | 1
   flag: FlagOptions | null
+  /** Passed for live writes. Staged files are checked together at promotion. */
+  articleCap?: number
   guard?: WriteGuard
 }): Promise<{ fileId: number; flagged: number }> {
   const result = await getDb().transaction(async (tx) => {
     // Adds and removes articles, so the workspace's article lock comes first,
     // in the same order as every other article write (see lockArticleCounter).
-    await lockArticleCounter(tx, input.orgId)
+    const articleCount = await lockArticleCounter(tx, input.orgId)
     await input.guard?.(tx)
     // The source must be this workspace's, and is held so a concurrent swap
     // can't delete it under the write.
@@ -132,6 +134,11 @@ export async function replaceFileSections(input: {
       .select(columns)
       .from(kbArticles)
       .where(and(eq(kbArticles.orgId, input.orgId), eq(kbArticles.sourceFileId, file.id)))
+
+    const growth = input.sections.length - previous.length
+    if (input.articleCap !== undefined && growth > 0 && articleCount + growth > input.articleCap) {
+      throw new ArticleCapReachedError()
+    }
 
     const next: { id: number; question: string; answer: string }[] = []
     for (const s of input.sections) {

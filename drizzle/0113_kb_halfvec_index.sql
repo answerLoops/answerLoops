@@ -9,7 +9,7 @@
 SET LOCAL statement_timeout = '2h';
 --> statement-breakpoint
 
--- The half precision type needs pgvector 0.7 or newer. A database upgraded
+-- Filtered knowledge-base searches need pgvector 0.8 or newer. A database upgraded
 -- from an older image can have newer binaries but an older extension version
 -- in its catalog, so bring the extension up to date first, and stop with a
 -- clear message if it is still older. A lock wait that runs out or a deadlock
@@ -20,17 +20,17 @@ DECLARE
 BEGIN
   SELECT extversion INTO current_version FROM pg_extension WHERE extname = 'vector';
   IF current_version IS NOT NULL
-     AND string_to_array(current_version, '.')::int[] < ARRAY[0, 7] THEN
+     AND string_to_array(current_version, '.')::int[] < ARRAY[0, 8] THEN
     BEGIN
       ALTER EXTENSION vector UPDATE;
     EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
       RAISE;
     WHEN OTHERS THEN
-      RAISE EXCEPTION 'answerLoops needs pgvector 0.7 or newer; this database has the vector extension at version % and updating it failed (%). Install pgvector 0.7 or newer and run ALTER EXTENSION vector UPDATE as a database owner or superuser. See the self-hosting prerequisites page: /docs/self-hosting/prerequisites', current_version, SQLERRM;
+      RAISE EXCEPTION 'answerLoops needs pgvector 0.8 or newer; this database has the vector extension at version % and updating it failed (%). Install pgvector 0.8 or newer and run ALTER EXTENSION vector UPDATE as a database owner or superuser. See the self-hosting prerequisites page: /docs/self-hosting/prerequisites', current_version, SQLERRM;
     END;
     SELECT extversion INTO current_version FROM pg_extension WHERE extname = 'vector';
-    IF string_to_array(current_version, '.')::int[] < ARRAY[0, 7] THEN
-      RAISE EXCEPTION 'answerLoops needs pgvector 0.7 or newer; this database has the vector extension at version % and the installed pgvector files are older than 0.7. Install pgvector 0.7 or newer and run ALTER EXTENSION vector UPDATE. See the self-hosting prerequisites page: /docs/self-hosting/prerequisites', current_version;
+    IF string_to_array(current_version, '.')::int[] < ARRAY[0, 8] THEN
+      RAISE EXCEPTION 'answerLoops needs pgvector 0.8 or newer; this database has the vector extension at version % and the installed pgvector files are older than 0.8. Install pgvector 0.8 or newer and run ALTER EXTENSION vector UPDATE. See the self-hosting prerequisites page: /docs/self-hosting/prerequisites', current_version;
     END IF;
   END IF;
 END

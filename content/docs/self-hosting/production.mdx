@@ -166,11 +166,11 @@ REINDEX INDEX CONCURRENTLY idx_kb_articles_embedding_hv;
 
 ### Before you upgrade a very large knowledge base
 
-An upgrade that adds this index builds it over every stored article when the app starts. Migrations run with a 10-minute limit on each statement, and the files that build indexes over every article raise it to two hours for themselves. On a very large knowledge base give the build the memory it needs to finish quickly:
+An upgrade that adds this index builds it over every stored article. Run migrations before starting the app if your platform has a short readiness deadline. Migrations run with a 10-minute limit on each statement, and the files that build indexes over every article raise it to two hours. Schedule the upgrade when the workspace can tolerate delayed article writes during the index builds.
 
 1. Take a database backup (see [Upgrading](/docs/self-hosting/upgrading#upgrade) for `pg_dump`).
 2. Raise `maintenance_work_mem` on the database to 512MB or more, for example with `ALTER SYSTEM SET maintenance_work_mem = '512MB';` followed by `SELECT pg_reload_conf();`, or through your managed provider's parameter settings.
-3. Start the new version and let the app apply its migrations.
+3. Run `pnpm db:migrate` using the new release and its database connection settings. For an image-based deployment, run that command in a one-off container from the new image. Wait for it to succeed before starting the app and bot.
 
 Once the upgrade finishes, you can return `maintenance_work_mem` to its previous value.
 
@@ -181,9 +181,13 @@ If you would rather not manage a server, reverse proxy, and certificates, deploy
 - **App:** starts with `pnpm start` (the Dockerfile default) and uses `/api/health` as its deploy health check.
 - **Bot:** starts with `pnpm bot:start`, the same image started as the bot. It has no web port, so it has no health check.
 
-Inside the image, `pnpm start` runs the Next.js standalone server (`node server.js`) and `pnpm bot:start` runs the bot from a single pre-built file (`node bot.cjs`). The image carries only what those two need at runtime: no source tree, no development dependencies and no build tools. The app listens on every interface at `PORT`, which defaults to `3000`, so a platform that sets its own `PORT` works without changes.
+Both services run `pnpm db:migrate` before starting. This uses the same database migration runner as app startup, with the same lock, so either service can deploy first. The app's health-check window begins after the pre-deploy command completes.
+
+Inside the image, `pnpm start` runs the standalone server and `pnpm bot:start` runs the bundled bot. The image includes the bundled migrator and SQL files. The app listens on every interface at `PORT`, which defaults to `3000`.
 
 Railway does not read this file when it deploys. Settings reach Railway only when you run `railway config apply` (Railway CLI 5.42.1 or newer, logged in and linked to your project), so preview any change with `railway config plan` first. Environment variables stay in Railway and are never written to the file. If a service still has a "Config file path" set in the Railway dashboard, clear it before you apply, because a service cannot be managed by both systems.
+
+On the first upgrade to an image that includes `pnpm db:migrate`, run the command once from the new image before rolling out the services if the pre-deploy settings are not active yet. Then apply the settings for future deployments.
 
 The platform provides HTTPS, so you skip the proxy section above. You still set the same environment variables, and you need a managed Postgres with `pgvector`. Set `BOT_TARGET_URL` on the bot to the app's public address, since the two run as separate services.
 

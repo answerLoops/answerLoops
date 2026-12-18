@@ -63,6 +63,26 @@ beforeEach(() => {
 })
 
 describe('Sources tab: type filter, empty and stale answers', () => {
+  it('keeps All selected when the user returns to it while another filter is loading', async () => {
+    let releaseNotion!: (response: Response) => void
+    install((query) => {
+      if (query.types.length === 0) {
+        return json({ sources: [source(90, 'a.md', 'md')], nextCursor: '90' })
+      }
+      return new Promise<Response>((resolve) => { releaseNotion = resolve })
+    })
+    await renderPage()
+    await screen.findByText('a.md')
+    await userEvent.click(screen.getByRole('button', { name: 'Notion' }))
+    await userEvent.click(screen.getByRole('button', { name: 'All', exact: true }))
+    await act(async () => {
+      releaseNotion(await json({ sources: [source(3, 'notion-root', 'notion')], nextCursor: null }))
+    })
+    expect(screen.getByRole('button', { name: 'All', exact: true }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText('a.md')).toBeTruthy()
+    expect(screen.queryByText('notion-root')).toBeNull()
+  })
+
   it('says there are no sources of the type when the server returns none for the chip', async () => {
     install((q) => {
       if (q.types.length === 0) return json({ sources: [source(90, 'a.md', 'md')], nextCursor: '90', totals: { sources: 3, chunks: 3 } })

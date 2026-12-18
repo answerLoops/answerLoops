@@ -16,7 +16,7 @@ vi.mock('@/lib/db/drizzle', async () => {
   const db = drizzle(async (sqlText: string, params: unknown[]) => {
     // The workspace's article lock (advisory lock, then the counter row) is
     // recorded apart and comes back empty; scripted rows answer the rest.
-    if (/pg_advisory_xact_lock|"kb_org_article_counts"/.test(sqlText)) {
+    if (/pg_advisory_xact_lock|"kb_org_article_counts".*for update/.test(sqlText)) {
       lockCalls.push({ sql: sqlText, params, at: calls.length })
       return { rows: [] }
     }
@@ -90,5 +90,19 @@ describe('swapKBSource', () => {
     expect(lockCalls[1].sql.toLowerCase()).toContain('for update')
     expect(lockCalls[1].params).toContain(3)
     expect(lockCalls.every((c) => c.at === 0)).toBe(true)
+  })
+
+  it('checks the net article count after retiring the old source and before publishing the replacement', async () => {
+    const { swapKBSource } = await import('@/lib/db/queries/kb-sources')
+    responses.push([{ id: 200 }])
+    await swapKBSource(input)
+
+    const statements = calls.map((c) => c.sql)
+    const retirement = statements.findIndex((s) => s.startsWith('delete from'))
+    const count = statements.findIndex((s) => s.includes('"kb_org_article_counts"'))
+    const publication = statements.findIndex((s) => s.startsWith('update'))
+    expect(retirement).toBeGreaterThanOrEqual(0)
+    expect(count).toBeGreaterThan(retirement)
+    expect(publication).toBeGreaterThan(count)
   })
 })
