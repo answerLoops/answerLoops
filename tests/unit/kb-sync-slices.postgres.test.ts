@@ -29,7 +29,7 @@ describe.skipIf(!url)('site import queue on PostgreSQL', () => {
 
   beforeAll(async () => {
     own = await createOwnDatabase(url!, `kb_slices_${randomUUID().replaceAll('-', '')}`)
-    const config = { max: 1, prepare: false, onnotice: () => {}, connection: { lock_timeout: '10s', statement_timeout: 15_000 } }
+    const config = { max: 1, prepare: false, onnotice: () => {}, connection: { lock_timeout: 10_000, statement_timeout: 15_000 } }
     first = postgres(own.url, config)
     second = postgres(own.url, config)
     h.getDb.mockReturnValue(drizzle(first))
