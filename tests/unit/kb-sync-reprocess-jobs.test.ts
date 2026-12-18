@@ -26,8 +26,8 @@ describe('enqueueKbSyncJob — re-processing jobs', () => {
     const { enqueueKbSyncJob } = await import('@/lib/db/queries/kb-sync-jobs')
     await enqueueKbSyncJob({ orgId: 7, kind: 'github_repo', repoId: 4, reprocessOnly: true })
     const insert = queries()[0]
-    expect(insert.sql).toMatch(/INSERT INTO kb_sync_jobs \(org_id, kind, repo_id, not_before, reprocess_only\)/)
-    expect(insert.params).toEqual([7, 'github_repo', 4, null, true])
+    expect(insert.sql).toMatch(/INSERT INTO kb_sync_jobs \(org_id, kind, repo_id, not_before, reprocess_only, site_id, site_host\)/)
+    expect(insert.params.slice(0, 7)).toEqual([7, 'github_repo', 4, null, true, null, null])
   })
 
   it('turns a waiting re-processing job into a full sync when a push or click arrives', async () => {
@@ -59,7 +59,8 @@ describe('claimNextKbSyncJob', () => {
     h.execute.mockResolvedValueOnce([])
     const { claimNextKbSyncJob } = await import('@/lib/db/queries/kb-sync-jobs')
     await claimNextKbSyncJob()
-    expect(queries()[0].sql).toMatch(/ORDER BY reprocess_only, created_at/)
+    expect(queries()[0].sql).toMatch(/ORDER BY reprocess_only, queued_at, id/)
+    expect(queries()[0].sql).toContain("queued.kind <> 'url_site'")
   })
 })
 

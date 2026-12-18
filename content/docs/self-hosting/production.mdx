@@ -191,6 +191,10 @@ On the first upgrade to an image that includes `pnpm db:migrate`, run the comman
 
 The platform provides HTTPS, so you skip the proxy section above. You still set the same environment variables, and you need a managed Postgres with `pgvector`. Set `BOT_TARGET_URL` on the bot to the app's public address, since the two run as separate services.
 
+### Website import worker lane
+
+The bot supports a dedicated queue for website import processors. A registered processor uses two worker slots by default. Set `KB_SITE_IMPORT_WORKERS` to a positive whole number on the bot service to change that capacity. An empty value uses the default. The queue allocates at most one running site job per workspace and one per target host across bot replicas. The bot wakes when a delayed job becomes due or another job releases its slot.
+
 ## Where to go next
 
 <Cards>

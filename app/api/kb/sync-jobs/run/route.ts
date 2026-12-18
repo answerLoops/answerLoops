@@ -54,6 +54,7 @@ export async function POST(request: Request) {
 
   const job = await getKbSyncJob(parsed.data.jobId)
   if (!job) return Response.json({ ok: true, ran: false, reason: 'not found' })
+  if (job.kind === 'url_site') return Response.json({ ok: true, ran: false, reason: 'different lane' })
   if (job.status !== 'running') {
     // Reclaimed, already finished, or claimed by another worker — nothing to do.
     return Response.json({ ok: true, ran: false, reason: job.status })

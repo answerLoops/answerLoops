@@ -119,6 +119,33 @@ describe('chunkMarkdown: heading and title length', () => {
   })
 })
 
+describe('concurrent imports of the same URL', () => {
+  const collision = new Error('source already exists', {
+    cause: { code: '23505', constraint_name: 'kb_sources_url_unique' },
+  })
+
+  it('reports a single page as already imported without adding or deleting any articles', async () => {
+    const url = 'https://docs.example.com/page'
+    h.scrapeUrl.mockResolvedValue(page(1, url))
+    h.createKBSource.mockRejectedValueOnce(collision)
+
+    await expect(ingestUrl(url, 1)).resolves.toMatchObject({ created: 0, skipped: true })
+    expect(h.insertWithinCap).not.toHaveBeenCalled()
+    expect(h.deleteKBSource).not.toHaveBeenCalled()
+  })
+
+  it('counts a raced page as skipped and continues processing the rest of the site', async () => {
+    const root = 'https://docs.example.com/'
+    const urls = [`${root}one`, `${root}two`]
+    h.mapUrl.mockResolvedValue({ links: urls.map((url) => ({ url })) })
+    h.batchScrape.mockResolvedValue({ data: urls.map((url) => page(1, url)) })
+    h.createKBSource.mockRejectedValueOnce(collision)
+
+    await expect(ingestSite(root, 1)).resolves.toMatchObject({ created: 1, skipped: 1 })
+    expect(h.deleteKBSource).not.toHaveBeenCalled()
+  })
+})
+
 describe('site import: one shared budget for the whole run', () => {
   it('stops saving across pages once the run-wide chunk cap (150) is spent', async () => {
     h.mapUrl.mockResolvedValue({ links: [1, 2, 3, 4].map((i) => ({ url: `https://docs.example.com/p${i}` })) })

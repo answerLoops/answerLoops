@@ -95,10 +95,14 @@ describe('schema parity with migration 0056', () => {
     for (const c of cols) expect(jobs).toContain(`'${c}'`)
   })
 
-  it('the schema declares the one-active index under the migration index name, with org_id first', () => {
+  it('the schema keeps the one-active index name and matches the site-aware key in migration 0119', () => {
     const name = sql.match(/CREATE UNIQUE INDEX IF NOT EXISTS (\w+)/)![1]
-    expect(jobs).toMatch(new RegExp(`uniqueIndex\\('${name}'\\)\\s*\\.on\\(t\\.orgId, t\\.kind, sql\`COALESCE\\(\\$\\{t\\.repoId\\}, 0\\)\`\\)`))
-    expect(jobs).toMatch(/\.where\(sql`[^`]*status IN \('queued', 'running'\)/)
+    const siteMigration = migration('0119_')
+    expect(siteMigration).toContain(`CREATE UNIQUE INDEX IF NOT EXISTS ${name}`)
+    expect(siteMigration).toContain('ON kb_sync_jobs (org_id, kind, COALESCE(repo_id, 0), COALESCE(site_id, 0))')
+    expect(jobs).toContain(`uniqueIndex('${name}')`)
+    expect(jobs).toContain('.on(t.orgId, t.kind, sql`COALESCE(${t.repoId}, 0)`, sql`COALESCE(${t.siteId}, 0)`)')
+    expect(jobs).toContain(".where(sql`status IN ('queued', 'running')`)")
   })
 
   it('the non-null flag defaults to false on both sides', () => {

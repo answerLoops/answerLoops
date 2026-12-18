@@ -19,6 +19,8 @@ import {
   csatRatings,
   githubRepos,
   kbSyncJobs,
+  kbUrlPages,
+  kbUrlSites,
   discordGuilds,
   faqSnapshots,
   notifications,
@@ -253,7 +255,37 @@ export async function deleteOrgWithDependents(tx: Tx, orgId: number): Promise<vo
   await tx.delete(discordGuilds).where(eq(discordGuilds.orgId, orgId))
   await tx.delete(faqSnapshots).where(eq(faqSnapshots.orgId, orgId))
   await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.orgId, orgId))
+  await tx.delete(kbUrlPages).where(eq(kbUrlPages.orgId, orgId))
+  // Site deletion cascades to its batches.
+  await tx.delete(kbUrlSites).where(eq(kbUrlSites.orgId, orgId))
   await tx.delete(kbSources).where(eq(kbSources.orgId, orgId))
+  // The migration archives have no foreign keys and are dropped once their
+  // retention window ends (see retireUrlDedupeArchives). Each delete is its own
+  // block so an archive dropped between the check and the delete does not fail
+  // the purge. A DO block takes no bind parameters, so the id is written in as a
+  // checked integer.
+  if (!Number.isSafeInteger(orgId)) throw new TypeError('orgId must be an integer')
+  const archivedOrgId = sql.raw(String(orgId))
+  await tx.execute(sql`
+    DO $$
+    BEGIN
+      IF to_regclass('kb_articles_dedupe_0120') IS NOT NULL THEN
+        DELETE FROM kb_articles_dedupe_0120 WHERE org_id = ${archivedOrgId};
+      END IF;
+    EXCEPTION WHEN undefined_table THEN NULL;
+    END
+    $$
+  `)
+  await tx.execute(sql`
+    DO $$
+    BEGIN
+      IF to_regclass('kb_sources_dedupe_0120') IS NOT NULL THEN
+        DELETE FROM kb_sources_dedupe_0120 WHERE org_id = ${archivedOrgId};
+      END IF;
+    EXCEPTION WHEN undefined_table THEN NULL;
+    END
+    $$
+  `)
   await tx.delete(integrations).where(eq(integrations.orgId, orgId))
   await tx.delete(invitations).where(eq(invitations.orgId, orgId))
   await tx.delete(aiConfigs).where(eq(aiConfigs.orgId, orgId))

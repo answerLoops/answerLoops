@@ -8,7 +8,7 @@
 // route with GET, both stale since sync moved to a background job).
 
 export interface KbSyncJobStatus {
-  status: 'queued' | 'running' | 'succeeded' | 'failed'
+  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
   detail: string | null
   syncedCount: number
   progress: number
@@ -31,6 +31,7 @@ interface KbSyncResult {
   ok: boolean
   detail: string
   syncedCount: number
+  cancelled?: boolean
 }
 
 // Poll a queued/running KB sync job to completion. `statusQuery` is the full
@@ -110,6 +111,8 @@ export function pollKbSyncJob(
       } else if (job.status === 'running') {
         showRunning(job)
         scheduleRetry(RUNNING_POLL_MS)
+      } else if (job.status === 'cancelled') {
+        finish({ ok: true, cancelled: true, detail: job.detail ?? 'Stopped', syncedCount: job.syncedCount ?? 0 })
       } else if (job.status === 'succeeded') {
         finish({ ok: true, detail: job.detail ?? 'Sync complete', syncedCount: job.syncedCount ?? 0 })
       } else {
