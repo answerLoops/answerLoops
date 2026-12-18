@@ -37,11 +37,11 @@ function install() {
   vi.resetModules()
 }
 
-/** A full kb_articles row as the driver returns it: positional, vectors as text. */
+/** The non-embedding article fields in projection order, as the driver returns them. */
 const articleRow = (id: number): unknown[] =>
-  Object.values(getTableColumns(kbArticles)).map((col) =>
-    col.name === 'id' ? id : col.columnType === 'PgVector' ? '[0.1,0.2]' : col.dataType === 'number' ? 1 : 'x'
-  )
+  Object.values(getTableColumns(kbArticles))
+    .filter((col) => !['embedding', 'embedding_vec', 'embedding_next', 'embedding_vec_next'].includes(col.name))
+    .map((col) => col.name === 'id' ? id : col.dataType === 'number' ? 1 : 'x')
 
 /** Maps each column of a compiled INSERT on `table` to its value ('default' when omitted). */
 function insertedInto(table: string, c: Call): Record<string, unknown> {
@@ -107,6 +107,15 @@ describe('createArticle events', () => {
     const { createArticle } = await import('@/lib/db/queries/kb')
     await createArticle({ ...article, createdBy: 12 }, 3)
     expect(verbs()).toEqual(['begin', ...ARTICLE_LOCK, 'insert into "kb_articles"', 'insert into "kb_article_events"', 'commit'])
+  })
+
+  it('returns article metadata from a creation without reading back the vectors', async () => {
+    const { createArticle } = await import('@/lib/db/queries/kb')
+    expect(await createArticle(article, 3)).toMatchObject({ id: 42, question: 'x', published: 1 })
+    const insert = calls.find((call) => call.sql.startsWith('insert into "kb_articles"'))!
+    const returning = insert.sql.split(' returning ')[1]
+    expect(returning).toContain('"question"')
+    expect(returning).not.toContain('embedding')
   })
 
   it('records a refresh that changes the words as an edit by the acting user, keeping the ticket link', async () => {
