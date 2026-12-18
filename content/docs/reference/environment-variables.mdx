@@ -136,6 +136,12 @@ Optional, and mainly for self-hosted instances. Each sets one of AI Chat's [rate
 | `BOT_SECRET` | Shared secret between the bot service and the app. Each workspace gets its own in Settings; this is the environment fallback |
 | `BOT_TARGET_URL` | URL of the app as seen from the bot service, e.g. `https://answerloops.com` (no trailing slash). Defaults to `http://localhost:3000` |
 | `KB_SITE_IMPORT_WORKERS` | Number of concurrent website import worker slots in each bot with a registered website processor. Defaults to `2`. The per-workspace and per-host limits apply across bot replicas. |
+| `KB_SITE_IMPORT_DAILY_PAGES` | Daily website page allowance per workspace, measured in UTC. |
+| `KB_SITE_IMPORT_TRIAL_PAGES_PER_SITE` | Per-website page limit for workspaces on an application trial. |
+| `KB_SITE_IMPORT_TRIAL_DAILY_PAGES` | Daily website page allowance for a workspace on an application trial. |
+| `KB_SITE_IMPORT_PLATFORM_DAILY_PAGES` | Daily website page allowance shared across the installation. |
+
+Hosted deployments require all four website import allowance settings when running the website import worker. Self-hosted deployments may leave them unset. Each value must be a positive whole number.
 
 ### Slack
 

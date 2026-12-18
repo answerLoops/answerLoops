@@ -588,6 +588,44 @@ export const kbSourceFiles = pgTable(
   ]
 )
 
+export const kbScrapeUsage = pgTable(
+  'kb_scrape_usage',
+  {
+    orgId: integer('org_id').notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
+    pages: integer('pages').notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ name: 'kb_scrape_usage_pkey', columns: [t.orgId, t.day] }),
+    check('kb_scrape_usage_org_id_check', sql`${t.orgId} >= 0`),
+    check('kb_scrape_usage_pages_check', sql`${t.pages} >= 0`),
+  ]
+)
+
+export const kbSiteImportLog = pgTable(
+  'kb_site_import_log',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull(),
+    siteKey: text('site_key').notNull(),
+    kind: text('kind').$type<'import' | 'retry'>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_kb_site_import_log_site').on(t.orgId, t.siteKey, t.kind, t.createdAt),
+    check('kb_site_import_log_kind_check', sql`${t.kind} IN ('import', 'retry')`),
+  ]
+)
+
+export const kbInstall = pgTable(
+  'kb_install',
+  {
+    id: integer('id').primaryKey(),
+    installId: uuid('install_id').notNull(),
+  },
+  (t) => [check('kb_install_id_check', sql`${t.id} = 1`)]
+)
+
 export const kbUrlSites = pgTable(
   'kb_url_sites',
   {
