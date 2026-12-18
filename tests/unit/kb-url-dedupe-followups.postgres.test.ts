@@ -120,6 +120,10 @@ describe.skipIf(!url)('URL source cleanup follow-ups on PostgreSQL', () => {
   })
 
   it('still purges a workspace after the archives are gone', async () => {
+    // The assertions above use the historical schema. The current purge also
+    // removes tables added by later migrations, so bring the schema up to date.
+    cwd.mockRestore()
+    await runMigrations()
     await expect(hardPurgeOrg(otherOrg)).resolves.not.toThrow()
     expect(await sql`SELECT id FROM orgs WHERE id = ${otherOrg}`).toEqual([])
   })

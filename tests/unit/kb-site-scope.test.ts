@@ -73,7 +73,7 @@ describe('website import page scope', () => {
 
 describe('website import mirror selection', () => {
   it('retains real sections and locales unless an equivalent page is present', () => {
-    const kept = addresses(['/ai/overview', '/go/x', '/x', '/fr/only'])
+    const kept = addresses(['/ai/overview', '/go/x', '/x', '/fr/only', '/docs/x', '/start'])
     const skipped = addresses(['/id/x', '/docs/next/x', '/canary/start', '/unreleased/start'])
     const result = dropMirrors([...skipped, ...kept])
     expect(new Set(result.kept)).toEqual(new Set(kept))
@@ -86,5 +86,23 @@ describe('website import mirror selection', () => {
     const result = dropMirrors([...skipped, ...kept])
     expect(new Set(result.kept)).toEqual(new Set(kept))
     expect(new Set(result.skipped)).toEqual(new Set(skipped))
+  })
+
+  it('keeps distinct pages whose path has a number in it', () => {
+    const urls = addresses([
+      '/articles/101', '/articles/102', '/articles/103',
+      '/lessons/1', '/lessons/2', '/lessons/3',
+      '/blog/2023/launch', '/blog/2024/launch',
+    ])
+    const result = dropMirrors(urls)
+    expect(result.kept).toEqual(urls)
+    expect(result.skipped).toEqual([])
+  })
+
+  it('keeps a preview section that has no stable counterpart', () => {
+    const urls = addresses(['/guide/next', '/guide/next/steps', '/guide/intro'])
+    expect(dropMirrors(urls).kept).toEqual(urls)
+    const withCounterpart = addresses(['/guide/next/steps', '/guide/steps'])
+    expect(dropMirrors(withCounterpart).skipped).toEqual(addresses(['/guide/next/steps']))
   })
 })

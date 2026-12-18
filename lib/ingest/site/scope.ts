@@ -72,6 +72,9 @@ const languages = new Set((
 const prerelease = new Set(['next', 'canary', 'unreleased'])
 const current = new Set(['latest', 'current'])
 const versionPattern = /^v?(\d+(?:\.\d+)*)$/i
+// A segment such as `v2` or `1.4` names a release. A bare number (an article id,
+// a lesson number, a year) only counts as one when a matching page confirms it.
+const explicitVersionPattern = /^(?:v\d+(?:\.\d+)*|\d+(?:\.\d+)+)$/i
 
 function isLocale(segment: string): boolean {
   const parts = segment.toLowerCase().split('-')
@@ -109,10 +112,6 @@ export function dropMirrors(urls: string[], pathPrefix = '/'): { kept: string[];
       }
       const scope = canonicalHost(host).replace(/^www\./, '')
       const below = url.pathname.slice(prefix.length).split('/').filter(Boolean)
-      if (below.some((part) => prerelease.has(part.toLowerCase()))) {
-        skipped.add(raw)
-        continue
-      }
       candidates.push({ raw, key: scope, below })
     } catch {
       skipped.add(raw)
@@ -121,10 +120,16 @@ export function dropMirrors(urls: string[], pathPrefix = '/'): { kept: string[];
 
   const keyFor = (host: string, parts: string[]) => `${host}/${parts.join('/')}`
   const keys = new Set(candidates.map(({ key, below }) => keyFor(key, below)))
-  const groups = new Map<string, { candidate: Candidate; version: string[] }[]>()
+  const groups = new Map<string, { candidate: Candidate; version: string[]; explicit: boolean }[]>()
   const liveVersions = new Set<string>()
+  const previews: { candidate: Candidate; unprefixed: string }[] = []
   for (const candidate of candidates) {
     const { raw, key, below } = candidate
+    const previewAt = below.findIndex((part) => prerelease.has(part.toLowerCase()))
+    if (previewAt !== -1) {
+      previews.push({ candidate, unprefixed: keyFor(key, below.filter((_part, i) => i !== previewAt)) })
+      continue
+    }
     if (below.length > 0 && isLocale(below[0]) && keys.has(keyFor(key, below.slice(1)))) {
       skipped.add(raw)
       continue
@@ -138,18 +143,26 @@ export function dropMirrors(urls: string[], pathPrefix = '/'): { kept: string[];
     }
     const version = versionPattern.exec(below[position])![1].split('.').map((part) => part.replace(/^0+(?=\d)/, ''))
     const group = groups.get(unversioned) ?? []
-    group.push({ candidate, version })
+    group.push({ candidate, version, explicit: explicitVersionPattern.test(below[position]) })
     groups.set(unversioned, group)
+  }
+
+  // A preview build is a mirror only when the same page exists without it.
+  for (const { candidate, unprefixed } of previews) {
+    if (keys.has(unprefixed) || groups.has(unprefixed) || liveVersions.has(unprefixed)) skipped.add(candidate.raw)
   }
 
   for (const [key, group] of groups) {
     if (keys.has(key) || liveVersions.has(key)) {
       for (const { candidate } of group) skipped.add(candidate.raw)
-    } else {
-      const highest = group.reduce((best, row) => compareVersions(row.version, best.version) > 0 ? row : best)
-      for (const row of group) {
-        if (compareVersions(row.version, highest.version) < 0) skipped.add(row.candidate.raw)
-      }
+      continue
+    }
+    // Bare numbers are never ranked against each other; only explicit releases are.
+    const explicit = group.filter((row) => row.explicit)
+    if (explicit.length === 0) continue
+    const highest = explicit.reduce((best, row) => compareVersions(row.version, best.version) > 0 ? row : best)
+    for (const row of group) {
+      if (compareVersions(row.version, highest.version) < 0) skipped.add(row.candidate.raw)
     }
   }
   return { kept: urls.filter((raw) => !skipped.has(raw)), skipped: urls.filter((raw) => skipped.has(raw)) }
