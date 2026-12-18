@@ -19,6 +19,8 @@ import {
   csatRatings,
   githubRepos,
   kbSyncJobs,
+  kbUrlPages,
+  kbUrlSites,
   discordGuilds,
   faqSnapshots,
   notifications,
@@ -253,7 +255,17 @@ export async function deleteOrgWithDependents(tx: Tx, orgId: number): Promise<vo
   await tx.delete(discordGuilds).where(eq(discordGuilds.orgId, orgId))
   await tx.delete(faqSnapshots).where(eq(faqSnapshots.orgId, orgId))
   await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.orgId, orgId))
+  await tx.delete(kbUrlPages).where(eq(kbUrlPages.orgId, orgId))
+  // Site deletion cascades to its batches.
+  await tx.delete(kbUrlSites).where(eq(kbUrlSites.orgId, orgId))
   await tx.delete(kbSources).where(eq(kbSources.orgId, orgId))
+  // The migration archives have no foreign keys and may already have been retired.
+  const [archives] = await tx.execute<{ article_archive: string | null; source_archive: string | null }>(sql`
+    SELECT to_regclass('kb_articles_dedupe_0120') AS article_archive,
+           to_regclass('kb_sources_dedupe_0120') AS source_archive
+  `)
+  if (archives?.article_archive) await tx.execute(sql`DELETE FROM kb_articles_dedupe_0120 WHERE org_id = ${orgId}`)
+  if (archives?.source_archive) await tx.execute(sql`DELETE FROM kb_sources_dedupe_0120 WHERE org_id = ${orgId}`)
   await tx.delete(integrations).where(eq(integrations.orgId, orgId))
   await tx.delete(invitations).where(eq(invitations.orgId, orgId))
   await tx.delete(aiConfigs).where(eq(aiConfigs.orgId, orgId))

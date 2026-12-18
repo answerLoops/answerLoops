@@ -35,7 +35,8 @@ import { getOrgsPendingPurge, hardPurgeOrg } from '../lib/db/queries/orgs'
 import { getUnconfirmedAccounts, removeUnconfirmedAccount } from '../lib/db/queries/unconfirmed-accounts'
 import { failExhaustedAIDraftRetries, getStuckPendingTickets, STUCK_DRAFT_THRESHOLD_MINUTES } from '../lib/db/queries/tickets'
 import { notifyDraftFailed } from '../lib/ai/draft-failure'
-import { claimNextKbSyncJob, reclaimStuckKbSyncJobs } from '../lib/db/queries/kb-sync-jobs'
+import { startKbSiteLane, type KbSiteSliceProcessor } from './kb-site-lane'
+import { claimNextKbSyncJob, nextDueKbSyncJobAt, reclaimStuckKbSyncJobs } from '../lib/db/queries/kb-sync-jobs'
 import { purgeExpiredReviewText } from '../lib/db/queries/kb-review'
 import { purgeExpiredFlagText } from '../lib/db/queries/widget-answer-flags'
 import { pruneArticleUsage } from '../lib/db/queries/kb-usage'
@@ -534,24 +535,27 @@ function startKbSyncSweep(): { trigger: () => void; stop: () => void } {
   const botSecret = process.env.BOT_SECRET
   let running = false
   let pending = false
+  let stopped = false
+  let dueTimer: ReturnType<typeof setTimeout> | undefined
 
   const sweep = async () => {
-    if (!botSecret) return // the run route requires BOT_SECRET; nothing to do without it
+    if (!botSecret || stopped) return // the run route requires BOT_SECRET; nothing to do without it
     if (running) { pending = true; return }
+    clearTimeout(dueTimer)
     running = true
 
     try {
       try {
-        const reclaimed = await reclaimStuckKbSyncJobs(KB_SYNC_STUCK_THRESHOLD_MS, KB_SYNC_MAX_ATTEMPTS)
+        const reclaimed = await reclaimStuckKbSyncJobs(KB_SYNC_STUCK_THRESHOLD_MS, KB_SYNC_MAX_ATTEMPTS, 'sync')
         if (reclaimed > 0) logger.warn('kb sync sweep: reclaimed stuck jobs', { module: MOD, count: reclaimed })
       } catch (err) {
         logger.error('kb sync sweep: reclaim failed', { module: MOD, error: err })
       }
 
-      for (let i = 0; i < KB_SYNC_JOBS_PER_TICK; i++) {
+      for (let i = 0; i < KB_SYNC_JOBS_PER_TICK && !stopped; i++) {
         let job: Awaited<ReturnType<typeof claimNextKbSyncJob>>
         try {
-          job = await claimNextKbSyncJob()
+          job = await claimNextKbSyncJob('sync')
         } catch (err) {
           logger.error('kb sync sweep: claim failed', { module: MOD, error: err })
           return
@@ -574,10 +578,21 @@ function startKbSyncSweep(): { trigger: () => void; stop: () => void } {
         }
       }
     } finally {
-      running = false
-      if (pending) {
-        pending = false
-        sweep().catch(() => {})
+      try {
+        if (!pending && !stopped) {
+          const due = await nextDueKbSyncJobAt('sync')
+          if (due && !stopped) {
+            dueTimer = setTimeout(() => { sweep().catch(() => {}) }, Math.max(250, Math.min(due.getTime() - Date.now(), KB_SYNC_SAFETY_SWEEP_INTERVAL_MS)))
+          }
+        }
+      } catch (err) {
+        logger.warn('kb sync sweep: could not schedule next job', { module: MOD, lane: 'sync', error: err })
+      } finally {
+        running = false
+        if (pending && !stopped) {
+          pending = false
+          sweep().catch(() => {})
+        }
       }
     }
   }
@@ -586,7 +601,11 @@ function startKbSyncSweep(): { trigger: () => void; stop: () => void } {
   const timer = setInterval(() => { sweep().catch(() => {}) }, KB_SYNC_SAFETY_SWEEP_INTERVAL_MS)
   return {
     trigger: () => { sweep().catch(() => {}) },
-    stop: () => clearInterval(timer),
+    stop: () => {
+      stopped = true
+      clearTimeout(dueTimer)
+      clearInterval(timer)
+    },
   }
 }
 
@@ -1090,7 +1109,7 @@ async function startDiscordClient(token: string, live: { config: BotConfig }): P
 // database was briefly unreachable at startup (no notification would follow).
 const CONFIG_RETRY_DELAY_MS = 60 * 1000
 
-async function main() {
+async function main(runSite?: KbSiteSliceProcessor) {
   const initial = await loadConfig()
 
   // Mutable ref — event handlers read from this on every invocation so
@@ -1159,6 +1178,7 @@ async function main() {
   }
 
   const kbSyncSweep = startKbSyncSweep()
+  const kbSiteLane = runSite ? startKbSiteLane({ run: runSite }) : null
 
   // Replace polling with Postgres LISTEN/NOTIFY — fires instantly when the
   // integrations table is written from the settings UI, or a kb_sync_jobs
@@ -1175,7 +1195,10 @@ async function main() {
       const orgIds = await loadSlackOrgIds()
       reloadSlackPoller(orgIds)
     },
-    kb_sync_job_queued: () => { kbSyncSweep.trigger() },
+    kb_sync_job_queued: () => {
+      kbSyncSweep.trigger()
+      kbSiteLane?.trigger()
+    },
   })
 
   // Graceful shutdown
@@ -1183,6 +1206,7 @@ async function main() {
     process.once(sig, async () => {
       stopSlackPoller()
       kbSyncSweep.stop()
+      await kbSiteLane?.stop()
       if (configRetry) clearTimeout(configRetry)
       await discord.stop()
       await stopListening()

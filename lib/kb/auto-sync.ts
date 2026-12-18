@@ -23,7 +23,7 @@ const RETRY_AFTER_HOURS = 6
 const MAX_PER_SWEEP = 20
 
 export interface DueSource {
-  kind: KbSyncJobKind
+  kind: Exclude<KbSyncJobKind, 'url_site'>
   orgId: number
   repoId: number | null
 }

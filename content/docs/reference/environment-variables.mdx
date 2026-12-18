@@ -135,6 +135,7 @@ Optional, and mainly for self-hosted instances. Each sets one of AI Chat's [rate
 | `DISCORD_CHANNEL_IDS` | Optional. Comma-separated channel IDs the bot watches when the workspace has no channels saved in Settings |
 | `BOT_SECRET` | Shared secret between the bot service and the app. Each workspace gets its own in Settings; this is the environment fallback |
 | `BOT_TARGET_URL` | URL of the app as seen from the bot service, e.g. `https://answerloops.com` (no trailing slash). Defaults to `http://localhost:3000` |
+| `KB_SITE_IMPORT_WORKERS` | Number of concurrent website import worker slots in each bot with a registered website processor. Defaults to `2`. The per-workspace and per-host limits apply across bot replicas. |
 
 ### Slack
 
