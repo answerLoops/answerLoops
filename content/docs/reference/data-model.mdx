@@ -84,6 +84,8 @@ The diagram shows the key relationships only. The link from an article to its im
 
 Migration `0120` combines repeated URL sources within the same workspace. Matching articles retain their history and usage counts. Articles with different publication or review states stay separate. When two sources disagree on whether they are published, the combined source keeps the older one's setting for the articles it takes over. Older source and article rows removed by the consolidation are retained in migration archives for 30 days after the migration runs, then dropped by the bot's daily housekeeping. Permanent workspace deletion removes a workspace's rows from the archives sooner.
 
+Workspace members can read their active website sources through `GET /api/kb/sites`. The response includes each website's page counts, article count, up to 20 failed pages, and its latest import job. The waiting count includes pages that still need to be read or added to the knowledge base. To check an individual website's latest job, use `GET /api/kb/sync-jobs?kind=url_site&site_id=<site-id>`.
+
 ## Product feedback
 
 | Table | Contents |
