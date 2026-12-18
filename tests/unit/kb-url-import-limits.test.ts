@@ -9,6 +9,12 @@ const h = vi.hoisted(() => ({
   countArticles: vi.fn(),
   articleCap: vi.fn(),
   insertWithinCap: vi.fn(),
+  insertManyWithinCap: vi.fn(),
+  insertUrlSource: vi.fn(),
+  setChunkCount: vi.fn(),
+  assertPinned: vi.fn(),
+  reservePages: vi.fn(),
+  siteLimits: vi.fn(),
   findExactDuplicates: vi.fn(),
   createKBSource: vi.fn(),
   deleteKBSource: vi.fn(),
@@ -43,20 +49,29 @@ vi.mock('@mendable/firecrawl-js', () => ({
 vi.mock('@/lib/mock-mode', () => ({ MOCK_EXTERNALS: false }))
 vi.mock('@/lib/ai/embed', () => ({
   embedTextWithModel: async (t: string) => ({ embedding: await h.embed(t), model: 'm' }),
+  embedTexts: async (texts: string[]) => ({ embeddings: await Promise.all(texts.map((t) => h.embed(t))), tokens: 0, model: 'm' }),
   assertEmbeddingAvailable: h.assertEmbeddingAvailable,
 }))
 vi.mock('@/lib/kb/limits', () => ({ articleCapForOrg: h.articleCap }))
 vi.mock('@/lib/db/queries/kb', () => ({ countArticles: h.countArticles }))
 // The exact-duplicate lookup and the database handle it needs: nothing is a duplicate unless a test says so.
-vi.mock('@/lib/db/drizzle', () => ({ getDb: () => ({}) }))
+vi.mock('@/lib/db/drizzle', () => ({ getDb: () => ({ transaction: async (fn: (tx: object) => unknown) => fn({}) }) }))
 vi.mock('@/lib/db/queries/kb-duplicates', () => ({ findExactDuplicates: h.findExactDuplicates }))
-vi.mock('@/lib/db/queries/kb-article-cap', () => ({ createArticleFromSourceWithinCap: h.insertWithinCap }))
+vi.mock('@/lib/db/queries/kb-article-cap', () => ({
+  createArticleFromSourceWithinCap: h.insertWithinCap,
+  createArticlesFromSourceWithinCap: h.insertManyWithinCap,
+  assertEmbeddingModelPinned: h.assertPinned,
+}))
+vi.mock('@/lib/db/queries/kb-scrape-usage', () => ({ reservePages: h.reservePages }))
+vi.mock('@/lib/kb/site-limits', () => ({ siteLimitsForOrg: h.siteLimits }))
 vi.mock('@/lib/db/queries/kb-sources', () => ({
   createKBSource: h.createKBSource,
   deleteKBSource: h.deleteKBSource,
   updateKBSourceChunkCount: h.updateChunkCount,
   getKBSourceByFilename: h.getByFilename,
   getExistingSourceFilenames: h.getExisting,
+  insertUrlSource: h.insertUrlSource,
+  setSourceChunkCount: h.setChunkCount,
 }))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/ratelimit', () => ({ rateLimitShared: h.rateLimitShared }))
@@ -88,6 +103,12 @@ beforeEach(() => {
   h.countArticles.mockResolvedValue(0)
   h.embed.mockResolvedValue([0.1])
   h.insertWithinCap.mockResolvedValue({ id: 1 })
+  h.insertUrlSource.mockImplementation(async () => ({ id: nextSourceId++, created: true }))
+  h.insertManyWithinCap.mockImplementation(async (_tx: unknown, rows: unknown[]) => ({ created: rows.length, duplicates: 0 }))
+  h.setChunkCount.mockResolvedValue(undefined)
+  h.assertPinned.mockResolvedValue(undefined)
+  h.siteLimits.mockResolvedValue({ pageCap: 5000, dailyPages: null, platformDailyPages: null })
+  h.reservePages.mockResolvedValue({ granted: 1, blockedBy: null })
   h.findExactDuplicates.mockImplementation(async (_db: unknown, _org: number, items: unknown[]) => items.map(() => null))
   h.createKBSource.mockImplementation(async () => ({ id: nextSourceId++ }))
   h.deleteKBSource.mockResolvedValue(undefined)
@@ -124,13 +145,13 @@ describe('concurrent imports of the same URL', () => {
     cause: { code: '23505', constraint_name: 'kb_sources_url_unique' },
   })
 
-  it('reports a single page as already imported without adding or deleting any articles', async () => {
+  it('reports a single page as already imported without adding any articles', async () => {
     const url = 'https://docs.example.com/page'
     h.scrapeUrl.mockResolvedValue(page(1, url))
-    h.createKBSource.mockRejectedValueOnce(collision)
+    h.insertUrlSource.mockResolvedValueOnce({ id: 5, created: false })
 
     await expect(ingestUrl(url, 1)).resolves.toMatchObject({ created: 0, skipped: true })
-    expect(h.insertWithinCap).not.toHaveBeenCalled()
+    expect(h.insertManyWithinCap).not.toHaveBeenCalled()
     expect(h.deleteKBSource).not.toHaveBeenCalled()
   })
 
@@ -184,7 +205,7 @@ describe('site import: one shared budget for the whole run', () => {
     })
     const result = await ingestUrl('https://docs.example.com/x', 1)
     expect(h.embed).toHaveBeenCalledTimes(2)
-    expect(h.insertWithinCap).toHaveBeenCalledTimes(2)
+    expect(h.insertManyWithinCap.mock.calls[0][1]).toHaveLength(2)
     expect(result).toMatchObject({ created: 2, duplicates: 1 })
     // The repeat never reaches the workspace lookup either.
     expect(h.findExactDuplicates.mock.calls[0][2]).toHaveLength(2)
@@ -193,7 +214,7 @@ describe('site import: one shared budget for the whole run', () => {
   it('gives a single-page import its own fresh allowance', async () => {
     h.scrapeUrl.mockResolvedValue({ ...page(200, 'https://docs.example.com/x') })
     await ingestUrl('https://docs.example.com/x', 1)
-    expect(h.insertWithinCap).toHaveBeenCalledTimes(150)
+    expect(h.insertManyWithinCap.mock.calls[0][1]).toHaveLength(150)
   })
 })
 
@@ -459,7 +480,7 @@ describe('duplicate detection uses the canonical address', () => {
   it('stores new sources under the canonical address', async () => {
     h.scrapeUrl.mockResolvedValue(page(1, 'https://docs.example.com/'))
     await ingestUrl('https://Docs.Example.com', 1)
-    expect(h.createKBSource.mock.calls[0][0].filename).toBe('https://docs.example.com/')
+    expect(h.insertUrlSource.mock.calls[0][1]).toMatchObject({ orgId: 1, filename: 'https://docs.example.com/' })
   })
 
   it('skips a single-page import already stored under the typed spelling', async () => {
@@ -479,56 +500,84 @@ describe('duplicate detection uses the canonical address', () => {
   })
 })
 
-describe('orphan sources', () => {
-  it('removes the source again when nothing could be saved, so a retry is not skipped', async () => {
+describe('a page is saved whole or not at all', () => {
+  it('writes nothing when embedding fails, so a retry is not skipped', async () => {
     h.scrapeUrl.mockResolvedValue(page(3, 'https://docs.example.com/x'))
     h.embed.mockRejectedValue(new Error('embedding backend down'))
     await expect(ingestUrl('https://docs.example.com/x', 1)).rejects.toThrow('embedding backend down')
-    expect(h.createKBSource).toHaveBeenCalledTimes(1)
-    expect(h.deleteKBSource).toHaveBeenCalledWith(1, 1)
-    expect(h.updateChunkCount).not.toHaveBeenCalled()
+    expect(h.insertUrlSource).not.toHaveBeenCalled()
+    expect(h.insertManyWithinCap).not.toHaveBeenCalled()
+    expect(h.setChunkCount).not.toHaveBeenCalled()
   })
 
-  it('removes the source when the knowledge base is already full', async () => {
+  it('refuses before embedding when the knowledge base is already full', async () => {
     h.scrapeUrl.mockResolvedValue(page(3, 'https://docs.example.com/x'))
     h.countArticles.mockResolvedValue(CAP)
     await expect(ingestUrl('https://docs.example.com/x', 1)).rejects.toBeInstanceOf(IngestLimitError)
     await expect(ingestUrl('https://docs.example.com/x', 1)).rejects.toThrow(`Knowledge base is full (${CAP.toLocaleString('en-US')} articles)`)
     expect(h.articleCap).toHaveBeenCalledWith(1)
-    expect(h.deleteKBSource).toHaveBeenCalledWith(1, 1)
+    expect(h.embed).not.toHaveBeenCalled()
+    expect(h.insertUrlSource).not.toHaveBeenCalled()
   })
 
-  it('keeps the source and its count when some chunks were saved', async () => {
+  it('records the chunk count in the same transaction as the articles', async () => {
     h.scrapeUrl.mockResolvedValue(page(3, 'https://docs.example.com/x'))
-    const { NoAIProviderConfiguredError } = await import('@/lib/ai/models')
-    h.embed.mockResolvedValueOnce([0.1]).mockRejectedValue(new NoAIProviderConfiguredError(1))
-    await expect(ingestUrl('https://docs.example.com/x', 1)).rejects.toBeInstanceOf(NoAIProviderConfiguredError)
-    expect(h.deleteKBSource).not.toHaveBeenCalled()
-    expect(h.updateChunkCount).toHaveBeenCalledWith(1, 1)
+    await expect(ingestUrl('https://docs.example.com/x', 1)).resolves.toMatchObject({ created: 3 })
+    expect(h.insertManyWithinCap).toHaveBeenCalledTimes(1)
+    expect(h.setChunkCount).toHaveBeenCalledWith(expect.anything(), 1, 3)
   })
 
   it('does not create a source when the scrape itself fails', async () => {
     h.scrapeUrl.mockRejectedValue(new Error('scrape failed'))
     await expect(ingestUrl('https://docs.example.com/x', 1)).rejects.toThrow()
-    expect(h.createKBSource).not.toHaveBeenCalled()
+    expect(h.insertUrlSource).not.toHaveBeenCalled()
+  })
+
+  it('embeds the page again once when the embedding model changed before it was saved', async () => {
+    h.scrapeUrl.mockResolvedValue(page(2, 'https://docs.example.com/x'))
+    const { EmbeddingModelChangedError } = await import('@/lib/ingest/embed-batch')
+    h.assertPinned.mockRejectedValueOnce(new EmbeddingModelChangedError())
+    await expect(ingestUrl('https://docs.example.com/x', 1)).resolves.toMatchObject({ created: 2 })
+    expect(h.embed).toHaveBeenCalledTimes(4)
+    expect(h.insertManyWithinCap).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('daily page allowance for a single page', () => {
+  it('counts the page against the day before scraping it', async () => {
+    h.scrapeUrl.mockResolvedValue(page(1, 'https://docs.example.com/x'))
+    h.siteLimits.mockResolvedValue({ pageCap: 5000, dailyPages: 40, platformDailyPages: 900 })
+    await ingestUrl('https://docs.example.com/x', 1)
+    expect(h.reservePages).toHaveBeenCalledWith(expect.anything(), 1, 1, { org: 40, platform: 900 })
+  })
+
+  it('refuses without scraping when the day is used up', async () => {
+    h.reservePages.mockResolvedValue({ granted: 0, blockedBy: 'org' })
+    await expect(ingestUrl('https://docs.example.com/x', 1)).rejects.toThrow("Today's import limit is reached. Try again tomorrow.")
+    expect(h.scrapeUrl).not.toHaveBeenCalled()
+  })
+
+  it('does not count a page that is already imported', async () => {
+    h.getByFilename.mockResolvedValue({ id: 5 })
+    await expect(ingestUrl('https://docs.example.com/x', 1)).resolves.toEqual({ created: 0, skipped: true })
+    expect(h.reservePages).not.toHaveBeenCalled()
   })
 })
 
 describe('article ceiling is enforced by the insert', () => {
-  it('stops when the atomic insert reports the workspace is full mid-run, keeping what landed', async () => {
+  it('rolls the page back when the insert finds the workspace over its limit', async () => {
     h.scrapeUrl.mockResolvedValue(page(5, 'https://docs.example.com/x'))
-    h.insertWithinCap.mockResolvedValueOnce({ id: 1 }).mockResolvedValueOnce({ id: 2 }).mockResolvedValue(null)
-    const result = await ingestUrl('https://docs.example.com/x', 1)
-    expect(result.created).toBe(2)
-    expect(h.insertWithinCap).toHaveBeenCalledTimes(3)
-    expect(h.insertWithinCap.mock.calls[0][2]).toBe(CAP)
+    h.insertManyWithinCap.mockResolvedValue({ overCap: true })
+    await expect(ingestUrl('https://docs.example.com/x', 1)).rejects.toBeInstanceOf(IngestLimitError)
+    expect(h.insertManyWithinCap.mock.calls[0][4]).toBe(CAP)
+    expect(h.setChunkCount).not.toHaveBeenCalled()
   })
 
-  it('reports a full knowledge base when the very first insert is refused', async () => {
-    h.scrapeUrl.mockResolvedValue(page(2, 'https://docs.example.com/x'))
-    h.insertWithinCap.mockResolvedValue(null)
-    await expect(ingestUrl('https://docs.example.com/x', 1)).rejects.toBeInstanceOf(IngestLimitError)
-    expect(h.deleteKBSource).toHaveBeenCalled()
+  it('keeps only as many sections as the workspace has room for', async () => {
+    h.scrapeUrl.mockResolvedValue(page(5, 'https://docs.example.com/x'))
+    h.countArticles.mockResolvedValue(CAP - 2)
+    await ingestUrl('https://docs.example.com/x', 1)
+    expect(h.insertManyWithinCap.mock.calls[0][1]).toHaveLength(2)
   })
 })
 
@@ -587,12 +636,12 @@ describe('exact duplicates in an import', () => {
     const result = await ingestUrl('https://docs.example.com/x', 1)
     expect(result).toMatchObject({ created: 2, duplicates: 1 })
     expect(h.embed).toHaveBeenCalledTimes(2)
-    expect(h.insertWithinCap).toHaveBeenCalledTimes(2)
+    expect(h.insertManyWithinCap.mock.calls[0][1]).toHaveLength(2)
   })
 
   it('counts a section the insert finds is a duplicate (an import racing another)', async () => {
     h.scrapeUrl.mockResolvedValue({ ...page(3, 'https://docs.example.com/x') })
-    h.insertWithinCap.mockResolvedValueOnce({ id: 1 }).mockResolvedValueOnce({ duplicateOf: 4 }).mockResolvedValueOnce({ id: 3 })
+    h.insertManyWithinCap.mockResolvedValueOnce({ created: 2, duplicates: 1 })
     expect(await ingestUrl('https://docs.example.com/x', 1)).toMatchObject({ created: 2, duplicates: 1 })
   })
 

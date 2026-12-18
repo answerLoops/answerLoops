@@ -4,8 +4,12 @@ import { NoAIProviderConfiguredError } from '@/lib/ai/models'
 import { countArticles } from '@/lib/db/queries/kb'
 import { findExactDuplicates } from '@/lib/db/queries/kb-duplicates'
 import { getDb } from '@/lib/db/drizzle'
-import { createArticleFromSourceWithinCap } from '@/lib/db/queries/kb-article-cap'
-import { createKBSource, deleteKBSource, getKBSourceByFilename, getExistingSourceFilenames, updateKBSourceChunkCount } from '@/lib/db/queries/kb-sources'
+import { assertEmbeddingModelPinned, createArticleFromSourceWithinCap, createArticlesFromSourceWithinCap } from '@/lib/db/queries/kb-article-cap'
+import { forgetArticleReviewStateCounts } from '@/lib/db/queries/kb-list-counts-cache'
+import { reservePages } from '@/lib/db/queries/kb-scrape-usage'
+import { embedInBatches, EmbeddingModelChangedError } from '@/lib/ingest/embed-batch'
+import { siteLimitsForOrg } from '@/lib/kb/site-limits'
+import { createKBSource, deleteKBSource, getKBSourceByFilename, getExistingSourceFilenames, insertUrlSource, setSourceChunkCount, updateKBSourceChunkCount } from '@/lib/db/queries/kb-sources'
 import { articleCapForOrg } from '@/lib/kb/limits'
 import { contentHash } from '@/lib/kb/revision'
 import { assertImportableUrl, filterImportableUrls, type ValidatedImportUrl } from '@/lib/ingest/url-validation'
@@ -282,6 +286,88 @@ async function importAsSource(opts: {
   return { created: progress.created, duplicates: progress.duplicates }
 }
 
+/**
+ * Save one page whole or not at all. The sections are embedded first, in as
+ * few provider calls as the limits allow, and nothing is written until they all
+ * have vectors. Then one transaction creates the source and every article, so
+ * a failure at any point leaves no source behind, and a second import of the
+ * same address at the same moment finds the source already there and writes
+ * nothing. If the workspace's embedding model changes in between, the page is
+ * embedded again once with the new model.
+ */
+async function importPageAtomically(opts: {
+  orgId: number
+  filename: string
+  sizeBytes: number
+  chunks: Chunk[]
+}): Promise<{ created: number; duplicates: number; skipped?: boolean }> {
+  try {
+    return await importPageOnce(opts)
+  } catch (err) {
+    if (err instanceof EmbeddingModelChangedError) return importPageOnce(opts)
+    throw err
+  }
+}
+
+async function importPageOnce({ orgId, filename, sizeBytes, chunks }: {
+  orgId: number
+  filename: string
+  sizeBytes: number
+  chunks: Chunk[]
+}): Promise<{ created: number; duplicates: number; skipped?: boolean }> {
+  const cap = await articleCapForOrg(orgId)
+  const existing = await countArticles(orgId)
+  if (existing >= cap) throw new IngestLimitError(kbFullMessage(cap))
+
+  const seen = new Set<string>()
+  const distinct = chunks.filter((c) => {
+    const key = contentHash(c.question, c.answer)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  let duplicates = chunks.length - distinct.length
+  const matches = await findExactDuplicates(
+    getDb(),
+    orgId,
+    distinct.map((c) => ({ question: c.question, answer: c.answer, sectionHeading: c.heading })),
+  )
+  const fresh = distinct.filter((_, i) => matches[i] == null)
+  duplicates += distinct.length - fresh.length
+  const kept = applyImportCaps(fresh, newBudget()).slice(0, cap - existing)
+
+  const embedded = kept.length > 0 ? await embedInBatches(kept.map((c) => `${c.question}\n\n${c.answer}`), orgId) : null
+  const rows = kept.map((c, i) => ({
+    question: c.question,
+    answer: c.answer,
+    sectionHeading: c.heading,
+    embedding: embedded!.embeddings[i],
+    model: embedded!.model,
+  }))
+
+  const saved = await getDb().transaction(async (tx) => {
+    if (embedded) await assertEmbeddingModelPinned(tx, orgId, embedded.model)
+    const source = await insertUrlSource(tx, { orgId, filename, sizeBytes })
+    if (!source.created) return null
+    const result = await createArticlesFromSourceWithinCap(tx, rows, orgId, source.id, cap)
+    if ('overCap' in result) throw new IngestLimitError(kbFullMessage(cap))
+    await setSourceChunkCount(tx, source.id, result.created)
+    return result
+  })
+  if (!saved) return { created: 0, duplicates: 0, skipped: true }
+  forgetArticleReviewStateCounts(orgId)
+  return { created: saved.created, duplicates: duplicates + saved.duplicates }
+}
+
+/** Count one page against today's website import limits, or refuse when they are used up. */
+async function reserveSinglePage(orgId: number): Promise<void> {
+  const limits = await siteLimitsForOrg(orgId)
+  const { granted } = await getDb().transaction((tx) =>
+    reservePages(tx, orgId, 1, { org: limits.dailyPages, platform: limits.platformDailyPages }),
+  )
+  if (granted === 0) throw new IngestLimitError("Today's import limit is reached. Try again tomorrow.")
+}
+
 /** True when a source for this page already exists, under its canonical name or the raw name older imports used. */
 async function sourceExists(orgId: number, canonical: string, raw?: string): Promise<boolean> {
   if (await getKBSourceByFilename(orgId, canonical)) return true
@@ -312,12 +398,15 @@ export async function ingestValidatedUrl(
     const mockMd = `## Mock Page\n\nThis is mock content for ${url}. It contains enough text to be chunked into a KB article for testing purposes.`
     if (await sourceExists(orgId, url, rawUrl)) return { created: 0, skipped: true }
     const chunks = chunkMarkdown(mockMd, 'Mock Page')
-    return importAsSource({ orgId, filename: url, sizeBytes: mockMd.length, chunks, budget: newBudget() })
+    return importPageAtomically({ orgId, filename: url, sizeBytes: mockMd.length, chunks })
   }
 
   // Skip if already ingested
   if (await sourceExists(orgId, url, rawUrl)) return { created: 0, skipped: true }
 
+  // A page that is read counts against the day's limits whether or not it
+  // turns out to hold anything, so check them before spending a scrape.
+  await reserveSinglePage(orgId)
   const app = makeClient()
 
   // Service errors are logged here, once, with their stage; callers map them
@@ -337,13 +426,7 @@ export async function ingestValidatedUrl(
   // failure never leaves a source behind that blocks a retry.
   const title = (result as { metadata?: { title?: string } }).metadata?.title ?? url
   const chunks = chunkMarkdown(result.markdown, title)
-  return importAsSource({
-    orgId,
-    filename: url,
-    sizeBytes: result.markdown.length,
-    chunks,
-    budget: newBudget(),
-  })
+  return importPageAtomically({ orgId, filename: url, sizeBytes: result.markdown.length, chunks })
 }
 
 /**

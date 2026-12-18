@@ -1,10 +1,11 @@
 import { eq, sql } from 'drizzle-orm'
 import { getDb } from '../drizzle'
 import { forgetArticleReviewStateCounts } from './kb-list-counts-cache'
-import { kbArticles, kbOrgArticleCounts } from '../schema'
+import { kbArticleEvents, kbArticles, kbOrgArticleCounts } from '../schema'
 import { recordArticleEvent } from './kb-events'
 import { contentHash } from '@/lib/kb/revision'
-import { findExactDuplicate } from './kb-duplicates'
+import { findExactDuplicate, findExactDuplicates } from './kb-duplicates'
+import { EmbeddingModelChangedError } from '@/lib/ingest/embed-batch'
 
 /** Thrown when an article cannot be added because the workspace is at its cap. */
 export class ArticleCapReachedError extends Error {
@@ -136,4 +137,100 @@ export async function createArticleFromSourceWithinCap(
   // Only a new row changes the counts; a cap refusal or a duplicate writes nothing.
   if (result && 'id' in result) forgetArticleReviewStateCounts(orgId)
   return result
+}
+
+const HELD_FOR_REVIEW_NOTE = 'Held for review because part of this section reads like instructions.'
+const INSERT_ROWS_PER_STATEMENT = 100
+
+type WriteExecutor = Pick<ReturnType<typeof getDb>, 'execute' | 'select' | 'insert'>
+
+/**
+ * Add several source-linked articles in the caller's transaction, all or none.
+ *
+ * The per-workspace lock is taken first. Sections whose exact text is already
+ * in the workspace, or repeated earlier in `rows`, are left out and counted as
+ * duplicates. When the rest would take the workspace past `cap`, nothing is
+ * written and `{ overCap: true }` comes back, so the caller can roll back the
+ * page it was importing. A row marked `heldForReview` is stored unpublished and
+ * waiting for review, so it is never offered as an answer until someone
+ * approves it. Callers clear the review counts cache after the commit.
+ */
+export async function createArticlesFromSourceWithinCap(
+  tx: WriteExecutor,
+  rows: {
+    question: string
+    answer: string
+    sectionHeading?: string
+    embedding: number[]
+    model: string
+    heldForReview?: boolean
+  }[],
+  orgId: number,
+  sourceId: number,
+  cap: number,
+): Promise<{ created: number; duplicates: number } | { overCap: true }> {
+  const current = await lockArticleCounter(tx, orgId)
+  if (rows.length === 0) return { created: 0, duplicates: 0 }
+
+  const matches = await findExactDuplicates(
+    tx,
+    orgId,
+    rows.map((r) => ({ question: r.question, answer: r.answer, sectionHeading: r.sectionHeading })),
+  )
+  const seen = new Set<string>()
+  const fresh = rows.filter((row, i) => {
+    if (matches[i] != null) return false
+    const key = contentHash(row.question, row.answer)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  if (current + fresh.length > cap) return { overCap: true }
+
+  const heldAt = new Date().toISOString()
+  for (let start = 0; start < fresh.length; start += INSERT_ROWS_PER_STATEMENT) {
+    const batch = fresh.slice(start, start + INSERT_ROWS_PER_STATEMENT)
+    const inserted = await tx
+      .insert(kbArticles)
+      .values(
+        batch.map((row) => ({
+          orgId,
+          question: row.question,
+          answer: row.answer,
+          embedding: JSON.stringify(row.embedding),
+          embeddingVec: row.embedding,
+          model: row.model,
+          sourceId,
+          ...(row.heldForReview && {
+            published: 0,
+            reviewState: 'needs_review',
+            reviewStateAt: heldAt,
+            reviewNote: HELD_FOR_REVIEW_NOTE,
+          }),
+        })),
+      )
+      .returning({ id: kbArticles.id })
+    await tx.insert(kbArticleEvents).values(
+      batch.flatMap((row, i) => {
+        const base = { orgId, articleId: inserted[i].id, origin: 'import', contentHash: contentHash(row.question, row.answer) }
+        return row.heldForReview
+          ? [{ ...base, type: 'created' }, { ...base, type: 'auto_flagged_for_review' }]
+          : [{ ...base, type: 'created' }]
+      }),
+    )
+  }
+  return { created: fresh.length, duplicates: rows.length - fresh.length }
+}
+
+/**
+ * Inside the transaction that saves embedded articles, confirm the workspace
+ * still uses the model that produced the vectors. The workspace row is held
+ * for the rest of the transaction, so a model switch cannot slip in between
+ * this check and the commit. A workspace with no pinned model accepts any.
+ */
+export async function assertEmbeddingModelPinned(tx: WriteExecutor, orgId: number, model: string): Promise<void> {
+  const [row] = (await tx.execute(sql`SELECT embedding_model_in_use AS pinned FROM orgs WHERE id = ${orgId} FOR SHARE`)) as unknown as {
+    pinned: string | null
+  }[]
+  if (row?.pinned != null && row.pinned !== model) throw new EmbeddingModelChangedError()
 }

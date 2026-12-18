@@ -37,17 +37,25 @@ export async function assertEmbeddingAvailable(orgId: number): Promise<void> {
 }
 
 /**
- * Embed several texts in one call, for work that compares texts with each other
- * and stores nothing (source support's similarity check). Returns the vectors
- * in the order given and the tokens the provider reported, so the cost can be
- * recorded. Uses the workspace's own embedding provider, or its included
- * usage, exactly like every other embedding call.
+ * Embed several texts in one call. Returns the vectors in the order given, the
+ * tokens the provider reported (so the cost can be recorded), and the model
+ * that produced them. The vectors can be compared with each other or stored as
+ * article embeddings: the model id is what a caller pins them to. Uses the
+ * workspace's own embedding provider, or its included usage, exactly like every
+ * other embedding call. `maxRetries` and `maxParallelCalls` tune how hard a
+ * large batch retries and how many provider calls run at once.
  */
 export async function embedTexts(
   texts: string[],
-  orgId?: number
+  orgId?: number,
+  opts: { maxRetries?: number; maxParallelCalls?: number } = {}
 ): Promise<{ embeddings: number[][]; tokens: number; model: string }> {
   const { model, modelId } = await resolveEmbedding(EMBEDDING_MODEL, orgId)
-  const { embeddings, usage } = await embedMany({ model, values: texts })
+  const { embeddings, usage } = await embedMany({
+    model,
+    values: texts,
+    ...(opts.maxRetries !== undefined && { maxRetries: opts.maxRetries }),
+    ...(opts.maxParallelCalls !== undefined && { maxParallelCalls: opts.maxParallelCalls }),
+  })
   return { embeddings, tokens: usage?.tokens ?? 0, model: modelId }
 }
