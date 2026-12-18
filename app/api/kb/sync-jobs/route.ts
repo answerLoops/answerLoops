@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { requireOrgAccess } from '@/lib/auth/org'
 import { getLatestKbSyncJob, type KbSyncJob } from '@/lib/db/queries/kb-sync-jobs'
 import { getSiteForOrg } from '@/lib/db/queries/kb-url-sites'
+import { parseWebsiteId } from '@/lib/kb/site-id'
 import { logger } from '@/lib/logger'
 import { getRequestId } from '@/lib/request-id'
 
@@ -27,9 +28,8 @@ export async function GET(req: NextRequest) {
     }
 
     if (kind === 'url_site') {
-      const siteIdParam = req.nextUrl.searchParams.get('site_id')
-      const siteId = Number(siteIdParam)
-      if (!siteIdParam || !/^[0-9]+$/.test(siteIdParam) || siteId < 1 || siteId > 2_147_483_647) {
+      const siteId = parseWebsiteId(req.nextUrl.searchParams.get('site_id'))
+      if (siteId === null) {
         return NextResponse.json({ error: 'Invalid site_id' }, { status: 400 })
       }
       const site = await getSiteForOrg(access.orgId, siteId)

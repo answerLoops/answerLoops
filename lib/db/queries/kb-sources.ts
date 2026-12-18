@@ -1,8 +1,8 @@
-import { eq, ne, lt, and, desc, sql, inArray } from 'drizzle-orm'
+import { eq, ne, lt, and, desc, sql, inArray, notExists } from 'drizzle-orm'
 import { getDb } from '../drizzle'
 import { forgetArticleReviewStateCounts } from './kb-list-counts-cache'
 import { ArticleCapReachedError, lockArticleCounter } from './kb-article-cap'
-import { kbSources, kbArticles, kbOrgArticleCounts } from '../schema'
+import { kbSources, kbArticles, kbOrgArticleCounts, kbUrlPages } from '../schema'
 import { articleCapForOrg } from '@/lib/kb/limits'
 import { changedChunkIds, MAX_CHANGED_CHUNKS, RELATED_DOCS_SIMILARITY } from '@/lib/kb/docs-change'
 import { logger } from '@/lib/logger'
@@ -154,6 +154,14 @@ export async function listKBSourcesPage(
     // An empty list matches nothing, like a type nobody has.
     conditions.push(inArray(kbSources.fileType, opts.fileType))
   }
+
+  // Website page sources are represented by their site in the dashboard.
+  // Filter before paging so a page of grouped rows cannot hide later sources.
+  conditions.push(notExists(sql`(
+    SELECT 1 FROM ${kbUrlPages}
+    WHERE ${kbUrlPages.sourceId} = ${kbSources.id}
+      AND ${kbUrlPages.orgId} = ${kbSources.orgId}
+  )`))
 
   const rows = await getDb()
     .select()

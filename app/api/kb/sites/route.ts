@@ -10,7 +10,10 @@ export async function GET(request: Request) {
     const access = await requireOrgAccess()
     if (!access.ok) return Response.json({ error: access.error }, { status: 401 })
 
-    return Response.json(await listWebsiteSources(access.orgId))
+    const canManage = access.role === 'owner' || access.role === 'admin'
+    return Response.json(await listWebsiteSources(access.orgId), {
+      headers: { 'Cache-Control': 'private, no-store', 'X-KB-Sites-Can-Manage': String(canManage) },
+    })
   } catch (err) {
     logger.error('failed to list websites', { module: 'api/kb/sites', requestId: getRequestId(request), error: err })
     return Response.json({ error: 'Internal server error' }, { status: 500 })

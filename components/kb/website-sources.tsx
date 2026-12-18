@@ -37,10 +37,12 @@ function websiteAddress(site: WebsiteSource): string {
 function WebsiteRow({
   site,
   canManage,
+  actions,
   onChanged,
 }: {
   site: WebsiteSource
   canManage: boolean
+  actions: readonly SiteAction[]
   onChanged: () => void | Promise<void>
 }) {
   const requested = useRef(false)
@@ -54,7 +56,7 @@ function WebsiteRow({
   const remainingFailures = Math.max(0, site.counts.failed - failedPages.length)
 
   async function submit(action: SiteAction) {
-    if (!canManage || deleting || requested.current) return
+    if (!canManage || !actions.includes(action) || deleting || requested.current) return
     requested.current = true
     setPending(action)
     setError(null)
@@ -107,9 +109,9 @@ function WebsiteRow({
 
         {canManage && !deleting && (
           <div className="flex flex-wrap gap-2">
-            {active && <Button size="sm" variant="secondary" type="button" disabled={pending !== null} onClick={() => void submit('cancel')}>Stop</Button>}
-            {!active && site.counts.failed > 0 && <Button size="sm" variant="secondary" type="button" disabled={pending !== null} onClick={() => void submit('retry')}>Retry failed</Button>}
-            <Button
+            {active && actions.includes('cancel') && <Button size="sm" variant="secondary" type="button" disabled={pending !== null} onClick={() => void submit('cancel')}>Stop</Button>}
+            {!active && site.counts.failed > 0 && actions.includes('retry') && <Button size="sm" variant="secondary" type="button" disabled={pending !== null} onClick={() => void submit('retry')}>Retry failed</Button>}
+            {actions.includes('delete') && <Button
               size="sm"
               variant="ghost"
               type="button"
@@ -117,7 +119,7 @@ function WebsiteRow({
               onClick={() => { setError(null); setConfirmDelete(true) }}
             >
               Delete site
-            </Button>
+            </Button>}
           </div>
         )}
       </div>
@@ -162,10 +164,12 @@ function WebsiteRow({
 export function WebsiteSources({
   sites,
   canManage,
+  actions = ['cancel', 'retry', 'delete'],
   onChanged,
 }: {
   sites: WebsiteSource[]
   canManage: boolean
+  actions?: readonly SiteAction[]
   onChanged: () => void | Promise<void>
 }) {
   const title = useId()
@@ -175,7 +179,7 @@ export function WebsiteSources({
     <section aria-labelledby={title} className="min-w-0 rounded-lg border border-slate-200 bg-white">
       <h2 id={title} className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-900 sm:px-5">Websites</h2>
       <ul className="divide-y divide-slate-100">
-        {sites.map((site) => <WebsiteRow key={site.id} site={site} canManage={canManage} onChanged={onChanged} />)}
+        {sites.map((site) => <WebsiteRow key={site.id} site={site} canManage={canManage} actions={actions} onChanged={onChanged} />)}
       </ul>
     </section>
   )
