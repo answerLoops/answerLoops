@@ -28,10 +28,14 @@ describe('getKnowledgeCoverage', () => {
   it('treats an article as searchable only when its model is the workspace pin', async () => {
     const { getKnowledgeCoverage } = await import('@/lib/db/queries/kb-coverage')
     await getKnowledgeCoverage(7)
-    const text = calls[0].sql.replace(/\s+/g, ' ')
-    expect(text).toContain('"embedding_vec" IS NOT NULL')
-    expect(text).toContain('"model" = (SELECT embedding_model_in_use FROM orgs WHERE id = $')
-    expect(calls[0].params).toContain(7)
+    // Both the capped list and the workspace-wide counts use the same rule.
+    expect(calls).toHaveLength(2)
+    for (const call of calls) {
+      const text = call.sql.replace(/\s+/g, ' ')
+      expect(text).toContain('"embedding_vec" IS NOT NULL')
+      expect(text).toContain('"model" = (SELECT embedding_model_in_use FROM orgs WHERE id = $')
+      expect(call.params).toContain(7)
+    }
   })
 })
 

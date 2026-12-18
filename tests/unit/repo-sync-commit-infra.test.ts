@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { getTableConfig } from 'drizzle-orm/pg-core'
 import { githubRepos } from '@/lib/db/schema'
+import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
 
 /**
  * Infrastructure coverage for recording which commit a repo files sync read:
@@ -264,7 +265,7 @@ describe('syncRepoToKB / syncDiscussionsToKB record the synced commit', () => {
   })
 
   it('does not record a commit when the knowledge base is full, only that files were skipped', async () => {
-    h.countArticles.mockResolvedValue(2012)
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG + 12)
     const { chunks, result } = await runRepo()
     expect(chunks).toBe(12)
     expect(result.skippedForRoom).toBeGreaterThan(0)

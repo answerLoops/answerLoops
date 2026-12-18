@@ -31,23 +31,3 @@ export function describeAge(iso: string, now: number = Date.now()): string | nul
   const years = Math.floor(days / 365)
   return years === 1 ? '1 year ago' : `${years} years ago`
 }
-
-/**
- * Orders by when the article was last saved. Rows with an unreadable date sort
- * last in either direction, so they never hide behind the ones that can be read.
- * Returns a new array; the input is not changed.
- */
-export function sortBySaved<T extends Pick<KBArticle, 'updated_at'>>(articles: T[], order: ArticleSortOrder): T[] {
-  const time = (a: T) => {
-    const t = Date.parse(a.updated_at)
-    return Number.isNaN(t) ? null : t
-  }
-  return [...articles].sort((a, b) => {
-    const ta = time(a)
-    const tb = time(b)
-    if (ta === null && tb === null) return 0
-    if (ta === null) return 1
-    if (tb === null) return -1
-    return order === 'oldest' ? ta - tb : tb - ta
-  })
-}

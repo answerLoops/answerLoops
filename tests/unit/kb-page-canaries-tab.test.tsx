@@ -77,8 +77,8 @@ function route(canaries: () => Promise<Response>) {
     if (url === '/api/kb/canaries') return canaries()
     if (url === '/api/kb/flags?limit=0') return json({ counts: { open: 0, resolved: 0, dismissed: 0 } })
     if (url === '/api/kb/review?limit=0') return json({ counts: { pending: 0 } })
-    if (url === '/api/kb') return json(h.articles.current)
-    if (url === '/api/kb/sources') return json([])
+    if (url.startsWith('/api/kb?')) return json({ articles: h.articles.current, nextCursor: null, counts: { all: h.articles.current.length, needs_review: 0, superseded: 0 } })
+    if (url.startsWith('/api/kb/sources')) return json({ sources: [], nextCursor: null, totals: { sources: 0, chunks: 0 } })
     return json({})
   })
 }

@@ -7,6 +7,7 @@ import {
   updateKbSyncJobProgress,
 } from '@/lib/db/queries/kb-sync-jobs'
 import { KbSyncUserError, KbSyncLeaseLostError, KB_SYNC_GENERIC_FAILURE } from '@/lib/kb-sync/errors'
+import { ArticleCapReachedError } from '@/lib/db/queries/kb-article-cap'
 import { throttleProgress } from '@/lib/kb-sync/progress'
 import { getRepoById } from '@/lib/db/queries/github'
 import { syncNotionToKB } from '@/lib/notion/kb-sync'
@@ -97,9 +98,13 @@ export async function POST(request: Request) {
       if (res.truncated) notes.push('the knowledge-base article cap was hit')
       if (res.pagesCapped) notes.push('the page limit was hit')
       if (res.databasesCapped) notes.push('the database limit was hit')
-      detail = notes.length
-        ? `Synced ${res.synced} chunks from Notion — ${notes.join(' and ')}, some content was skipped`
-        : `Synced ${res.synced} chunks from Notion`
+      if (!res.changed && (res.pagesCapped || res.databasesCapped)) {
+        detail = 'Notion lists more pages or databases than one sync can read, so the existing articles were kept and nothing was replaced'
+      } else {
+        detail = notes.length
+          ? `Synced ${res.synced} chunks from Notion — ${notes.join(' and ')}, some content was skipped`
+          : `Synced ${res.synced} chunks from Notion`
+      }
     } else if (job.kind === 'github_repo') {
       if (!job.repo_id) throw new Error('github_repo job has no repo_id')
       const repo = await getRepoById(job.repo_id, job.org_id)
@@ -175,6 +180,7 @@ export async function POST(request: Request) {
 }
 
 function userFacingFailure(err: unknown): string {
+  if (err instanceof ArticleCapReachedError) return 'The knowledge base is full. Delete some articles and try syncing again.'
   if (err instanceof NoAIProviderConfiguredError) {
     return aiUnavailableMessage(err, 'No AI provider is set up for this workspace — add one in Settings → AI Model, then sync again.')
   }

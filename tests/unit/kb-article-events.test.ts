@@ -66,6 +66,10 @@ const event = () => {
 const noEvents = () => expect(eventInserts()).toHaveLength(0)
 const verbs = () => calls.map((c) => c.sql.split(' ').slice(0, 3).join(' '))
 
+// The workspace's article lock every article write takes first: the advisory
+// lock, then the counter row (lib/db/queries/kb-article-cap.ts lockArticleCounter).
+const ARTICLE_LOCK = ['select pg_advisory_xact_lock($1, $2)', 'select "n" from']
+
 const article = { question: 'How do I reset?', answer: 'Use the link.', embedding: [0.1, 0.2], model: 'm' }
 
 /** The conditional UPDATE that flags a verified article after an edit (lib/db/queries/kb-events.ts). */
@@ -102,7 +106,7 @@ describe('createArticle events', () => {
   it('writes the article and its event inside one transaction, event last', async () => {
     const { createArticle } = await import('@/lib/db/queries/kb')
     await createArticle({ ...article, createdBy: 12 }, 3)
-    expect(verbs()).toEqual(['begin', 'insert into "kb_articles"', 'insert into "kb_article_events"', 'commit'])
+    expect(verbs()).toEqual(['begin', ...ARTICLE_LOCK, 'insert into "kb_articles"', 'insert into "kb_article_events"', 'commit'])
   })
 
   it('records a refresh that changes the words as an edit by the acting user, keeping the ticket link', async () => {
@@ -139,7 +143,7 @@ describe('createArticle events', () => {
   })
 
   it('writes no event when the workspace is at its article limit', async () => {
-    respond = (c) => (c.sql.includes('count(*)') ? [[2000]] : [articleRow(42)])
+    respond = (c) => (c.sql.includes('kb_org_article_counts') ? [[2000]] : [articleRow(42)])
     const { createArticle } = await import('@/lib/db/queries/kb')
     const { ArticleCapReachedError } = await import('@/lib/db/queries/kb-article-cap')
     await expect(createArticle({ ...article, createdBy: 12 }, 3, 2000)).rejects.toBeInstanceOf(ArticleCapReachedError)
@@ -167,11 +171,11 @@ describe('source article events', () => {
     await createArticleFromSource(fromSource, 3)
     expect(event()).toMatchObject({ org_id: 3, article_id: 42, type: 'created', origin: 'sync', content_hash: contentHash(article.question, article.answer) })
     expect(event().actor_user_id).toBeNull()
-    expect(verbs()).toEqual(['begin', 'insert into "kb_articles"', 'insert into "kb_article_events"', 'commit'])
+    expect(verbs()).toEqual(['begin', ...ARTICLE_LOCK, 'insert into "kb_articles"', 'insert into "kb_article_events"', 'commit'])
   })
 
   it('an upload or URL import is recorded as created by the import, with no actor', async () => {
-    respond = (c) => (c.sql.includes('count(*)') ? [[0]] : c.sql.includes('regexp_replace') ? [] : [[42]])
+    respond = (c) => (c.sql.includes('kb_org_article_counts') ? [[0]] : c.sql.includes('regexp_replace') ? [] : [[42]])
     const { createArticleFromSourceWithinCap } = await import('@/lib/db/queries/kb-article-cap')
     await expect(createArticleFromSourceWithinCap(fromSource, 3, 2000)).resolves.toEqual({ id: 42 })
     expect(event()).toMatchObject({ article_id: 42, type: 'created', origin: 'import' })
@@ -179,7 +183,7 @@ describe('source article events', () => {
   })
 
   it('an import refused at the article limit writes nothing', async () => {
-    respond = (c) => (c.sql.includes('count(*)') ? [[2000]] : [[42]])
+    respond = (c) => (c.sql.includes('kb_org_article_counts') ? [[2000]] : [[42]])
     const { createArticleFromSourceWithinCap } = await import('@/lib/db/queries/kb-article-cap')
     await expect(createArticleFromSourceWithinCap(fromSource, 3, 2000)).resolves.toBeNull()
     noEvents()
@@ -225,7 +229,7 @@ describe('review approval event', () => {
     respond = (c) => {
       if (c.sql.startsWith('update "kb_review_items"') && c.sql.includes('returning')) return [[5, 31]]
       if (c.sql.startsWith('insert into "kb_articles"')) return [[321]]
-      if (c.sql.includes('count(*)')) return [[10]]
+      if (c.sql.includes('kb_org_article_counts')) return [[10]]
       return []
     }
     const { approveReviewItem } = await import('@/lib/db/queries/kb-review')
@@ -256,7 +260,7 @@ describe('review approval event', () => {
   it('writes no event when the workspace is at its article limit', async () => {
     respond = (c) => {
       if (c.sql.startsWith('update "kb_review_items"') && c.sql.includes('returning')) return [[5, null]]
-      if (c.sql.includes('count(*)')) return [[2000]]
+      if (c.sql.includes('kb_org_article_counts')) return [[2000]]
       return []
     }
     const { approveReviewItem } = await import('@/lib/db/queries/kb-review')

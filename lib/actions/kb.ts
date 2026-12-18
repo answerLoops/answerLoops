@@ -19,7 +19,7 @@ import { DuplicateArticleError } from '@/lib/db/queries/kb-duplicates'
 import { embedTextWithModel } from '@/lib/ai/embed'
 import { NoAIProviderConfiguredError } from '@/lib/ai/models'
 import { aiUnavailableMessage } from '@/lib/ai/errors'
-import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
+import { articleCapForOrg } from '@/lib/kb/limits'
 import { VERIFICATION_NOTE_MAX } from '@/lib/kb/verification'
 import { REVIEW_NOTE_MAX, parseReplacementUrl } from '@/lib/kb/review-state'
 import { rateLimitShared } from '@/lib/ratelimit'
@@ -83,15 +83,16 @@ export async function promoteToKBAction(
   const limit = await rateLimitShared(`kb-add:${orgId}`, ADD_KNOWLEDGE_MAX, ADD_KNOWLEDGE_WINDOW_MS)
   if (!limit.ok) return { error: LIMIT_MESSAGE }
 
-  if ((await countArticles(orgId)) >= MAX_ARTICLES_PER_ORG) {
-    return { error: `Your knowledge base is full (${MAX_ARTICLES_PER_ORG} articles). Delete some before adding more.` }
+  const cap = await articleCapForOrg(orgId)
+  if ((await countArticles(orgId)) >= cap) {
+    return { error: `Your knowledge base is full (${cap.toLocaleString('en-US')} articles). Delete some before adding more.` }
   }
 
   try {
     const { embedding, model } = await embedTextWithModel(`${question}\n\n${answer}`, orgId)
-    await createArticle({ question, answer, embedding, model, sourceTicketId: ticket.id, createdBy: access.userId }, orgId, MAX_ARTICLES_PER_ORG)
+    await createArticle({ question, answer, embedding, model, sourceTicketId: ticket.id, createdBy: access.userId }, orgId, cap)
   } catch (err) {
-    if (err instanceof ArticleCapReachedError) return { error: `Your knowledge base is full (${MAX_ARTICLES_PER_ORG} articles). Delete some before adding more.` }
+    if (err instanceof ArticleCapReachedError) return { error: `Your knowledge base is full (${cap.toLocaleString('en-US')} articles). Delete some before adding more.` }
     if (err instanceof NoAIProviderConfiguredError) {
       return { error: aiUnavailableMessage(err, 'Connect an AI provider in Settings → AI Model first, so new articles can be made searchable.') }
     }
@@ -183,19 +184,20 @@ export async function addKnowledgeAction(
   const limit = await rateLimitShared(`kb-add:${orgId}`, ADD_KNOWLEDGE_MAX, ADD_KNOWLEDGE_WINDOW_MS)
   if (!limit.ok) return { error: LIMIT_MESSAGE }
 
-  if ((await countArticles(orgId)) >= MAX_ARTICLES_PER_ORG) {
-    return { error: `Your knowledge base is full (${MAX_ARTICLES_PER_ORG} articles). Delete some before adding more.` }
+  const cap = await articleCapForOrg(orgId)
+  if ((await countArticles(orgId)) >= cap) {
+    return { error: `Your knowledge base is full (${cap.toLocaleString('en-US')} articles). Delete some before adding more.` }
   }
 
   try {
     // Same `question\n\nanswer` convention as promote-to-KB, file upload and
     // review-queue approval.
     const { embedding, model } = await embedTextWithModel(`${question}\n\n${answer}`, orgId)
-    const article = await createArticle({ question, answer, embedding, model, createdBy: access.userId, ...(sourceTicketId !== undefined ? { sourceTicketId } : {}) }, orgId, MAX_ARTICLES_PER_ORG, true)
+    const article = await createArticle({ question, answer, embedding, model, createdBy: access.userId, ...(sourceTicketId !== undefined ? { sourceTicketId } : {}) }, orgId, cap, true)
     refresh()
     return { ok: true, articleId: article.id }
   } catch (err) {
-    if (err instanceof ArticleCapReachedError) return { error: `Your knowledge base is full (${MAX_ARTICLES_PER_ORG} articles). Delete some before adding more.` }
+    if (err instanceof ArticleCapReachedError) return { error: `Your knowledge base is full (${cap.toLocaleString('en-US')} articles). Delete some before adding more.` }
     if (err instanceof DuplicateArticleError) return { error: 'This exact question and answer is already in the knowledge base.' }
     if (err instanceof NoAIProviderConfiguredError) {
       return { error: aiUnavailableMessage(err, 'Connect an AI provider in Settings → AI Model first, so new articles can be made searchable.') }

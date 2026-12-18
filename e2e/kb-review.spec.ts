@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { randomUUID } from 'crypto'
-import { ingest, waitFor } from './helpers'
+import { ingest, waitFor, listAllKbArticles } from './helpers'
 
 interface ReviewItem {
   id: number
@@ -57,8 +57,8 @@ test.describe('knowledge base review queue', () => {
     // The edited answer is what reached the knowledge base.
     const approved = await waitFor(async () => (await listItems(request, 'approved')).items.find((i) => i.id === item.id) ?? false)
     expect(approved.article_id).not.toBeNull()
-    const articles = (await request.get('/api/kb').then((r) => r.json())) as { id: number; answer: string }[]
-    expect(articles.find((a) => a.id === approved.article_id)?.answer).toContain(`choose ${topic}`)
+    const article = await waitFor(async () => (await listAllKbArticles(request)).find((a) => a.id === approved.article_id) ?? false)
+    expect(article.answer).toContain(`choose ${topic}`)
 
     // And it is searchable now, so the same question no longer needs review.
     const { results } = (await request
@@ -87,8 +87,8 @@ test.describe('knowledge base review queue', () => {
     await card.getByRole('button', { name: /approve and add to knowledge base/i }).click()
     const approved = await waitFor(async () => (await listItems(request, 'approved')).items.find((i) => i.id === item.id) ?? false)
     expect(approved.context).toBe(context)
-    const articles = (await request.get('/api/kb').then((r) => r.json())) as { id: number; answer: string }[]
-    expect(articles.find((a) => a.id === approved.article_id)?.answer).toContain(context)
+    const article = await waitFor(async () => (await listAllKbArticles(request)).find((a) => a.id === approved.article_id) ?? false)
+    expect(article.answer).toContain(context)
   })
 
   test('asking the same unseen question again raises the count instead of adding a row', async ({ request }) => {

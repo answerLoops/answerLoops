@@ -41,6 +41,7 @@ import { purgeExpiredFlagText } from '../lib/db/queries/widget-answer-flags'
 import { pruneArticleUsage } from '../lib/db/queries/kb-usage'
 import { pruneAnswerReferences } from '../lib/db/queries/kb-answers'
 import { sweepSupportAssessments } from '../lib/db/queries/kb-support'
+import { runArticleSortAtBackfill } from '../lib/kb/sort-at-backfill'
 import { getDirectDatabaseUrl } from '../lib/db/direct-url'
 import { getDeploymentMode } from '../lib/billing/plans'
 import { getOrgIdsWithFlag } from '../lib/db/queries/feature-flags'
@@ -86,6 +87,27 @@ function startKbRetentionSweep(): void {
   }
   sweep().catch(() => {})
   setInterval(() => { sweep().catch(() => {}) }, KB_RETENTION_SWEEP_INTERVAL_MS)
+}
+
+// Fills sort_at for articles written before the column existed. Runs once after
+// startup; if a pass fails it tries again after a minute. Never overlaps itself.
+const KB_SORT_AT_BACKFILL_RETRY_MS = 60 * 1000
+
+function startKbSortAtBackfill(): void {
+  let running = false
+  const attempt = async (): Promise<void> => {
+    if (running) return
+    running = true
+    try {
+      await runArticleSortAtBackfill()
+    } catch (err) {
+      logger.error('kb sort_at backfill failed; retrying', { module: MOD, error: err })
+      setTimeout(() => { attempt().catch(() => {}) }, KB_SORT_AT_BACKFILL_RETRY_MS)
+    } finally {
+      running = false
+    }
+  }
+  attempt().catch(() => {})
 }
 
 // Accounts that sign-in created before anyone confirmed them, and that were
@@ -1181,6 +1203,7 @@ async function main() {
   // kb_sync_job_queued handler is wired.
   startOrgPurgeSweep()
   startKbRetentionSweep()
+  startKbSortAtBackfill()
   startStuckTicketSweep()
   startEmbeddingMigrationSweep()
   startRetitleImportsSweep()

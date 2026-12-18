@@ -112,10 +112,10 @@ Right after a sync, the Notion source shows as **Unpublished** in the Sources li
     The block-to-text conversion is pragmatic, not pixel-perfect: nested numbered lists, multi-column layouts, synced blocks and equations don't render exactly, and images, files, and embeds are dropped (their captions are kept). Very deep pages are truncated. The chunker only needs readable prose, so this is usually fine — but if a page relies on a table or diagram to make sense, add a text summary to it in Notion.
   </Accordion>
   <Accordion title="'Knowledge base is full' after a Notion sync">
-    There's a hard cap of 2000 KB articles per workspace, shared across all sources. A large Notion workspace can consume the remaining budget; the sync reports what it skipped in its result message. Delete unused sources, or narrow what's shared with the Notion connection, and re-sync.
+    The [workspace article limit](/docs/product/knowledge-base) is shared across all sources. A large Notion workspace can consume the remaining budget. The sync reports what it skipped in its result message. Delete unused sources or narrow what's shared with the Notion connection, then sync again. A page or database that is gone or no longer shared with the connection is skipped. If Notion is temporarily unavailable or rate limiting, the sync stops and keeps the articles already imported, so you can sync again.
   </Accordion>
   <Accordion title="Some pages or databases weren't synced">
-    Separately from the article cap, a single sync reads at most 2000 shared pages and 500 shared databases (the two limits are independent — a large set of pages no longer starves databases). If you hit either, the result message says so. Narrow what's shared with the connection so the parts you care about fit.
+    Separately from the article cap, a single sync reads at most 2000 shared pages and 500 shared databases (the two limits are independent — a large set of pages no longer starves databases). If you hit either, the result message says so. Narrow what's shared with the connection so the parts you care about fit. When a sync hits either limit and Notion articles already exist, it keeps those articles and replaces nothing, so content that was only left out of the listing is never deleted.
   </Accordion>
 </AccordionGroup>
 

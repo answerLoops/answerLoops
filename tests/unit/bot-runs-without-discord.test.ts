@@ -126,6 +126,7 @@ vi.mock('../../lib/db/queries/kb-answers', () => ({ pruneAnswerReferences: vi.fn
 vi.mock('../../lib/db/queries/kb-support', () => ({
   sweepSupportAssessments: vi.fn(async () => ({ excerptsCleared: 0, assessmentsDeleted: 0 })),
 }))
+vi.mock('../../lib/kb/sort-at-backfill', () => ({ runArticleSortAtBackfill: vi.fn(async () => 0) }))
 vi.mock('../../lib/db/direct-url', () => ({ getDirectDatabaseUrl: vi.fn(() => 'postgres://bot-test') }))
 vi.mock('../../lib/billing/plans', () => ({ getDeploymentMode: vi.fn(() => 'self-hosted') }))
 vi.mock('../../lib/db/queries/feature-flags', () => ({ getOrgIdsWithFlag: vi.fn(async () => new Set()) }))
@@ -138,6 +139,7 @@ import { getUnconfirmedAccounts, removeUnconfirmedAccount } from '../../lib/db/q
 import { failExhaustedAIDraftRetries } from '../../lib/db/queries/tickets'
 import { reclaimStuckKbSyncJobs } from '../../lib/db/queries/kb-sync-jobs'
 import { purgeExpiredReviewText } from '../../lib/db/queries/kb-review'
+import { runArticleSortAtBackfill } from '../../lib/kb/sort-at-backfill'
 import { DISCORD_NOT_CONFIGURED_MESSAGE } from '../../bot/discord-connection'
 
 const SWEEP_ROUTES = [
@@ -207,6 +209,7 @@ async function expectBackgroundJobsStarted() {
     expect(getOrgsPendingPurge).toHaveBeenCalled() // org purge
     expect(getUnconfirmedAccounts).toHaveBeenCalled() // unconfirmed accounts
     expect(purgeExpiredReviewText).toHaveBeenCalled() // KB retention
+    expect(runArticleSortAtBackfill).toHaveBeenCalledTimes(1) // sort_at backfill, once
     expect(failExhaustedAIDraftRetries).toHaveBeenCalled() // stuck tickets + draft retry reaper
     const urls = fetchMock.mock.calls.map(([u]) => String(u))
     for (const route of SWEEP_ROUTES) expect(urls).toContain(`http://app:3000${route}`)
@@ -304,6 +307,26 @@ describe('bot/index.ts with a Discord token', () => {
       ),
     )
     expect(h.state.clients[0].destroy).toHaveBeenCalled()
+    expect(exitSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('bot/index.ts article sort_at backfill', () => {
+  it('runs again a minute after a failed pass, and stops once a pass succeeds', async () => {
+    vi.mocked(runArticleSortAtBackfill).mockRejectedValueOnce(new Error('database unreachable'))
+    await bootBot()
+    await vi.waitFor(() => expect(runArticleSortAtBackfill).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() =>
+      expect(vi.mocked(logger.error)).toHaveBeenCalledWith('kb sort_at backfill failed; retrying', expect.any(Object)),
+    )
+
+    await vi.advanceTimersByTimeAsync(59_000)
+    expect(runArticleSortAtBackfill).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    await vi.waitFor(() => expect(runArticleSortAtBackfill).toHaveBeenCalledTimes(2))
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(runArticleSortAtBackfill).toHaveBeenCalledTimes(2)
     expect(exitSpy).not.toHaveBeenCalled()
   })
 })

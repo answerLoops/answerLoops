@@ -731,6 +731,14 @@ export const notionConnections = pgTable('notion_connections', {
   updatedAt: text('updated_at').notNull().default(now),
 })
 
+// Running article count per workspace, kept by triggers on kb_articles
+// (migration 0116). Application code only reads it; the workspace purge
+// removes the row.
+export const kbOrgArticleCounts = pgTable('kb_org_article_counts', {
+  orgId: integer('org_id').primaryKey().references(() => orgs.id, { onDelete: 'cascade' }),
+  n: integer('n').notNull(),
+})
+
 export const kbArticles = pgTable(
   'kb_articles',
   {
@@ -761,6 +769,13 @@ export const kbArticles = pgTable(
     // The repository file this section came from, for docs synced from GitHub
     // (migration 0088). Removing the file's row removes its sections.
     sourceFileId: integer('source_file_id').references(() => kbSourceFiles.id, { onDelete: 'cascade' }),
+    // The Notion page this article came from, as Notion's page id (migration
+    // 0118). A Notion workspace is one source, so this is what tells its pages
+    // apart, the way source_file_id does for a repository's files. Search uses
+    // it to limit how many results one page gives. Null for every other source,
+    // and for Notion articles written before the column existed, until a sync
+    // replaces the workspace's articles.
+    sourceDocId: text('source_doc_id'),
     published: integer('published').notNull().default(1),
     // The team member who added the article by hand, promoted a ticket or
     // approved a review item. Null means unknown or automated: articles made
@@ -796,6 +811,9 @@ export const kbArticles = pgTable(
     supersededByUrl: text('superseded_by_url'),
     createdAt: text('created_at').notNull().default(now),
     updatedAt: text('updated_at').notNull().default(now),
+    // Timestamp copy of updated_at kept by a trigger (migration 0114) for the
+    // list sort index; null on rows older than the migration.
+    sortAt: timestamp('sort_at', { withTimezone: true, mode: 'string' }),
   },
   (t) => [
     index('idx_kb_articles_published').on(t.published),

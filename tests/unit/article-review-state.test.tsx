@@ -46,14 +46,9 @@ const SUPERSEDED_BY_URL: ArticleReview = {
 }
 const SUPERSEDED_DELETED: ArticleReview = { ...SUPERSEDED_BY_ARTICLE, replacement: null }
 
-const OPTIONS = [
-  { id: 42, question: 'How do I reset my password now?' },
-  { id: 43, question: 'Where is billing?' },
-]
-
 async function renderControl(
   review: ArticleReview,
-  { canSupersede = true, options = OPTIONS, onChanged }: { canSupersede?: boolean; options?: typeof OPTIONS; onChanged?: () => void } = {}
+  { canSupersede = true, onChanged }: { canSupersede?: boolean; onChanged?: () => void } = {}
 ) {
   const { ArticleReviewStateControl } = await import('@/components/dashboard/article-review-state')
   return render(
@@ -61,7 +56,6 @@ async function renderControl(
       articleId={9}
       review={review}
       canSupersede={canSupersede}
-      replacementOptions={options}
       onChanged={onChanged}
     />
   )
@@ -266,56 +260,35 @@ describe('ArticleReviewStateControl confirmation steps', () => {
 describe('ArticleReviewStateControl supersede step', () => {
   const articleRadio = () => screen.getByRole('radio', { name: /another article/i }) as HTMLInputElement
   const urlRadio = () => screen.getByRole('radio', { name: /a documentation link/i }) as HTMLInputElement
-  const articleSelect = () => screen.queryByLabelText(/replacement article/i) as HTMLSelectElement | null
+  const articleSearch = () => screen.queryByLabelText(/search for the replacement article/i) as HTMLInputElement | null
   const urlInput = () => screen.queryByLabelText(/^documentation link$/i) as HTMLInputElement | null
 
-  it('defaults to choosing an article, and lists exactly the options it was given', async () => {
+  it('defaults to searching for an article', async () => {
     const user = userEvent.setup()
     await renderControl(CURRENT)
     await user.click(button(/^mark as superseded$/i))
     expect(articleRadio().checked).toBe(true)
     expect(urlInput()).toBeNull()
-    const values = within(articleSelect()!)
-      .getAllByRole('option')
-      .map((o) => (o as HTMLOptionElement).value)
-      .filter(Boolean)
-    expect(values).toEqual(['42', '43'])
+    expect(articleSearch()).toBeTruthy()
   })
 
-  it('switches between the article picker and the link field', async () => {
+  it('switches between the article search and the link field', async () => {
     const user = userEvent.setup()
     await renderControl(CURRENT)
     await user.click(button(/^mark as superseded$/i))
     await user.click(urlRadio())
-    expect(articleSelect()).toBeNull()
+    expect(articleSearch()).toBeNull()
     expect(urlInput()).toBeTruthy()
     await user.click(articleRadio())
-    expect(articleSelect()).toBeTruthy()
+    expect(articleSearch()).toBeTruthy()
     expect(urlInput()).toBeNull()
   })
 
-  it('with no other article to choose, disables the article choice and starts on the link', async () => {
-    const user = userEvent.setup()
-    await renderControl(CURRENT, { options: [] })
-    await user.click(button(/^mark as superseded$/i))
-    expect(articleRadio().disabled).toBe(true)
-    expect(urlRadio().checked).toBe(true)
-    expect(urlInput()).toBeTruthy()
-    expect(articleSelect()).toBeNull()
-  })
-
-  it('submits the chosen article as the replacement', async () => {
+  it('holds the submit button back until an article is chosen', async () => {
     const user = userEvent.setup()
     await renderControl(CURRENT)
     await user.click(button(/^mark as superseded$/i))
-    await user.selectOptions(articleSelect()!, '43')
-    await user.click(submit(/^mark as superseded$/i))
-    await waitFor(() => expect(h.supersedeArticleAction).toHaveBeenCalledOnce())
-    const fd = h.supersedeArticleAction.mock.calls[0][1] as FormData
-    expect(fd.get('articleId')).toBe('9')
-    expect(fd.get('replacementKind')).toBe('article')
-    expect(fd.get('replacementArticleId')).toBe('43')
-    expect(fd.get('replacementUrl')).toBeNull()
+    expect((submit(/^mark as superseded$/i) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('submits a documentation link as the replacement', async () => {

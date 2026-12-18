@@ -1,9 +1,10 @@
 {
   "name": "answerloops-runtime",
   "private": true,
-  "description": "Copied into the production image as /app/package.json. Keeps `pnpm start` and `pnpm bot:start` working as start commands against the standalone server and the bundled bot. Not used outside the image.",
+  "description": "Production image commands for the standalone server, bundled bot, and database migrator.",
   "scripts": {
     "start": "node server.js",
-    "bot:start": "node bot.cjs"
+    "bot:start": "node bot.cjs",
+    "db:migrate": "node migrate.cjs"
   }
 }

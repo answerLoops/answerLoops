@@ -22,6 +22,7 @@ vi.mock('@/lib/auth/org', () => ({
 }))
 // Anything a route reaches after the gate records a side effect.
 vi.mock('@/lib/db/queries/kb', () => ({ deleteArticle: h.sideEffects, countArticles: h.sideEffects }))
+vi.mock('@/lib/db/queries/kb-bulk-delete', () => ({ bulkDeleteKb: h.sideEffects }))
 vi.mock('@/lib/db/queries/kb-sources', () => ({
   createKBSource: h.sideEffects,
   deleteKBSource: h.sideEffects,
@@ -80,6 +81,7 @@ const cases: Case[] = [
   { name: 'GET /api/kb/review', call: async () => (await import('@/app/api/kb/review/route')).GET(new NextRequest(url)) },
   { name: 'PATCH /api/kb/review/[id]', call: async () => (await import('@/app/api/kb/review/[id]/route')).PATCH(json('PATCH', { action: 'reject' }), ctx()) },
   { name: 'DELETE /api/kb/articles/[id]', call: async () => (await import('@/app/api/kb/articles/[id]/route')).DELETE(json('DELETE'), ctx()) },
+  { name: 'POST /api/kb/bulk-delete', call: async () => (await import('@/app/api/kb/bulk-delete/route')).POST(json('POST', { kind: 'article', ids: [1] })) },
   { name: 'DELETE /api/kb/sources/[id]', call: async () => (await import('@/app/api/kb/sources/[id]/route')).DELETE(json('DELETE'), ctx()) },
   { name: 'PATCH /api/kb/sources/[id]', call: async () => (await import('@/app/api/kb/sources/[id]/route')).PATCH(json('PATCH', { published: 0 }), ctx()) },
   { name: 'POST /api/github/sync-kb', call: async () => (await import('@/app/api/github/sync-kb/route')).POST(json('POST', { repo_id: 1 }) as never) },

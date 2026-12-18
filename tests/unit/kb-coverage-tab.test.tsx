@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { ARTICLE_USAGE_RETENTION_DAYS, ARTICLE_USAGE_WINDOW_DAYS, type Coverage } from '@/lib/kb/coverage'
+import { ARTICLE_USAGE_RETENTION_DAYS, COVERAGE_MAX_ARTICLES, ARTICLE_USAGE_WINDOW_DAYS, type Coverage } from '@/lib/kb/coverage'
 import type { ArticleUsage } from '@/lib/db/queries/kb-usage'
 
 /**
@@ -142,7 +142,14 @@ describe('CoverageTab: what the assistant knows', () => {
   it('notes when the list was cut off', async () => {
     route({ coverage: { ...coverage, truncated: true } })
     await renderTab()
-    expect(await screen.findByText(/showing the first 4 articles/i)).toBeTruthy()
+    expect(await screen.findByText(new RegExp(`Showing the ${COVERAGE_MAX_ARTICLES.toLocaleString('en-US')} most recently updated articles`))).toBeTruthy()
+  })
+
+  it('shows no cut-off note when the whole list fits', async () => {
+    route({})
+    await renderTab()
+    await screen.findByText('Live articles')
+    expect(screen.queryByText(/most recently updated articles/i)).toBeNull()
   })
 
   it('shows an error rather than an empty page when loading fails', async () => {

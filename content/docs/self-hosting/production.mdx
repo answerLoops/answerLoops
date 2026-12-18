@@ -139,6 +139,8 @@ Every six hours the bot also permanently deletes workspaces whose 30-day deletio
 
 The bot also checks knowledge-base sources hourly when **Auto-sync** is on. For a GitHub docs repository it compares the latest commit on the branch with the last synced and last checked commits and queues a sync whenever the head moves, or as a fallback once the saved day interval has passed. For a Notion workspace it queues a sync when the chosen interval has passed. This needs the bot running with `BOT_SECRET` set, like the other background jobs; without it, sources sync only on a push or **Sync now**.
 
+After an upgrade that adds the knowledge-base list sort time, the bot fills it in once for articles that already exist. It works in batches of 5,000 articles until none are left, then stops. If a pass fails, it tries again after a minute. Until it finishes, older articles can appear last in the "newest first" list. This also needs the bot running.
+
 The bot reaches the app at `BOT_TARGET_URL` (default `http://localhost:3000`) and sends `BOT_SECRET` with its requests. Use the same `BOT_SECRET` value on both services. If the two are not on the same Docker network or host, set `BOT_TARGET_URL` to the app's address as the bot sees it. In the bundled compose files, the bot uses `http://app:3000`.
 
 The sync itself runs inside the app's `POST /api/kb/sync-jobs/run` route, which keeps working after it responds. Deploy the app on a runtime without a short per-request time limit. The standard `pnpm start` Node server is fine; a serverless function platform may cut a large sync off.
@@ -152,6 +154,26 @@ curl https://app.yourdomain.com/api/health
 
 The endpoint runs a trivial query against the database, so a failure can mean the database is unreachable and not just that the app is down. The Docker image checks it every 30 seconds for the app container. The bot has no web port, so its health check is turned off in the compose files. Watch its logs instead.
 
+## Keep the search index in shape
+
+Knowledge-base search runs on an index over every stored article. After you delete a very large part of your knowledge base, rebuild the index so it shrinks and stays fast. Run this against your database:
+
+```sql
+REINDEX INDEX CONCURRENTLY idx_kb_articles_embedding_hv;
+```
+
+`CONCURRENTLY` rebuilds the index without blocking searches or writes while it runs.
+
+### Before you upgrade a very large knowledge base
+
+An upgrade that adds this index builds it over every stored article. Run migrations before starting the app if your platform has a short readiness deadline. Migrations run with a 10-minute limit on each statement, and the files that build indexes over every article raise it to two hours. Schedule the upgrade when the workspace can tolerate delayed article writes during the index builds.
+
+1. Take a database backup (see [Upgrading](/docs/self-hosting/upgrading#upgrade) for `pg_dump`).
+2. Raise `maintenance_work_mem` on the database to 512MB or more, for example with `ALTER SYSTEM SET maintenance_work_mem = '512MB';` followed by `SELECT pg_reload_conf();`, or through your managed provider's parameter settings.
+3. Run `pnpm db:migrate` using the new release and its database connection settings. For an image-based deployment, run that command in a one-off container from the new image. Wait for it to succeed before starting the app and bot.
+
+The vector index builds in one database process, so it can use the configured build memory even in containers with a smaller shared-memory allocation. Once the upgrade finishes, you can return `maintenance_work_mem` to its previous value.
+
 ## Alternative: Railway or another platform
 
 If you would rather not manage a server, reverse proxy, and certificates, deploy to Railway or a similar platform. Both services build from the repository's `Dockerfile`. The repository includes `.railway/railway.ts`, which describes both services in Railway's Infrastructure as Code format. It is the file the project's own hosted deployment uses, so treat it as a reference and adjust the repository, domains and region for your own project:
@@ -159,9 +181,13 @@ If you would rather not manage a server, reverse proxy, and certificates, deploy
 - **App:** starts with `pnpm start` (the Dockerfile default) and uses `/api/health` as its deploy health check.
 - **Bot:** starts with `pnpm bot:start`, the same image started as the bot. It has no web port, so it has no health check.
 
-Inside the image, `pnpm start` runs the Next.js standalone server (`node server.js`) and `pnpm bot:start` runs the bot from a single pre-built file (`node bot.cjs`). The image carries only what those two need at runtime: no source tree, no development dependencies and no build tools. The app listens on every interface at `PORT`, which defaults to `3000`, so a platform that sets its own `PORT` works without changes.
+Both services run `pnpm db:migrate` before starting. This uses the same database migration runner as app startup, with the same lock, so either service can deploy first. The app's health-check window begins after the pre-deploy command completes.
+
+Inside the image, `pnpm start` runs the standalone server and `pnpm bot:start` runs the bundled bot. The image includes the bundled migrator and SQL files. The app listens on every interface at `PORT`, which defaults to `3000`.
 
 Railway does not read this file when it deploys. Settings reach Railway only when you run `railway config apply` (Railway CLI 5.42.1 or newer, logged in and linked to your project), so preview any change with `railway config plan` first. Environment variables stay in Railway and are never written to the file. If a service still has a "Config file path" set in the Railway dashboard, clear it before you apply, because a service cannot be managed by both systems.
+
+On the first upgrade to an image that includes `pnpm db:migrate`, run the command once from the new image before rolling out the services if the pre-deploy settings are not active yet. Then apply the settings for future deployments.
 
 The platform provides HTTPS, so you skip the proxy section above. You still set the same environment variables, and you need a managed Postgres with `pgvector`. Set `BOT_TARGET_URL` on the bot to the app's public address, since the two run as separate services.
 

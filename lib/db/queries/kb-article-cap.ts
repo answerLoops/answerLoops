@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm'
 import { getDb } from '../drizzle'
-import { kbArticles } from '../schema'
+import { forgetArticleReviewStateCounts } from './kb-list-counts-cache'
+import { kbArticles, kbOrgArticleCounts } from '../schema'
 import { recordArticleEvent } from './kb-events'
 import { contentHash } from '@/lib/kb/revision'
 import { findExactDuplicate } from './kb-duplicates'
@@ -21,18 +22,52 @@ type Executor = Pick<ReturnType<typeof getDb>, 'execute' | 'select'>
 const CAP_LOCK_NAMESPACE = 0x6b62_6361 // "kbca"
 
 /**
- * Takes the per-org lock for the rest of the surrounding transaction and
- * throws ArticleCapReachedError when the workspace already holds `cap`
- * articles. Every path that adds a row calls this inside its own transaction
- * before inserting, so concurrent adds for one workspace stay within the cap.
+ * Takes the per-org article lock for the rest of the surrounding transaction:
+ * the advisory lock first, then the workspace's counter row FOR UPDATE.
+ * Returns the current article count (0 when the workspace has no counter row
+ * yet, in which case only the advisory lock is held).
+ *
+ * Every transaction that adds or removes articles, directly or by deleting a
+ * source or file they belong to, calls this before touching any article or
+ * source row. The counter row is updated at the end of every such statement,
+ * so taking it first keeps one lock order everywhere (advisory lock, counter
+ * row, then sources and articles) and two writers for one workspace never wait
+ * on each other in a cycle.
  */
-export async function assertWithinArticleCap(tx: Executor, orgId: number, cap: number): Promise<void> {
+export async function lockArticleCounter(tx: Executor, orgId: number): Promise<number> {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(${CAP_LOCK_NAMESPACE}, ${orgId})`)
   const [row] = await tx
-    .select({ n: sql<number>`COUNT(*)::int` })
-    .from(kbArticles)
-    .where(eq(kbArticles.orgId, orgId))
-  if ((row?.n ?? 0) >= cap) throw new ArticleCapReachedError()
+    .select({ n: kbOrgArticleCounts.n })
+    .from(kbOrgArticleCounts)
+    .where(eq(kbOrgArticleCounts.orgId, orgId))
+    .for('update')
+  return row?.n ?? 0
+}
+
+/**
+ * Takes the per-org article lock (lockArticleCounter) and throws
+ * ArticleCapReachedError when adding `adding` articles would take the
+ * workspace past `cap`. Every path that adds a row under a cap calls this
+ * inside its own transaction before inserting, so concurrent adds for one
+ * workspace stay within the cap.
+ */
+export async function assertWithinArticleCap(tx: Executor, orgId: number, cap: number, adding = 1): Promise<void> {
+  if (!Number.isInteger(adding) || adding < 1) throw new RangeError('adding must be a positive integer')
+  const n = await lockArticleCounter(tx, orgId)
+  if (n + adding > cap) throw new ArticleCapReachedError()
+}
+
+/**
+ * How many more articles the workspace can hold under `cap`, never below 0.
+ * A plain read of the counter row: no lock, so the figure can be stale by the
+ * time a caller acts on it. Use assertWithinArticleCap to enforce the cap.
+ */
+export async function articleHeadroom(tx: Executor, orgId: number, cap: number): Promise<number> {
+  const [row] = await tx
+    .select({ n: kbOrgArticleCounts.n })
+    .from(kbOrgArticleCounts)
+    .where(eq(kbOrgArticleCounts.orgId, orgId))
+  return Math.max(0, cap - (row?.n ?? 0))
 }
 
 /**
@@ -64,7 +99,7 @@ export async function createArticleFromSourceWithinCap(
   orgId: number,
   cap: number,
 ): Promise<{ id: number } | { duplicateOf: number } | null> {
-  return getDb().transaction(async (tx) => {
+  const result = await getDb().transaction(async (tx) => {
     try {
       await assertWithinArticleCap(tx, orgId, cap)
     } catch (err) {
@@ -98,4 +133,7 @@ export async function createArticleFromSourceWithinCap(
     })
     return created
   })
+  // Only a new row changes the counts; a cap refusal or a duplicate writes nothing.
+  if (result && 'id' in result) forgetArticleReviewStateCounts(orgId)
+  return result
 }

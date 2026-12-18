@@ -3,7 +3,7 @@ import type { MastraModelConfig } from '@mastra/core/llm'
 import { chatModel, DEFAULT_CHAT_MODEL } from '@/lib/ai/models'
 import { fenceUntrusted } from '@/lib/ai/untrusted'
 import { EmptyAIResponseError } from '@/lib/ai/errors'
-import { MAX_REVIEW_ANSWER_CHARS } from '@/lib/kb/limits'
+import { MAX_REVIEW_ANSWER_CHARS } from '@/lib/kb/review-state'
 
 /** What the model replies when the context does not answer the question. */
 export const NOT_ENOUGH_CONTEXT = 'NOT_ENOUGH_CONTEXT'

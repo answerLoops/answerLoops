@@ -11,8 +11,10 @@ import { kbArticles } from '@/lib/db/schema'
  */
 
 type Call = { sql: string; params: unknown[] }
-const { calls, responses, failOn } = vi.hoisted(() => ({
+const { calls, lockCalls, responses, failOn } = vi.hoisted(() => ({
   calls: [] as Call[],
+  // The article lock statements, with how many other statements ran before each.
+  lockCalls: [] as Array<Call & { at: number }>,
   responses: [] as Array<Array<unknown>>,
   failOn: { match: null as string | null },
 }))
@@ -21,6 +23,12 @@ vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: 
 vi.mock('@/lib/db/drizzle', async () => {
   const { drizzle } = await import('drizzle-orm/pg-proxy')
   const db = drizzle(async (sqlText: string, params: unknown[]) => {
+    // The workspace's article lock (advisory lock, then the counter row) is
+    // recorded apart and comes back empty; scripted rows answer the rest.
+    if (/pg_advisory_xact_lock|"kb_org_article_counts"/.test(sqlText)) {
+      lockCalls.push({ sql: sqlText, params, at: calls.length })
+      return { rows: [] }
+    }
     calls.push({ sql: sqlText, params })
     if (failOn.match && sqlText.includes(failOn.match)) throw new Error('simulated failure')
     return { rows: responses.shift() ?? [] }
@@ -99,6 +107,7 @@ describe('swapKBSource flagging', () => {
 
   beforeEach(() => {
     calls.length = 0
+    lockCalls.length = 0
     responses.length = 0
     failOn.match = null
   })

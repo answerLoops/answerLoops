@@ -3,9 +3,8 @@ import fs from 'fs'
 import path from 'path'
 
 // The production image ships only runtime output: the Next.js standalone
-// server and the bundled bot. These checks keep the runner from drifting back
-// to copying the whole build stage, and keep `pnpm start` / `pnpm bot:start`
-// (used by Railway and every compose file) pointing at real files.
+// server, bundled bot, and migration script. These checks keep the runtime
+// commands pointing at files shipped with the image.
 
 const ROOT = process.cwd()
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf-8')
@@ -67,7 +66,16 @@ describe('runtime package.json: start commands resolve to shipped files', () => 
     expect(runtimePkg.scripts['bot:start']).toBe('node bot.cjs')
   })
 
+  it('runs the shipped database migrator before either service starts', () => {
+    expect(buildStage).toContain('RUN pnpm db:migrate:build')
+    const out = rootPkg.scripts['db:migrate:build'].match(/--outfile=(\S+)/)?.[1]
+    expect(out).toBe('dist/migrate.cjs')
+    expect(runner).toContain(`--from=build /app/${out} ./migrate.cjs`)
+    expect(runtimePkg.scripts['db:migrate']).toBe('node migrate.cjs')
+    expect(read('.railway/railway.ts').match(/preDeploy: "pnpm db:migrate"/g)).toHaveLength(2)
+  })
+
   it('declares exactly the commands deployments use', () => {
-    expect(Object.keys(runtimePkg.scripts).sort()).toEqual(['bot:start', 'start'])
+    expect(Object.keys(runtimePkg.scripts).sort()).toEqual(['bot:start', 'db:migrate', 'start'])
   })
 })
