@@ -50,13 +50,16 @@ describe.skipIf(!url)('automatic knowledge base sync on PostgreSQL', () => {
     await client`CREATE TABLE notion_connections (
       id serial primary key, org_id int not null unique, kb_source_id int, kb_last_synced text
     )`
+    await client`CREATE TABLE kb_url_sites (
+      id serial primary key, org_id int not null, host text not null, status text not null
+    )`
     await client`CREATE TABLE kb_sync_jobs (
-      id serial primary key, org_id int not null, kind text not null, repo_id int,
+      id serial primary key, org_id int not null, kind text not null, repo_id int, site_id int, site_host text,
       status text not null default 'queued', created_at text not null default now()::text,
-      finished_at text, not_before timestamptz, reprocess_only boolean not null default false,
+      finished_at text, queued_at timestamptz not null default now(), not_before timestamptz, reprocess_only boolean not null default false,
       rerun_requested boolean not null default false
     )`
-    await client`CREATE UNIQUE INDEX kb_sync_jobs_one_active ON kb_sync_jobs (org_id, kind, COALESCE(repo_id, 0))
+    await client`CREATE UNIQUE INDEX kb_sync_jobs_one_active ON kb_sync_jobs (org_id, kind, COALESCE(repo_id, 0), COALESCE(site_id, 0))
       WHERE status IN ('queued', 'running')`
   })
 
