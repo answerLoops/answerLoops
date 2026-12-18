@@ -32,8 +32,7 @@ RUN pnpm db:migrate:build
 
 # ── runner ────────────────────────────────────────────────────────────
 # Lean production image: no build toolchain, no dev dependencies, no source.
-# Serves both the app (`pnpm start`) and the bot (`pnpm bot:start`) via
-# command override.
+# Serves the app, bot, and standalone database migration command.
 FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
@@ -70,13 +69,15 @@ RUN npm install -g pnpm@11.6.0 \
 #  - drizzle: SQL migrations, applied at startup by instrumentation.ts
 #  - lib/marketing/fonts: read from disk when OG images render
 #  - dist/bot.cjs: the bundled bot
-#  - docker/runtime.package.json: maps `start` and `bot:start` to the above
+#  - dist/migrate.cjs: the bundled database migrator
+#  - docker/runtime.package.json: maps runtime commands to the above
 COPY --chown=app:app --from=build /app/.next/standalone ./
 COPY --chown=app:app --from=build /app/.next/static ./.next/static
 COPY --chown=app:app --from=build /app/public ./public
 COPY --chown=app:app --from=build /app/drizzle ./drizzle
 COPY --chown=app:app --from=build /app/lib/marketing/fonts ./lib/marketing/fonts
-COPY --chown=app:app --from=build /app/dist/bot.cjs /app/dist/migrate.cjs ./
+COPY --chown=app:app --from=build /app/dist/bot.cjs ./bot.cjs
+COPY --chown=app:app --from=build /app/dist/migrate.cjs ./migrate.cjs
 COPY --chown=app:app --from=build /app/docker/runtime.package.json ./package.json
 USER app
 

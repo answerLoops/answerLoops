@@ -15,7 +15,3 @@ export async function articleCapForOrg(orgId: number): Promise<number> {
     ? override
     : DEFAULT_CLOUD_ARTICLE_CAP
 }
-
-// Longest answer and longest reviewer context on a review-queue item.
-export const MAX_REVIEW_ANSWER_CHARS = 8000
-export const MAX_REVIEW_CONTEXT_CHARS = 8000

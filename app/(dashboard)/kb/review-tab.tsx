@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { LockedFeature } from '@/components/billing/locked-feature'
 import type { PlanId } from '@/lib/billing/plans'
-import { MAX_REVIEW_ANSWER_CHARS, MAX_REVIEW_CONTEXT_CHARS } from '@/lib/kb/limits'
+import { MAX_REVIEW_ANSWER_CHARS, MAX_REVIEW_CONTEXT_CHARS } from '@/lib/kb/review-state'
 import type { KBReviewItem, ReviewCounts, ReviewStatus } from '@/lib/db/queries/kb-review'
 
 const STATUS_TABS: { id: ReviewStatus; label: string }[] = [

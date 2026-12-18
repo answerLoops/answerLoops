@@ -21,6 +21,10 @@ export const REVIEW_STATES = ['current', 'needs_review', 'superseded'] as const 
 /** Longest reason someone can give when flagging an article. */
 export const REVIEW_NOTE_MAX = 500
 
+/** Longest answer and reviewer context on a review-queue item. */
+export const MAX_REVIEW_ANSWER_CHARS = 8000
+export const MAX_REVIEW_CONTEXT_CHARS = 8000
+
 /** Longest documentation link a superseded article can point to. */
 export const REPLACEMENT_URL_MAX = 2000
 

@@ -14,7 +14,8 @@ import {
   saveReviewContext,
   type ReviewResolution,
 } from '@/lib/db/queries/kb-review'
-import { articleCapForOrg, MAX_REVIEW_ANSWER_CHARS, MAX_REVIEW_CONTEXT_CHARS } from '@/lib/kb/limits'
+import { articleCapForOrg } from '@/lib/kb/limits'
+import { MAX_REVIEW_ANSWER_CHARS, MAX_REVIEW_CONTEXT_CHARS } from '@/lib/kb/review-state'
 import { draftAnswerFromContext } from '@/lib/kb/draft-from-context'
 import { ArticleCapReachedError } from '@/lib/db/queries/kb-article-cap'
 import { rateLimitShared } from '@/lib/ratelimit'

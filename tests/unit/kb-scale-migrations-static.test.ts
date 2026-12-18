@@ -108,6 +108,8 @@ describe('knowledge base scale migrations', () => {
     expect(text).toMatch(/ARRAY\[0, 8\]/)
     expect(text).toMatch(/ALTER EXTENSION vector UPDATE/)
     expect(text.indexOf('ALTER EXTENSION vector UPDATE')).toBeLessThan(text.indexOf('CREATE INDEX'))
+    expect(text.indexOf('SET LOCAL max_parallel_maintenance_workers = 0')).toBeGreaterThan(-1)
+    expect(text.indexOf('SET LOCAL max_parallel_maintenance_workers = 0')).toBeLessThan(text.indexOf('CREATE INDEX'))
     // A lock timeout or deadlock is raised so the runner tries the file again.
     expect(text).toMatch(/WHEN lock_not_available OR deadlock_detected THEN\s+RAISE;/)
   })

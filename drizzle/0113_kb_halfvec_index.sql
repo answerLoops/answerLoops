@@ -37,4 +37,9 @@ END
 $$;
 --> statement-breakpoint
 
+-- Build in one process so the index can use maintenance_work_mem on hosts
+-- whose shared memory is smaller than the configured build memory.
+SET LOCAL max_parallel_maintenance_workers = 0;
+--> statement-breakpoint
+
 CREATE INDEX IF NOT EXISTS idx_kb_articles_embedding_hv ON kb_articles USING hnsw ((embedding_vec::halfvec(1536)) halfvec_cosine_ops) WITH (m = 16, ef_construction = 64);

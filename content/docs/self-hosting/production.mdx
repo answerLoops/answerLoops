@@ -172,7 +172,7 @@ An upgrade that adds this index builds it over every stored article. Run migrati
 2. Raise `maintenance_work_mem` on the database to 512MB or more, for example with `ALTER SYSTEM SET maintenance_work_mem = '512MB';` followed by `SELECT pg_reload_conf();`, or through your managed provider's parameter settings.
 3. Run `pnpm db:migrate` using the new release and its database connection settings. For an image-based deployment, run that command in a one-off container from the new image. Wait for it to succeed before starting the app and bot.
 
-Once the upgrade finishes, you can return `maintenance_work_mem` to its previous value.
+The vector index builds in one database process, so it can use the configured build memory even in containers with a smaller shared-memory allocation. Once the upgrade finishes, you can return `maintenance_work_mem` to its previous value.
 
 ## Alternative: Railway or another platform
 

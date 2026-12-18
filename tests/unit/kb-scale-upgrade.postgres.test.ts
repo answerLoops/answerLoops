@@ -27,7 +27,7 @@ describe.skipIf(!adminUrl)('knowledge base upgrade with an existing large worksp
     const db = postgres(own.url, {
       prepare: false,
       onnotice: () => {},
-      connection: { statement_timeout: 600_000, maintenance_work_mem: '512MB', max_parallel_maintenance_workers: 0 },
+      connection: { statement_timeout: 600_000, maintenance_work_mem: '512MB' },
     })
     const writer = postgres(own.url, {
       prepare: false,

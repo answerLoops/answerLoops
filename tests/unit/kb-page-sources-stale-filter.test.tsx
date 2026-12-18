@@ -74,11 +74,11 @@ describe('Sources tab: type filter, empty and stale answers', () => {
     await renderPage()
     await screen.findByText('a.md')
     await userEvent.click(screen.getByRole('button', { name: 'Notion' }))
-    await userEvent.click(screen.getByRole('button', { name: 'All', exact: true }))
+    await userEvent.click(screen.getByRole('button', { name: 'All' }))
     await act(async () => {
       releaseNotion(await json({ sources: [source(3, 'notion-root', 'notion')], nextCursor: null }))
     })
-    expect(screen.getByRole('button', { name: 'All', exact: true }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByText('a.md')).toBeTruthy()
     expect(screen.queryByText('notion-root')).toBeNull()
   })
