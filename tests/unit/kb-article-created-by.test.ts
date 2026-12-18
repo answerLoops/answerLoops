@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { drizzle } from 'drizzle-orm/pg-proxy'
-import { getTableColumns } from 'drizzle-orm'
-import { kbArticles } from '@/lib/db/schema'
+import { articleColumns } from './helpers/kb-article-columns'
 
 /**
  * Who added an article (kb_articles.created_by), driven through drizzle's
@@ -15,11 +14,9 @@ type Call = { sql: string; params: unknown[] }
 let calls: Call[]
 let respond: (c: Call) => unknown[][]
 
-/** A full kb_articles row as the driver returns it: positional, vectors as text. */
+/** An article row as the driver returns it: positional, without the embedding columns. */
 const articleRow = (id: number) =>
-  Object.values(getTableColumns(kbArticles)).map((col) =>
-    col.name === 'id' ? id : col.columnType === 'PgVector' ? '[0.1,0.2]' : col.dataType === 'number' ? 1 : 'x'
-  )
+  articleColumns.map((col) => (col.name === 'id' ? id : col.dataType === 'number' ? 1 : 'x'))
 
 function install() {
   const fakeDb = drizzle(async (sqlText: string, params: unknown[]) => {
