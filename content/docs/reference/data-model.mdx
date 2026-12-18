@@ -62,6 +62,9 @@ The diagram shows the key relationships only. The link from an article to its im
 | `kb_url_sites` | A workspace’s saved website addresses, their host and path scope, and discovery and sync timestamps. |
 | `kb_url_pages` | A record per address within a site, including its import state and the source it produced. Deleting a website removes its page records. |
 | `kb_url_batches` | Batch checkpoints within a site. Deleting the site removes its checkpoints. |
+| `kb_scrape_usage` | Daily page reservations by workspace and for the installation, recorded against the UTC day. Deleting a website preserves that day's usage. |
+| `kb_site_import_log` | Start and retry history keyed by workspace and website address. Deleting and re-adding the website preserves its history. |
+| `kb_install` | A stable installation identifier used when deriving identifiers for website import batches. |
 | `kb_sync_jobs` | Progress, scheduling, and lease ownership for background syncs. Website jobs have a separate worker lane, with one running job per workspace and per host. |
 | `kb_article_events` | An append-only history of each article: created, promoted from a ticket, edited, verified by a person, flagged for review (by a person, or automatically when verified text changes), flag cleared, superseded, restored, and the review decisions behind it. Each row records the type, who did it (empty for imports and syncs), where it came from, and a hash of the question and answer at that moment. The article text itself is not copied. |
 | `kb_answers` | One row per generated answer: an id, the channel, whether it was generated or failed, when, and, for a support ticket's draft, the ticket's number. No question or answer text and no visitor or ticket details. Kept 90 days. |
@@ -80,6 +83,8 @@ The diagram shows the key relationships only. The link from an article to its im
 | `faq_snapshots` | Generated FAQ content. |
 
 Migration `0120` combines repeated URL sources within the same workspace. Matching articles retain their history and usage counts. Articles with different publication or review states stay separate. When two sources disagree on whether they are published, the combined source keeps the older one's setting for the articles it takes over. Older source and article rows removed by the consolidation are retained in migration archives for 30 days after the migration runs, then dropped by the bot's daily housekeeping. Permanent workspace deletion removes a workspace's rows from the archives sooner.
+
+Workspace members can read their active website sources through `GET /api/kb/sites`. The response includes each website's page counts, article count, up to 20 failed pages, and its latest import job. The waiting count includes pages that still need to be read or added to the knowledge base. To check an individual website's latest job, use `GET /api/kb/sync-jobs?kind=url_site&site_id=<site-id>`. The knowledge base groups pages linked to a website under its **Websites** entry. The **Sources** list shows standalone pages and other sources. An owner or admin can stop an active website import with `POST /api/kb/sites/<site-id>/cancel`.
 
 ## Product feedback
 

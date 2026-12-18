@@ -140,6 +140,11 @@ describe.skipIf(!url)('URL source cleanup on PostgreSQL', () => {
         VALUES (${org.id}, ${address}, 'url', 0)
       `).rejects.toMatchObject({ code: '23505' })
 
+      // The migration assertions above use the historical schema. The current
+      // purge implementation also removes tables added by later migrations.
+      restore()
+      restore = undefined
+      await runMigrations()
       await hardPurgeOrg(org.id)
       expect(await sql`SELECT id FROM kb_articles_dedupe_0120 WHERE org_id = ${org.id}`).toEqual([])
       expect(await sql`SELECT id FROM kb_sources_dedupe_0120 WHERE org_id = ${org.id}`).toEqual([])
