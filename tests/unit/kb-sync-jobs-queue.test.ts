@@ -48,6 +48,16 @@ describe('lib/db/queries/kb-sync-jobs.ts', () => {
     expect(src).toContain("COALESCE(heartbeat_at, started_at::timestamptz) <")
   })
 
+  it('taking a job back moves only site jobs to the back of the queue and never clears finished_at', () => {
+    expect(src).toContain("queued_at = CASE WHEN kind = 'url_site' THEN now() ELSE queued_at END")
+    expect(src).toMatch(/finished_at = CASE WHEN \$\{exhausted\} THEN now\(\)::text ELSE finished_at END/)
+  })
+
+  it('answers a site enqueue that stayed contended like every other kind, so null only means no such site', () => {
+    expect(src).not.toMatch(/kind === 'url_site' \? null :/)
+    expect(src).toMatch(/return \{ id: 0, status: 'running', created: false \}\s*\}/)
+  })
+
   it('finish stamps a terminal status and finished_at', () => {
     expect(src).toMatch(/status = \$\{input\.status\}/)
     expect(src).toContain('finished_at = now()')

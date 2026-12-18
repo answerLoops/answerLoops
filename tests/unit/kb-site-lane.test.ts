@@ -214,4 +214,29 @@ describe('site worker scheduler', () => {
     await stopping
     expect(h.requeueKbSyncJob).toHaveBeenCalledWith(job.id, job.attempts, { madeProgress: false, waiting: true })
   })
+
+  it.each(['', '  '])('uses the default worker count when KB_SITE_IMPORT_WORKERS is %j', async (value) => {
+    vi.stubEnv('KB_SITE_IMPORT_WORKERS', value)
+    try {
+      const others = [{ ...job, id: 43 }, { ...job, id: 44 }]
+      h.claimNextKbSyncJob.mockResolvedValueOnce(job).mockResolvedValueOnce(others[0]).mockResolvedValueOnce(others[1])
+      const run = vi.fn((_job: KbSyncJob, signal: AbortSignal) =>
+        new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true })))
+      worker = startKbSiteLane({ run })
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(run).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('still rejects a worker count that is not a positive whole number', () => {
+    vi.stubEnv('KB_SITE_IMPORT_WORKERS', '0')
+    try {
+      expect(() => startKbSiteLane({ run: vi.fn() })).toThrow(RangeError)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })

@@ -79,7 +79,7 @@ The diagram shows the key relationships only. The link from an article to its im
 | `ticket_embeddings` | Search representations associated with tickets. |
 | `faq_snapshots` | Generated FAQ content. |
 
-Migration `0120` combines repeated URL sources within the same workspace. Matching articles retain their history and usage counts. Articles with different publication or review states stay separate. Older source and article rows removed by the consolidation are retained in migration archives and are included in permanent workspace deletion.
+Migration `0120` combines repeated URL sources within the same workspace. Matching articles retain their history and usage counts. Articles with different publication or review states stay separate. When two sources disagree on whether they are published, the combined source keeps the older one's setting for the articles it takes over. Older source and article rows removed by the consolidation are retained in migration archives for 30 days after the migration runs, then dropped by the bot's daily housekeeping. Permanent workspace deletion removes a workspace's rows from the archives sooner.
 
 ## Product feedback
 

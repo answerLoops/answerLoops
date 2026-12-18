@@ -1,3 +1,11 @@
+-- This file reads every URL source and the articles on the duplicated ones, so
+-- on a very large knowledge base it can run past the runner's default 10 minute
+-- limit on a statement. It raises the limit to two hours for its own transaction
+-- only. It also holds locks that stop article and source writes (the lock waits
+-- below are retried by the runner), so it is meant to run before the new version
+-- starts, as the pre-deploy command.
+SET LOCAL statement_timeout = '2h';
+--> statement-breakpoint
 -- Keep the article count and source membership stable while consolidating sources.
 LOCK TABLE kb_org_article_counts IN EXCLUSIVE MODE;
 --> statement-breakpoint
@@ -18,6 +26,16 @@ FROM (
   FROM kb_sources WHERE file_type = 'url'
 ) sources
 WHERE id <> keep_id;
+--> statement-breakpoint
+-- A source that disagrees with the surviving one on whether it is published
+-- takes the survivor's setting for its articles, so the combined source does not
+-- hold articles that contradict it. Only sources that disagree are touched, and
+-- an article unpublished on its own inside an agreeing source keeps its state.
+UPDATE kb_articles a SET published = survivor.published
+FROM url_source_duplicates m
+JOIN kb_sources removed ON removed.id = m.old_id
+JOIN kb_sources survivor ON survivor.id = m.keep_id
+WHERE a.source_id = m.old_id AND a.org_id = m.org_id AND removed.published <> survivor.published;
 --> statement-breakpoint
 -- Consider only articles on sources being combined, including their survivors.
 CREATE TEMP TABLE url_article_duplicates ON COMMIT DROP AS
