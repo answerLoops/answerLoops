@@ -75,15 +75,18 @@ describe('listKBSourcesPage', () => {
     expect(out).toEqual({ sources: [], nextCursor: null })
     // The org filter plus a condition that is never true, not a dropped filter
     // that would list every source.
-    expect(calls[0].sql.toLowerCase()).toMatch(/where \("kb_sources"\."org_id" = \$1 and false\)/)
+    expect(calls[0].sql.toLowerCase()).toMatch(/where \("kb_sources"\."org_id" = \$1 and false and /)
   })
 
-  it('applies only the org filter when no cursor or file type is given', async () => {
+  it('excludes linked website pages before paging the workspace sources', async () => {
     responses.push([])
     await mod.listKBSourcesPage(9, { limit: 5 })
     expect(calls[0].sql.toLowerCase()).toContain('"org_id" = $1')
     expect(calls[0].sql.toLowerCase()).not.toContain('"id" <')
     expect(calls[0].sql.toLowerCase()).not.toContain('"file_type" =')
+    expect(calls[0].sql.toLowerCase().replace(/\s+/g, ' ')).toContain(
+      'not exists ( select 1 from "kb_url_pages" where "kb_url_pages"."source_id" = "kb_sources"."id" and "kb_url_pages"."org_id" = "kb_sources"."org_id" )',
+    )
   })
 
   it.each(['abc', '0', '-1', '1e3', '01', ' 5', '5abc', '', '1.5', '99999999999999999999'])(
