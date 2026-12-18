@@ -5,6 +5,7 @@ import { canonicalHost, MAX_URL_CHARS, normalizePathPrefix } from '@/lib/ingest/
 import { parseImportUrl, type ValidatedImportUrl } from '@/lib/ingest/url-validation'
 import { MAX_SITE_PAGES_PER_WORKSPACE, MAX_SITES_PER_WORKSPACE, sitePageCapForOrg } from '@/lib/kb/site-limits'
 import type { Tx } from './kb-sources'
+import type { KbSyncJob } from './kb-sync-jobs'
 
 export type KbUrlSite = typeof kbUrlSites.$inferSelect
 type Executor = Pick<Tx, 'select'>
@@ -73,4 +74,83 @@ export async function createOrGetSite(orgId: number, rootUrl: ValidatedImportUrl
     }).returning()
     return { site, created: true }
   }, { isolationLevel: 'read committed' })
+}
+
+type WebsiteSourceSummary = {
+  id: number
+  rootUrl: string
+  pathPrefix: string
+  status: 'active'
+  pagesFound: number
+  lastSyncedAt: string | null
+  counts: { ingested: number; failed: number; pending: number; overCap: number; skipped: number }
+  articleCount: number
+  failedPages: { url: string; title: string | null; lastError: string | null }[]
+  job: {
+    status: KbSyncJob['status']
+    progress: number
+    total: number
+    currentItem: string | null
+    notBefore: string | null
+    syncedCount: number
+    detail: string | null
+  } | null
+}
+
+export async function listWebsiteSources(orgId: number): Promise<WebsiteSourceSummary[]> {
+  const rows = await getDb().execute<WebsiteSourceSummary>(sql`
+    SELECT site.id, site.root_url AS "rootUrl", site.path_prefix AS "pathPrefix",
+           site.status, site.pages_found AS "pagesFound", site.last_synced_at AS "lastSyncedAt",
+           page_counts.counts, articles.count AS "articleCount",
+           failures.pages AS "failedPages", latest.job
+    FROM kb_url_sites site
+    CROSS JOIN LATERAL (
+      SELECT jsonb_build_object(
+        'ingested', count(*) FILTER (WHERE status = 'ingested'),
+        'failed', count(*) FILTER (WHERE status = 'failed'),
+        'pending', count(*) FILTER (WHERE status IN ('pending', 'scraping', 'scraped')),
+        'overCap', count(*) FILTER (WHERE status = 'over_cap'),
+        'skipped', count(*) FILTER (WHERE status = 'skipped')
+      ) AS counts
+      FROM kb_url_pages
+      WHERE site_id = site.id AND org_id = site.org_id
+    ) page_counts
+    CROSS JOIN LATERAL (
+      SELECT count(*)::int AS count
+      FROM (
+        SELECT DISTINCT source_id
+        FROM kb_url_pages
+        WHERE site_id = site.id AND org_id = site.org_id AND source_id IS NOT NULL
+      ) linked
+      JOIN kb_sources source ON source.id = linked.source_id AND source.org_id = site.org_id
+      JOIN kb_articles article ON article.source_id = source.id AND article.org_id = site.org_id
+    ) articles
+    CROSS JOIN LATERAL (
+      SELECT coalesce(jsonb_agg(
+        jsonb_build_object('url', page.url, 'title', page.title, 'lastError', page.last_error)
+        ORDER BY page.id
+      ), '[]'::jsonb) AS pages
+      FROM (
+        SELECT id, url, title, last_error
+        FROM kb_url_pages
+        WHERE site_id = site.id AND org_id = site.org_id AND status = 'failed'
+        ORDER BY id
+        LIMIT 20
+      ) page
+    ) failures
+    LEFT JOIN LATERAL (
+      SELECT jsonb_build_object(
+        'status', status, 'progress', progress, 'total', total,
+        'currentItem', current_item, 'notBefore', not_before,
+        'syncedCount', synced_count, 'detail', detail
+      ) AS job
+      FROM kb_sync_jobs
+      WHERE site_id = site.id AND org_id = site.org_id AND kind = 'url_site'
+      ORDER BY created_at DESC, id DESC
+      LIMIT 1
+    ) latest ON true
+    WHERE site.org_id = ${orgId} AND site.status = 'active'
+    ORDER BY site.created_at DESC, site.id DESC
+  `)
+  return [...rows]
 }
