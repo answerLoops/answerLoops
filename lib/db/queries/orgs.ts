@@ -19,6 +19,8 @@ import {
   csatRatings,
   githubRepos,
   kbSyncJobs,
+  kbScrapeUsage,
+  kbSiteImportLog,
   kbUrlPages,
   kbUrlSites,
   discordGuilds,
@@ -255,6 +257,8 @@ export async function deleteOrgWithDependents(tx: Tx, orgId: number): Promise<vo
   await tx.delete(discordGuilds).where(eq(discordGuilds.orgId, orgId))
   await tx.delete(faqSnapshots).where(eq(faqSnapshots.orgId, orgId))
   await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.orgId, orgId))
+  await tx.delete(kbScrapeUsage).where(eq(kbScrapeUsage.orgId, orgId))
+  await tx.delete(kbSiteImportLog).where(eq(kbSiteImportLog.orgId, orgId))
   await tx.delete(kbUrlPages).where(eq(kbUrlPages.orgId, orgId))
   // Site deletion cascades to its batches.
   await tx.delete(kbUrlSites).where(eq(kbUrlSites.orgId, orgId))
