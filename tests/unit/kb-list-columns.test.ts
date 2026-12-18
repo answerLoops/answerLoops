@@ -54,6 +54,19 @@ describe('article list selects', () => {
   })
 
   it.each([
+    ['ticket', [42, 7]],
+    ['source page', [13, 2, 7]],
+  ] as const)('loads an article by %s without fetching its vectors', async (kind, expected) => {
+    const { getArticleBySourceTicket, getArticleBySourceAndPage } = await import('@/lib/db/queries/kb')
+    const result = kind === 'ticket' ? await getArticleBySourceTicket(42, 7) : await getArticleBySourceAndPage(13, 2, 7)
+    expect(result).toBeNull()
+    const select = statements[0].slice(0, statements[0].indexOf(' from '))
+    expect(select).toContain('"question"')
+    expect(select).not.toContain('embedding')
+    expect(statementParams[0]).toEqual(expect.arrayContaining([...expected]))
+  })
+
+  it.each([
     ['%', '%\\%%'],
     ['a_b', '%a\\_b%'],
   ])('textSearchArticles matches %j as literal text', async (query, pattern) => {

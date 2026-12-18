@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { drizzle } from 'drizzle-orm/pg-proxy'
-import { getTableColumns } from 'drizzle-orm'
-import { kbArticles } from '@/lib/db/schema'
+import { articleColumns } from './helpers/kb-article-columns'
 import { contentHash, normalizeForHash } from '@/lib/kb/revision'
 import { dropExactDuplicates, isExactDuplicate } from '@/lib/kb/duplicates'
 import { collapseExactSources, type SourceCandidate } from '@/lib/kb/answer-sources'
@@ -119,19 +118,17 @@ type Call = { sql: string; params: unknown[] }
 let calls: Call[]
 let respond: (c: Call) => unknown[][]
 
-const cols = Object.values(getTableColumns(kbArticles))
-/** A full kb_articles row as the driver returns it: positional, vectors as text. */
+const cols = articleColumns
+/** An article row as the driver returns it: positional, without the embedding columns. */
 const articleRow = (over: Record<string, unknown> = {}): unknown[] =>
   cols.map((col) =>
     col.name in over
       ? over[col.name]
       : col.name === 'id'
         ? 7
-        : col.columnType === 'PgVector'
-          ? '[0.1,0.2]'
-          : col.dataType === 'number'
-            ? 1
-            : 'x'
+        : col.dataType === 'number'
+          ? 1
+          : 'x'
   )
 
 beforeEach(() => {
@@ -264,7 +261,7 @@ describe('findExactDuplicate for an imported section', () => {
 describe('searchArticles with exact copies', () => {
   // Each row has its own source, so the per-source limit does not affect these cases.
   const row = (id: number, question: string, answer: string, distance: number) => [
-    ...articleRow({ id, question, answer, source_id: id }).filter((_, i) => !cols[i].name.startsWith('embedding')),
+    ...articleRow({ id, question, answer, source_id: id }),
     distance,
   ]
   const searchRows = (rows: unknown[][]) => {
