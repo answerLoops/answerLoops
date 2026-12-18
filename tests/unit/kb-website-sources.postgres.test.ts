@@ -9,14 +9,14 @@ import { createOwnDatabase, type OwnDatabase } from './helpers/pg-own-database'
 
 const h = vi.hoisted(() => ({ getDb: vi.fn() }))
 vi.mock('@/lib/db/drizzle', () => ({ getDb: h.getDb }))
-const url = process.env.TEST_ACTIVITY_DATABASE_URL
+const databaseUrl = process.env.TEST_ACTIVITY_DATABASE_URL
 
-describe.skipIf(!url)('website source listing on PostgreSQL', () => {
+describe.skipIf(!databaseUrl)('website source listing on PostgreSQL', () => {
   let own: OwnDatabase
   let sql: postgres.Sql
 
   beforeAll(async () => {
-    own = await createOwnDatabase(url!, `kb_site_list_${randomUUID().replaceAll('-', '')}`)
+    own = await createOwnDatabase(databaseUrl!, `kb_site_list_${randomUUID().replaceAll('-', '')}`)
     sql = postgres(own.url, {
       max: 1, prepare: false, onnotice: () => {}, connection: { lock_timeout: 10_000, statement_timeout: 15_000 },
     })
@@ -38,7 +38,7 @@ describe.skipIf(!url)('website source listing on PostgreSQL', () => {
     `
     const host = 'docs.example.org'
     const rootUrl = 'https://docs.example.org/guide'
-    const [first, second, deleting, foreign] = await sql<{ id: number }[]>`
+    const [first, second, _deleting, foreign] = await sql<{ id: number }[]>`
       INSERT INTO kb_url_sites (org_id, host, root_url, path_prefix, page_cap, pages_found, status)
       VALUES
         (${workspace.id}, ${host}, ${rootUrl}, '/guide', 100, 29, 'active'),

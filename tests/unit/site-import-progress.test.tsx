@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { act, cleanup, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { SiteImportProgress, type SiteImportJob } from '@/components/kb/site-import-progress'
 
 const empty = { ingested: 0, failed: 0, overCap: 0 }
@@ -35,6 +35,26 @@ describe('website import progress', () => {
       job={{ ...queued, notBefore: '2026-12-18T23:55:00Z' }} counts={empty} now={now}
     />)
     expect(screen.queryByText('Waiting until tomorrow to read more pages.')).not.toBeInTheDocument()
+  })
+
+  it('updates a queued job at UTC midnight while the progress stays mounted', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-12-18T23:59:59Z'))
+      render(<SiteImportProgress
+        job={{ status: 'queued', progress: 2, total: 9, notBefore: '2026-12-19T00:00:00Z' }}
+        counts={empty}
+      />)
+      expect(screen.getByText('Waiting until tomorrow to read more pages.')).toBeInTheDocument()
+
+      act(() => vi.advanceTimersByTime(1000))
+
+      expect(screen.queryByText('Waiting until tomorrow to read more pages.')).not.toBeInTheDocument()
+      expect(screen.getByText('Queued…')).toBeInTheDocument()
+    } finally {
+      cleanup()
+      vi.useRealTimers()
+    }
   })
 
   it('reports imported articles, failed pages and capacity exclusions separately', () => {
