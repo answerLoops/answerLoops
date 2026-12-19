@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'About answerLoops',
   description:
-    'Why Nathan and Faith Tarbert created answerLoops to give members better support as their communities grew.',
+    'Why Nathan and Faith Tarbert built answerLoops to give community teams their time back while helping members get the answers they need.',
   path: '/about',
 })
 export default function AboutPage() {
@@ -25,16 +25,16 @@ export default function AboutPage() {
     <MarketingPage>
       <PageSchema
         name="About answerLoops"
-        description="Why Nathan and Faith Tarbert created answerLoops to give members better support as their communities grew."
+        description="Why Nathan and Faith Tarbert built answerLoops to give community teams their time back while helping members get the answers they need."
         path="/about"
       />
       <PageHero
         eyebrow="About"
-        title="Better support for growing communities"
+        title="More time for the people who make your community"
       >
         <p>
-          We started answerLoops to give the members of our own communities
-          a better way to get help and keep participating.
+          We started answerLoops so members could get the help they need
+          and community teams could spend more time growing their communities.
         </p>
       </PageHero>
       <section className="marketing-section">
@@ -55,7 +55,9 @@ export default function AboutPage() {
             We wanted a shared place for those questions and the documentation
             needed to answer them. answerLoops grew out of that work: receive a
             question, prepare a reply from existing knowledge, review it, and
-            keep useful resolutions available for the next person.
+            keep useful resolutions available for the next person. We wanted more
+            time for building relationships, creating content, and helping members
+            with the questions that really need us.
           </p>
           <h2>How we run answerLoops</h2>
           <p>

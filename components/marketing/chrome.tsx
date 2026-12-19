@@ -49,7 +49,7 @@ function NavWordmark() {
 }
 const NAV = [
   ['Product', '/#features'],
-  ['Website chat', '/#website-chat'],
+  ['Time savings', '/#time-savings'],
   ['Integrations', '/#integrations'],
   ['Pricing', PRICING_HREF],
   ['Docs', DOCS_HREF],
@@ -162,7 +162,7 @@ export function Footer() {
           <div className="flex flex-col items-start">
             <NavWordmark />
             <p className="mt-4 max-w-xs text-sm font-semibold text-slate-900">
-              {PRODUCT_HEADLINE}.
+              {PRODUCT_HEADLINE}
             </p>
             <p className="mt-2 max-w-xs text-sm leading-relaxed text-slate-600">
               {PRODUCT_TAGLINE}

@@ -8,6 +8,7 @@ import { getDb } from '@/lib/db/drizzle'
 import { users } from '@/lib/db/schema'
 import { safeNextPath } from '@/lib/auth/next-path'
 import { TRIAL_DAYS, getDeploymentMode } from '@/lib/billing/plans'
+import { TRIAL_PRICE_AFTER } from '@/lib/marketing/plan-summary'
 import { MARKETING_URL, marketingSiteEnabled } from '@/lib/site'
 
 export const dynamic = 'force-dynamic'
@@ -54,7 +55,7 @@ export default async function AcceptTermsPage({
         </h1>
         <p className="mt-2 text-center text-sm text-slate-500">
           {startsTrial
-            ? `Accept our terms and your ${TRIAL_DAYS}-day free trial starts straight away, with every feature and no card.`
+            ? `Accept our terms and your ${TRIAL_DAYS}-day free trial starts straight away, with every feature and no card. ${TRIAL_PRICE_AFTER} Continue only if you choose.`
             : 'Please accept our terms to continue.'}
         </p>
         <div className="mt-7">

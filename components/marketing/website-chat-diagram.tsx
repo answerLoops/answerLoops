@@ -1,129 +1,86 @@
-import { ArrowRight, MessageCircle, SendHorizontal } from 'lucide-react'
+import { ArrowRight, BookOpen, Mail, MessageCircle, SendHorizontal } from 'lucide-react'
 
-// Mirrors the "How it works" flow on the chat widget docs page. Widget answers
-// have no review step or approval queue, so this must not borrow the
-// draft-and-review steps from WorkflowDiagram.
-const STEPS = [
-  {
-    title: 'A visitor asks a question on your website',
-    body: 'They open the chat bubble on your site or docs. No account or sign-up needed.',
-  },
-  {
-    title: 'answerLoops searches your articles',
-    body: 'Only the knowledge-base articles you publish. Past tickets and internal notes are never used.',
-  },
-  {
-    title: 'The answer appears in the chat right away',
-    body: 'Written in the visitor’s language, with steps, links, or contact options when they help.',
-  },
-]
-
-export function WebsiteChatSteps() {
+// Unlike community replies, website chat answers are delivered directly from
+// published articles, without the draft-and-approval workflow.
+export function WebsiteChatBenefits() {
   return (
-    <>
-      <ol className="chat-steps">
-        {STEPS.map((step, index) => (
-          <li key={step.title}>
-            <span className="chat-steps-number" aria-hidden="true">
-              {index + 1}
-            </span>
-            <div>
-              <h3>{step.title}</h3>
-              <p>{step.body}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-      <p className="chat-steps-miss">
-        <strong>Not covered by your articles?</strong> The chat offers to take
-        the visitor’s email so your team can follow up. On Pro and Enterprise,
-        the question also lands in your Review queue so you can write the
-        missing article.
-      </p>
-    </>
+    <div className="widget-benefits">
+      <div className="widget-benefit">
+        <span className="widget-benefit-icon"><BookOpen size={21} strokeWidth={1.75} aria-hidden="true" /></span>
+        <div>
+          <h3>Put your existing guides to work</h3>
+          <p>Use the same knowledge base as your community channels. Only published articles are available to website visitors.</p>
+        </div>
+      </div>
+      <div className="widget-benefit">
+        <span className="widget-benefit-icon"><Mail size={21} strokeWidth={1.75} aria-hidden="true" /></span>
+        <div>
+          <h3>Be there when members need more help</h3>
+          <p>If the guides don’t cover a question, visitors can leave their email for your team to follow up. Pro and Enterprise also surface unanswered questions for review.</p>
+        </div>
+      </div>
+    </div>
   )
 }
 
-/**
- * A static picture of the widget open on a docs page. The layout and parts
- * (header, bubbles, steps card, link card, input, footer) follow the real
- * widget in app/widget/[widgetToken]; the content uses the same demo workspace
- * as the product screenshots further down the page.
- */
+/** An illustrative website and chat exchange for a fictional member community. */
 export function WebsiteChatMock() {
   return (
-    <figure
-      className="chat-mock"
-      aria-label="The answerLoops chat widget answering a visitor on a documentation site"
-    >
+    <figure className="chat-mock" aria-label="Illustrative example: a member asks how to change their email and receives steps and a link from the membership guide">
       <div className="chat-mock-stage" aria-hidden="true">
-      <div className="chat-mock-browser">
-        <div className="chat-mock-bar">
-          <span />
-          <span />
-          <span />
-          <p>docs.roverkit.dev/servos/calibration</p>
+        <div className="chat-mock-browser">
+          <div className="chat-mock-bar">
+            <span /><span /><span />
+            <p>community.example.com/help</p>
+          </div>
+          <div className="chat-mock-page">
+            <div className="chat-mock-page-brand"><BookOpen size={17} strokeWidth={1.8} /> Member help center</div>
+            <p className="chat-mock-breadcrumb">Help center / Account</p>
+            <p className="chat-mock-page-title">Manage your membership</p>
+            <p className="chat-mock-page-description">Keep your account and contact details up to date.</p>
+            <div className="chat-mock-article">
+              <p>Update your email</p>
+              <ol>
+                <li>Open your member profile.</li>
+                <li>Select Account settings.</li>
+                <li>Update your email and confirm the change.</li>
+              </ol>
+            </div>
+          </div>
         </div>
-        <div className="chat-mock-page">
-          <p className="chat-mock-page-title">Servo calibration</p>
-          <i style={{ width: '92%' }} />
-          <i style={{ width: '84%' }} />
-          <i style={{ width: '88%' }} />
-          <i style={{ width: '60%' }} />
-          <i className="chat-mock-page-gap" style={{ width: '90%' }} />
-          <i style={{ width: '76%' }} />
-          <i style={{ width: '82%' }} />
-        </div>
-      </div>
-
         <div className="chat-mock-panel">
           <div className="chat-mock-head">
-            <span className="chat-mock-avatar">
-              <MessageCircle size={14} strokeWidth={2.2} />
-            </span>
+            <span className="chat-mock-avatar"><MessageCircle size={17} strokeWidth={2} /></span>
             <div>
-              <p>RoverKit Support</p>
-              <p className="chat-mock-online">Online</p>
+              <p>Member support</p>
+              <p className="chat-mock-subtitle">Answers from the help center</p>
             </div>
           </div>
           <div className="chat-mock-thread">
-            <p className="chat-mock-visitor">
-              My arm servo hits the end stop and buzzes. Can I set safe limits?
-            </p>
-            <p className="chat-mock-answer">
-              Yes. Recalibrate the servo so it learns its real range:
-            </p>
+            <p className="chat-mock-visitor">How do I change the email on my membership?</p>
+            <p className="chat-mock-answer">You can update it from your member profile. Here’s how:</p>
             <div className="chat-mock-card">
-              <p className="chat-mock-card-title">Calibrate servo range</p>
+              <p className="chat-mock-card-title">Update your email</p>
               <ol>
-                <li>
-                  Run <code>rover-cli servo calibrate</code> with the arm
-                  unloaded.
-                </li>
-                <li>The wizard finds the pulse range and saves it.</li>
-                <li>Still buzzing? Shrink the range by 50µs and rerun.</li>
+                <li>Open your member profile.</li>
+                <li>Select Account settings.</li>
+                <li>Enter your new email and confirm the change.</li>
               </ol>
             </div>
             <div className="chat-mock-card chat-mock-link">
-              <p className="chat-mock-host">docs.roverkit.dev</p>
-              <p className="chat-mock-card-title">Servo calibration guide</p>
-              <span>
-                Open <ArrowRight size={11} strokeWidth={2.5} />
-              </span>
+              <p className="chat-mock-host">community.example.com</p>
+              <p className="chat-mock-card-title">Manage your membership</p>
+              <span>Open guide <ArrowRight size={13} strokeWidth={2} /></span>
             </div>
           </div>
           <div className="chat-mock-input">
             <span>Ask a question…</span>
-            <span className="chat-mock-send">
-              <SendHorizontal size={12} strokeWidth={2.4} />
-            </span>
+            <span className="chat-mock-send"><SendHorizontal size={14} strokeWidth={2.2} /></span>
           </div>
           <p className="chat-mock-powered">Powered by answerLoops</p>
         </div>
-        <span className="chat-mock-bubble">
-          <MessageCircle size={20} strokeWidth={2} />
-        </span>
       </div>
+      <figcaption>Illustrative website chat</figcaption>
     </figure>
   )
 }

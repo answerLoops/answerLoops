@@ -136,19 +136,36 @@ describe('PricingToggle', () => {
       standard.getByText('500 estimated AI replies/month'),
     ).toBeInTheDocument()
     expect(
-      standard.getByText('Replies pause at the limit. Pro includes 3,000.'),
+      standard.getByText('Automatic replies pause at the limit. Pro includes 3,000.'),
     ).toBeInTheDocument()
     expect(
       pro.getByText('3,000 estimated AI replies/month'),
     ).toBeInTheDocument()
     expect(
-      pro.getByText('Then $5 per additional 100 replies.'),
+      pro.getByText('Listed rate: $5 per additional 100 replies (not currently charged).'),
     ).toBeInTheDocument()
     expect(enterprise.getByText('Unlimited AI replies')).toBeInTheDocument()
     expect(enterprise.getByText('No overage charges.')).toBeInTheDocument()
     expect(pro.getByText('Recommended')).toBeInTheDocument()
     expect(standard.queryByText('Recommended')).not.toBeInTheDocument()
     expect(enterprise.queryByText('Recommended')).not.toBeInTheDocument()
+  })
+
+  it('presents the plan outcome and features before AI capacity', () => {
+    render(<PricingToggle plans={ORDERED_PLANS} />)
+    for (const [name, outcome] of [
+      ['Standard', 'Spend less time on repeat questions.'],
+      ['Pro', 'Improve support as your community grows.'],
+      ['Enterprise', 'Support your community on your terms.'],
+    ]) {
+      const card = within(screen.getByRole('region', { name: `${name} plan` }))
+      const heading = card.getByText(outcome)
+      const features = card.getByRole('list')
+      const capacity = card.getByText('AI capacity')
+      expect(heading.compareDocumentPosition(features) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(features.compareDocumentPosition(capacity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(card.getByRole('link', { name: 'How usage works' })).toHaveAttribute('href', '#ai-usage')
+    }
   })
 
   it('offers a Talk to us link on the Enterprise plan only', () => {

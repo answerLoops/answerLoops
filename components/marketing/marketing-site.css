@@ -2423,9 +2423,7 @@
   }
 }
 
-/* Website chat section: copy and a numbered list beside a picture of the
-   widget open on a docs page. Deliberately not the card grid used by the
-   verified-answers section right after it. */
+/* Shared two-column layout for the website chat and verified-answer sections. */
 .chat-section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -2491,205 +2489,51 @@
   color: var(--marketing-navy);
 }
 
-.chat-mock {
-  --chat-brand: #168fa3;
-  margin: 0;
-}
-.chat-mock-browser {
-  position: relative;
-  overflow: hidden;
-  min-height: 30rem;
-  border: 1px solid var(--marketing-border);
-  border-radius: 14px;
-  background: #f8fafc;
-  box-shadow: 0 24px 50px -24px rgba(8, 46, 80, 0.28);
-}
-.chat-mock-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  border-bottom: 1px solid var(--marketing-border);
-  background: #fff;
-  padding: 0.6rem 0.9rem;
-}
-.chat-mock-bar span {
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 999px;
-  background: #d5dde6;
-}
-.chat-mock-bar p {
-  margin-left: 0.6rem;
-  flex: 1;
-  border-radius: 6px;
-  background: #f1f4f8;
-  padding: 0.2rem 0.6rem;
-  color: #64748b;
-  font-size: 0.6875rem;
-}
-.chat-mock-page {
-  display: grid;
-  gap: 0.55rem;
-  padding: 1.5rem 1.5rem 0;
-  max-width: 52%;
-}
-.chat-mock-page-title {
-  margin-bottom: 0.4rem;
-  color: var(--marketing-navy);
-  font-size: 1.05rem;
-  font-weight: 600;
-}
-.chat-mock-page i {
-  display: block;
-  height: 0.45rem;
-  border-radius: 4px;
-  background: #e2e8f0;
-}
-.chat-mock-page .chat-mock-page-gap {
-  margin-top: 0.6rem;
-}
-.chat-mock-panel {
-  position: absolute;
-  right: 1rem;
-  bottom: 4.25rem;
-  display: flex;
-  flex-direction: column;
-  width: min(19.5rem, calc(100% - 2rem));
-  overflow: hidden;
-  border: 1px solid #e5e7eb;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 18px 40px -12px rgba(8, 46, 80, 0.3);
-  font-size: 0.75rem;
-  line-height: 1.5;
-  color: #1f2937;
-}
-.chat-mock-head {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  border-bottom: 1px solid #f1f5f9;
-  padding: 0.65rem 0.85rem;
-}
-.chat-mock-head p {
-  font-weight: 600;
-  color: #111827;
-}
-.chat-mock-head .chat-mock-online {
-  font-size: 0.625rem;
-  font-weight: 500;
-  color: #22c55e;
-}
-.chat-mock-avatar,
-.chat-mock-bubble,
-.chat-mock-send {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: var(--chat-brand);
-  color: #fff;
-}
-.chat-mock-avatar {
-  width: 1.75rem;
-  height: 1.75rem;
-}
-.chat-mock-thread {
-  display: grid;
-  gap: 0.5rem;
-  padding: 0.85rem;
-}
-.chat-mock-visitor {
-  justify-self: end;
-  max-width: 85%;
-  border-radius: 14px 14px 4px 14px;
-  background: var(--chat-brand);
-  padding: 0.45rem 0.7rem;
-  color: #fff;
-}
-.chat-mock-answer {
-  justify-self: start;
-  max-width: 88%;
-  border-radius: 14px 14px 14px 4px;
-  background: #f3f4f6;
-  padding: 0.45rem 0.7rem;
-}
-.chat-mock-card {
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  padding: 0.6rem 0.7rem;
-}
-.chat-mock-card-title {
-  font-weight: 600;
-  color: #111827;
-}
-.chat-mock-card ol {
-  display: grid;
-  gap: 0.3rem;
-  margin-top: 0.4rem;
-  padding-left: 1rem;
-  list-style: decimal;
-  color: #4b5563;
-}
-.chat-mock-card code {
-  border-radius: 4px;
-  background: #f3f4f6;
-  padding: 0 0.25rem;
-  font-size: 0.6875rem;
-}
-.chat-mock-host {
-  font-size: 0.625rem;
-  color: #9ca3af;
-}
-.chat-mock-link span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-  margin-top: 0.3rem;
-  font-weight: 500;
-  color: var(--chat-brand);
-}
-.chat-mock-input {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0 0.75rem;
-  border: 1px solid #e5e7eb;
-  border-radius: 999px;
-  background: #f9fafb;
-  padding: 0.3rem 0.3rem 0.3rem 0.85rem;
-  color: #9ca3af;
-}
-.chat-mock-send {
-  width: 1.6rem;
-  height: 1.6rem;
-}
-.chat-mock-powered {
-  padding: 0.4rem 0 0.55rem;
-  text-align: center;
-  font-size: 0.5625rem;
-  color: #cbd5e1;
-}
-.chat-mock-bubble {
-  position: absolute;
-  right: 1rem;
-  bottom: 1rem;
-  width: 2.75rem;
-  height: 2.75rem;
-  box-shadow: 0 8px 20px -6px rgba(22, 143, 163, 0.6);
-}
+/* Website chat: a readable help article and its answer side by side. */
+.widget-benefits { display: grid; gap: 1.25rem; margin: 1.6rem 0; }
+.widget-benefit { display: flex; align-items: flex-start; gap: .85rem; }
+.widget-benefit-icon { display: grid; place-items: center; flex: 0 0 2.5rem; height: 2.5rem; border: 1px solid #cce4e6; border-radius: 10px; background: #eef7f7; color: #147a89; }
+.widget-benefit h3 { font-size: 1rem; text-wrap: wrap; }
+.widget-benefit p { margin-top: .25rem; font-size: .92rem; color: var(--marketing-muted); line-height: 1.6; }
+.chat-mock { --chat-brand: #137f90; min-width: 0; margin: 0; }
+.chat-mock-stage { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.15fr); align-items: center; padding: 1.4rem; border: 1px solid #dce8eb; border-radius: 20px; background: linear-gradient(135deg, #f5f9fa, #e8f4f4); }
+.chat-mock-browser { grid-area: 1 / 1 / 2 / 3; align-self: stretch; min-width: 0; margin: 1.5rem 1rem 1.5rem 0; border: 1px solid #dce2e9; border-radius: 12px; overflow: hidden; background: #fff; box-shadow: 0 12px 28px -16px #082e503d; }
+.chat-mock-bar { display: flex; align-items: center; gap: .3rem; padding: .65rem .75rem; border-bottom: 1px solid #e5ebef; background: #f8fafb; }
+.chat-mock-bar span { flex: 0 0 .42rem; height: .42rem; border-radius: 50%; background: #cbd5df; }
+.chat-mock-bar p { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .65rem; color: #536777; margin-left: .35rem; }
+.chat-mock-page { max-width: 45%; padding: 1.1rem .85rem 1.5rem; overflow-wrap: anywhere; }
+.chat-mock-page-brand { display: flex; align-items: center; gap: .35rem; color: #137f90; font-weight: 600; font-size: .75rem; }
+.chat-mock-page-brand svg { flex-shrink: 0; }
+.chat-mock-breadcrumb { font-size: .65rem; color: #64748b; margin: 1.15rem 0 .5rem; }
+.chat-mock-page-title { font-size: 1.25rem; font-weight: 600; color: var(--marketing-navy); line-height: 1.25 !important; letter-spacing: -.025em; }
+.chat-mock-page-description { font-size: .75rem; color: #536777; margin-top: .6rem; }
+.chat-mock-article { margin-top: 1rem; padding-top: .85rem; border-top: 1px solid #e5ebef; font-size: .73rem; color: #536777; }
+.chat-mock-article > p { font-weight: 600; color: var(--marketing-navy); }
+.chat-mock-article ol { margin-top: .45rem; padding-left: 1rem; list-style: decimal; display: grid; gap: .3rem; }
+.chat-mock-panel { grid-area: 1 / 2 / 2 / 3; z-index: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #dce2e9; border-radius: 14px; background: #fff; box-shadow: 0 18px 38px -16px #082e5066; font-size: .8rem; line-height: 1.45; color: #1f2937; }
+.chat-mock-panel p { line-height: 1.45; }
+.chat-mock-head { display: flex; align-items: center; gap: .6rem; padding: .8rem; border-bottom: 1px solid #e9eef1; }
+.chat-mock-head p { font-weight: 600; color: var(--marketing-navy); }
+.chat-mock-head .chat-mock-subtitle { font-weight: 400; font-size: .66rem; color: #536777; }
+.chat-mock-avatar, .chat-mock-send { display: grid; place-items: center; border-radius: 50%; background: var(--chat-brand); color: #fff; flex-shrink: 0; }
+.chat-mock-avatar { width: 2rem; height: 2rem; }
+.chat-mock-thread { display: grid; gap: .55rem; padding: .8rem; overflow-wrap: anywhere; }
+.chat-mock-visitor { justify-self: end; max-width: 92%; border-radius: 12px 12px 3px 12px; background: var(--chat-brand); padding: .6rem .7rem; color: #fff; }
+.chat-mock-answer { justify-self: start; border-radius: 12px 12px 12px 3px; background: #f1f5f6; padding: .6rem .7rem; }
+.chat-mock-card { min-width: 0; border: 1px solid #e0e7eb; border-radius: 10px; padding: .6rem .7rem; }
+.chat-mock-card-title { font-weight: 600; color: var(--marketing-navy); }
+.chat-mock-card ol { display: grid; gap: .3rem; margin-top: .4rem; padding-left: 1rem; list-style: decimal; color: #4b5563; }
+.chat-mock-host { font-size: .65rem; color: #64748b; }
+.chat-mock-link span { display: inline-flex; align-items: center; gap: .25rem; margin-top: .3rem; font-weight: 600; color: var(--chat-brand); }
+.chat-mock-input { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: 0 .75rem; border: 1px solid #e0e7eb; border-radius: 999px; background: #f8fafb; padding: .25rem .25rem .25rem .7rem; color: #64748b; }
+.chat-mock-send { width: 1.65rem; height: 1.65rem; }
+.chat-mock-powered { padding: .4rem; text-align: center; font-size: .62rem; color: #64748b; }
+.chat-mock figcaption { text-align: center; margin-top: .6rem; color: var(--marketing-muted); font-size: .75rem; }
 @media (max-width: 559px) {
-  .chat-mock-browser {
-    min-height: 31rem;
-  }
-  .chat-mock-page {
-    max-width: none;
-  }
-  .chat-mock-panel {
-    right: 0.75rem;
-    left: 0.75rem;
-    width: auto;
-  }
+  .chat-mock-stage { grid-template-columns: minmax(0, 1fr); padding: .8rem; }
+  .chat-mock-browser { grid-area: auto; margin: 0; }
+  .chat-mock-page { max-width: none; padding: .9rem; }
+  .chat-mock-panel { grid-area: auto; margin: .75rem 0 0; }
 }
 
 /* Who it's for: a compact reference list near the end of the page, not a
@@ -2733,72 +2577,6 @@
   margin-top: 0.35rem;
   font-size: 0.9rem;
   line-height: 1.55;
-}
-
-/* Layered 3D: the browser tilts back, the widget panel floats in front of it
-   and overhangs the frame, so it is never clipped by the page behind. */
-.chat-mock {
-  padding: 1.5rem 2.5rem 2.5rem 0;
-  perspective: 1800px;
-}
-.chat-mock-stage {
-  position: relative;
-  transform: rotateY(-9deg) rotateX(4deg);
-  transform-style: preserve-3d;
-  transition: transform 0.6s ease;
-}
-.chat-mock:hover .chat-mock-stage {
-  transform: rotateY(-4deg) rotateX(2deg);
-}
-.chat-mock-browser {
-  min-height: 34rem;
-}
-.chat-mock-panel {
-  top: -1.25rem;
-  right: -2.5rem;
-  bottom: auto;
-  transform: translateZ(70px);
-  box-shadow:
-    0 40px 70px -20px rgba(8, 46, 80, 0.45),
-    0 12px 24px -12px rgba(8, 46, 80, 0.25);
-}
-.chat-mock-bubble {
-  right: -2.5rem;
-  bottom: -1.25rem;
-  transform: translateZ(90px);
-}
-@media (prefers-reduced-motion: reduce) {
-  .chat-mock-stage {
-    transition: none;
-  }
-}
-@media (max-width: 559px) {
-  .chat-mock {
-    padding: 0;
-    perspective: none;
-  }
-  .chat-mock-stage {
-    transform: none;
-  }
-  .chat-mock:hover .chat-mock-stage {
-    transform: none;
-  }
-  .chat-mock-browser {
-    min-height: 13rem;
-  }
-  .chat-mock-panel {
-    position: relative;
-    top: auto;
-    right: auto;
-    left: auto;
-    width: auto;
-    margin: -6rem 0.75rem 0;
-    transform: none;
-  }
-  /* An open panel fills a phone screen, so the launcher is not shown. */
-  .chat-mock-bubble {
-    display: none;
-  }
 }
 
 /* Verified answers: same copy-and-picture rhythm as website chat, mirrored,

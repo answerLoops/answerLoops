@@ -70,7 +70,7 @@ describe('llms.txt fact checks', () => {
     })
 
     it('flags a leftover price that is no longer in the plan table', async () => {
-      const llms = (await read('public/llms.txt')).replace('## Integrations', 'Legacy tier $29.\n\n## Integrations')
+      const llms = (await read('public/llms.txt')).replace('## Pricing', '## Pricing\n\nLegacy tier $29.')
       expect(checkPricing(llms, await read('lib/billing/plans.ts'), await customPriced()).join()).toContain('$29 does not match')
     })
 

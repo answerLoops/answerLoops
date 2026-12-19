@@ -13,7 +13,7 @@ const STEPS = [
     body: 'It finds the knowledge-base articles that cover the question and cites them in the reply.',
   },
   {
-    title: 'A second AI agent verifies the answer',
+    title: 'A second AI agent checks the answer',
     body: 'The Review agent checks the reply against those same articles and scores how confident it is.',
   },
 ]
@@ -36,9 +36,9 @@ export function VerifiedAnswerSteps() {
       </ol>
       <p className="chat-steps-miss">
         <strong>Then your team decides.</strong> By default nothing is posted
-        until someone approves, edits, or dismisses the answer. Turn on
-        auto-reply for a channel and only answers the Review agent is confident
-        in post on their own. The rest still come to your team.
+        until someone approves or edits and sends the draft. Your team can also
+        dismiss it. If you enable automatic replies, only qualifying answers
+        post automatically. The rest stay with your team.
       </p>
     </>
   )
@@ -46,22 +46,22 @@ export function VerifiedAnswerSteps() {
 
 /**
  * A static picture of one ticket after both agents have run: the member's
- * question, the cited draft, the Review agent's checks and confidence, and the
- * Approve / Edit / Dismiss actions the ticket page offers. Content uses the
- * same demo workspace as the product screenshots further down the page.
+ * question, the cited draft, the Review agent's checks, and the
+ * Approve / Edit / Dismiss actions the ticket page offers. The content depicts
+ * a fictional membership community, not customer data.
  */
 export function VerifiedAnswerMock() {
   return (
     <figure
       className="verify-mock"
-      aria-label="A drafted answer with cited sources, checked by the Review agent and waiting for team approval"
+      aria-label="Example of a drafted answer with cited sources, checked by the Review agent and waiting for team approval"
     >
       <div className="verify-mock-stage" aria-hidden="true">
         <div className="verify-mock-card">
           <div className="verify-mock-head">
             <span className="verify-mock-channel">
               <MessageSquare size={13} strokeWidth={2.2} />
-              Discord · #help
+              Community · Member help
             </span>
             <span className="verify-mock-status">Waiting for your team</span>
           </div>
@@ -69,9 +69,9 @@ export function VerifiedAnswerMock() {
           <div className="verify-mock-question">
             <span className="verify-mock-avatar">M</span>
             <div>
-              <p className="verify-mock-author">maya_builds</p>
+              <p className="verify-mock-author">Maya</p>
               <p>
-                Can I power the arm from a 3S LiPo, or will it fry the servos?
+                Where can I watch the workshop replay?
               </p>
             </div>
           </div>
@@ -79,16 +79,14 @@ export function VerifiedAnswerMock() {
           <div className="verify-mock-draft">
             <p className="verify-mock-label">AI draft answer</p>
             <p>
-              Not directly. The servo board is rated for 2S (8.4V) at most
-              <sup>1</sup>. Put the included 5V regulator between a 3S pack and
-              the board, then recalibrate<sup>2</sup>.
+              You can find the recording in the member resource library under Workshops<sup>1</sup>. The replay and downloadable notes are available together on the workshop page<sup>2</sup>.
             </p>
             <ul className="verify-mock-sources">
               <li>
-                <span>1</span>Power requirements
+                <span>1</span>Member resource library
               </li>
               <li>
-                <span>2</span>Wiring the regulator
+                <span>2</span>Workshop replay guide
               </li>
             </ul>
           </div>
@@ -113,21 +111,18 @@ export function VerifiedAnswerMock() {
           <ul className="verify-mock-checks">
             <li>
               <Check size={13} strokeWidth={2.6} />
-              2S limit matches source 1
+              Replay location matches source 1
             </li>
             <li>
               <Check size={13} strokeWidth={2.6} />
-              Regulator steps match source 2
+              Downloadable notes match source 2
             </li>
           </ul>
           <div className="verify-mock-meter">
             <div>
-              <span>Confidence</span>
-              <strong>94%</strong>
+              <span>Review illustration</span>
+              <strong>Example only</strong>
             </div>
-            <i>
-              <b style={{ width: '94%' }} />
-            </i>
           </div>
         </div>
       </div>

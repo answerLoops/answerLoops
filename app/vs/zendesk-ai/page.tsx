@@ -3,11 +3,23 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
+import { PLANS } from '@/lib/billing/plans'
+import { formatPrice } from '@/lib/marketing/pricing'
+import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
+
+// What Zendesk lists on zendesk.com/pricing, read December 19, 2026. Kept in
+// cents so the page formats them the same way as our own prices.
+const ZENDESK_SUITE_TEAM_CENTS = 5500
+const ZENDESK_SUITE_PROFESSIONAL_CENTS = 11500
+const ZENDESK_COPILOT_CENTS = 5000
+
+const { standard } = PLANS
+
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Zendesk AI Alternative: answerLoops vs Zendesk AI',
+  title: 'Zendesk AI Alternative for Community Teams | answerLoops',
   description:
-    'Zendesk AI vs answerLoops: compare platform scope and total cost. Zendesk adds seats and add-ons; answerLoops uses a hosted AI reply allowance.',
+    'Compare Zendesk AI and answerLoops on per-agent versus workspace pricing, helpdesk scope, community channels, and human-approved answers.',
   path: '/vs/zendesk-ai',
 })
 export default function Page() {
@@ -20,8 +32,10 @@ export default function Page() {
       competitor="Zendesk AI"
       slug="zendesk-ai"
       source="https://www.zendesk.com/pricing/"
+      reviewedOn="December 19, 2026"
       competitorSummary="Zendesk offers a support suite with ticketing, AI agents, and additional products for support operations."
-      intro="Compare the scope of the support platform and the total operating cost. Zendesk combines agent seats, plan allowances, and optional add-ons; answerLoops combines a hosted AI reply allowance with separate model costs, or can be self-hosted."
+      heroTitle="Zendesk AI Alternative for Community Teams"
+      intro="Zendesk is a broad customer service suite. If your team spends much of its time answering questions in online communities, answerLoops focuses on that work: preparing replies from your knowledge, keeping your team in control, and tracking tickets through resolution."
       rows={[
         {
           feature: 'Platform',
@@ -29,20 +43,57 @@ export default function Page() {
           them: 'A customer-service suite with ticketing, AI agents, and additional support-operations products.',
         },
         {
-          feature: 'Hosted billing',
-          us: 'Monthly or annual plan; AI reply allowances vary by tier. AI usage is included up to a limit.',
-          them: 'Agent seats, selected add-ons, and AI resolutions beyond the plan allowance contribute to cost.',
+          feature: 'Pricing model',
+          us: OUR_PRICING_MODEL,
+          them: `Per agent per month, billed annually: Suite Team at ${formatPrice(ZENDESK_SUITE_TEAM_CENTS)} and Suite Professional at ${formatPrice(ZENDESK_SUITE_PROFESSIONAL_CENTS)}, with higher prices billed monthly.`,
+        },
+        {
+          feature: 'AI resolutions',
+          us: 'AI replies are included up to the plan’s allowance. Drafts held for your team do not count against it.',
+          them: 'AI resolution allowances and additional usage depend on the account’s pricing model. Zendesk documents a resolution budget with tiered charges for eligible accounts.',
+        },
+        {
+          feature: 'AI help for your team',
+          us: 'Community drafts are checked by a separate agent and wait for team approval by default. Automatic replies are off by default.',
+          them: `Copilot is an add-on, listed at ${formatPrice(ZENDESK_COPILOT_CENTS)} per agent a month billed annually.`,
         },
         {
           feature: 'Integrations',
           us: 'Community channel integrations, MCP, and a REST API.',
           them: 'Marketplace integrations and APIs for custom workflows.',
         },
+        {
+          feature: 'Deployment',
+          us: 'Managed plans, or run the AGPL-3.0 application on your own infrastructure.',
+          them: 'Hosted service.',
+        },
       ]}
       bestFor={{
-        us: 'You want documentation-based answers across community channels, control over automatic replies, and the option to operate the AGPL-3.0 application yourself.',
+        us: 'You need a focused community support workspace with workspace-based plans, reviewed drafts from your guides, and a shared queue for follow-up.',
         them: 'You need the broader Zendesk suite and want to evaluate its AI agents alongside existing support operations.',
       }}
+      featuredAlternatives={['intercom', 'olark', 'helpcrunch', 'chatbase']}
+      faq={[
+        {
+          question: 'What is a cheaper alternative to Zendesk AI?',
+          answer: `answerLoops starts at $39/mo billed annually or ${formatPrice(standard.priceMonthly)}/mo billed monthly for the workspace, including an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies. Zendesk Suite is priced per agent, and AI usage terms vary. Compare your team size, channels, and expected AI use before deciding.`,
+        },
+        {
+          question: 'How does Zendesk compare with Intercom Fin?',
+          answer:
+            'Both pair a helpdesk with an AI agent that is billed by outcome. Zendesk sells per-agent Suite plans with resolution allowances that depend on the account’s pricing model. Fin can run inside Intercom or connect to another helpdesk, and is billed per outcome.',
+        },
+        {
+          question: 'How does Zendesk compare with Olark?',
+          answer:
+            'Olark is website live chat with an AI agent that learns from your site and hands off to your team. Zendesk is a broader support suite with ticketing, AI agents, and add-ons for support operations. Olark centers on the chat on your website; Zendesk covers the wider support operation.',
+        },
+        {
+          question: 'Can I replace Zendesk AI with answerLoops?',
+          answer:
+            'If your questions come through community channels such as Discord, Slack, Discourse, Circle, GitHub, or Telegram, or through AI Chat on your website, answerLoops tracks them in its ticket queue and helps your team prepare and review replies from your documentation. If you rely on the wider Zendesk suite to run a large support operation, answerLoops fits better alongside it than as a replacement.',
+        },
+      ]}
     />
   )
 }

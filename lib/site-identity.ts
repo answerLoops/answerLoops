@@ -3,8 +3,8 @@ import { GITHUB_URL } from '@/lib/site'
 export const ORGANIZATION_ID = 'https://answerloops.com/#organization'
 export const WEBSITE_ID = 'https://answerloops.com/#website'
 
-export const PRODUCT_HEADLINE = 'Make Your Community More Valuable to Members'
-export const PRODUCT_TAGLINE = 'Turn your existing knowledge into trusted answers that keep members engaged.'
+export const PRODUCT_HEADLINE = 'Give your community the answers they need. Get your time back.'
+export const PRODUCT_TAGLINE = 'answerLoops drafts replies from your existing guides, FAQs, and documentation. A second AI agent checks the answers, and your team stays in control of what gets posted.'
 
 /**
  * The canonical public identity graph shared by every crawlable route.
@@ -27,7 +27,7 @@ export const siteIdentityJsonLd = {
         url: 'https://answerloops.com/logo.png',
       },
       description:
-        'Open-source software that helps teams keep community members engaged and give website visitors answers using one knowledge base.',
+        'answerLoops gives community teams their time back by drafting replies from their own knowledge, checking answers with a separate AI agent, and keeping community replies under their control by default.',
       sameAs: [GITHUB_URL],
       contactPoint: {
         '@type': 'ContactPoint',

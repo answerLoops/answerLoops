@@ -1,5 +1,5 @@
-import type { PlanId } from '@/lib/billing/plans'
-import { INCLUDED_AI_SUMMARY } from '@/lib/marketing/plan-summary'
+import { TRIAL_DAYS, type PlanId } from '@/lib/billing/plans'
+import { INCLUDED_AI_SUMMARY, TRIAL_PRICE_AFTER, STARTING_MONTHLY_PRICE } from '@/lib/marketing/plan-summary'
 
 export function formatPrice(cents: number): string {
   return new Intl.NumberFormat('en-US', {
@@ -23,58 +23,66 @@ export function isCustomPriced(id: PlanId): boolean {
 
 export const PLAN_COPY: Record<
   PlanId,
-  { description: string; features: string[] }
+  { outcome: string; description: string; features: string[] }
 > = {
   standard: {
-    description:
-      'Give members timely answers in the channels they already use.',
+    outcome: 'Spend less time on repeat questions.',
+    description: 'For teams that want to keep up with community support and focus on their members.',
     features: [
-      'All support channels and website widget',
-      'Knowledge imports and ticket review',
-      'Bring your own AI provider',
-      'MCP and REST API access',
-      'CSV exports',
+      'Bring all your community channels into one inbox',
+      'Track questions through to resolution',
+      'Review and approve answers from your own guides',
+      'Help visitors find answers with website chat',
+      'Export tickets and connect your own tools',
       'Email support',
     ],
   },
   pro: {
-    description:
-      'Improve the answers members get and route tougher questions to your team.',
+    outcome: 'Improve support as your community grows.',
+    description: 'For teams that want to spot recurring problems and make the next question easier to answer.',
     features: [
       'Everything in Standard',
-      'Customer satisfaction ratings',
-      'Escalation routing to your team',
-      'Test settings against past tickets',
-      'Knowledge gap reports',
-      'Remove answerLoops branding from the widget',
+      'Learn how satisfied members are with answers',
+      'Route complex questions to your team',
+      'Find and fill gaps in your knowledge base',
+      'Test changes against past questions',
+      'Make website chat your own with white-label branding',
       'Priority support',
     ],
   },
   enterprise: {
-    description:
-      'Support more members with help moving your existing support and configuring the models you need.',
+    outcome: 'Support your community on your terms.',
+    description: 'For organizations that need more control over how community support operates at scale.',
     features: [
       'Everything in Pro',
-      'Bring local or custom models, like Ollama or vLLM',
-      'Unlimited data retention',
-      'Migration assistance',
-      'SLA tracking and breach alerts',
+      'Keep your support history with unlimited retention',
+      'Track service commitments with SLA alerts',
+      'Get help migrating your existing support workflow',
+      'Connect local or custom AI models',
       'Custom invoicing and dedicated contact',
     ],
   },
 }
 export const PRICING_FAQ = [
   {
-    q: 'What counts toward my AI reply allowance?',
-    a: 'An AI reply is an answer answerLoops posts on its own, with confidence above your threshold and no person stepping in. Answers generated through MCP or the REST API count too when they meet the confidence requirement. Drafts held for your team to review do not count, including ones a team member later approves or edits. Your allowance renews each calendar month, including on annual subscriptions.',
+    q: 'Which plan is right for my team?',
+    a: 'Standard helps your team answer questions and track them in one place. Pro adds tools to identify knowledge gaps, measure member satisfaction, and route escalations. Enterprise is for organizations that need a tailored setup and dedicated support.',
   },
   {
-    q: 'What happens at the monthly limit?',
-    a: 'Standard pauses automatic replies at 500; new questions remain available for your team. Pro includes 3,000 and continues beyond that at $5 per additional block of 100, rounded up. Enterprise has no reply limit.',
+    q: 'Can my team approve answers before they go out?',
+    a: 'Yes, on every hosted plan. Community replies are drafted from your knowledge base, checked by a separate reviewing agent, and held for your team by default. Auto-reply is off by default.',
   },
   {
     q: 'What does the trial include?',
-    a: 'Every new hosted account gets one free 14-day trial with every feature included. No card is required and there is no obligation. When it ends you choose a plan and add a card to continue; nothing is charged before then. AI usage is included during the trial, up to a limit, so you can try everything without a provider key.',
+    a: `Every new hosted account gets one free ${TRIAL_DAYS}-day trial with every feature included. ${TRIAL_PRICE_AFTER} Monthly billing starts at ${STARTING_MONTHLY_PRICE}/mo. No card is required and there is no obligation. When it ends you choose a plan and add a card to continue; nothing is charged before then. AI usage is included during the trial, up to a limit, so you can try everything without a provider key.`,
+  },
+  {
+    q: 'What counts toward my AI reply allowance?',
+    a: 'An AI reply is an answer answerLoops posts on its own, with confidence above your threshold and no person stepping in. Website widget answers and answers generated through MCP or the REST API count too when they meet the confidence requirement. Drafts held for your team to review do not count, including ones a team member later approves or edits. All drafts still use some of your included AI usage. Your allowance renews each calendar month, including on annual subscriptions.',
+  },
+  {
+    q: 'What happens at the monthly limit?',
+    a: 'Standard pauses automatic replies at 500; new questions remain available for your team. Pro includes 3,000 and continues beyond that. The listed overage rate is $5 per additional block of 100, rounded up, and is not currently charged. Enterprise has no reply limit.',
   },
   {
     q: 'Are AI model costs included?',

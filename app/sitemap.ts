@@ -42,8 +42,10 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: ChangeFr
   { path: '/support-example', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/support-workflow', priority: 0.7, changeFrequency: 'monthly' },
   { path: '/terms', priority: 0.2, changeFrequency: 'yearly' },
+  { path: '/vs/ada', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/bettermode', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/chatbase', priority: 0.8, changeFrequency: 'monthly' },
+  { path: '/vs/forethought', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/helpcrunch', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/intercom', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/kapa-ai', priority: 0.8, changeFrequency: 'monthly' },
@@ -51,6 +53,8 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: ChangeFr
   { path: '/vs/olark', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/plain', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/pylon', priority: 0.8, changeFrequency: 'monthly' },
+  { path: '/vs/respond-io', priority: 0.8, changeFrequency: 'monthly' },
+  { path: '/vs/ticketcord', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/zendesk-ai', priority: 0.8, changeFrequency: 'monthly' },
 ]
 

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PLANS } from '@/lib/billing/plans'
+import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // The comparison component pulls in the marketing layout, which is not what is
 // under test. A stub lets the test read the rows exactly as the page hands them
@@ -33,11 +34,14 @@ beforeEach(() => {
 })
 
 describe('/vs/intercom pricing rows', () => {
-  it('describes our pricing as a flat plan with an estimated number of replies by tier', async () => {
+  it('uses the shared per-workspace pricing line, including annual and monthly entry pricing', async () => {
     const { rows } = await pageProps()
-    expect(row(rows, /^Pricing model$/).us).toBe(
-      'Flat monthly plan, with an estimated number of AI replies included based on the pricing tier.',
-    )
+    const us = row(rows, /^Pricing model$/).us
+    expect(us).toBe(OUR_PRICING_MODEL)
+    // Usage terms vary by plan, so do not imply all usage is flat-rate.
+    expect(us).not.toMatch(/\bflat\b/i)
+    expect(us).toMatch(/per workspace, not per seat/i)
+    expect(us).toContain('$39/mo billed annually')
   })
 
   it('quotes Fin per outcome, one per conversation, with no setup or platform fees', async () => {
@@ -101,7 +105,7 @@ describe('/vs/intercom page as a whole', () => {
 
   it('balances the cost point on both sides of "consider"', async () => {
     const { bestFor } = await pageProps()
-    expect(bestFor.us).toMatch(/flat monthly price instead of a per-resolution charge/)
+    expect(bestFor.us).toMatch(/monthly workspace price instead of a per-resolution charge/)
     expect(bestFor.them).toMatch(/pay only when Fin resolves a conversation/)
   })
 })

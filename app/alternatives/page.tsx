@@ -9,75 +9,14 @@ import {
 } from '@/components/marketing/layout'
 import { PageSchema } from '@/components/marketing/page-schema'
 import { marketingSiteEnabled } from '@/lib/site'
+import { COMPARISONS } from '@/lib/marketing/comparisons'
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Compare answerLoops',
+  title: 'Compare Community Support Platforms | answerLoops',
   description:
-    'Compare answerLoops with Intercom Fin, Khoros Aurora AI, Bettermode, Kapa.ai, Chatbase, HelpCrunch, Olark, Plain, Pylon, and Zendesk AI.',
+    'Compare answerLoops with Intercom Fin, Zendesk AI, Pylon, Plain, Kapa.ai, Chatbase, Ada, Forethought, respond.io, TicketCord, and other AI support tools.',
   path: '/alternatives',
 })
-const COMPARISONS = [
-  {
-    slug: 'intercom',
-    name: 'Intercom Fin',
-    summary:
-      'Intercom combines a helpdesk with Fin, its AI customer agent. Fin also connects to other helpdesks.',
-  },
-  {
-    slug: 'khoros-aurora-ai',
-    name: 'Khoros Aurora AI',
-    summary:
-      'Aurora AI layers grounded answers, moderation, and workflow automation onto the Khoros enterprise community platform.',
-  },
-  {
-    slug: 'bettermode',
-    name: 'Bettermode',
-    summary:
-      'Bettermode is a hosted community platform with AI search available on its Growth plan and up.',
-  },
-  {
-    slug: 'kapa-ai',
-    name: 'Kapa.ai',
-    summary:
-      'Kapa.ai is a hosted answer bot for technical documentation, built for Discord, Slack, and a website widget.',
-  },
-  {
-    slug: 'chatbase',
-    name: 'Chatbase',
-    summary:
-      'Chatbase offers AI agents for chat, email, and voice, with a helpdesk for AI and human conversations.',
-  },
-  {
-    slug: 'helpcrunch',
-    name: 'HelpCrunch',
-    summary:
-      'HelpCrunch bundles live chat, a shared inbox, chatbots, a help center, and email tools in one customer messaging product.',
-  },
-  {
-    slug: 'olark',
-    name: 'Olark',
-    summary:
-      'Olark is website live chat with an AI agent that learns from your site and hands off to your human team.',
-  },
-  {
-    slug: 'plain',
-    name: 'Plain',
-    summary:
-      'Plain offers a B2B support workspace, AI assistants and agents, workflows, and APIs.',
-  },
-  {
-    slug: 'pylon',
-    name: 'Pylon',
-    summary:
-      'Pylon combines B2B support with customer context, AI agents, and account and product intelligence.',
-  },
-  {
-    slug: 'zendesk-ai',
-    name: 'Zendesk AI',
-    summary:
-      'Zendesk offers a support suite with ticketing, AI agents, and additional products for support operations.',
-  },
-]
 export default function AlternativesPage() {
   // Not served by a self-hosted install: there is no hosted plan to sell there,
   // and the page would be advertising our pricing from somebody else's domain.
@@ -87,7 +26,7 @@ export default function AlternativesPage() {
     <MarketingPage>
       <PageSchema
         name="Compare answerLoops"
-        description="Product comparisons for teams evaluating AI support."
+        description="Compare community support workflows, pricing, channels, and answer review."
         path="/alternatives"
         type="CollectionPage"
       />
@@ -96,8 +35,7 @@ export default function AlternativesPage() {
         title="Find the right support for your community"
       >
         <p>
-          See which options meet members where they ask and give your team
-          a way to step in when they need more help.
+          Find a support platform that gives your team time back. Compare pricing, connected channels, answer review, and how each product fits your support workflow.
         </p>
       </PageHero>
       <section className="marketing-section">

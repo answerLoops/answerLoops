@@ -71,12 +71,10 @@ export function PricingToggle({ plans }: { plans: Plan[] }) {
                 </span>
               )}
               <h3>{plan.name}</h3>
-              {/* Reserve room for three lines at lg, where the cards are
-                  narrowest, and two from xl up, so the trial buttons line up
-                  across the three cards at every width. */}
-              <p className="mt-2 text-sm text-slate-600 lg:min-h-20 xl:min-h-16">
-                {copy.description}
-              </p>
+              <div className="pricing-plan-intro">
+                <p className="pricing-plan-outcome">{copy.outcome}</p>
+                <p className="mt-2 text-sm text-slate-600">{copy.description}</p>
+              </div>
               {customPriced ? (
                 <>
                   <div className="pricing-amount mt-5">
@@ -108,32 +106,6 @@ export function PricingToggle({ plans }: { plans: Plan[] }) {
                   </p>
                 </>
               )}
-              <p className="mt-5 border-t border-slate-200 pt-5 font-semibold">
-                {plan.deflectionsPerMonth === null
-                  ? 'Unlimited AI replies'
-                  : `${plan.deflectionsPerMonth.toLocaleString(
-                      'en-US',
-                    )} estimated AI replies/month`}
-              </p>
-              {/* Space is only reserved while the cards sit side by side, so
-                  their buttons line up: two lines at lg, where the Standard
-                  line wraps, and one from xl up where every line fits. Stacked
-                  cards need none. */}
-              <p className="mt-1 text-sm text-slate-600 lg:min-h-12 xl:min-h-6">
-                {plan.overageRatePer100Cents !== null
-                  ? `Then ${formatPrice(
-                      plan.overageRatePer100Cents,
-                    )} per additional 100 replies.`
-                  : plan.deflectionsPerMonth === null
-                  ? 'No overage charges.'
-                  : nextPlan
-                  ? `Replies pause at the limit. ${nextPlan.name} includes ${
-                      nextPlan.deflectionsPerMonth === null
-                        ? 'unlimited'
-                        : nextPlan.deflectionsPerMonth.toLocaleString('en-US')
-                    }.`
-                  : 'Replies pause at the limit.'}
-              </p>
               {customPriced ? (
                 /* No self-serve checkout for a custom-priced plan; the one
                     action is a conversation. The trial includes every feature
@@ -164,6 +136,32 @@ export function PricingToggle({ plans }: { plans: Plan[] }) {
                   </li>
                 ))}
               </ul>
+              <div className="pricing-plan-usage mt-auto">
+                <p className="pricing-usage-label">AI capacity</p>
+                <p className="text-sm font-semibold">
+                  {plan.deflectionsPerMonth === null
+                    ? 'Unlimited AI replies'
+                    : `${plan.deflectionsPerMonth.toLocaleString(
+                        'en-US',
+                      )} estimated AI replies/month`}
+                </p>
+                <p className="mt-1 text-xs text-slate-600">
+                  {plan.overageRatePer100Cents !== null
+                    ? `Listed rate: ${formatPrice(
+                        plan.overageRatePer100Cents,
+                      )} per additional 100 replies (not currently charged).`
+                    : plan.deflectionsPerMonth === null
+                    ? 'No overage charges.'
+                    : nextPlan
+                    ? `Automatic replies pause at the limit. ${nextPlan.name} includes ${
+                        nextPlan.deflectionsPerMonth === null
+                          ? 'unlimited'
+                          : nextPlan.deflectionsPerMonth.toLocaleString('en-US')
+                      }.`
+                    : 'Automatic replies pause at the limit.'}
+                </p>
+                <a href="#ai-usage" className="pricing-usage-link">How usage works</a>
+              </div>
             </div>
           )
         })}

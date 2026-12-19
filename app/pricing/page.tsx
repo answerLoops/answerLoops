@@ -13,15 +13,17 @@ import {
 import { PageSchema } from '@/components/marketing/page-schema'
 import { resolveNavState } from '@/lib/marketing/nav-state'
 import { isCustomPriced, PRICING_FAQ } from '@/lib/marketing/pricing'
-import { INCLUDED_AI_POINTS } from '@/lib/marketing/plan-summary'
+import { INCLUDED_AI_POINTS, TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
 import { ORGANIZATION_ID } from '@/lib/site-identity'
 import { jsonLdHtml } from '@/lib/marketing/json-ld'
 import { marketingSiteEnabled } from '@/lib/site'
+import { ArrowRight, ShieldCheck } from 'lucide-react'
+import './pricing-page.css'
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'Community support software pricing | answerLoops',
   description:
-    'Compare Standard, Pro, and Enterprise plans. See monthly and annual prices, included AI replies, model costs, and trial terms.',
+    'Compare community support workspaces for managing questions, improving answers, and supporting members. See pricing, included features, and AI usage.',
   path: '/pricing',
 })
 function PricingStructuredData() {
@@ -34,7 +36,7 @@ function PricingStructuredData() {
     url: 'https://answerloops.com/pricing',
     provider: { '@id': ORGANIZATION_ID },
     description:
-      'Hosted support plans with included AI replies and a 14-day trial.',
+      'Hosted community support workspaces with ticket tracking, knowledge-based drafting, and a 14-day trial.',
     offers: [
       {
         '@type': 'Offer',
@@ -117,13 +119,13 @@ export default async function PricingPage({
       />
       <PricingStructuredData />
       <PageHero
-        title="Find a plan for your community and website"
+        title="Get your team’s time back"
         compact
       >
         <p>
-          Give members answers in the channels they use and help website visitors
-          take their next step. Both use the same knowledge base.
+          Give your team one place to manage community questions, prepare answers from your own guides, and track every question to resolution. Choose the workspace that fits the way your team works.
         </p>
+        <Link href="/#time-savings" className="marketing-text-link pricing-savings-link">Estimate your time savings <ArrowRight size={16} aria-hidden="true" /></Link>
       </PageHero>
       <section
         id="plans"
@@ -160,19 +162,9 @@ export default async function PricingPage({
               </div>
             )}
           <PricingToggle plans={ORDERED_PLANS} />
-          <div className="pricing-cost-note mt-8 rounded-xl border p-6">
-            <h3>Plan your total cost</h3>
-            {INCLUDED_AI_POINTS.map((point) => (
-              <p key={point} className="mt-3 text-slate-600">
-                {point}
-              </p>
-            ))}
-            <Link
-              className="marketing-text-link mt-4"
-              href="/docs/product/ai-config"
-            >
-              Provider and model requirements
-            </Link>
+          <div className="pricing-trial-reassurance">
+            <ShieldCheck size={20} strokeWidth={1.8} aria-hidden="true" />
+            <p>{TRIAL_CTA_NOTE}</p>
           </div>
         </div>
       </section>
@@ -181,10 +173,9 @@ export default async function PricingPage({
         className="marketing-section marketing-soft scroll-mt-24"
       >
         <div className="marketing-container">
-          <h2>Find the right plan for your community</h2>
+          <h2>Compare what’s included</h2>
           <p className="marketing-lead">
-            Compare plans based on how you want to answer questions, improve
-            your docs, and follow up with members.
+            Every hosted plan gives you the essentials for community support. Upgrade when your team needs more insight, control, or flexibility.
           </p>
           <PricingComparisonTable />
           <p className="marketing-note">
@@ -197,10 +188,30 @@ export default async function PricingPage({
           </p>
         </div>
       </section>
+      <section id="ai-usage" className="marketing-section scroll-mt-24">
+        <div className="marketing-container">
+          <div className="pricing-cost-note rounded-xl border p-6 sm:p-8">
+            <h2>Plan your total cost</h2>
+            <div className="pricing-usage-points">
+              {INCLUDED_AI_POINTS.map((point) => (
+                <p key={point} className="mt-3 text-slate-600">
+                  {point}
+                </p>
+              ))}
+            </div>
+            <Link
+              className="marketing-text-link mt-4"
+              href="/docs/product/ai-config"
+            >
+              Learn how AI usage works
+            </Link>
+          </div>
+        </div>
+      </section>
       <section className="marketing-section">
-        <div className="marketing-container marketing-reading">
-          <h2>Billing and trial questions</h2>
-          <div className="marketing-faq">
+        <div className="marketing-container">
+          <h2>Questions about pricing</h2>
+          <div className="marketing-faq home-faq-grid pricing-faq-grid">
             {PRICING_FAQ.map((item) => (
               <details key={item.q}>
                 <summary>{item.q}</summary>
@@ -216,7 +227,7 @@ export default async function PricingPage({
           </p>
         </div>
       </section>
-      <TrialCta title="Try it with your own support questions" />
+      <TrialCta title="See how much time your team could get back" description="Start with the guides you already have. Connect a channel and review the first drafts before anything posts." />
     </MarketingPage>
   )
 }
