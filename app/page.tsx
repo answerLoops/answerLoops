@@ -157,26 +157,25 @@ export default function LandingPage() {
           the channel logos sit at the fold. */}
       <div className="home-first-screen">
         <section className="marketing-home-hero outcome-hero">
-          {/* The 3 AM film sits beside the headline from 1024px and under it on
-              smaller screens, so the first screen shows the product working. */}
-          <div className="marketing-container marketing-home-grid home-hero-stacked">
-            <div className="outcome-hero-copy home-hero-copy">
+          {/* The time-savings calculator is the hero's product experience: the
+              headline on the left, the calculator on the right. The 3 AM film
+              follows in its own section below. */}
+          <div className="marketing-container outcome-hero-grid">
+            <div className="outcome-hero-copy">
               <h1>{PRODUCT_HEADLINE_BEFORE}{' '}<br /><em>{PRODUCT_HEADLINE_AFTER}</em></h1>
               <p className="marketing-intro">{HOME_INTRO}</p>
               <div className="marketing-actions">
-                <Link href={START_HREF} className="marketing-button marketing-button-hero">Start your free trial <ArrowRight size={18} aria-hidden="true" /></Link>
+                <a href="#time-savings" className="marketing-button marketing-button-hero">Calculate your time savings <ArrowRight size={18} aria-hidden="true" /></a>
+                <Link href={START_HREF} className="marketing-button marketing-button-secondary">Start your free trial</Link>
               </div>
-              <a href="#time-savings" className="marketing-text-link">Calculate your time savings <ArrowRight size={16} aria-hidden="true" /></a>
               <p className="outcome-hero-trust"><ShieldCheck size={18} aria-hidden="true" /> Automatic community replies are off by default.</p>
               <p className="marketing-note">Live in under 10 minutes. {TRIAL_CTA_NOTE}</p>
             </div>
-            <div className="home-hero-video">
-              <DemoVideo demo="three-am" autoplay />
-            </div>
+            <TimeSavingsCalculator />
           </div>
         </section>
-        {/* Right under the film, which shows Discord: every channel it works in,
-            each linking to its setup guide. */}
+        {/* Right under the hero: every channel it works in, each linking to its
+            setup guide. */}
         <section className="home-channels" aria-labelledby="home-channels-title">
           <div className="marketing-container">
             <h2 id="home-channels-title" className="home-channels-title">
@@ -195,9 +194,9 @@ export default function LandingPage() {
           </div>
         </section>
       </div>
-      <section className="marketing-section marketing-soft savings-section">
-        <div className="marketing-container">
-          <TimeSavingsCalculator />
+      <section className="marketing-section marketing-soft home-film-section" aria-label="answerLoops answering a member question at 3 AM">
+        <div className="marketing-container home-film">
+          <DemoVideo demo="three-am" />
         </div>
       </section>
       <section className="marketing-section outcomes-section" aria-labelledby="outcomes-title">

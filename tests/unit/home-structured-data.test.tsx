@@ -115,18 +115,28 @@ describe('home page copy', () => {
 })
 
 describe('home page structured data facts', () => {
-  it('leads the hero with the trial button beside the 3 AM film, then lists every channel', () => {
+  it('puts the time-savings calculator in the hero, then the channel band, then the 3 AM film', () => {
     const { container } = render(<LandingPage />)
     const hero = container.querySelector('.marketing-home-hero')!
     const buttons = [...hero.querySelectorAll('.marketing-actions a')]
-    expect(buttons.map((a) => a.textContent?.trim())).toEqual(['Start your free trial'])
-    const film = hero.querySelector('.home-hero-video video')
+    expect(buttons.map((a) => a.textContent?.trim())).toEqual([
+      'Calculate your time savings',
+      'Start your free trial',
+    ])
+    expect(buttons[0].getAttribute('href')).toBe('#time-savings')
+    // The calculator is the hero's product experience, so the button's target
+    // sits inside the hero itself.
+    expect(hero.querySelector('#time-savings')).not.toBeNull()
+    expect(hero.querySelector('video')).toBeNull()
+    // The film follows in its own section, under the channel band.
+    const film = container.querySelector('.home-film video')
     expect(film?.getAttribute('src')).toBe('https://media.answerloops.com/video/three-am.mp4')
-    expect((film as HTMLVideoElement).loop).toBe(true)
+    expect(hero.contains(film)).toBe(false)
     // The loop diagram moved to the docs; under the hero is the channel band.
     expect(container.querySelector('.loop-overview')).toBeNull()
     const band = container.querySelector('.home-channels')!
     expect(band.previousElementSibling).toBe(hero)
+    expect(band.parentElement?.nextElementSibling?.querySelector('.home-film')).not.toBeNull()
     const channels = [...band.querySelectorAll('#integrations a')]
     expect(channels.map((a) => a.textContent)).toEqual(MARKETED_CHANNELS.map((c) => c.name))
     expect(channels.map((a) => a.getAttribute('href'))).toEqual(MARKETED_CHANNELS.map((c) => c.href))
