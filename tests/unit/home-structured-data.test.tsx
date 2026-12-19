@@ -115,7 +115,7 @@ describe('home page copy', () => {
 })
 
 describe('home page structured data facts', () => {
-  it('puts the time-savings calculator in the hero, then the channel band, then the 3 AM film', () => {
+  it('puts the time-savings calculator in the hero, followed by the channel band', () => {
     const { container } = render(<LandingPage />)
     const hero = container.querySelector('.marketing-home-hero')!
     const buttons = [...hero.querySelectorAll('.marketing-actions a')]
@@ -128,15 +128,12 @@ describe('home page structured data facts', () => {
     // sits inside the hero itself.
     expect(hero.querySelector('#time-savings')).not.toBeNull()
     expect(hero.querySelector('video')).toBeNull()
-    // The film follows in its own section, under the channel band.
-    const film = container.querySelector('.home-film video')
-    expect(film?.getAttribute('src')).toBe('https://media.answerloops.com/video/three-am.mp4')
-    expect(hero.contains(film)).toBe(false)
+    // The 3 AM film is not on the home page; the docs and blog still use it.
+    expect(container.querySelector('video')).toBeNull()
     // The loop diagram moved to the docs; under the hero is the channel band.
     expect(container.querySelector('.loop-overview')).toBeNull()
     const band = container.querySelector('.home-channels')!
     expect(band.previousElementSibling).toBe(hero)
-    expect(band.parentElement?.nextElementSibling?.querySelector('.home-film')).not.toBeNull()
     const channels = [...band.querySelectorAll('#integrations a')]
     expect(channels.map((a) => a.textContent)).toEqual(MARKETED_CHANNELS.map((c) => c.name))
     expect(channels.map((a) => a.getAttribute('href'))).toEqual(MARKETED_CHANNELS.map((c) => c.href))
