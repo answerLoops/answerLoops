@@ -7,7 +7,7 @@ import { getDb } from '@/lib/db/drizzle'
 import { assertEmbeddingModelPinned, createArticleFromSourceWithinCap, createArticlesFromSourceWithinCap } from '@/lib/db/queries/kb-article-cap'
 import { forgetArticleReviewStateCounts } from '@/lib/db/queries/kb-list-counts-cache'
 import { reservePages } from '@/lib/db/queries/kb-scrape-usage'
-import { embedInBatches, EmbeddingModelChangedError } from '@/lib/ingest/embed-batch'
+import { embedInBatches, EmbeddingModelChangedError, estimateTokens, MAX_EMBED_INPUT_CHARS, MAX_EMBED_INPUT_TOKENS } from '@/lib/ingest/embed-batch'
 import { siteLimitsForOrg } from '@/lib/kb/site-limits'
 import { createKBSource, deleteKBSource, getKBSourceByFilename, getExistingSourceFilenames, insertUrlSource, setSourceChunkCount, updateKBSourceChunkCount } from '@/lib/db/queries/kb-sources'
 import { articleCapForOrg } from '@/lib/kb/limits'
@@ -99,11 +99,67 @@ export function sectionTitle(pageTitle: string, heading: string): string {
   return clampQuestion(`${page} › ${head}`)
 }
 
+// A single piece of text (a paragraph, a table, a line) longer than this is
+// split again, so one block of text cannot make a chunk too large to embed.
+const MAX_PIECE_CHARS = 2 * MAX_CHUNK_CHARS
+
+function fitsEmbedInput(question: string, answer: string): boolean {
+  const text = `${question}\n\n${answer}`
+  return text.length <= MAX_EMBED_INPUT_CHARS && estimateTokens(text) <= MAX_EMBED_INPUT_TOKENS
+}
+
+// Cut text into pieces of at most `size` characters, each a run of whole lines
+// where a line fits and a hard cut where one does not.
+function splitLines(text: string, size: number): string[] {
+  const pieces: string[] = []
+  let current = ''
+  const flush = () => {
+    if (current.trim() !== '') pieces.push(current.trim())
+    current = ''
+  }
+  for (const line of text.split('\n')) {
+    if (line.length > size) {
+      flush()
+      for (let at = 0; at < line.length; at += size) {
+        const cut = line.slice(at, at + size).trim()
+        if (cut !== '') pieces.push(cut)
+      }
+      continue
+    }
+    if (current.length + line.length + 1 > size) flush()
+    current = current ? `${current}\n${line}` : line
+  }
+  flush()
+  return pieces
+}
+
+// Split a paragraph that is too long on single line breaks, then on a hard cut.
+function splitLongPiece(piece: string): string[] {
+  return piece.length > MAX_PIECE_CHARS ? splitLines(piece, MAX_CHUNK_CHARS) : [piece]
+}
+
+// Keep halving a chunk's answer until the text embedded with its title fits the
+// embedding input limits, so text that costs many tokens per character (such as
+// non-Latin scripts) is never sent as one oversized input.
+function fitForEmbedding(question: string, heading: string, answer: string): Chunk[] {
+  if (fitsEmbedInput(question, answer)) return [{ question, heading, answer }]
+  if (answer.length < 2) return []
+  const middle = Math.floor(answer.length / 2)
+  const lineBreak = answer.lastIndexOf('\n', middle)
+  const at = lineBreak > middle / 2 ? lineBreak : middle
+  return [...fitForEmbedding(question, heading, answer.slice(0, at).trim()), ...fitForEmbedding(question, heading, answer.slice(at).trim())].filter(
+    (c) => c.answer !== '',
+  )
+}
+
 export function chunkMarkdown(markdown: string, pageTitle: string): Chunk[] {
   // Split on h2/h3 headings; each section = one KB article
   const sections = markdown.split(/\n(?=#{2,3} )/)
   const chunks: Chunk[] = []
   const fallbackTitle = clampQuestion(pageTitle)
+  const push = (question: string, heading: string, answer: string) => {
+    for (const piece of fitForEmbedding(question, heading, answer)) chunks.push(piece)
+  }
 
   for (const section of sections) {
     const lines = section.trim().split('\n')
@@ -116,31 +172,27 @@ export function chunkMarkdown(markdown: string, pageTitle: string): Chunk[] {
 
     // If a section is very long, split on double-newline paragraphs
     if (body.length > MAX_CHUNK_CHARS) {
-      const paras = body.split(/\n{2,}/)
+      const paras = body.split(/\n{2,}/).flatMap(splitLongPiece)
       let current = ''
       for (const para of paras) {
         if ((current + para).length > MAX_CHUNK_CHARS && current) {
-          chunks.push({ question, heading, answer: current.trim() })
+          push(question, heading, current.trim())
           current = para
         } else {
           current = current ? `${current}\n\n${para}` : para
         }
       }
       if (current.trim().length >= MIN_CHUNK_CHARS) {
-        chunks.push({ question, heading, answer: current.trim() })
+        push(question, heading, current.trim())
       }
     } else {
-      chunks.push({ question, heading, answer: body })
+      push(question, heading, body)
     }
   }
 
-  // Fallback: no headings → whole page as one chunk
+  // Fallback: no headings → the start of the page as one chunk
   if (chunks.length === 0 && markdown.trim().length >= MIN_CHUNK_CHARS) {
-    chunks.push({
-      question: fallbackTitle,
-      heading: fallbackTitle,
-      answer: markdown.trim().slice(0, MAX_CHUNK_CHARS),
-    })
+    push(fallbackTitle, fallbackTitle, markdown.trim().slice(0, MAX_CHUNK_CHARS))
   }
 
   return chunks
