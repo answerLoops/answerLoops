@@ -11,7 +11,6 @@ import { SUPPORTED_CHANNELS_LABEL } from '@/components/marketing/supported-chann
 import { MARKETED_CHANNELS } from '@/lib/marketing/channels'
 import { AgentKnowledgeFlow } from '@/components/marketing/agent-knowledge-flow'
 import { TimeSavingsCalculator } from '@/components/marketing/time-savings-calculator'
-import { DemoVideo } from '@/components/marketing/demo-video'
 import { VerifiedAnswerMock, VerifiedAnswerSteps } from '@/components/marketing/verified-answer-mock'
 import { WebsiteChatMock, WebsiteChatBenefits } from '@/components/marketing/website-chat-diagram'
 import { FeatureShowcase } from '@/components/marketing/feature-showcase'
@@ -158,8 +157,7 @@ export default function LandingPage() {
       <div className="home-first-screen">
         <section className="marketing-home-hero outcome-hero">
           {/* The time-savings calculator is the hero's product experience: the
-              headline on the left, the calculator on the right. The 3 AM film
-              follows in its own section below. */}
+              headline on the left, the calculator on the right. */}
           <div className="marketing-container outcome-hero-grid">
             <div className="outcome-hero-copy">
               <h1>{PRODUCT_HEADLINE_BEFORE}{' '}<br /><em>{PRODUCT_HEADLINE_AFTER}</em></h1>
@@ -194,11 +192,6 @@ export default function LandingPage() {
           </div>
         </section>
       </div>
-      <section className="marketing-section marketing-soft home-film-section" aria-label="answerLoops answering a member question at 3 AM">
-        <div className="marketing-container home-film">
-          <DemoVideo demo="three-am" />
-        </div>
-      </section>
       <section className="marketing-section outcomes-section" aria-labelledby="outcomes-title">
         <div className="marketing-container">
           <div className="outcomes-heading">
