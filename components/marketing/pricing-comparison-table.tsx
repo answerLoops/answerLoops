@@ -16,10 +16,12 @@ interface Group {
 /*
  * Features that are identical on every plan. They used to be table rows that
  * read "Included, Included, Included", which buried the rows that actually
- * differ. They are listed once, below the table, instead.
+ * differ. They are listed once, above the table, instead.
  */
 const IN_EVERY_PLAN = [
   'Discord, Slack, Discourse, Circle, GitHub, Telegram, Email, and Google Chat',
+  'Unified ticket inbox and resolution tracking',
+  'Answers from your docs with human approval by default',
   'AI Chat with lead capture',
   'Knowledge base from files, URLs, GitHub, and Notion',
   'Bring your own AI provider',
@@ -31,30 +33,7 @@ const IN_EVERY_PLAN = [
 /* Only rows that differ between plans belong here. */
 const GROUPS: Group[] = [
   {
-    title: 'Usage',
-    rows: [
-      {
-        feature: 'Estimated AI replies / month',
-        standard: '500',
-        pro: '3,000',
-        enterprise: 'Unlimited',
-      },
-      {
-        feature: 'Usage beyond the monthly limit',
-        standard: 'Pauses at 500',
-        pro: '$5 per 100',
-        enterprise: '—',
-      },
-      {
-        feature: 'MCP / Agent API rate limit',
-        standard: `${rateLimitPerMinute('standard')} req/min`,
-        pro: `${rateLimitPerMinute('pro')} req/min`,
-        enterprise: `${rateLimitPerMinute('enterprise')} req/min`,
-      },
-    ],
-  },
-  {
-    title: 'Added in Pro',
+    title: 'Improve and scale your support',
     rows: [
       {
         feature: 'White-label AI Chat (remove branding)',
@@ -101,7 +80,7 @@ const GROUPS: Group[] = [
     ],
   },
   {
-    title: 'Added in Enterprise',
+    title: 'Control and customize your workspace',
     rows: [
       {
         feature: 'Local and custom models (Ollama, vLLM, any compatible endpoint)',
@@ -132,6 +111,29 @@ const GROUPS: Group[] = [
         standard: false,
         pro: false,
         enterprise: true,
+      },
+    ],
+  },
+  {
+    title: 'AI & API capacity',
+    rows: [
+      {
+        feature: 'Estimated AI replies / month',
+        standard: '500',
+        pro: '3,000',
+        enterprise: 'Unlimited',
+      },
+      {
+        feature: 'Usage beyond the monthly limit',
+        standard: 'Pauses at 500',
+        pro: '$5 per 100 (not currently charged)',
+        enterprise: '—',
+      },
+      {
+        feature: 'MCP / Agent API rate limit',
+        standard: `${rateLimitPerMinute('standard')} req/min`,
+        pro: `${rateLimitPerMinute('pro')} req/min`,
+        enterprise: `${rateLimitPerMinute('enterprise')} req/min`,
       },
     ],
   },
@@ -180,6 +182,19 @@ function CellValue({ value }: { value: Cell }) {
 export function PricingComparisonTable() {
   return (
     <>
+      <div className="pricing-compare-included">
+        <h3>In every plan</h3>
+        <ul>
+          {IN_EVERY_PLAN.map((item) => (
+            <li key={item}>
+              <span className="pricing-compare-yes">
+                <CheckIcon />
+              </span>
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
       <div
         className="marketing-table-wrap"
         tabIndex={0}
@@ -233,19 +248,7 @@ export function PricingComparisonTable() {
       <p className="marketing-note lg:hidden">
         Scroll the table horizontally to compare all plans.
       </p>
-      <div className="pricing-compare-included">
-        <h3>In every plan</h3>
-        <ul>
-          {IN_EVERY_PLAN.map((item) => (
-            <li key={item}>
-              <span className="pricing-compare-yes">
-                <CheckIcon />
-              </span>
-              <span>{item}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
+
     </>
   )
 }

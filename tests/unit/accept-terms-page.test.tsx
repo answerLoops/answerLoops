@@ -27,7 +27,8 @@ vi.mock('next/navigation', () => ({
     throw new h.RedirectError(url)
   },
 }))
-vi.mock('@/lib/billing/plans', () => ({
+vi.mock('@/lib/billing/plans', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/billing/plans')>()),
   TRIAL_DAYS: 14,
   getDeploymentMode: () => h.deploymentMode,
 }))

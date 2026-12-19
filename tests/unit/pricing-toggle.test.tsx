@@ -143,6 +143,23 @@ describe('PricingToggle', () => {
     expect(enterprise.queryByText('Recommended')).not.toBeInTheDocument()
   })
 
+  it('presents the plan outcome and features before AI capacity', () => {
+    render(<PricingToggle plans={ORDERED_PLANS} />)
+    for (const [name, outcome] of [
+      ['Standard', 'Spend less time on repeat questions.'],
+      ['Pro', 'Improve support as your community grows.'],
+      ['Enterprise', 'Support your community on your terms.'],
+    ]) {
+      const card = within(screen.getByRole('region', { name: `${name} plan` }))
+      const heading = card.getByText(outcome)
+      const features = card.getByRole('list')
+      const capacity = card.getByText('AI capacity')
+      expect(heading.compareDocumentPosition(features) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(features.compareDocumentPosition(capacity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(card.getByRole('link', { name: 'How usage works' })).toHaveAttribute('href', '#ai-usage')
+    }
+  })
+
   it('offers a Talk to us link on the Enterprise plan only', () => {
     render(<PricingToggle plans={ORDERED_PLANS} />)
     const enterprise = within(

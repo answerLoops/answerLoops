@@ -61,7 +61,7 @@ export default function Page() {
         },
         {
           feature: 'Answer workflow',
-          us: 'An answer agent drafts from workspace knowledge, a review agent checks it, and automatic replies go out when enabled and above the configured threshold.',
+          us: 'A drafting agent prepares a reply from your guides, a separate review agent checks it, and your team approves by default. Automatic community replies are off by default.',
           them: 'Configurable agent instructions, procedures, actions, and a shared AI/human helpdesk.',
         },
         {
@@ -76,7 +76,7 @@ export default function Page() {
         },
       ]}
       bestFor={{
-        us: 'You want documentation-based answers across community channels, control over automatic replies, and the option to operate the AGPL-3.0 application yourself.',
+        us: 'You want to spend less time preparing repeat answers, track community questions through resolution, and retain control of what gets posted.',
         them: 'You need chat, email, and voice agents with configured procedures and customer actions.',
       }}
       featuredAlternatives={['intercom', 'olark', 'helpcrunch', 'kapa-ai']}

@@ -38,7 +38,8 @@ export default function Page() {
       source="https://www.zendesk.com/pricing/"
       reviewedOn="December 3, 2026"
       competitorSummary="Zendesk offers a support suite with ticketing, AI agents, and additional products for support operations."
-      intro="Compare the scope of the support platform and the total operating cost. Zendesk combines agent seats, plan allowances, and optional add-ons; answerLoops combines a hosted AI reply allowance with separate model costs, or can be self-hosted."
+      heroTitle="Zendesk AI Alternative for Community Teams"
+      intro="Zendesk is a broad customer service suite. If your team spends much of its time answering questions in online communities, answerLoops focuses on that work: preparing replies from your knowledge, keeping your team in control, and tracking tickets through resolution."
       rows={[
         {
           feature: 'Platform',
@@ -57,7 +58,7 @@ export default function Page() {
         },
         {
           feature: 'AI help for your team',
-          us: 'Drafts that aren’t sent automatically wait for your team to review before anything is posted.',
+          us: 'Community drafts are checked by a separate agent and wait for team approval by default. Automatic replies are off by default.',
           them: `Copilot is an add-on, listed at ${formatPrice(ZENDESK_COPILOT_CENTS)} per agent a month billed annually.`,
         },
         {
@@ -72,7 +73,7 @@ export default function Page() {
         },
       ]}
       bestFor={{
-        us: 'You want documentation-based answers across community channels, control over automatic replies, and the option to operate the AGPL-3.0 application yourself.',
+        us: 'You need a focused community support workspace with workspace-based plans, reviewed drafts from your guides, and a shared queue for follow-up.',
         them: 'You need the broader Zendesk suite and want to evaluate its AI agents alongside existing support operations.',
       }}
       featuredAlternatives={['intercom', 'olark', 'helpcrunch', 'chatbase']}
@@ -94,7 +95,7 @@ export default function Page() {
         {
           question: 'Can I replace Zendesk AI with answerLoops?',
           answer:
-            'If your questions come through community channels such as Discord, Slack, Discourse, Circle, GitHub, or Telegram, or through AI Chat on your website, answerLoops can answer them from your documentation and route the rest to its own ticket queue. If you rely on the wider Zendesk suite to run a large support operation, answerLoops fits better alongside it than as a replacement.',
+            'If your questions come through community channels such as Discord, Slack, Discourse, Circle, GitHub, or Telegram, or through AI Chat on your website, answerLoops tracks them in its ticket queue and helps your team prepare and review replies from your documentation. If you rely on the wider Zendesk suite to run a large support operation, answerLoops fits better alongside it than as a replacement.',
         },
       ]}
     />

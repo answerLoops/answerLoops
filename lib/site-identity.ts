@@ -5,18 +5,13 @@ export const WEBSITE_ID = 'https://answerloops.com/#website'
 /** The product itself. Every page that describes answerLoops as software reuses this node id. */
 export const SOFTWARE_ID = 'https://answerloops.com/#software'
 
-export const PRODUCT_HEADLINE = 'Make Your Community More Valuable to Members'
+export const PRODUCT_HEADLINE = 'Give your community the answers they need. Get your time back.'
+export const PRODUCT_TAGLINE = 'answerLoops drafts replies from your existing guides, FAQs, and documentation. A second AI agent checks the answers, and your team stays in control of what gets posted.'
 /**
- * The line under the home page H1. It is the tagline with the product named
- * first, so the hero says what answerLoops is right under the headline.
+ * The line under the home page H1. The tagline already names the product first,
+ * so the hero says what answerLoops is right under the headline.
  */
-export const HOME_INTRO = 'answerLoops turns your existing knowledge into trusted answers that keep members engaged.'
-export const PRODUCT_TAGLINE = 'Turn your existing knowledge into trusted answers that keep members engaged.'
-/**
- * What answerLoops is, in one place: the home page description and the
- * product's schema description. Kept under 170 characters so search results
- * show it whole.
- */
+export const HOME_INTRO = PRODUCT_TAGLINE
 /**
  * Other ways people type the name. Searches for "answerloop" (singular) and
  * "answer loops" (two words) otherwise compete with unrelated pages, so the
@@ -24,6 +19,11 @@ export const PRODUCT_TAGLINE = 'Turn your existing knowledge into trusted answer
  */
 export const BRAND_ALTERNATE_NAMES = ['answerLoop', 'Answer Loops'] as const
 
+/**
+ * What answerLoops is, in one place: the home page description and the
+ * product's schema description. Kept under 170 characters so search results
+ * show it whole.
+ */
 export const PRODUCT_DESCRIPTION =
   'answerLoops answers questions in your community and on your website from your own knowledge base, and checks every draft against its sources.'
 
@@ -53,7 +53,7 @@ export const siteIdentityJsonLd = {
         url: 'https://answerloops.com/logo.png',
       },
       description:
-        'Open-source software that helps teams keep community members engaged and give website visitors answers using one knowledge base.',
+        'answerLoops gives community teams their time back by drafting replies from their own knowledge, checking answers with a separate AI agent, and keeping community replies under their control by default.',
       sameAs: [GITHUB_URL],
       contactPoint: {
         '@type': 'ContactPoint',

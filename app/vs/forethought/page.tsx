@@ -46,7 +46,7 @@ export default function Page() {
         },
         {
           feature: 'Answer workflow',
-          us: 'An answer agent drafts from workspace knowledge, a review agent checks it, and automatic replies go out when enabled and above the configured threshold.',
+          us: 'A drafting agent prepares a reply from your guides, a separate review agent checks it, and your team approves by default. Automatic community replies are off by default.',
           them: 'The Solve agent resolves requests from knowledge articles and workflows, and transfers to human agents with context.',
         },
         {

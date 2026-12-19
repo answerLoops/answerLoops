@@ -28,7 +28,8 @@ export default function Page() {
       source="https://www.usepylon.com/pricing"
       reviewedOn="December 3, 2026"
       competitorSummary="Pylon combines B2B support with customer context, AI agents, and account and product intelligence."
-      intro="Pylon supports Discord, Telegram, and MCP as well as Slack and Teams. Compare the customer context and operational controls your team needs with answerLoops’ documentation-based workflow and self-hosting option."
+      heroTitle="Pylon alternatives for community support"
+      intro="Pylon brings support and account context together for B2B teams. If your team spends hours answering repeat questions across community channels, answerLoops prepares replies from your guides, keeps your team in control, and tracks each question to resolution."
       rows={[
         {
           feature: 'Channels',
@@ -47,7 +48,7 @@ export default function Page() {
         },
         {
           feature: 'Answer workflow',
-          us: 'An answer agent drafts from workspace knowledge, a review agent checks it, and automatic replies go out when enabled and above the configured threshold.',
+          us: 'A drafting agent prepares a reply from your guides, a separate review agent checks it, and your team approves by default. Automatic community replies are off by default.',
           them: 'Support agents resolve requests across channels, with people handling questions that need judgment.',
         },
         {
@@ -62,7 +63,7 @@ export default function Page() {
         },
       ]}
       bestFor={{
-        us: 'You want documentation-based answers across community channels, control over automatic replies, and the option to operate the AGPL-3.0 application yourself.',
+        us: 'Your team supports members across community channels and wants to spend less time researching repeat questions, without giving up control of replies.',
         them: 'You want B2B support tied to CRM, product usage, account context, and several kinds of AI agents.',
       }}
       featuredAlternatives={['plain', 'zendesk-ai', 'intercom', 'kapa-ai']}
@@ -70,12 +71,12 @@ export default function Page() {
         {
           question: 'What is the best Pylon alternative for community support?',
           answer:
-            'If your customers ask questions in Discord, Discourse, Circle, Slack, GitHub, or Telegram, answerLoops answers them from your documentation and sends anything it can’t answer to a shared ticket queue. Pylon is built around B2B account management, so it fits teams whose support lives in shared Slack channels with paying accounts.',
+            'If your customers ask questions in Discord, Discourse, Circle, Slack, GitHub, or Telegram, answerLoops turns each question into a ticket, prepares a reply from your documentation, and holds it for your team to approve by default. Pylon is built around B2B account management, so it fits teams whose support lives in shared Slack channels with paying accounts.',
         },
         {
           question: 'How does Pylon compare with Plain?',
           answer:
-            'Both are B2B support workspaces with AI agents. Pylon adds account and product intelligence, phone, and WhatsApp, and is sold per seat on an annual contract. Plain offers a customer portal and publishes per-user monthly prices with an included AI credit allowance. Neither lists a self-hosted option.',
+            'Both are B2B support workspaces with AI agents. Pylon adds account and product intelligence, phone, and WhatsApp, and offers per-seat annual contract pricing. Plain offers a customer portal and publishes per-user monthly prices with an included AI credit allowance. Neither lists a self-hosted option.',
         },
         {
           question: 'Is answerLoops priced per seat like Pylon?',

@@ -1,8 +1,11 @@
-import { PRICING_HREF } from '@/components/marketing/nav-shared'
+import { PRICING_HREF, START_HREF } from '@/components/marketing/nav-shared'
 /* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- Horizontal scroll regions need keyboard focus so arrow keys can reveal every column. */
 import Link from 'next/link'
 import { MarketingPage, PageHero, TrialCta } from './layout'
 import { PageSchema } from './page-schema'
+import { TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
+import { ArrowRight, Clock, ShieldCheck, Ticket } from 'lucide-react'
+import './comparison-page.css'
 import { alternativesTo } from '@/lib/marketing/comparisons'
 interface ComparisonRow {
   feature: string
@@ -15,6 +18,7 @@ interface FaqItem {
 }
 interface ComparisonPageProps {
   competitor: string
+  heroTitle?: string
   competitorSummary: string
   intro: string
   rows: ComparisonRow[]
@@ -40,6 +44,7 @@ interface ComparisonPageProps {
 }
 export function ComparisonPage({
   competitor,
+  heroTitle,
   competitorSummary,
   intro,
   rows,
@@ -55,7 +60,7 @@ export function ComparisonPage({
   return (
     <MarketingPage>
       <PageSchema
-        name={`answerLoops vs ${competitor}`}
+        name={heroTitle ?? `answerLoops vs ${competitor}`}
         description={intro}
         path={`/vs/${slug}`}
         breadcrumbs={[{ name: 'Comparisons', path: '/alternatives' }]}
@@ -67,12 +72,31 @@ export function ComparisonPage({
       />
       <PageHero
         eyebrow="Product comparison"
-        title={`answerLoops vs ${competitor}`}
+        compact
+        title={heroTitle ?? `answerLoops vs ${competitor}`}
+        aside={
+          <div className="comparison-fit" aria-label="Which product fits your team?">
+            <article className="comparison-fit-primary">
+              <h2>Choose answerLoops if…</h2>
+              <p>{bestFor.us}</p>
+            </article>
+            <article>
+              <h2>Choose {competitor} if…</h2>
+              <p>{bestFor.them}</p>
+            </article>
+          </div>
+        }
       >
         <p>{intro}</p>
+        <div className="marketing-actions comparison-hero-actions">
+          <Link className="marketing-button marketing-button-hero" href={START_HREF}>Start your free trial <ArrowRight size={18} aria-hidden="true" /></Link>
+          <Link className="marketing-button marketing-button-secondary" href="#comparison-details">Compare side by side</Link>
+        </div>
+        <p className="marketing-note">{TRIAL_CTA_NOTE}</p>
       </PageHero>
-      <section className="marketing-section">
+      <section className="marketing-section comparison-details" id="comparison-details" aria-labelledby="comparison-details-title">
         <div className="marketing-container">
+          <h2 id="comparison-details-title">answerLoops vs {competitor}: side by side</h2>
           <p className="max-w-3xl">{competitorSummary}</p>
           <p className="marketing-meta">
             {reviewedOn ? `Reviewed ${reviewedOn} against ` : 'Based on '}
@@ -113,20 +137,10 @@ export function ComparisonPage({
               </tbody>
             </table>
           </div>
-          <div className="marketing-grid mt-10">
-            <article className="marketing-card">
-              <h2 className="!text-xl">Consider answerLoops when</h2>
-              <p>{bestFor.us}</p>
-            </article>
-            <article className="marketing-card">
-              <h2 className="!text-xl">Consider {competitor} when</h2>
-              <p>{bestFor.them}</p>
-            </article>
-          </div>
           <p className="mt-8">
             For answerLoops, compare the{' '}
             <Link className="marketing-text-link" href={PRICING_HREF}>
-              hosted plan limits and model costs
+              hosted plans and pricing
             </Link>
             , or review the{' '}
             <Link className="marketing-text-link" href="/self-hosting-proof">
@@ -141,18 +155,32 @@ export function ComparisonPage({
           </p>
         </div>
       </section>
+      <section className="marketing-section marketing-soft comparison-outcomes" aria-labelledby="comparison-outcomes-title">
+        <div className="marketing-container">
+          <div className="comparison-outcomes-heading">
+            <h2 id="comparison-outcomes-title">More time to grow your community.</h2>
+            <p>See how answerLoops helps your team spend less time researching and writing repeat answers without taking control away from your people.</p>
+          </div>
+          <div className="comparison-outcome-grid">
+            <article><Clock aria-hidden="true" /><h3>Give your team time back</h3><p>Estimate the time and value your team could reclaim.</p><Link className="marketing-text-link" href="/#time-savings">Calculate your time savings <ArrowRight size={15} aria-hidden="true" /></Link></article>
+            <article><ShieldCheck aria-hidden="true" /><h3>Stay in control of replies</h3><p>One agent prepares an answer from your guides. Another checks it. Your team approves by default.</p><Link className="marketing-text-link" href="/support-example">See an example answer <ArrowRight size={15} aria-hidden="true" /></Link></article>
+            <article><Ticket aria-hidden="true" /><h3>Track every question</h3><p>Questions from connected channels become tickets you can track through resolution.</p><Link className="marketing-text-link" href="/support-workflow">Explore the workflow <ArrowRight size={15} aria-hidden="true" /></Link></article>
+          </div>
+        </div>
+      </section>
+      <TrialCta />
       {faq.length > 0 ? (
         <section className="marketing-section" aria-labelledby="comparison-faq">
           <div className="marketing-container">
             <h2 id="comparison-faq">
               answerLoops and {competitor}: common questions
             </h2>
-            <div className="mt-6 max-w-3xl space-y-6">
+            <div className="comparison-faq-grid mt-6">
               {faq.map((item) => (
-                <div key={item.question}>
+                <article className="marketing-card" key={item.question}>
                   <h3 className="!text-lg">{item.question}</h3>
                   <p>{item.answer}</p>
-                </div>
+                </article>
               ))}
             </div>
           </div>
@@ -165,11 +193,10 @@ export function ComparisonPage({
         <div className="marketing-container">
           <h2 id="comparison-alternatives">{competitor} alternatives</h2>
           <p className="max-w-3xl">
-            answerLoops is one alternative to {competitor}. These are the other
-            products we compare against, each with its own side-by-side page.
+            Explore other support platforms and how they compare with answerLoops.
           </p>
           <div className="marketing-grid mt-6">
-            {alternatives.map((c) => (
+            {alternatives.slice(0, 4).map((c) => (
               <article className="marketing-card" key={c.slug}>
                 <h3 className="!text-lg">{c.name}</h3>
                 <p>{c.summary}</p>
@@ -182,6 +209,9 @@ export function ComparisonPage({
               </article>
             ))}
           </div>
+          <ul className="comparison-related-links" aria-label="More comparisons">
+            {alternatives.slice(4).map((c) => <li key={c.slug}><Link className="marketing-text-link" href={`/vs/${c.slug}`}>answerLoops vs {c.name}</Link></li>)}
+          </ul>
           <p className="mt-8">
             <Link className="marketing-text-link" href="/alternatives">
               See every comparison
@@ -189,7 +219,6 @@ export function ComparisonPage({
           </p>
         </div>
       </section>
-      <TrialCta />
     </MarketingPage>
   )
 }

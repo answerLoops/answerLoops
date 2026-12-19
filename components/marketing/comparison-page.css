@@ -1,0 +1,27 @@
+.comparison-fit { display: grid; gap: .85rem; min-width: 0; }
+.comparison-fit article { padding: 1.25rem 1.5rem; background: white; border: 1px solid var(--marketing-border, #d5e0e4); border-radius: 14px; }
+.comparison-fit article.comparison-fit-primary { border-color: #a6d4d8; box-shadow: 0 8px 24px #0b30440a; border-left: 4px solid #157e88; }
+.marketing-site .comparison-fit h2 { font-size: 1.2rem; margin: 0 0 .45rem; }
+.comparison-fit p { margin: 0; line-height: 1.5; color: #43586a; }
+.comparison-hero-actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.3rem; }
+.comparison-details { scroll-margin-top: 6rem; }
+.comparison-details h2 { margin-bottom: .75rem; }
+.comparison-details .marketing-table th[scope='row'] { min-width: 9rem; }
+.comparison-outcomes-heading { max-width: 46rem; margin-bottom: 1.6rem; }
+.comparison-outcome-grid, .comparison-faq-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.comparison-faq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.comparison-outcome-grid article { background: white; border: 1px solid #d4e2e4; border-radius: 14px; padding: 1.5rem; display: flex; flex-direction: column; align-items: flex-start; gap: .75rem; }
+.comparison-outcome-grid article > svg { color: #157e88; }
+.marketing-site .comparison-outcome-grid h3 { font-size: 1.25rem; margin: 0; }
+.comparison-outcome-grid p { margin: 0; }
+.comparison-outcome-grid a { display: inline-flex; gap: .35rem; align-items: center; margin-top: auto; }
+.comparison-related-links { display: flex; flex-wrap: wrap; gap: .65rem 1.25rem; list-style: none; padding: 0; margin-top: 1.5rem; }
+@media (max-width: 760px) { .comparison-outcome-grid, .comparison-faq-grid { grid-template-columns: minmax(0, 1fr); } .comparison-hero-actions { flex-direction: column; align-items: stretch; } .comparison-fit article { padding: 1rem; } }
+
+/* Keep the comparison header aligned with the home page palette and the table close to the decision. */
+.marketing-site .marketing-hero:has(.comparison-fit) { background: linear-gradient(115deg, #f3f8f9 0%, #e6f2f3 100%); }
+.marketing-site .comparison-details { padding-block: clamp(2.5rem, 4.5vw, 4.5rem); }
+.marketing-site .comparison-details .marketing-table { table-layout: fixed; }
+.marketing-site .comparison-details .marketing-table thead th:first-child { width: 20%; }
+.marketing-site .comparison-details .marketing-table thead th:nth-child(2), .marketing-site .comparison-details .marketing-table thead th:nth-child(3) { width: 40%; }
+.marketing-site .comparison-details .marketing-table tbody td:nth-child(2) { background: #f4fafb; }

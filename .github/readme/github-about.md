@@ -2,7 +2,7 @@
 
 ## Description
 
-Help your community grow. Members stay. Visitors convert. One knowledge base. Open-source AI support for community channels and website chat, available hosted or self-hosted.
+Give your community the answers they need. Get your time back. Open-source community support: reviewed drafts from your docs, human approval, and tickets tracked to resolution. Hosted or self-hosted.
 
 ## Website
 

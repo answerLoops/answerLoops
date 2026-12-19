@@ -33,7 +33,8 @@ export default function Page() {
       source="https://www.plain.com/pricing"
       reviewedOn="December 3, 2026"
       competitorSummary="Plain offers a B2B support workspace, AI assistants and agents, workflows, and APIs."
-      intro="Both products support community channels and AI-assisted support. Evaluate the workflow and deployment requirements rather than assuming Plain is limited to Slack or human-written replies."
+      heroTitle="Plain Alternative for Community Support"
+      intro="Plain and answerLoops both help teams manage conversations and use AI. If your priority is getting time back across community channels, answerLoops brings questions into one ticket queue, drafts from your guides, and lets your team approve replies by default."
       rows={[
         {
           feature: 'Channels',
@@ -52,7 +53,7 @@ export default function Page() {
         },
         {
           feature: 'Answer workflow',
-          us: 'An answer agent drafts from workspace knowledge, a review agent checks it, and automatic replies go out when enabled and above the configured threshold.',
+          us: 'A drafting agent prepares a reply from your guides, a separate review agent checks it, and your team approves by default. Automatic community replies are off by default.',
           them: 'AI assistants and multiple agents work alongside people, with configurable workflows.',
         },
         {
@@ -67,7 +68,7 @@ export default function Page() {
         },
       ]}
       bestFor={{
-        us: 'You want documentation-based answers across community channels, control over automatic replies, and the option to operate the AGPL-3.0 application yourself.',
+        us: 'You manage a community across several channels and want to turn your existing guides into reviewed replies while tracking questions to resolution.',
         them: 'You want a B2B support workspace with multiple AI agents, workflow automation, and an extensible API.',
       }}
       featuredAlternatives={['pylon', 'intercom', 'zendesk-ai', 'kapa-ai']}
@@ -75,12 +76,12 @@ export default function Page() {
         {
           question: 'What is the best Plain alternative for community support?',
           answer:
-            'If your users ask questions in Discord, Discourse, Circle, Slack, GitHub, or Telegram, answerLoops answers them from your documentation and sends anything it can’t answer to a shared ticket queue. Plain is a B2B support workspace, so it fits teams handling account-based support through Slack, email, and a customer portal.',
+            'If your users ask questions in Discord, Discourse, Circle, Slack, GitHub, or Telegram, answerLoops turns each question into a ticket, prepares a reply from your documentation, and holds it for your team to approve by default. Plain is a B2B support workspace, so it fits teams handling account-based support through Slack, email, and a customer portal.',
         },
         {
           question: 'How does Plain compare with Pylon?',
           answer:
-            'Both are B2B support workspaces with AI agents. Plain publishes per-user monthly prices with an included AI credit allowance and offers a customer portal. Pylon adds account and product intelligence, phone, and WhatsApp, and is sold per seat on an annual contract. Neither lists a self-hosted option.',
+            'Both are B2B support workspaces with AI agents. Plain publishes per-user monthly prices with an included AI credit allowance and offers a customer portal. Pylon adds account and product intelligence, phone, and WhatsApp, and offers per-seat annual contract pricing. Neither lists a self-hosted option.',
         },
         {
           question: 'Is answerLoops priced per user like Plain?',

@@ -8,7 +8,8 @@ import { parsePromoCode } from '@/lib/billing/promo'
 import { LoginForm } from '@/components/auth/login-form'
 import { configuredSignInProviders } from '@/lib/auth/providers'
 import { Logo, LogoMark } from '@/components/logo'
-import { ORDERED_PLANS, TRIAL_DAYS } from '@/lib/billing/plans'
+import { TRIAL_DAYS } from '@/lib/billing/plans'
+import { TRIAL_CTA_NOTE, TRIAL_PRICE_AFTER } from '@/lib/marketing/plan-summary'
 import { SupportedChannels } from '@/components/marketing/supported-channels'
 import { LoopBackdrop, SignInShowcase } from '@/components/auth/sign-in-showcase'
 import { RETURNING_VISITOR_COOKIE, verifyReturningVisitor } from '@/lib/auth/returning-visitor'
@@ -99,7 +100,6 @@ export default async function LoginPage({ searchParams }: Props) {
       />
     )
   }
-  const startingPrice = ORDERED_PLANS[0].priceMonthly / 100
 
   return (
     <div className="flex min-h-screen flex-col bg-[#f5f5f3]">
@@ -112,10 +112,10 @@ export default async function LoginPage({ searchParams }: Props) {
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-5 pb-8 sm:px-8">
         <div>
           <h1 className="text-3xl font-semibold leading-[1.1] tracking-[-0.03em] text-slate-950 sm:text-4xl">
-            Power up your community with everything it takes to scale.
+            Give your community the answers they need. Get your time back.
           </h1>
           <p className="mt-3 text-base leading-relaxed text-slate-600">
-            {`Try every feature free for ${TRIAL_DAYS} days. No card, no obligation.`}
+            {TRIAL_CTA_NOTE}
           </p>
         </div>
 
@@ -144,9 +144,9 @@ export default async function LoginPage({ searchParams }: Props) {
 
             <ul className="flex-1 space-y-3 px-6 py-5 text-sm text-slate-700">
               {[
-                'One AI drafts, a second checks every reply against your docs',
-                'Every channel your community uses, in one place',
-                'A knowledge base that builds itself from your docs',
+                'Review and approve drafts prepared from your own guides',
+                'Track questions across your connected channels through resolution',
+                'Make future questions easier to answer with a shared knowledge base',
                 'MCP server and REST API for your own agents',
                 'Included AI usage, or bring your own key with no markup',
               ].map((item) => (
@@ -164,8 +164,7 @@ export default async function LoginPage({ searchParams }: Props) {
             </div>
 
             <p className="border-t border-slate-100 px-6 py-4 text-xs leading-relaxed text-slate-500">
-              When the {TRIAL_DAYS} days end, you choose whether to continue, from ${startingPrice}/month.
-              Nothing is charged unless you add a card.
+              {TRIAL_PRICE_AFTER} When the trial ends, you choose whether to continue. Nothing is charged unless you add a card.
             </p>
           </section>
 
@@ -175,7 +174,7 @@ export default async function LoginPage({ searchParams }: Props) {
               Get started or sign in
             </h2>
             <p className="mt-1.5 text-sm text-slate-500">
-              {`New here? You'll confirm before an account is created, and your ${TRIAL_DAYS}-day free trial starts with no card required. Already have an account? You'll go straight back in.`}
+              {`New here? You'll confirm before an account is created, and your ${TRIAL_DAYS}-day free trial starts with no card required. ${TRIAL_PRICE_AFTER} Already have an account? You'll go straight back in.`}
             </p>
 
             {idleSignOut && (

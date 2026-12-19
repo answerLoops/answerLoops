@@ -15,6 +15,6 @@ describe('TrialCta trial note', () => {
     render(<TrialCta showTrialNote={false} />)
     expect(screen.queryByText(TRIAL_CTA_NOTE)).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /start your free trial/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /view plans and model costs/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /compare plans/i })).toBeInTheDocument()
   })
 })

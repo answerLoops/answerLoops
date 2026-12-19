@@ -137,7 +137,7 @@ describe('home page structured data facts', () => {
     const page = nodeOfType(graphNodes(container), 'WebPage')
     expect(page.name).toBe(PRODUCT_HEADLINE)
     expect(container.querySelector('h1')?.textContent).toBe(PRODUCT_HEADLINE)
-    expect(container.querySelector('h1 .home-heading-accent')?.textContent).toBe('More Valuable')
+    expect(container.querySelector('h1 em')?.textContent).toBe('Get your time back.')
   })
 
   it('names the product in the first line under the headline', () => {

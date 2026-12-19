@@ -23,8 +23,8 @@ export default async function AgenticSupportPage() {
     <ProofPage
       navState={await resolveNavState()}
       eyebrow="Answer preparation"
-      title="Help members get unstuck with answers they can use"
-      intro="Members get answers from your guides in the channels they use. A separate AI review checks drafts against their sources, and your team decides which channels can send qualifying replies automatically."
+      title="Spend less time preparing answers. More time helping members."
+      intro="answerLoops drafts answers from your guides and a separate AI agent checks them against their sources. Your team decides what gets posted by default, freeing up time for questions that need a person."
       sections={[
         {
           title: 'Draft from your documentation',
@@ -49,7 +49,7 @@ export default async function AgenticSupportPage() {
           body: 'Connect Discord, Slack, Discourse, Circle, GitHub, Telegram, email, and Google Chat. AI Chat on your website is separate: it answers visitors right away from your published articles.',
           details: [
             'See incoming tickets in one queue.',
-            'Enable automatic replies per channel.',
+            'Automatic replies are off by default and can be enabled per channel.',
             'Review drafts when automatic replies are disabled or the score is too low.',
           ],
         },

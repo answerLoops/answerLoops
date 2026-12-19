@@ -38,7 +38,7 @@ export default function Page() {
       source="https://helpcrunch.com/pricing.html"
       reviewedOn="December 3, 2026"
       competitorSummary="HelpCrunch bundles live chat, a shared inbox, chatbots, AI agents, a help center and email tools in one customer messaging product."
-      intro="HelpCrunch is an all-in-one customer messaging tool. answerLoops is narrower: it drafts support answers from your documentation, checks them, and posts them in the channels your community already uses. Here is how they line up."
+      intro="HelpCrunch is an all-in-one customer messaging tool. answerLoops is narrower: it drafts support answers from your documentation, checks them, and lets your team approve what gets posted in connected community channels by default. Here is how they line up."
       rows={[
         {
           feature: 'Where people ask',
