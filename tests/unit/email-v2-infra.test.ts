@@ -17,6 +17,14 @@ function readSrc(relPath: string): string {
   return fs.readFileSync(absPath, 'utf-8')
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('../../lib/db/schema')
+await import('../../lib/db/queries/email-messages')
+await import('../../lib/db/queries/tickets')
+
 describe('schema: email_messages', () => {
   it('defines the emailMessages table with the threading/idempotency columns', async () => {
     const { emailMessages } = await import('../../lib/db/schema')
@@ -45,22 +53,27 @@ describe('email-messages query layer', () => {
   it('exports the idempotency, threading, and status functions', async () => {
     const q = await import('../../lib/db/queries/email-messages')
     for (const fn of [
-      'recordInboundEmail',
+      'claimInboundEmail',
       'recordOutboundEmail',
       'updateEmailMessageStatus',
       'setEmailMessageTicket',
       'findTicketByMessageIds',
       'getLatestInboundForTicket',
-      'countRecentOutboundToSender',
+      'countRecentAutomatedRepliesTo',
       'markStatusByProviderMessageId',
     ]) {
       expect(typeof (q as Record<string, unknown>)[fn], fn).toBe('function')
     }
   })
 
-  it('recordInboundEmail uses onConflictDoNothing on rfc_message_id (idempotency gate)', () => {
+  it('claimInboundEmail keys on rfc_message_id and only takes back a message that never finished (idempotency gate)', () => {
     const src = readSrc('lib/db/queries/email-messages.ts')
-    expect(src).toMatch(/onConflictDoNothing\(\{ target: \[emailMessages\.orgId, emailMessages\.rfcMessageId\] \}\)/)
+    const fnStart = src.indexOf('export async function claimInboundEmail')
+    const fnBody = src.slice(fnStart, src.indexOf('export async function releaseInboundEmail'))
+    expect(fnBody).toContain('target: [emailMessages.orgId, emailMessages.rfcMessageId]')
+    expect(fnBody).toContain("eq(emailMessages.status, 'received')")
+    expect(fnBody).toContain("eq(emailMessages.direction, 'in')")
+    expect(fnBody).toContain('lt(emailMessages.claimedAt, staleBefore)')
   })
 
   it('findTicketByMessageIds scopes the lookup by orgId (no cross-org thread matches)', () => {
@@ -114,9 +127,9 @@ describe('ingest route: guard chain and threading', () => {
     expect(loopIdx).toBeLessThan(idempotencyIdx)
   })
 
-  it('drops duplicate deliveries via recordInboundEmail returning null', () => {
+  it('drops duplicate deliveries via claimInboundEmail returning null', () => {
     const s = src()
-    expect(s).toContain('if (!recorded)')
+    expect(s).toContain('if (!claimed)')
   })
 
   it('gates on spam verdict after the idempotency insert', () => {
@@ -126,9 +139,9 @@ describe('ingest route: guard chain and threading', () => {
     expect(spamIdx).toBeGreaterThan(idempotencyIdx)
   })
 
-  it('applies a per-sender reply throttle as a loop-guard backstop', () => {
-    expect(src()).toContain('countRecentOutboundToSender')
-    expect(src()).toContain('REPLY_THROTTLE_MAX')
+  it('applies a per-sender automated reply limit as a loop-guard backstop', () => {
+    expect(src()).toContain('countRecentAutomatedRepliesTo')
+    expect(src()).toContain('AUTOMATED_REPLY_MAX')
   })
 
   it('falls back to HTML-to-text when no plain-text body is present', () => {

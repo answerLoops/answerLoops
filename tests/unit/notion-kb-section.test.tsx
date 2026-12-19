@@ -83,24 +83,24 @@ describe('NotionKBSection', () => {
     expect(screen.queryByRole('button', { name: /sync now/i })).toBeNull()
   })
 
-  it('shows "Not visible to the website widget" and a "Publish to widget" button for an unpublished notion source', async () => {
+  it('shows "Not visible to AI Chat" and a "Publish to AI Chat" button for an unpublished notion source', async () => {
     mockFetch.mockImplementation(
       routeFetch({ conn: connectedConn, sources: [notionSource({ published: 0 })] }),
     )
     render(<NotionKBSection onSynced={vi.fn()} />)
 
-    await waitFor(() => expect(screen.getByText('Not visible to the website widget')).toBeTruthy())
-    expect(screen.getByRole('button', { name: /publish to widget/i })).toBeTruthy()
-    expect(screen.queryByText('Live on the website widget')).toBeNull()
+    await waitFor(() => expect(screen.getByText('Not visible to AI Chat')).toBeTruthy())
+    expect(screen.getByRole('button', { name: /publish to AI Chat/i })).toBeTruthy()
+    expect(screen.queryByText('Live in AI Chat')).toBeNull()
   })
 
-  it('shows "Live on the website widget" and an "Unpublish" button for a published notion source', async () => {
+  it('shows "Live in AI Chat" and an "Unpublish" button for a published notion source', async () => {
     mockFetch.mockImplementation(
       routeFetch({ conn: connectedConn, sources: [notionSource({ published: 1 })] }),
     )
     render(<NotionKBSection onSynced={vi.fn()} />)
 
-    await waitFor(() => expect(screen.getByText('Live on the website widget')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Live in AI Chat')).toBeTruthy())
     expect(screen.getByRole('button', { name: /^unpublish$/i })).toBeTruthy()
   })
 
@@ -112,8 +112,8 @@ describe('NotionKBSection', () => {
     const user = userEvent.setup()
     const onSynced = vi.fn()
     render(<NotionKBSection onSynced={onSynced} />)
-    await waitFor(() => expect(screen.getByRole('button', { name: /publish to widget/i })).toBeTruthy())
-    await user.click(screen.getByRole('button', { name: /publish to widget/i }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /publish to AI Chat/i })).toBeTruthy())
+    await user.click(screen.getByRole('button', { name: /publish to AI Chat/i }))
     return { user, onSynced }
   }
 
@@ -149,7 +149,7 @@ describe('NotionKBSection', () => {
 
     expect(screen.queryByRole('group', { name: /confirm publishing/i })).toBeNull()
     expect(patchCalls()).toHaveLength(0)
-    expect(screen.getByRole('button', { name: /publish to widget/i })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: /publish to AI Chat/i })).not.toBeDisabled()
   })
 
   it('Escape closes the prompt without sending anything', async () => {
@@ -168,7 +168,7 @@ describe('NotionKBSection', () => {
 
   it('disables the publish button while the prompt is open', async () => {
     await openPublishConfirm()
-    expect(screen.getByRole('button', { name: /publish to widget/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /publish to AI Chat/i })).toBeDisabled()
   })
 
   it('uses the singular for a single chunk', async () => {
@@ -188,8 +188,8 @@ describe('NotionKBSection', () => {
     )
     const user = userEvent.setup()
     render(<NotionKBSection onSynced={vi.fn()} />)
-    await waitFor(() => expect(screen.getByRole('button', { name: /publish to widget/i })).toBeTruthy())
-    await user.click(screen.getByRole('button', { name: /publish to widget/i }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /publish to AI Chat/i })).toBeTruthy())
+    await user.click(screen.getByRole('button', { name: /publish to AI Chat/i }))
     await user.click(screen.getByRole('button', { name: /yes, publish/i }))
 
     await waitFor(() => expect(screen.getByText('Could not update publish state')).toBeTruthy())
@@ -220,7 +220,7 @@ describe('NotionKBSection', () => {
     render(<NotionKBSection onSynced={vi.fn()} />)
 
     await waitFor(() => expect(screen.getByText('Not yet synced')).toBeTruthy())
-    expect(screen.getByRole('button', { name: /publish to widget/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /publish to AI Chat/i })).toBeDisabled()
   })
 
   it('"Sync now" enqueues via POST /api/notion/sync-kb, polls the job, and calls onSynced on success', async () => {

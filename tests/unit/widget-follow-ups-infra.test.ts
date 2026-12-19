@@ -56,7 +56,7 @@ describe('the action and the settings screen', () => {
     const component = read('components/settings/widget-appearance.tsx')
     expect(component).toContain('Suggest follow-up questions')
     expect(component).toContain("fd.set('followUpsEnabled'")
-    expect(read('app/(dashboard)/settings/page.tsx')).toContain('${appearance.followUpsEnabled}')
+    expect(read('components/settings/widget.tsx')).toContain('${appearance.followUpsEnabled}')
   })
 })
 
@@ -65,7 +65,7 @@ describe('the chat route and the panel', () => {
     const route = read('app/api/widget/chat/route.ts')
     expect(route).toContain('followUpsAvailable(')
     expect(route).toContain('followUps,\n')
-    expect(route).toMatch(/buildGenuiTools\(contextBlock, followUps \? \{ followUps: \{ ground:/)
+    expect(route).toMatch(/buildGenuiTools\(\s*\(\) => turn\.groundedText\(\)( \+ contactBlock)?,\s*followUps \? \{ followUps: \{ ground:/)
   })
 
   it('draws the card from the live-suggestion rule and clears it on typing', () => {

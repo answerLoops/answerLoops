@@ -118,7 +118,7 @@ export async function chatModel(defaultId: string, orgId?: number): Promise<Lang
       // fall through to the platform key
     }
 
-    if (getDeploymentMode() === 'self-hosted') return openai(defaultId)
+    if (getDeploymentMode() === 'self-hosted') return selfHostedChatModel(orgId, defaultId)
     return platformBilled(orgId, roleForDefault(defaultId), (id) => openai(id), meterLanguageModel)
   }
 
@@ -228,4 +228,71 @@ export function buildEmbeddingModel(
     baseURL: baseUrl ?? undefined,
     ...(baseUrl ? { fetch: customEndpointFetch } : {}),
   }).embedding(modelId)
+}
+
+type SelfHostedChatProvider = 'openai' | 'anthropic' | 'google' | 'groq' | 'mistral'
+
+const SELF_HOSTED_CHAT_PROVIDERS = [
+  'openai',
+  'anthropic',
+  'google',
+  'groq',
+  'mistral',
+] as const
+
+function selfHostedChatModel(orgId: number, defaultId: string): LanguageModel {
+  const requestedProvider = process.env.DEFAULT_CHAT_PROVIDER?.trim().toLowerCase() || 'openai'
+
+  if (!(SELF_HOSTED_CHAT_PROVIDERS as readonly string[]).includes(requestedProvider)) {
+    logger.warn('unsupported self-hosted chat provider', { module: MOD, orgId, provider: requestedProvider })
+    throw new NoAIProviderConfiguredError(
+      orgId,
+      `Unsupported DEFAULT_CHAT_PROVIDER "${requestedProvider}". Supported providers: ${SELF_HOSTED_CHAT_PROVIDERS.join(', ')}`
+    )
+  }
+
+  const provider = requestedProvider as SelfHostedChatProvider
+  const providerKeys: Record<SelfHostedChatProvider, string | undefined> = {
+    openai: process.env.OPENAI_API_KEY,
+    anthropic: process.env.ANTHROPIC_API_KEY,
+    google: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+    groq: process.env.GROQ_API_KEY,
+    mistral: process.env.MISTRAL_API_KEY,
+  }
+
+  const apiKey = providerKeys[provider]?.trim()
+  const providerEnvVars: Record<SelfHostedChatProvider, string> = {
+    openai: 'OPENAI_API_KEY',
+    anthropic: 'ANTHROPIC_API_KEY',
+    google: 'GOOGLE_GENERATIVE_AI_API_KEY',
+    groq: 'GROQ_API_KEY',
+    mistral: 'MISTRAL_API_KEY',
+  }
+
+  if (!apiKey) {
+    logger.warn('self-hosted chat provider API key is missing', { module: MOD, orgId, provider, envVar: providerEnvVars[provider] })
+    throw new NoAIProviderConfiguredError(
+      orgId,
+      `DEFAULT_CHAT_PROVIDER is "${provider}", but its environment API key is not configured.`
+    )
+  }
+
+  const configuredModelId = process.env.DEFAULT_CHAT_MODEL?.trim()
+
+  if (provider !== 'openai' && !configuredModelId) {
+    logger.warn('self-hosted chat provider model is missing', {
+      module: MOD,
+      orgId,
+      provider,
+      envVar: 'DEFAULT_CHAT_MODEL',
+    })
+    throw new NoAIProviderConfiguredError(
+      orgId,
+      `DEFAULT_CHAT_MODEL must be configured when DEFAULT_CHAT_PROVIDER is "${provider}".`
+    )
+  }
+
+  const modelId = configuredModelId || defaultId
+
+  return buildChatProvider(provider, apiKey, null)(modelId)
 }

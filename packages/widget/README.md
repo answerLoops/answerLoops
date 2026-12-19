@@ -1,8 +1,8 @@
 # @answerloops/widget
 
-Add the [answerLoops](https://answerloops.com) chat widget to a React, Next.js or plain JavaScript site. The widget answers visitors' questions from your published knowledge base. This package loads it from your answerLoops instance, so it always matches your workspace settings, branding and allowed domains.
+Add [answerLoops](https://answerloops.com) AI Chat to a React, Next.js or plain JavaScript site. AI Chat answers visitors' questions from your published knowledge base. This package loads it from your answerLoops instance, so it always matches your workspace settings, branding and allowed domains.
 
-You need two values from **Settings → Widget** in your workspace: the embed token and the address of your instance. See the [chat widget docs](https://answerloops.com/docs/product/chat-widget) for setup, including **Allowed domains**, which must list the site you embed on.
+You need two values from the **AI Chat** page in your workspace dashboard: the embed token and the address of your instance. See the [AI Chat docs](https://answerloops.com/docs/product/ai-chat) for setup, including **Allowed domains**, which must list the site you embed on.
 
 ## Install
 
@@ -53,7 +53,7 @@ widget.unmount()
 
 | Option | Required | Description |
 |---|---|---|
-| `widgetId` | yes | The embed token from **Settings → Widget**. It is public by design; **Allowed domains** controls where it works. |
+| `widgetId` | yes | The embed token from the **AI Chat** page. It is public by design; **Allowed domains** controls where it works. |
 | `baseUrl` | yes | The address of your answerLoops instance, for example `https://your-instance.example.com`. |
 | `onError` | no | Called if the widget script cannot be loaded. |
 

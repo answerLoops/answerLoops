@@ -26,6 +26,8 @@ vi.mock('@/lib/db/queries/widget-logos', () => ({
 }))
 vi.mock('@/lib/db/queries/widgets', () => ({
   getWidgetAppearance: vi.fn(async () => ({ title: null, welcome: null, brandColor: null })),
+  getWidgetDailyAnswerLimit: vi.fn(async () => null),
+  setWidgetDailyAnswerLimit: vi.fn(),
   setWidgetAppearance: vi.fn(),
   setWidgetSlug: h.setWidgetSlug,
   getWidgetSlug: h.getWidgetSlug,
@@ -45,6 +47,12 @@ function form(slug: unknown): FormData {
   if (slug !== undefined) fd.set('slug', slug as string)
   return fd
 }
+
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/actions/widget')
 
 beforeEach(() => {
   vi.clearAllMocks()

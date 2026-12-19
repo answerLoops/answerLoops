@@ -87,6 +87,12 @@ async function renderWidget(fake: ReturnType<typeof makeFakeAgent>) {
   )
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/widget/[widgetToken]/widget-chat')
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.resetModules()
@@ -191,7 +197,7 @@ describe('WidgetChat: sending a message', () => {
 })
 
 describe('WidgetChat: run lifecycle', () => {
-  it('shows the typing indicator while a run is in progress and disables input', async () => {
+  it('keeps the question box usable while a run is in progress, but holds the send button', async () => {
     const fake = makeFakeAgent()
     await renderWidget(fake)
     const user = userEvent.setup()
@@ -199,24 +205,27 @@ describe('WidgetChat: run lifecycle', () => {
 
     fake.emit.runInitialized()
 
-    const input = screen.getByPlaceholderText('Ask a question…') as HTMLInputElement
-    expect(input.disabled).toBe(true)
+    const input = screen.getByPlaceholderText('Ask a question…') as HTMLTextAreaElement
+    expect(input.disabled).toBe(false)
+    await user.type(input, 'next question')
+    expect(input.value).toBe('next question')
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
   })
 
-  it('clears the typing indicator and re-enables input once the run finishes', async () => {
+  it('lets the typed question be sent once the run finishes', async () => {
     const fake = makeFakeAgent()
     await renderWidget(fake)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Skip' }))
 
     fake.emit.runInitialized()
+    await user.type(screen.getByPlaceholderText('Ask a question…'), 'next question')
     fake.emit.runFinalized()
 
-    const input = screen.getByPlaceholderText('Ask a question…') as HTMLInputElement
-    expect(input.disabled).toBe(false)
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled()
   })
 
-  it('shows an error message when a run fails, and clears it on the next attempt', async () => {
+  it('shows a friendly message with Retry when a run fails, never the server text, and clears it once a reply comes through', async () => {
     const fake = makeFakeAgent()
     await renderWidget(fake)
     const user = userEvent.setup()
@@ -225,16 +234,16 @@ describe('WidgetChat: run lifecycle', () => {
     fake.emit.runInitialized()
     fake.emit.runFailed()
 
-    // Displayed text is the server's own message with the AG-UI "HTTP 503: "
-    // transport prefix stripped — see widget-chat.tsx's onRunFailed handler.
-    expect(
-      screen.getByText('This assistant is temporarily unavailable. Please contact support directly.')
-    ).toBeTruthy()
+    // The server's 503 becomes plain words for a busy moment; its own text and
+    // the status code are never shown.
+    expect(screen.getByText("We're a little busy right now. Please try again in a moment.")).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
+    expect(screen.queryByText(/temporarily unavailable/)).toBeNull()
+    expect(screen.queryByText(/503/)).toBeNull()
 
     fake.emit.runInitialized()
-    expect(
-      screen.queryByText('This assistant is temporarily unavailable. Please contact support directly.')
-    ).toBeNull()
+    fake.emit.runFinalized()
+    expect(screen.queryByTestId('reply-failed')).toBeNull()
   })
 })
 
@@ -328,7 +337,7 @@ describe('WidgetChat: rich cards', () => {
   it('registers renderers for the whole card catalog and a silent fallback for anything else', async () => {
     await renderWidget(makeFakeAgent())
     expect(new Set(h2.registered)).toEqual(
-      new Set(['show_steps', 'show_choices', 'show_callout', 'show_link_card', 'show_contact_options', 'show_follow_ups', '*'])
+      new Set(['show_steps', 'show_checklist', 'show_key_facts', 'show_timeline', 'show_comparison', 'show_code_snippet', 'show_table', 'show_diagram', 'show_choices', 'show_callout', 'show_link_card', 'show_contact_options', 'show_follow_ups', '*'])
     )
   })
 
@@ -388,13 +397,13 @@ describe('WidgetChat: rich cards', () => {
     await openThread(fake)
     await fake.emit.runInitialized()
     await fake.emit.event([{ id: 'u1', role: 'user', content: 'q' }] as Message[])
-    expect(document.querySelector('.animate-bounce')).not.toBeNull()
+    expect(screen.getByTestId('typing-indicator')).toBeTruthy()
 
     await fake.emit.event([
       { id: 'u1', role: 'user', content: 'q' },
       { id: 'a1', role: 'assistant', content: 'Partial' },
     ] as Message[])
-    expect(document.querySelector('.animate-bounce')).toBeNull()
+    expect(screen.queryByTestId('typing-indicator')).toBeNull()
     expect(screen.getByText('Partial')).toBeTruthy()
   })
 })

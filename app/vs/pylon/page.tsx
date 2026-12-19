@@ -5,15 +5,15 @@ import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
 import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
-// What Pylon lists on usepylon.com/pricing, read December 19, 2026.
+// What Pylon lists on usepylon.com/pricing, read December 3, 2026.
 const PYLON_PROFESSIONAL_SEAT_DOLLARS = 89
 const PYLON_ADVANCED_SEAT_DOLLARS = 139
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Pylon Alternatives & Competitors | answerLoops',
+  title: 'Pylon Alternatives and Competitors: answerLoops vs Pylon',
   description:
-    'Compare Pylon alternatives, including answerLoops and Plain, on pricing, channels, team review, and community ticket tracking.',
+    'Looking for a Pylon alternative? Compare answerLoops and Pylon on channels, pricing, AI review, and self-hosting (AGPL-3.0), plus how Pylon compares with Plain.',
   path: '/vs/pylon',
 })
 export default function Page() {
@@ -26,7 +26,7 @@ export default function Page() {
       competitor="Pylon"
       slug="pylon"
       source="https://www.usepylon.com/pricing"
-      reviewedOn="December 19, 2026"
+      reviewedOn="December 3, 2026"
       competitorSummary="Pylon combines B2B support with customer context, AI agents, and account and product intelligence."
       heroTitle="Pylon alternatives for community support"
       intro="Pylon brings support and account context together for B2B teams. If your team spends hours answering repeat questions across community channels, answerLoops prepares replies from your guides, keeps your team in control, and tracks each question to resolution."

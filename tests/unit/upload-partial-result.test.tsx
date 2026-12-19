@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   params: { current: new URLSearchParams() },
 }))
 
+vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => h.params.current,
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
@@ -117,7 +118,8 @@ describe('KB page file upload', () => {
     const listLoadsBefore = h.fetchMock.mock.calls.filter(([u]) => u === '/api/kb').length
 
     const user = userEvent.setup()
-    await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, file())
+    await user.click(screen.getByRole('button', { name: 'Upload file' }))
+    await user.upload(container.ownerDocument.querySelector('input[type="file"]') as HTMLInputElement, file())
 
     expect(await screen.findByText(PARTIAL.error)).toBeInTheDocument()
     await waitFor(() => {

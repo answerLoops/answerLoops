@@ -17,6 +17,12 @@ import path from 'node:path'
 // the inviter's Settings page still gets a live member_joined SSE push in
 // this path — the existing trigger only fires on a memberships INSERT,
 // which doesn't happen here since no new membership is created.
+//
+// The "already a member" case is now decided by the membership insert itself
+// (idempotent on user and org, see joinOrgFromInvitation), which marks the
+// invitation accepted in the same transaction either way. The query-level
+// behavior is covered in membership-integrity.test.ts; this file covers what
+// the action does with the result.
 
 const ROOT = process.cwd()
 function read(relPath: string): string {
@@ -25,11 +31,9 @@ function read(relPath: string): string {
   return fs.readFileSync(abs, 'utf-8')
 }
 
-const { redirect, acceptInvitation, addMember, isMember, getInvitationByToken, auth, unstable_update } = vi.hoisted(() => ({
+const { redirect, joinOrgFromInvitation, getInvitationByToken, auth, unstable_update } = vi.hoisted(() => ({
   redirect: vi.fn((url: string) => { throw new Error(`NEXT_REDIRECT:${url}`) }),
-  acceptInvitation: vi.fn(async () => undefined),
-  addMember: vi.fn(async () => undefined),
-  isMember: vi.fn(async () => true),
+  joinOrgFromInvitation: vi.fn(async () => ({ joined: false, removedOrgId: null as number | null })),
   getInvitationByToken: vi.fn(async () => ({
     id: 1,
     org_id: 1,
@@ -51,26 +55,9 @@ vi.mock('@/auth', () => ({ auth, unstable_update }))
 vi.mock('@/lib/db/queries/invitations', () => ({
   createInvitation: vi.fn(),
   getInvitationByToken,
-  acceptInvitation,
   revokeInvitation: vi.fn(),
 }))
-vi.mock('@/lib/db/queries/members', () => ({ addMember, isMember }))
-
-describe('lib/actions/invitations.ts — already-a-member branch consumes the invitation', () => {
-  const src = read('lib/actions/invitations.ts')
-
-  it('calls acceptInvitation(token) before redirecting when the user is already a member', () => {
-    const branchIdx = src.indexOf('if (await isMember(userId, invite.org_id)) {')
-    expect(branchIdx).toBeGreaterThan(-1)
-    const branchEnd = src.indexOf('}', branchIdx)
-    const branchBody = src.slice(branchIdx, branchEnd)
-    const acceptIdx = branchBody.indexOf('acceptInvitation(token)')
-    const redirectIdx = branchBody.indexOf("redirect('/dashboard')")
-    expect(acceptIdx).toBeGreaterThan(-1)
-    expect(redirectIdx).toBeGreaterThan(-1)
-    expect(acceptIdx).toBeLessThan(redirectIdx)
-  })
-})
+vi.mock('@/lib/db/queries/members', () => ({ joinOrgFromInvitation, isMember: vi.fn(), removeMember: vi.fn() }))
 
 describe('lib/db/migrate.ts — invitation acceptance without a new membership still notifies live', () => {
   const src = read('lib/db/migrate.ts')
@@ -90,20 +77,36 @@ describe('lib/db/migrate.ts — invitation acceptance without a new membership s
   })
 })
 
-describe('acceptInviteAction — behavioral: execution order when already a member', () => {
+describe('acceptInviteAction — behavioral: already a member', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     redirect.mockImplementation((url: string) => { throw new Error(`NEXT_REDIRECT:${url}`) })
-    isMember.mockResolvedValue(true)
+    joinOrgFromInvitation.mockResolvedValue({ joined: false, removedOrgId: null })
   })
 
-  it('calls acceptInvitation but not addMember when the user is already a member, then redirects', async () => {
+  it('consumes the invitation through the join and redirects without switching the session', async () => {
     const { acceptInviteAction } = await import('@/lib/actions/invitations')
 
     await expect(acceptInviteAction('tok')).rejects.toThrow('NEXT_REDIRECT:/dashboard')
 
-    expect(acceptInvitation).toHaveBeenCalledWith('tok')
-    expect(addMember).not.toHaveBeenCalled()
+    expect(joinOrgFromInvitation).toHaveBeenCalledWith({
+      userId: 5,
+      orgId: 1,
+      role: 'member',
+      token: 'tok',
+      // The session is on the default org, which is never offered for removal.
+      previousOrgId: null,
+    })
+    expect(unstable_update).not.toHaveBeenCalled()
     expect(redirect).toHaveBeenCalledWith('/dashboard')
+  })
+
+  it('switches the session to the invited org once a new membership is written', async () => {
+    joinOrgFromInvitation.mockResolvedValue({ joined: true, removedOrgId: null })
+    const { acceptInviteAction } = await import('@/lib/actions/invitations')
+
+    await expect(acceptInviteAction('tok')).rejects.toThrow('NEXT_REDIRECT:/dashboard')
+
+    expect(unstable_update).toHaveBeenCalledWith({ orgId: 1 })
   })
 })

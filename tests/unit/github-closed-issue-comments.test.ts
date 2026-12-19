@@ -47,6 +47,12 @@ async function comment(association: string, state: string) {
   }) as never)
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/api/github/webhook/route')
+
 beforeEach(() => {
   vi.clearAllMocks()
   process.env.GITHUB_WEBHOOK_SECRET = SECRET
@@ -58,7 +64,7 @@ describe('issue comments on a closed issue', () => {
   it('a customer comment is handed to the pipeline when the issue already has a ticket', async () => {
     const res = await comment('NONE', 'closed')
     expect(res.status).toBe(200)
-    expect(h.getTicketByThreadId).toHaveBeenCalledWith('github-issue-o-r-5', 9)
+    expect(h.getTicketByThreadId).toHaveBeenCalledWith('github-issue-o-r-5', 9, 'github')
     expect(h.processCommunityMessage).toHaveBeenCalledTimes(1)
     expect(h.processCommunityMessage.mock.calls[0][0]).toMatchObject({
       threadId: 'github-issue-o-r-5',

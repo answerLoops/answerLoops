@@ -2,33 +2,29 @@
 
 import crypto from 'crypto'
 import { z } from 'zod'
-import { eq, and, sql } from 'drizzle-orm'
+import { eq, and } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
 import { refresh } from 'next/cache'
-import { Resend } from 'resend'
 import { auth, unstable_update } from '@/auth'
 import { requireOrgAccess } from '@/lib/auth/org'
-import { DEFAULT_ORG_ID } from '@/lib/db/schema'
 import { getDb } from '@/lib/db/drizzle'
-import { users, orgs, memberships, tickets } from '@/lib/db/schema'
+import { users, orgs, memberships, DEFAULT_ORG_ID } from '@/lib/db/schema'
 import {
   createInvitation,
   getInvitationByToken,
-  acceptInvitation,
   revokeInvitation,
 } from '@/lib/db/queries/invitations'
-import { addMember, isMember } from '@/lib/db/queries/members'
+import { isMember, joinOrgFromInvitation, removeMember } from '@/lib/db/queries/members'
+import { rateLimitShared } from '@/lib/ratelimit'
+import { sendSystemEmail, systemEmailConfigured } from '@/lib/email/system'
 
 const INVITE_TTL_DAYS = 7
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
+// [rate-limit key, invites allowed, window]
+const INVITE_LIMITS: [string, number, number][] = [
+  ['invite-org-hour', 20, 60 * 60_000],
+  ['invite-org-day', 60, 24 * 60 * 60_000],
+]
 
 const InviteSchema = z.object({
   email: z.string().email('Valid email required'),
@@ -60,6 +56,16 @@ export async function sendInviteAction(
     return { error: 'This person is already a member of your workspace.' }
   }
 
+  // A workspace's invites are paced, per hour and per day.
+  for (const [key, max, windowMs] of INVITE_LIMITS) {
+    const limit = await rateLimitShared(`${key}:${orgId}`, max, windowMs)
+    if (!limit.ok) {
+      const mins = Math.max(1, Math.ceil(limit.retryAfterMs / 60_000))
+      const wait = mins >= 90 ? `${Math.ceil(mins / 60)} hours` : `${mins} minute${mins === 1 ? '' : 's'}`
+      return { error: `Too many invites for now. Try again in ${wait}.` }
+    }
+  }
+
   const token = crypto.randomBytes(32).toString('hex')
   const expiresAt = new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString()
 
@@ -68,42 +74,36 @@ export async function sendInviteAction(
   const baseUrl = process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? 'http://localhost:3000'
   const inviteUrl = `${baseUrl}/invite/${token}`
 
-  if (process.env.RESEND_API_KEY) {
-    const resend = new Resend(process.env.RESEND_API_KEY)
+  if (systemEmailConfigured()) {
     const [org] = await db.select({ name: orgs.name }).from(orgs).where(eq(orgs.id, orgId)).limit(1)
     const [inviter] = await db
       .select({ name: users.name, email: users.email })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1)
-    const rawOrgName = org?.name ?? 'a workspace'
-    const rawInviterName = inviter?.name ?? inviter?.email ?? 'Someone'
-    const orgName = escapeHtml(rawOrgName)
-    const inviterName = escapeHtml(rawInviterName)
-    const fromAddress = process.env.RESEND_FROM ?? 'invites@yourdomain.com'
+    const orgName = org?.name ?? 'a workspace'
+    const inviterName = inviter?.name ?? inviter?.email ?? 'Someone'
 
-    await resend.emails.send({
-      from: fromAddress,
+    // Best-effort: the invite link is returned either way, so the inviter can
+    // share it by hand if the email does not go out.
+    await sendSystemEmail({
+      label: 'invitation',
+      logContext: { orgId },
       to: email,
-      subject: `${rawInviterName} invited you to ${rawOrgName}`,
-      html: `
-        <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px 24px">
-          <h2 style="font-size:20px;font-weight:600;color:#111827;margin-bottom:8px">
-            You're invited to join ${orgName}
-          </h2>
-          <p style="color:#6b7280;font-size:14px;margin-bottom:24px">
-            ${inviterName} has invited you to join their workspace on answerLoops as a <strong>${role}</strong>.
-            This invite expires in ${INVITE_TTL_DAYS} days.
-          </p>
-          <a href="${inviteUrl}"
-             style="display:inline-block;background:#4f46e5;color:#fff;font-size:14px;font-weight:500;padding:10px 20px;border-radius:8px;text-decoration:none">
-            Accept invitation
-          </a>
-          <p style="color:#9ca3af;font-size:12px;margin-top:24px">
-            Or copy this link: ${inviteUrl}
-          </p>
-        </div>
-      `,
+      subject: `${inviterName} invited you to ${orgName}`,
+      blocks: [
+        { type: 'heading', text: `You're invited to join ${orgName}` },
+        {
+          type: 'paragraph',
+          content: [
+            `${inviterName} has invited you to join their workspace on answerLoops as a `,
+            { strong: role },
+            `. This invite expires in ${INVITE_TTL_DAYS} days.`,
+          ],
+        },
+        { type: 'button', label: 'Accept invitation', href: inviteUrl },
+        { type: 'smallprint', content: `Or copy this link: ${inviteUrl}` },
+      ],
     })
   }
 
@@ -155,41 +155,29 @@ export async function acceptInviteAction(token: string): Promise<void> {
 
   const userId = Number(session.user.id)
 
+  // One transaction: the membership, the invitation marked accepted, and the
+  // removal of the person's untouched starter workspace if they are leaving
+  // one (see joinOrgFromInvitation). The membership insert is idempotent on
+  // (user, org), so following the link twice, or in two tabs at once, ends
+  // with one membership.
+  //
   // Someone who follows an invite link while already a member of that org
-  // (re-clicking an old link, testing the flow as the org's own owner,
-  // whatever the reason) has nothing left to join — but the invitation row
-  // itself still needs to be consumed here, or it stays in Pending Invites
-  // forever with no membership ever created to explain why. Previously this
-  // branch redirected straight to /dashboard without touching the
-  // invitation at all, silently leaving it stuck pending indefinitely.
-  if (await isMember(userId, invite.org_id)) {
-    await acceptInvitation(token)
-    redirect('/dashboard')
-  }
+  // (re-clicking an old link, testing the flow as the org's own owner) has
+  // nothing left to join, but the invitation is still marked accepted so it
+  // does not stay in Pending Invites with no membership to explain it. Their
+  // session and existing workspaces are left as they are.
+  const { joined } = await joinOrgFromInvitation({
+    userId,
+    orgId: invite.org_id,
+    role: invite.role,
+    token,
+    // The default org is never treated as a disposable starter org.
+    previousOrgId: session.orgId != null && session.orgId !== DEFAULT_ORG_ID ? session.orgId : null,
+  })
+  if (!joined) redirect('/dashboard')
 
-  await addMember(userId, invite.org_id, invite.role)
-  await acceptInvitation(token)
-
-  // Clean up the user's empty personal org if it was freshly created (unboarded, no data)
-  const currentOrgId = session.orgId ?? DEFAULT_ORG_ID
-  if (currentOrgId !== invite.org_id && currentOrgId !== DEFAULT_ORG_ID) {
-    const db = getDb()
-    const [hasData] = await db
-      .select({ c: sql<number>`COUNT(*)::int` })
-      .from(tickets)
-      .where(eq(tickets.orgId, currentOrgId))
-    const [currentOrg] = await db
-      .select({ onboardedAt: orgs.onboardedAt })
-      .from(orgs)
-      .where(eq(orgs.id, currentOrgId))
-      .limit(1)
-
-    if (!currentOrg?.onboardedAt && (hasData?.c ?? 0) === 0) {
-      await db.delete(memberships).where(and(eq(memberships.userId, userId), eq(memberships.orgId, currentOrgId)))
-      await db.delete(orgs).where(eq(orgs.id, currentOrgId))
-    }
-  }
-
+  // After the commit, so the membership check behind the session update
+  // (resolveOrgIdForSessionUpdate) sees the new row.
   await unstable_update({ orgId: invite.org_id })
   redirect('/dashboard')
 }
@@ -264,7 +252,9 @@ export async function removeMemberAction(
     return { error: 'Only an owner can remove an admin.' }
   }
 
-  await db.delete(memberships).where(and(eq(memberships.id, membershipId), eq(memberships.orgId, orgId)))
+  // By (user, org) rather than by the submitted membership id, so every row
+  // that grants this person access to the org goes.
+  await removeMember(target.userId, orgId)
 
   refresh()
   return null

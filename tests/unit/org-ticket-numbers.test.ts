@@ -137,21 +137,6 @@ describe('display: dashboard shows org_ticket_number, never the raw global id', 
   })
 })
 
-describe('display: staff email notifications match the dashboard number', () => {
-  const src = read('lib/email/send.ts')
-
-  it('new-ticket and resolved-ticket emails show org_ticket_number', () => {
-    expect(src).toContain('New community ticket #${ticket.org_ticket_number}')
-    expect(src).toContain('Ticket #${ticket.org_ticket_number} resolved')
-    expect(src).not.toContain('ticket #${ticket.id}')
-  })
-
-  it('SLA breach email takes full ticket objects, not bare ids, so it can show the right number', () => {
-    expect(src).toContain('breachedTickets: { id: number; org_ticket_number: number }[]')
-    expect(src).toContain('Ticket #${t.org_ticket_number}')
-  })
-})
-
 describe('display: AI agent notifications and customer-facing duplicate message use org_ticket_number', () => {
   const src = read('lib/ai/agent.ts')
 

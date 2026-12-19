@@ -92,6 +92,12 @@ const cases: Case[] = [
   { platform: 'google_chat', send: sendToGoogleChatSpace },
 ]
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/ai/agent')
+
 describe.each(cases)('runAIAgent: Automatic Deflections toggle — $platform', ({ platform, send }) => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -129,5 +135,27 @@ describe.each(cases)('runAIAgent: Automatic Deflections toggle — $platform', (
     expect(send).toHaveBeenCalled()
     expect(send.mock.calls[0][1]).toContain('a high-confidence draft answer')
     expect(reserveAutoDeflect).toHaveBeenCalled()
+  })
+})
+
+describe('runAIAgent: an automatic answer on Discord goes under the customer’s message', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    generateText.mockResolvedValue({ text: 'a high-confidence draft answer' })
+    assessAnswer.mockResolvedValue({ confidence: 0.95, answered_fully: true, reasoning: 'x' })
+    getIntegration.mockResolvedValue({ auto_deflect_enabled: 1, confidence_threshold: null })
+  })
+
+  it('replies to the message when the ticket has no thread', async () => {
+    const { runAIAgent } = await import('@/lib/ai/agent')
+    await runAIAgent(1, 'a question', 'C123', [], 3, 'discord', 'general_question', [], 1, 'C123', undefined, '999')
+    expect(sendToChannel).toHaveBeenCalled()
+    expect(sendToChannel.mock.calls[0]).toEqual(['C123', expect.stringContaining('a high-confidence draft answer'), 3, '999'])
+  })
+
+  it('posts plainly into a thread the ticket already has', async () => {
+    const { runAIAgent } = await import('@/lib/ai/agent')
+    await runAIAgent(1, 'a question', 'T555', [], 3, 'discord', 'general_question', [], 1, 'C123', 'T555', undefined)
+    expect(sendToChannel.mock.calls[0]).toEqual(['T555', expect.stringContaining('a high-confidence draft answer'), 3, undefined])
   })
 })

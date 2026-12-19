@@ -41,7 +41,7 @@ export default async function ArchitecturePage() {
           details: [
             'Import documentation, files, GitHub content, and Notion pages.',
             'Add reviewed resolutions to the knowledge base.',
-            'The public widget searches published knowledge.',
+            'AI Chat searches published knowledge.',
           ],
         },
         {

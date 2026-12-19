@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   createInvitation: vi.fn(),
   revokeInvitation: vi.fn(),
   isMember: vi.fn(),
+  removeMember: vi.fn(),
   updateSLAConfig: vi.fn(),
   saveFeedback: vi.fn(),
   getTicketById: vi.fn(),
@@ -56,7 +57,7 @@ vi.mock('@/lib/db/queries/invitations', () => ({
   acceptInvitation: vi.fn(),
   getPendingInvitations: h.getPendingInvitations,
 }))
-vi.mock('@/lib/db/queries/members', () => ({ addMember: vi.fn(), isMember: h.isMember }))
+vi.mock('@/lib/db/queries/members', () => ({ isMember: h.isMember, removeMember: h.removeMember, joinOrgFromInvitation: vi.fn() }))
 vi.mock('@/lib/db/queries/sla', () => ({ updateSLAConfig: h.updateSLAConfig }))
 vi.mock('@/lib/db/queries/feedback', () => ({ saveFeedback: h.saveFeedback }))
 vi.mock('@/lib/db/queries/tickets', () => ({ getTicketById: h.getTicketById }))
@@ -81,10 +82,11 @@ vi.mock('@/lib/ingest/url', () => ({
   ingestSite: vi.fn(),
   IngestLimitError: class extends Error {},
 }))
-vi.mock('@/lib/ratelimit', () => ({ rateLimit: () => ({ ok: true }) }))
+vi.mock('@/lib/ratelimit', () => ({ rateLimit: () => ({ ok: true }), rateLimitShared: async () => ({ ok: true, retryAfterMs: 0 }) }))
 vi.mock('@/lib/db/queries/integrations', () => ({
   listIntegrations: h.listIntegrations,
   parseChannelIds: () => [],
+  parseTeamMemberIds: (row: { team_member_ids: string | null }) => (row.team_member_ids ? JSON.parse(row.team_member_ids) : []),
 }))
 vi.mock('@/lib/db/queries/discord-guilds', () => ({ getDiscordGuildByGuildId: h.getDiscordGuildByGuildId }))
 vi.mock('@/lib/db/queries/billing', () => ({ getSubscription: h.getSubscription }))
@@ -103,6 +105,23 @@ const form = (o: Record<string, string>) => {
   for (const [k, v] of Object.entries(o)) f.set(k, v)
   return f
 }
+
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/actions/invitations')
+await import('@/lib/actions/sla')
+await import('@/lib/actions/roi')
+await import('@/lib/actions/notion')
+await import('@/lib/actions/onboarding')
+await import('@/lib/actions/ingest-url')
+await import('@/lib/actions/feedback')
+await import('@/app/api/integrations/route')
+await import('@/app/api/team/invites/route')
+await import('@/app/api/discord/guilds/route')
+await import('@/app/api/billing/portal/route')
+await import('@/app/api/billing/checkout/route')
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -123,6 +142,7 @@ describe('invitations', () => {
     expect(h.createInvitation).not.toHaveBeenCalled()
     expect(h.revokeInvitation).not.toHaveBeenCalled()
     expect(h.deleteSpy).not.toHaveBeenCalled()
+    expect(h.removeMember).not.toHaveBeenCalled()
   })
 
   it('lets only an owner invite an admin', async () => {
@@ -157,11 +177,13 @@ describe('invitations', () => {
     h.requireOrgAccess.mockResolvedValue(ok('admin'))
     h.dbRows.push([{ role: 'admin', userId: 99 }])
     expect(await removeMemberAction(null, form({ membershipId: '5' }))).toEqual({ error: 'Only an owner can remove an admin.' })
-    expect(h.deleteSpy).not.toHaveBeenCalled()
+    expect(h.removeMember).not.toHaveBeenCalled()
 
     h.dbRows.push([{ role: 'member', userId: 99 }])
     expect(await removeMemberAction(null, form({ membershipId: '5' }))).toBeNull()
-    expect(h.deleteSpy).toHaveBeenCalledTimes(1)
+    // Removed by the membership row's user and the caller's verified org.
+    expect(h.removeMember).toHaveBeenCalledTimes(1)
+    expect(h.removeMember).toHaveBeenCalledWith(99, 7)
   })
 
   it('refuses self-removal based on the membership row, not the submitted userId', async () => {
@@ -274,6 +296,29 @@ describe('GET /api/integrations', () => {
     expect((await (await GET(new Request('http://x'))).json())[0].bot_secret).toBe('gc_pending')
     h.requireOrgAccess.mockResolvedValue(ok('member'))
     expect((await (await GET(new Request('http://x'))).json())[0].bot_secret).toBeNull()
+  })
+
+  it.each([
+    ['owner', 'circle-setup-value'],
+    ['admin', 'circle-setup-value'],
+    ['member', null],
+  ])('shows the Circle webhook token to a %s only when they manage integrations', async (role, expected) => {
+    const { GET } = await import('@/app/api/integrations/route')
+    h.listIntegrations.mockResolvedValue([row({ platform: 'circle', bot_secret: 'circle-setup-value', team_id: 'https://community.example' })])
+    h.requireOrgAccess.mockResolvedValue(ok(role as 'owner' | 'admin' | 'member'))
+    const [circle] = await (await GET(new Request('http://x'))).json()
+    expect(circle.bot_secret).toBe(expected)
+    expect(circle.has_bot_secret).toBe(true)
+    expect(circle).not.toHaveProperty('bot_token')
+  })
+
+  it('gives the Circle card its team member ids as a list, but not the learned member id', async () => {
+    const { GET } = await import('@/app/api/integrations/route')
+    h.listIntegrations.mockResolvedValue([row({ platform: 'circle', team_member_ids: '["101","202"]', bot_user_id: '31', team_id: 'https://community.example' })])
+    h.requireOrgAccess.mockResolvedValue(ok('admin'))
+    const [circle] = await (await GET(new Request('http://x'))).json()
+    expect(circle.team_member_ids).toEqual(['101', '202'])
+    expect(circle).not.toHaveProperty('bot_user_id')
   })
 })
 

@@ -14,9 +14,13 @@ import {
   formatPrice,
   isCustomPriced,
   PLAN_COPY,
+  replyAllowanceLabel,
+  replyLimitNote,
 } from '@/lib/marketing/pricing'
 export function PricingToggle({ plans }: { plans: Plan[] }) {
-  const [annual, setAnnual] = useState(true)
+  // Opens on monthly so the Standard card shows the same price the hero and
+  // every trial note quote ("then $49"). Annual is one click away.
+  const [annual, setAnnual] = useState(false)
   return (
     <>
       <div className="pricing-toolbar mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -139,26 +143,10 @@ export function PricingToggle({ plans }: { plans: Plan[] }) {
               <div className="pricing-plan-usage mt-auto">
                 <p className="pricing-usage-label">AI capacity</p>
                 <p className="text-sm font-semibold">
-                  {plan.deflectionsPerMonth === null
-                    ? 'Unlimited AI replies'
-                    : `${plan.deflectionsPerMonth.toLocaleString(
-                        'en-US',
-                      )} estimated AI replies/month`}
+                  {replyAllowanceLabel(plan)}
                 </p>
                 <p className="mt-1 text-xs text-slate-600">
-                  {plan.overageRatePer100Cents !== null
-                    ? `Listed rate: ${formatPrice(
-                        plan.overageRatePer100Cents,
-                      )} per additional 100 replies (not currently charged).`
-                    : plan.deflectionsPerMonth === null
-                    ? 'No overage charges.'
-                    : nextPlan
-                    ? `Automatic replies pause at the limit. ${nextPlan.name} includes ${
-                        nextPlan.deflectionsPerMonth === null
-                          ? 'unlimited'
-                          : nextPlan.deflectionsPerMonth.toLocaleString('en-US')
-                      }.`
-                    : 'Automatic replies pause at the limit.'}
+                  {replyLimitNote(plan, nextPlan)}
                 </p>
                 <a href="#ai-usage" className="pricing-usage-link">How usage works</a>
               </div>

@@ -1,6 +1,7 @@
 import type {
   AgentApiErrorBody,
   AgentApiErrorCode,
+  CanariesResponse,
   CreateTicketParams,
   CreateTicketResponse,
   FaqResult,
@@ -62,6 +63,15 @@ export class AgentClient {
     return this.request("GET", `/api/v1/agent/kb/search?${query}`);
   }
 
+  /**
+   * GET /api/v1/agent/kb/canaries — requires the `kb:read` scope. The
+   * workspace's canary questions and each one's latest result; after a docs
+   * change, every canary should be "passing".
+   */
+  getCanaries(): Promise<CanariesResponse> {
+    return this.request("GET", "/api/v1/agent/kb/canaries");
+  }
+
   /** GET /api/v1/agent/faq — requires the `faq:read` scope. */
   getFaq(): Promise<FaqResult> {
     return this.request("GET", "/api/v1/agent/faq");
@@ -117,7 +127,16 @@ export class AgentClient {
     });
 
     const text = await res.text();
-    const data = text ? JSON.parse(text) : undefined;
+    let data: unknown;
+
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch (error) {
+        // Non-JSON error bodies (for example, proxy HTML) should reach AgentApiError handling.
+        if (res.ok) throw error;
+      }
+    }
 
     if (!res.ok) {
       const errorBody = data as AgentApiErrorBody | undefined;

@@ -6,6 +6,7 @@ import { processCommunityMessage } from '@/lib/ingest/pipeline'
 import { readBodyCapped } from '@/lib/http/read-body-capped'
 import { clampIngestContent, isIngestRateLimited, WEBHOOK_MAX_BODY_BYTES } from '@/lib/ingest/limits'
 import { logger } from '@/lib/logger'
+import { replaceTags } from '@/lib/html/strip-tags'
 
 const MOD = 'api/discourse/webhook'
 
@@ -28,8 +29,7 @@ interface DiscourseWebhookBody {
 }
 
 function stripHtml(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, ' ')
+  return replaceTags(html, ' ')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
   // A short reply ("thanks, that worked") in a topic we already track is part
   // of the conversation; only a post that would open a new ticket must be
   // long enough to be a question.
-  const isTrackedReply = !!(await getTicketByThreadId(String(post.topic_id), integration.org_id))
+  const isTrackedReply = !!(await getTicketByThreadId(String(post.topic_id), integration.org_id, 'discourse'))
   if (content.length < 10 && !isTrackedReply) return Response.json({ ok: true })
 
   const siteUrl = integration.team_id ?? instance.replace(/\/+$/, '')

@@ -122,10 +122,10 @@ describe('TicketThread', () => {
   it('shows a message with an attachment line as a link, same as the opening message', () => {
     render(
       <TicketThread
-        replies={[reply('customer', 'alice', 'see this\n[Attachment: shot.png] — https://files.example/shot.png', '2026-05-01T09:00:00.000Z')]}
+        replies={[reply('customer', 'alice', 'see this\n[Attachment: shot.png] — https://acme.slack.com/files/shot.png', '2026-05-01T09:00:00.000Z')]}
       />
     )
     expect(screen.getByText('see this')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /shot\.png/ })).toHaveAttribute('href', 'https://files.example/shot.png')
+    expect(screen.getByRole('link', { name: /shot\.png/ })).toHaveAttribute('href', 'https://acme.slack.com/files/shot.png')
   })
 })

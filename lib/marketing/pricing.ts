@@ -1,4 +1,4 @@
-import { TRIAL_DAYS, type PlanId } from '@/lib/billing/plans'
+import { annualMonthlyPrice, ORDERED_PLANS, TRIAL_DAYS, type Plan, type PlanId } from '@/lib/billing/plans'
 import { INCLUDED_AI_SUMMARY, TRIAL_PRICE_AFTER, STARTING_MONTHLY_PRICE } from '@/lib/marketing/plan-summary'
 
 export function formatPrice(cents: number): string {
@@ -21,6 +21,27 @@ export function isCustomPriced(id: PlanId): boolean {
   return CUSTOM_PRICED_PLAN_IDS.includes(id)
 }
 
+/** The bold line on a plan card: what the plan includes each month. */
+export function replyAllowanceLabel(plan: Plan): string {
+  return plan.deflectionsPerMonth === null
+    ? 'Unlimited AI replies'
+    : `${plan.deflectionsPerMonth.toLocaleString('en-US')} estimated AI replies/month`
+}
+
+/** What happens at that limit, shown under the allowance. */
+export function replyLimitNote(plan: Plan, nextPlan?: Plan): string {
+  if (plan.overageRatePer100Cents !== null) {
+    return `Then ${formatPrice(plan.overageRatePer100Cents)} per additional 100 replies.`
+  }
+  if (plan.deflectionsPerMonth === null) return 'No overage charges.'
+  if (!nextPlan) return 'Replies pause at the limit.'
+  const included =
+    nextPlan.deflectionsPerMonth === null
+      ? 'unlimited'
+      : nextPlan.deflectionsPerMonth.toLocaleString('en-US')
+  return `Replies pause at the limit. ${nextPlan.name} includes ${included}.`
+}
+
 export const PLAN_COPY: Record<
   PlanId,
   { outcome: string; description: string; features: string[] }
@@ -32,7 +53,7 @@ export const PLAN_COPY: Record<
       'Bring all your community channels into one inbox',
       'Track questions through to resolution',
       'Review and approve answers from your own guides',
-      'Help visitors find answers with website chat',
+      'Help visitors find answers with AI Chat',
       'Export tickets and connect your own tools',
       'Email support',
     ],
@@ -46,7 +67,7 @@ export const PLAN_COPY: Record<
       'Route complex questions to your team',
       'Find and fill gaps in your knowledge base',
       'Test changes against past questions',
-      'Make website chat your own with white-label branding',
+      'Make AI Chat your own with white-label branding',
       'Priority support',
     ],
   },
@@ -59,11 +80,36 @@ export const PLAN_COPY: Record<
       'Track service commitments with SLA alerts',
       'Get help migrating your existing support workflow',
       'Connect local or custom AI models',
+      'Raise the rate limits on your MCP server and REST Agent API',
       'Custom invoicing and dedicated contact',
     ],
   },
 }
+/**
+ * The direct answer to "how much does answerLoops cost?", built from the plan
+ * data so it can never disagree with the plan cards above it.
+ */
+function costAnswer(): string {
+  const priced = ORDERED_PLANS.filter((plan) => !isCustomPriced(plan.id))
+  const custom = ORDERED_PLANS.filter((plan) => isCustomPriced(plan.id))
+  const monthly = listSentence(priced.map((plan) => `${plan.name} is ${formatPrice(plan.priceMonthly)} a month`))
+  const annual = listSentence(priced.map((plan) => formatPrice(annualMonthlyPrice(plan))))
+  const customSentence = custom.length
+    ? ` ${listSentence(custom.map((plan) => plan.name))} ${custom.length === 1 ? 'has' : 'have'} custom pricing.`
+    : ''
+  return `${monthly}, or ${annual} a month billed annually.${customSentence} Every hosted plan starts with a free ${TRIAL_DAYS}-day trial, and the self-hosted edition is free under AGPL-3.0.`
+}
+
+function listSentence(items: string[]): string {
+  if (items.length <= 1) return items.join('')
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
+
 export const PRICING_FAQ = [
+  {
+    q: 'How much does answerLoops cost?',
+    a: costAnswer(),
+  },
   {
     q: 'Which plan is right for my team?',
     a: 'Standard helps your team answer questions and track them in one place. Pro adds tools to identify knowledge gaps, measure member satisfaction, and route escalations. Enterprise is for organizations that need a tailored setup and dedicated support.',
@@ -78,11 +124,11 @@ export const PRICING_FAQ = [
   },
   {
     q: 'What counts toward my AI reply allowance?',
-    a: 'An AI reply is an answer answerLoops posts on its own, with confidence above your threshold and no person stepping in. Website widget answers and answers generated through MCP or the REST API count too when they meet the confidence requirement. Drafts held for your team to review do not count, including ones a team member later approves or edits. All drafts still use some of your included AI usage. Your allowance renews each calendar month, including on annual subscriptions.',
+    a: 'An AI reply is an answer answerLoops posts on its own, with confidence above your threshold and no person stepping in. AI Chat answers and answers generated through MCP or the REST API count too when they meet the confidence requirement. Drafts held for your team to review do not count, including ones a team member later approves or edits. All drafts still use some of your included AI usage. Your allowance renews each calendar month, including on annual subscriptions.',
   },
   {
     q: 'What happens at the monthly limit?',
-    a: 'Standard pauses automatic replies at 500; new questions remain available for your team. Pro includes 3,000 and continues beyond that. The listed overage rate is $5 per additional block of 100, rounded up, and is not currently charged. Enterprise has no reply limit.',
+    a: 'Standard pauses automatic replies at 500; new questions remain available for your team. Pro includes 3,000 and keeps answering beyond that at $5 per additional block of 100, rounded up. Pro overage is billed on a separate invoice after each calendar month, and you can set a monthly overage budget with alerts and choose to stop answering when it is reached. Enterprise has no reply limit.',
   },
   {
     q: 'Are AI model costs included?',

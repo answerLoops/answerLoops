@@ -1,18 +1,19 @@
 import { after } from 'next/server'
 import { triageMessage } from '@/lib/ai/triage'
 import { NoAIProviderConfiguredError } from '@/lib/ai/models'
-import { createTicket, getTicketBySourceMessageId, getTicketByThreadId, recordCustomerReply, recordThreadContext, updateTicketTriage } from '@/lib/db/queries/tickets'
+import { claimNewTicketAnnouncement, createTicket, getTicketBySourceMessageId, getTicketByThreadId, recordCustomerReply, recordThreadContext, updateTicketTriage } from '@/lib/db/queries/tickets'
 import { createNotification } from '@/lib/db/queries/notifications'
 import { calculateDeadlines, checkSlaBreaches } from '@/lib/sla/engine'
 import { sendPushToAll } from '@/lib/push/notify'
 import { notifyTicketActivity } from '@/lib/tickets/notify-activity'
-import { sendNewTicketEmail, sendSlaBreachEmails } from '@/lib/email/send'
 import { runAIAgent } from '@/lib/ai/agent'
+import { recordAIDraftFailure } from '@/lib/ai/draft-failure'
 import { sendKeepAlive } from '@/lib/channels/post-reply'
 import { embedTextWithModel } from '@/lib/ai/embed'
 import { findRelated, isDuplicate } from '@/lib/ai/related'
 import { saveEmbedding, getCandidateVectors, replaceLinks, getPriorAnswers } from '@/lib/db/queries/embeddings'
 import { getKBContext } from '@/lib/db/queries/kb'
+import { ANSWER_CONTEXT_ARTICLES } from '@/lib/kb/answer-context'
 import { logger } from '@/lib/logger'
 import { isUniqueViolation } from '@/lib/ingest/db-errors'
 import { clampIngestContent } from '@/lib/ingest/limits'
@@ -86,7 +87,7 @@ export async function processCommunityMessage(
   // into an ongoing human conversation. A staff notification is enough —
   // a human decides whether a fresh AI answer makes sense.
   if (threadId) {
-    const threadTicket = await getTicketByThreadId(threadId, orgId)
+    const threadTicket = await getTicketByThreadId(threadId, orgId, platform)
     if (threadTicket) {
       const stored = await recordCustomerReply(threadTicket.id, content, { authorName, messageId })
       // A redelivered webhook for a reply already in the thread: nothing new
@@ -176,11 +177,11 @@ export async function processCommunityMessage(
  * no ticket to attach to is dropped. Returns whether it was stored.
  */
 export async function recordThreadContextMessage(
-  payload: Pick<MessagePayload, 'messageId' | 'content' | 'authorName' | 'threadId'>,
+  payload: Pick<MessagePayload, 'messageId' | 'content' | 'authorName' | 'threadId'> & { platform: Platform },
   orgId: number
 ): Promise<boolean> {
   if (!payload.threadId) return false
-  const threadTicket = await getTicketByThreadId(payload.threadId, orgId)
+  const threadTicket = await getTicketByThreadId(payload.threadId, orgId, payload.platform)
   if (!threadTicket) return false
   return recordThreadContext(threadTicket.id, clampIngestContent(payload.content), {
     authorName: payload.authorName,
@@ -207,7 +208,6 @@ export async function runBackgroundEnrichment(
   orgId: number
 ): Promise<void> {
   const { id: ticketId, content, org_ticket_number: orgTicketNumber } = ticket
-  const authorName = ticket.source_author_name ?? 'Unknown'
   const platform = ticket.source_platform
   const channelId = ticket.source_channel_id ?? ''
   const threadId = ticket.source_thread_id ?? undefined
@@ -253,41 +253,15 @@ export async function runBackgroundEnrichment(
       }
     }
 
-    await createNotification(
-      'new_question',
-      `New ${category.replace('_', ' ')} from ${authorName}: ${summary}`,
-      ticketId,
-      orgId
-    )
-
-    // Notifications — non-blocking failures
-    try {
-      await sendPushToAll({
-        title: 'New Community Question',
-        body: `${authorName}: ${summary}`,
-        url: `/tickets/${orgTicketNumber}`,
-      }, orgId)
-    } catch (err) {
-      logger.warn('push notification failed', { module: MOD, ticketId, error: err })
-    }
-
-    try {
-      // sendNewTicketEmail gates on `.priority` and quotes `.ai_summary` —
-      // both would still read the placeholder values off the original
-      // `ticket` object here, since only the DB row and the local variables
-      // above were corrected by the triage update. Pass a ticket reflecting
-      // the real triage result so the critical/high-priority alert email
-      // actually fires when it should.
-      await sendNewTicketEmail({ ...ticket, category, ai_summary: summary, priority, severity_score: severityScore }, orgId)
-    } catch (err) {
-      logger.warn('new ticket email failed', { module: MOD, ticketId, error: err })
-    }
-
-    try {
-      const breached = await checkSlaBreaches(orgId)
-      await sendSlaBreachEmails(breached, orgId)
-    } catch (err) {
-      logger.warn('SLA breach check/email failed', { module: MOD, ticketId, error: err })
+    // The new-ticket announcement belongs to the ticket's arrival, not to the
+    // draft: when the stuck-ticket sweep re-runs this job to retry a failed
+    // draft, the team must not get the notification, push and email again.
+    // The claim lets exactly one run announce: normally the first, or the
+    // first retry when the first run never started at all.
+    if (await claimNewTicketAnnouncement(ticketId)) {
+      await announceNewTicket({ ...ticket, category, ai_summary: summary, priority, severity_score: severityScore }, orgId)
+    } else {
+      logger.info('ticket already announced — skipping new-ticket notifications', { module: MOD, orgId, ticketId })
     }
 
     // Semantic enrichment
@@ -320,7 +294,7 @@ export async function runBackgroundEnrichment(
       }
 
       priorAnswers = [
-        ...await getKBContext(vector, 3, orgId),
+        ...await getKBContext(vector, ANSWER_CONTEXT_ARTICLES, orgId),
         ...await getPriorAnswers(related.map((m) => m.related_id), orgId),
       ]
       logger.debug('prior answers loaded', { module: MOD, ticketId, count: priorAnswers.length })
@@ -330,11 +304,52 @@ export async function runBackgroundEnrichment(
 
     // AI agent
     await withRetry(
-      () => runAIAgent(ticketId, content, threadId ?? channelId, priorAnswers, orgId, platform, category ?? 'general_question', duplicates, orgTicketNumber, channelId, threadId),
+      () => runAIAgent(ticketId, content, threadId ?? channelId, priorAnswers, orgId, platform, category ?? 'general_question', duplicates, orgTicketNumber, channelId, threadId, threadId ? undefined : (ticket.source_message_id ?? undefined)),
       'AI agent',
       { module: MOD, ticketId }
     )
   } catch (err) {
     logger.error('background enrichment job failed unexpectedly', { module: MOD, ticketId, error: err })
+    // The draft never got written. Bound the sweep's retries the same way the
+    // agent does for its own failures; a no-op when the draft did get written.
+    await recordAIDraftFailure({ ticketId, orgId, orgTicketNumber, error: err })
+  }
+}
+
+// The team's heads-up that a ticket arrived: the dashboard notification, a
+// push to every subscribed device, and the org's SLA breach check that rides
+// along with each new ticket. The breach check marks the tickets that missed
+// their targets, which the daily email's "past target" line counts; there is
+// no separate email per ticket or per breach. Called once per ticket, guarded
+// by claimNewTicketAnnouncement. `ticket` carries the real triage result,
+// which the notification quotes.
+async function announceNewTicket(ticket: Ticket, orgId: number): Promise<void> {
+  const { id: ticketId, org_ticket_number: orgTicketNumber } = ticket
+  const authorName = ticket.source_author_name ?? 'Unknown'
+  const category = ticket.category ?? 'general_question'
+  const summary = ticket.ai_summary ?? ''
+
+  await createNotification(
+    'new_question',
+    `New ${category.replace('_', ' ')} from ${authorName}: ${summary}`,
+    ticketId,
+    orgId
+  )
+
+  // Notifications — non-blocking failures
+  try {
+    await sendPushToAll({
+      title: 'New Community Question',
+      body: `${authorName}: ${summary}`,
+      url: `/tickets/${orgTicketNumber}`,
+    }, orgId)
+  } catch (err) {
+    logger.warn('push notification failed', { module: MOD, ticketId, error: err })
+  }
+
+  try {
+    await checkSlaBreaches(orgId)
+  } catch (err) {
+    logger.warn('SLA breach check failed', { module: MOD, ticketId, error: err })
   }
 }

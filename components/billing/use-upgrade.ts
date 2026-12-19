@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { redirectToProvider } from '@/lib/url/provider-redirect'
 
 /** Shared checkout-redirect flow — used by the billing page's plan cards and every locked-feature upgrade CTA. */
 export function useUpgrade() {
@@ -17,7 +18,7 @@ export function useUpgrade() {
       })
       const { url, error: err } = await r.json() as { url?: string; error?: string }
       if (err) { setError(err); return }
-      if (url) window.location.href = url
+      if (url && !redirectToProvider(url)) setError('Could not open checkout. Please try again.')
     })
   }
 

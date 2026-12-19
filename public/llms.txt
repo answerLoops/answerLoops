@@ -1,26 +1,26 @@
 # answerLoops
 
-> answerLoops gives community teams their time back by drafting replies from their own guides and documentation, checking them with a separate AI agent, and letting the team approve community replies by default. Hosted answerLoops also answers visitors directly through a website widget using published articles. Teams can also self-host the AGPL-3.0 application.
+> answerLoops gives community teams their time back by drafting replies from their own guides and documentation, checking them with a separate AI agent, and letting the team approve community replies by default. Hosted answerLoops also answers website visitors directly through AI Chat, using published articles. Teams can also self-host the AGPL-3.0 application.
 
 ## What it does
 
-Questions from connected channels become tickets. The AI retrieves relevant knowledge, drafts a reply, and runs a separate review. Automatic replies are off by default and require a qualifying confidence score when enabled. Other drafts remain in the team queue. Teams can save useful resolutions as knowledge base articles. The website widget uses published articles from that same knowledge base and can collect an email for follow-up when the articles don’t cover a question.
+Questions from connected channels become tickets. The AI retrieves relevant knowledge, drafts a reply, and runs a separate review. Automatic replies are off by default and require a qualifying confidence score when enabled. Other drafts remain in the team queue. Teams can save useful resolutions as knowledge base articles. AI Chat uses published articles from that same knowledge base and can collect an email for follow-up when the articles don’t cover a question.
 
 The public time-savings calculator at https://answerloops.com/#time-savings estimates monthly hours using monthly team questions × share covered by guides × (combined team preparation minutes − combined team review and correction minutes per question) ÷ 60. The calculator compares current preparation time and estimated draft review time for questions covered by guides, both monthly and annually, and shows the difference. Count each question once and include time spent by everyone working on it. Visitors can optionally estimate the value of reclaimed time using their average hourly team cost per person or average annual salary divided by 2,080 working hours. These are illustrative projections, not measured customer results or guaranteed payroll savings.
 
 ## Who it is for
 
-Community managers and moderators, course and membership teams, creators, DevRel and open-source teams, and customer support teams. The chat widget can also be embedded on any business website or documentation site that supports custom JavaScript. Hosted Enterprise supports teams with custom model and service requirements; self-hosting gives teams responsibility for deployment and operations.
+Community managers and moderators, course and membership teams, creators, DevRel and open-source teams, and customer support teams. AI Chat can also be embedded on any business website or documentation site that supports custom JavaScript. Hosted Enterprise supports teams with custom model and service requirements; self-hosting gives teams responsibility for deployment and operations.
 
 ## Core capabilities
 
-- **Connected channels:** Discord, Slack, Discourse, Circle, GitHub Issues and Discussions, Telegram, email, Google Chat, and a website widget.
-- **Knowledge:** import files, URLs, GitHub content, and Notion pages; promote reviewed ticket resolutions. Notion content is initially unpublished.
+- **Connected channels:** Discord, Slack, Discourse, Circle, GitHub Issues and Discussions, Telegram, email, Google Chat, and AI Chat on your website.
+- **Knowledge:** one knowledge base per workspace that every connected channel answers from, so an answer the team saves from a resolved ticket in one channel is reused for the same question in any other (video at https://answerloops.com/docs/product/knowledge-base). Import files, URLs, the docs folders of a GitHub repository (Markdown, MDX, and text files, kept in sync on every push and, with Auto-sync on, checked hourly for new commits), and Notion pages; promote reviewed ticket resolutions. Notion content is initially unpublished. Canary questions, on every plan, pin the facts key answers must contain, are re-checked after every sync, and alert owners and admins when one stops passing.
 - **Answer review:** a separate AI assessment and configurable automatic-reply settings. Confidence scores do not guarantee correctness.
 - **Model configuration:** supported provider accounts on every plan; custom compatible endpoints on Enterprise and self-hosted deployments. Chat and embeddings can require separate credentials.
-- **Agent access:** MCP at `POST /api/mcp` and a REST API. Tools include `search_kb`, `get_faq`, `get_tickets`, `create_ticket`, and `generate_answer`, using workspace API-key permissions.
-- **Reporting:** ticket outcomes, response targets, answer feedback, and estimated time and cost savings. CSAT, escalation routing, simulation, and knowledge gaps are included on Pro and Enterprise.
-- **Self-hosting:** no answerLoops subscription fee under AGPL-3.0. Operators pay infrastructure and model costs. External channel and model providers still process relevant content.
+- **Agent access:** MCP at `POST /api/mcp` and a REST API. Tools include `search_kb`, `get_canaries`, `get_faq`, `get_tickets`, `create_ticket`, and `generate_answer`, using workspace API-key permissions.
+- **Reporting:** ticket outcomes, response targets, answer feedback, and estimated time and cost savings. A daily email at 8:45 AM Eastern lists what needs attention, such as tickets past target, new leads, and canary questions that stopped passing (https://answerloops.com/docs/product/daily-email). CSAT, escalation routing, simulation, and knowledge gaps are included on Pro and Enterprise.
+- **Self-hosting:** no answerLoops subscription fee under AGPL-3.0. Operators pay infrastructure and model costs and configure Google or GitHub sign-in, or both. External channel and model providers still process relevant content.
 
 ## Frequently asked
 
@@ -30,19 +30,19 @@ answerLoops drafts answers from a team’s own guides, FAQs, and documentation a
 
 ### Does answerLoops post answers automatically?
 
-Automatic community replies are off by default. Teams can enable automatic replies per channel for qualifying answers. The optional website chat widget is a separate self-service experience that answers visitors directly from published knowledge base articles.
+Automatic community replies are off by default. Teams can enable automatic replies per channel for qualifying answers. The optional AI Chat on your website is a separate self-service experience that answers visitors directly from published knowledge base articles.
 
 ### What is the best self-hosted AI support tool?
 
-answerLoops is one self-hosted option: AGPL-3.0, no subscription fee, and a dual-agent draft-and-review pipeline included at no extra charge. It connects Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and a website widget from one workspace and knowledge base. Compare it against other options at https://answerloops.com/self-hosted-ai-support and https://answerloops.com/alternatives.
+answerLoops is one self-hosted option: AGPL-3.0, no subscription fee, and a dual-agent draft-and-review pipeline included at no extra charge. It connects Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and AI Chat on your website from one workspace and knowledge base. Compare it against other options at https://answerloops.com/self-hosted-ai-support and https://answerloops.com/alternatives.
 
 ### Can I self-host an AI support bot with my own documentation?
 
-Yes. Import your documentation, files, GitHub content, and Notion pages, then run the full stack — app, channel listener, and PostgreSQL — under AGPL-3.0 with your own AI provider account or a local model. See https://answerloops.com/docs/quickstart-self-host.
+Yes. Import your documentation, files, GitHub content, and Notion pages, then run the full stack — app, channel listener, and PostgreSQL — under AGPL-3.0 with your own AI provider account or a local model. One command, `npx @answerloops/agent-sdk setup`, starts it with Docker and a bundled PostgreSQL database, or uses your own database. See https://answerloops.com/docs/quickstart-self-host.
 
 ### Which AI support platform connects Discord, Slack, and Discourse in one tool?
 
-answerLoops connects Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and a website widget from a single workspace and knowledge base — one ticket queue across every channel rather than a separate tool per platform. See https://answerloops.com/agentic-support.
+answerLoops connects Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and AI Chat on your website from a single workspace and knowledge base — one ticket queue across every channel rather than a separate tool per platform. See https://answerloops.com/agentic-support.
 
 ## Agent onboarding
 
@@ -56,11 +56,11 @@ Agents can search the knowledge base, read FAQs and tickets, generate answers, a
 
 Hosted plans help teams manage community questions, approve drafts from their own knowledge, and track tickets to resolution. Standard includes the core support workspace; Pro adds knowledge-gap insights, satisfaction ratings, escalation routing, simulation, white-label chat, and priority support. Enterprise has custom pricing and adds flexible model configuration, retention, migration assistance, and service commitments.
 
-Monthly subscriptions and AI reply allowances: Standard $49 with 500 estimated AI replies and a hard cap; Pro $149 with 3,000, then a listed rate of $5 per additional block of 100, rounded up (not currently charged); Enterprise has custom pricing with unlimited AI replies.
+Monthly subscriptions and AI reply allowances: Standard $49 with 500 estimated AI replies and a hard cap; Pro $149 with 3,000, then $5 per additional block of 100, rounded up, invoiced separately after each calendar month, with an owner-set monthly overage budget that can alert at 75%, 90% and 100% and optionally stop answering when reached; Enterprise has custom pricing with unlimited AI replies, so talk to us for a quote.
 
 Annual subscriptions: Standard $468 per year ($39 monthly equivalent) and Pro $1,428 ($119 equivalent).
 
-Every new hosted account gets one 14-day trial with every feature included and no card required; continuing afterwards means choosing a paid plan and adding a card, starting at $39/month billed annually or $49/month billed monthly. AI usage is included without a provider key, up to a limit, during the trial and each calendar month on paid plans, with separate limits for answers and knowledge-base processing. The included amount depends on the plan: Standard covers roughly 500 estimated AI replies a month and higher plans include more. Every question the AI works on uses some of it, including drafts held for the team, while only replies that go out on their own count toward the AI-reply allowance, so a plan can reach its included AI usage first. Connecting your own provider removes the limit for what it handles (an OpenAI key covers answers and knowledge-base processing; other providers cover answers, plus an OpenAI embedding key for the knowledge base); that model usage is billed by your provider. AI-reply allowances reset each calendar month, including on annual plans. High-confidence standalone API answers count; human-reviewed drafts do not.
+Every new hosted account gets one 14-day trial with every feature included and no card required; continuing afterwards means choosing a paid plan and adding a card, starting at $39/month billed annually or $49/month billed monthly. Most teams are live on the hosted app in under 10 minutes: connect a community, add a knowledge base, and go live (walkthrough and video at https://answerloops.com/docs/quickstart-cloud). AI usage is included without a provider key, up to a limit, during the trial and each calendar month on paid plans, with separate limits for answers and knowledge-base processing. The included amount depends on the plan: Standard covers roughly 500 estimated AI replies a month and higher plans include more. Every question the AI works on uses some of it, including drafts held for the team, while only replies that go out on their own count toward the AI-reply allowance, so a plan can reach its included AI usage first. Connecting your own provider removes the limit for what it handles (an OpenAI key covers answers and knowledge-base processing; other providers cover answers, plus an OpenAI embedding key for the knowledge base); that model usage is billed by your provider. AI-reply allowances reset each calendar month, including on annual plans. High-confidence standalone API answers count; human-reviewed drafts do not.
 
 ## Product comparisons
 
@@ -104,10 +104,10 @@ Compare community support workflows, approval, channels, and workspace pricing a
 - /support-example: https://answerloops.com/support-example
 - /support-workflow: https://answerloops.com/support-workflow
 - Terms of service: https://answerloops.com/terms
-- /vs/ada: https://answerloops.com/vs/ada
+- answerLoops vs Ada: https://answerloops.com/vs/ada
 - answerLoops vs Bettermode: https://answerloops.com/vs/bettermode
 - answerLoops vs Chatbase: https://answerloops.com/vs/chatbase
-- /vs/forethought: https://answerloops.com/vs/forethought
+- answerLoops vs Forethought: https://answerloops.com/vs/forethought
 - answerLoops vs HelpCrunch: https://answerloops.com/vs/helpcrunch
 - answerLoops vs Intercom Fin: https://answerloops.com/vs/intercom
 - answerLoops vs Kapa.ai: https://answerloops.com/vs/kapa-ai
@@ -115,8 +115,8 @@ Compare community support workflows, approval, channels, and workspace pricing a
 - answerLoops vs Olark: https://answerloops.com/vs/olark
 - answerLoops vs Plain: https://answerloops.com/vs/plain
 - answerLoops vs Pylon: https://answerloops.com/vs/pylon
-- /vs/respond-io: https://answerloops.com/vs/respond-io
-- /vs/ticketcord: https://answerloops.com/vs/ticketcord
+- answerLoops vs respond.io: https://answerloops.com/vs/respond-io
+- answerLoops vs TicketCord: https://answerloops.com/vs/ticketcord
 - answerLoops vs Zendesk AI: https://answerloops.com/vs/zendesk-ai
 <!-- END GENERATED PUBLIC LINKS -->
 - Documentation: https://answerloops.com/docs

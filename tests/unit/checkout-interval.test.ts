@@ -36,6 +36,12 @@ vi.mock('@/lib/db/drizzle', () => {
 const ANNUAL = 'price_annual_test'
 const MONTHLY = 'price_monthly_test'
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/billing/checkout')
+
 beforeEach(() => {
   vi.resetModules()
   createSession.mockReset()

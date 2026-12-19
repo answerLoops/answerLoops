@@ -29,8 +29,10 @@ const LABELS = {
   '/changelog': 'Changelog',
   '/privacy': 'Privacy policy',
   '/terms': 'Terms of service',
+  '/vs/ada': 'answerLoops vs Ada',
   '/vs/bettermode': 'answerLoops vs Bettermode',
   '/vs/chatbase': 'answerLoops vs Chatbase',
+  '/vs/forethought': 'answerLoops vs Forethought',
   '/vs/helpcrunch': 'answerLoops vs HelpCrunch',
   '/vs/intercom': 'answerLoops vs Intercom Fin',
   '/vs/kapa-ai': 'answerLoops vs Kapa.ai',
@@ -38,6 +40,8 @@ const LABELS = {
   '/vs/olark': 'answerLoops vs Olark',
   '/vs/plain': 'answerLoops vs Plain',
   '/vs/pylon': 'answerLoops vs Pylon',
+  '/vs/respond-io': 'answerLoops vs respond.io',
+  '/vs/ticketcord': 'answerLoops vs TicketCord',
   '/vs/zendesk-ai': 'answerLoops vs Zendesk AI',
 }
 
@@ -259,7 +263,7 @@ export function checkChannels(llmsText, introSource, integrationsJson) {
   if (!line) return ['llms.txt has no "Connected channels" capability bullet']
   const lower = line.toLowerCase()
   for (const channel of intro) {
-    // The docs table says "Website widget"; the bullet says "a website widget".
+    // The docs table says "AI Chat"; the bullet says "AI Chat on your website".
     if (!lower.includes(channel.toLowerCase())) {
       errors.push(`Connected channels: "${channel}" is in the docs introduction table but not in llms.txt`)
     }

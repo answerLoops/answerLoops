@@ -30,6 +30,12 @@ const db = vi.hoisted(() => {
 vi.mock('@/lib/db/drizzle', () => ({ getDb: () => db.handle }))
 vi.mock('../../lib/db/drizzle', () => ({ getDb: () => db.handle }))
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/db/queries/widgets')
+
 beforeEach(() => {
   db.state.selectRows = []
   db.state.setValues = []
@@ -40,9 +46,9 @@ describe('setWidgetAppearance', () => {
     const { setWidgetAppearance } = await import('@/lib/db/queries/widgets')
     const stored = await setWidgetAppearance(5, { title: '  Acme   Help  ', welcome: ' Hi! ', brandColor: '#FFD60A' })
     expect(db.state.setValues).toEqual([
-      { widgetTitle: 'Acme Help', widgetWelcome: 'Hi!', widgetBrandColor: '#ffd60a', widgetStarterQuestions: null, widgetStarterEnabled: null, widgetFollowUpsEnabled: null },
+      { widgetTitle: 'Acme Help', widgetWelcome: 'Hi!', widgetBrandColor: '#ffd60a', widgetStarterQuestions: null, widgetStarterEnabled: null, widgetFollowUpsEnabled: null, widgetSourceLinksEnabled: null, widgetWindowSize: null, widgetBubbleSide: null },
     ])
-    expect(stored).toEqual({ title: 'Acme Help', welcome: 'Hi!', brandColor: '#ffd60a', starterQuestions: [], starterEnabled: true, followUpsEnabled: true })
+    expect(stored).toEqual({ title: 'Acme Help', welcome: 'Hi!', brandColor: '#ffd60a', starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small', bubbleSide: 'right' })
   })
 
   it('stores starter questions cleaned, one per line, and returns them as a list', async () => {
@@ -61,6 +67,9 @@ describe('setWidgetAppearance', () => {
         widgetStarterQuestions: 'How does it work?\nWhat does it cost?',
         widgetStarterEnabled: null,
         widgetFollowUpsEnabled: null,
+        widgetSourceLinksEnabled: null,
+        widgetWindowSize: null,
+        widgetBubbleSide: null,
       },
     ])
     expect(stored.starterQuestions).toEqual(['How does it work?', 'What does it cost?'])
@@ -96,6 +105,19 @@ describe('setWidgetAppearance', () => {
     expect(unset.followUpsEnabled).toBe(true)
   })
 
+  it('stores the source links switch as true only when on, and returns it', async () => {
+    const { setWidgetAppearance } = await import('@/lib/db/queries/widgets')
+    const on = await setWidgetAppearance(5, { title: null, welcome: null, brandColor: null, sourceLinksEnabled: true })
+    const off = await setWidgetAppearance(5, { title: null, welcome: null, brandColor: null, sourceLinksEnabled: false, windowSize: 'small', bubbleSide: 'right' })
+    expect(db.state.setValues).toEqual([
+      expect.objectContaining({ widgetSourceLinksEnabled: true, widgetFollowUpsEnabled: null }),
+      expect.objectContaining({ widgetSourceLinksEnabled: null, widgetWindowSize: null }),
+    ])
+    expect(on.sourceLinksEnabled).toBe(true)
+    expect(on.followUpsEnabled).toBe(true)
+    expect(off.sourceLinksEnabled).toBe(false)
+  })
+
   it('refuses too many or too long starter questions without writing', async () => {
     const { setWidgetAppearance } = await import('@/lib/db/queries/widgets')
     const base = { title: null, welcome: null, brandColor: null }
@@ -119,6 +141,9 @@ describe('setWidgetAppearance', () => {
         widgetStarterQuestions: null,
         widgetStarterEnabled: null,
         widgetFollowUpsEnabled: null,
+        widgetSourceLinksEnabled: null,
+        widgetWindowSize: null,
+        widgetBubbleSide: null,
       },
     ])
   })
@@ -153,6 +178,8 @@ describe('getWidgetAppearance', () => {
       starterQuestions: ['How does it work?', 'What does it cost?'],
       starterEnabled: true,
       followUpsEnabled: true,
+      sourceLinksEnabled: false,
+      windowSize: 'small', bubbleSide: 'right',
     })
   })
 
@@ -168,12 +195,22 @@ describe('getWidgetAppearance', () => {
     expect(await getWidgetAppearance(5)).toMatchObject({ starterEnabled: true, followUpsEnabled: true })
   })
 
+  it('reads the source links switch: only an explicit true is on', async () => {
+    const { getWidgetAppearance } = await import('@/lib/db/queries/widgets')
+    db.state.selectRows = [{ title: null, welcome: null, brandColor: null, sourceLinksEnabled: true }]
+    expect((await getWidgetAppearance(5)).sourceLinksEnabled).toBe(true)
+    db.state.selectRows = [{ title: null, welcome: null, brandColor: null, sourceLinksEnabled: false, windowSize: 'small', bubbleSide: 'right' }]
+    expect((await getWidgetAppearance(5)).sourceLinksEnabled).toBe(false)
+    db.state.selectRows = [{ title: null, welcome: null, brandColor: null, sourceLinksEnabled: null }]
+    expect((await getWidgetAppearance(5)).sourceLinksEnabled).toBe(false)
+  })
+
   it('treats a workspace with nothing stored, or no row, as the answerLoops default', async () => {
     const { getWidgetAppearance } = await import('@/lib/db/queries/widgets')
     db.state.selectRows = [{ title: null, welcome: null, brandColor: null }]
-    expect(await getWidgetAppearance(5)).toEqual({ title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true })
+    expect(await getWidgetAppearance(5)).toEqual({ title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small', bubbleSide: 'right' })
     db.state.selectRows = []
-    expect(await getWidgetAppearance(5)).toEqual({ title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true })
+    expect(await getWidgetAppearance(5)).toEqual({ title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small', bubbleSide: 'right' })
   })
 
   it('discards a value written outside the setter that would not pass the checks', async () => {
@@ -193,6 +230,8 @@ describe('getWidgetAppearance', () => {
       starterQuestions: ['fine', 'a', 'b', 'c'],
       starterEnabled: true,
       followUpsEnabled: true,
+      sourceLinksEnabled: false,
+      windowSize: 'small', bubbleSide: 'right',
     })
   })
 })

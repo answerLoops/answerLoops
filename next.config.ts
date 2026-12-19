@@ -28,6 +28,9 @@ const resourcePolicy = [
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://js.stripe.com https://*.js.stripe.com${cloudflareAnalytics ? ' https://static.cloudflareinsights.com' : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
+  // Marketing videos are served from the media host (lib/marketing/media.ts),
+  // not from public/, so large binaries stay out of the repository.
+  "media-src 'self' https://media.answerloops.com",
   "font-src 'self' data:",
   `connect-src 'self' https://api.stripe.com${cloudflareAnalytics ? ' https://cloudflareinsights.com' : ''}${isDev ? ' ws: wss:' : ''}`,
   "frame-src 'self' https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://checkout.stripe.com",
@@ -104,8 +107,11 @@ const MERGED_DOC_PAGES: Record<string, string> = {
   'self-hosting/slack-app': 'integrations/slack',
   'self-hosting/telegram-bot': 'integrations/telegram',
   // Renamed when the page was retitled; Search Console still reports the old
-  // URL as a 404.
-  'product/widget': 'product/chat-widget',
+  // URL as a 404. Both old slugs point straight at the current page, because
+  // redirects do not chain.
+  'product/widget': 'product/ai-chat',
+  // Renamed again when the feature became AI Chat.
+  'product/chat-widget': 'product/ai-chat',
 };
 
 // The hand-written API reference page was replaced by a generated,
@@ -124,7 +130,26 @@ const legacyDocPageIds = collectDocPageIds(docsNav);
 
 const withMDX = createMDX();
 
+// The Docker build sets NEXT_OUTPUT_STANDALONE=1 so the production image ships
+// .next/standalone (server.js plus only the traced node_modules files) instead
+// of the full dependency tree. Left off elsewhere so `next start` keeps working
+// for local runs and the e2e server.
+const standalone = process.env.NEXT_OUTPUT_STANDALONE === '1'
+
 const nextConfig: NextConfig = {
+  ...(standalone ? { output: 'standalone' as const } : {}),
+  // Files loaded by a path built at runtime, which file tracing cannot follow.
+  // Without them the standalone image is missing them:
+  //  - pdf-parse's worker: lib/ingest/file-parsers.ts points pdf-parse at it,
+  //    and uploaded PDFs cannot be parsed without it.
+  //  - Sentry's vendored ESM hook: registered as a loader hook at startup;
+  //    without it Sentry logs a warning and records no channel-based spans.
+  outputFileTracingIncludes: {
+    '/*': [
+      './node_modules/pdf-parse/dist/worker/**/*',
+      './node_modules/.pnpm/@sentry+server-runtime-injection@*/node_modules/@sentry/server-runtime-injection/build/esm/**/*.js',
+    ],
+  },
   async headers() {
     return [
       // Everything except /widget/* and the homepage keeps the frame-blocking

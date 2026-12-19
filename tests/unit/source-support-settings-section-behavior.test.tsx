@@ -33,7 +33,7 @@ const OFF = {
 }
 
 const SURFACES: Array<[string, string]> = [
-  ['Website chat widget', 'widgetEnabled'],
+  ['AI Chat', 'widgetEnabled'],
   ['Support ticket drafts', 'ticketEnabled'],
   ['Discord /ask', 'discordEnabled'],
   ['Agent API and MCP', 'agentApiEnabled'],
@@ -94,9 +94,9 @@ describe('SourceSupportSection behavior', () => {
   it('the excerpt opt-in is separate: turning on a surface does not turn it on, and it can be sent alone', async () => {
     const user = userEvent.setup()
     render(<SourceSupportSection />)
-    await user.click(await screen.findByLabelText('Website chat widget'))
+    await user.click(await screen.findByLabelText('AI Chat'))
     expect(screen.getByLabelText(EXCERPT)).not.toBeChecked()
-    await user.click(screen.getByLabelText('Website chat widget'))
+    await user.click(screen.getByLabelText('AI Chat'))
     await user.click(screen.getByLabelText(EXCERPT))
     expect(screen.getByLabelText(EXCERPT)).toBeChecked()
     for (const [label] of SURFACES) expect(screen.getByLabelText(label)).not.toBeChecked()

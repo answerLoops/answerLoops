@@ -1,34 +1,49 @@
 ---
-title: Running support in a Telegram group that never sleeps
+title: "Telegram support bot for groups: AI answers and a ticket queue"
 subtitle: Connecting your own bot so questions get answered before they scroll off the screen
-description: How to connect a Telegram bot to answerLoops so group chat questions get AI-drafted answers and land in a real ticket queue.
-overview: answerLoops connects to Telegram through a bot you create with @BotFather. Every message sent to the bot in a monitored chat becomes a ticket, and the bot can reply directly in the chat once a drafted answer clears your confidence threshold.
+description: "How to set up a Telegram support bot for a group: create it with @BotFather, turn off privacy mode, and get AI-drafted answers in a real ticket queue."
+overview: To run support in a Telegram group, create your own bot with @BotFather, paste its token into answerLoops, and add the bot to the group. Every message of 10 or more characters from a person in a monitored chat becomes a ticket with an AI-drafted answer. Turn off the bot's privacy mode first, or it won't see ordinary group messages.
 author: Nathan Tarbert
 datePublished: "2026-09-11"
+dateModified: "2026-12-17"
 category: Integrations
+docs:
+  - /docs/integrations/telegram
+  - /docs/product/escalation
 coverImage: /blog/telegram-community-support/opengraph-image
 coverImageAlt: A Telegram paper plane follows a curved path above a group question answered from the knowledge base.
 tags:
   - community-platforms
   - chat-integration
   - ticket-queue
+faq:
+  - question: Why doesn't my Telegram bot see messages in a group?
+    answer: Telegram bots run in privacy mode by default. In a group they only receive messages that start with a slash, mention the bot by username, or reply to one of its messages. To let it see every question, open @BotFather, send /setprivacy, choose your bot and select Disable. Direct chats with the bot aren't affected.
+  - question: How do I set up a Telegram support bot?
+    answer: Create a bot with @BotFather by sending /newbot, then copy the token it gives you. Paste it into Integrations → Telegram in answerLoops and click Connect. answerLoops checks the token with Telegram and registers the webhook for you, so there's nothing to wire up by hand. Then add the bot to your group, or message it directly.
+  - question: How do I find a Telegram group's chat ID?
+    answer: Add @userinfobot to the group and it posts the chat ID, or forward a message from the group to it. Group IDs are negative numbers, which is normal. You only need IDs to limit which chats answerLoops reads. Leave Chat IDs to monitor blank and it reads every chat the bot belongs to.
+  - question: Which Telegram messages become support tickets?
+    answer: Text messages of 10 or more characters from real people, in chats the bot can see and that match your Chat IDs to monitor list, if you set one. Messages from other bots are skipped. A reply to a message that already has a ticket joins that ticket instead, even when it's shorter than 10 characters.
+  - question: Can a Telegram bot tag a person when it can't answer?
+    answer: Yes. Enter a Telegram username, without the @, in Escalation username. When an answer scores below your confidence threshold and Automatic Replies is on, the bot says a team member will follow up and mentions that person in the chat. With Automatic Replies off, the chat gets nothing and the draft waits on your dashboard.
 ---
 
-Past a certain size, a Telegram group stops behaving like a conversation and starts behaving like a river. Someone asks a setup question at 2am their time, it gets three replies from other members who half-remember the answer, and by the time anyone with the real answer wakes up, the question is forty messages back and nobody's going to scroll for it. Multiply that by a community spread across five time zones and the same five questions get asked, badly answered, and asked again on a loop.
+Past a certain size, a Telegram group stops behaving like a conversation and starts behaving like a river. Someone asks a setup question at 2am their time, it gets three replies from other members who half-remember the answer, and by the time anyone with the real answer wakes up, the question is forty messages back and nobody's going to scroll for it. Multiply that by a community spread across five time zones and the same five questions get asked, badly answered, and asked again on a loop. (We followed one of those overnight questions step by step in [how to answer community questions 24/7](/blog/answering-community-questions-at-3am).)
 
 Telegram doesn't have a native way to fix this. There's no ticket system, no knowledge base, no way to tell who already got a good answer versus who gave up and asked a friend in DMs instead.
 
 ## What actually connects
 
-There's no shared answerLoops bot sitting in the middle of every workspace's Telegram — you create your own through [@BotFather](https://t.me/BotFather) inside Telegram itself, get a token, and paste it into **Integrations → Telegram**. That token is stored encrypted per organization; answerLoops never displays it back to you once saved, not even the last few characters. Nothing about your bot is shared with any other org, and self-hosted deployments don't need a platform-wide credential to make any of this work.
+There's no shared answerLoops bot sitting in the middle of every workspace's Telegram — you create your own through [@BotFather](https://t.me/BotFather) inside Telegram itself, get a token, and paste it into **Integrations → Telegram**. That token is stored encrypted per organization; answerLoops never displays it back to you in full once saved: the field shows only the last 4 characters, so you can confirm which bot is connected. Nothing about your bot is shared with any other org, and self-hosted deployments don't need a platform-wide credential to make any of this work.
 
 Once the token validates, answerLoops calls Telegram's `setWebhook` API for you — no manual webhook wiring, no exposing infrastructure yourself. Add the bot to your group, and by default it listens to every chat it's a member of. If you want it scoped down, @userinfobot will hand you a chat ID (group IDs come back as negative numbers — that's expected, not a bug) and you can paste one or more into **Chat IDs to monitor**.
 
-Every message 10+ characters long, from a real person rather than another bot, becomes a ticket. Under the hood, the same drafting and review pipeline that runs on your other channels runs here too.
+Every message 10+ characters long, from a real person rather than another bot, becomes a ticket. Under the hood, the same [drafting and review pipeline](/blog/dual-agent-review) that runs on your other channels runs here too.
 
 ## Why the reply behavior matters more in Telegram than most channels
 
-Automatic Deflections is off by default on every channel, but it's worth understanding what "off" means specifically in a fast chat: while it's off, a high-confidence answer still gets drafted and held on the dashboard for a human to Approve, Edit, or Dismiss — but the chat itself gets nothing. No acknowledgment, no placeholder. That's a deliberate tradeoff: a bot that posts "thinking..." into a group doing forty messages a minute just adds noise. You turn on Automatic Deflections per-integration once you've reviewed enough approved drafts to trust what's going out unsupervised, and from that point the bot replies inline, in the same chat, same as any other member would.
+Automatic Replies is off by default on every channel, but it's worth understanding what "off" means specifically in a fast chat: while it's off, a high-confidence answer still gets drafted and held on the dashboard for a human to Approve, Edit, or Dismiss — but the chat itself gets nothing. No acknowledgment, no placeholder. That's a deliberate tradeoff: a bot that posts "thinking..." into a group doing forty messages a minute just adds noise. You turn Automatic Replies on per integration once you've reviewed enough approved drafts to trust what's going out unsupervised, and from that point the bot replies inline, in the same chat, same as any other member would.
 
 ## The privacy-mode trap almost everyone hits first
 
@@ -36,6 +51,6 @@ If you connect a bot, add it to a group, and it just sits there silently, this i
 
 ## Setting an escalation username
 
-You can put a Telegram username (no `@`) into **Escalation username** so that when a message's confidence score comes in under threshold, that person gets tagged instead of the question just sitting in a queue nobody's watching. For a community running across time zones, this is usually the difference between "someone catches it within the hour" and "someone catches it in three days."
+You can put a Telegram username (no `@`) into **Escalation username** so that when Automatic Replies is on and a message's confidence score comes in under threshold, that person [gets tagged](/docs/product/escalation) instead of the question just sitting in a queue nobody's watching. For a community running across time zones, this is usually the difference between "someone catches it within the hour" and "someone catches it in three days."
 
 [See the Telegram integration docs](/docs/integrations/telegram)

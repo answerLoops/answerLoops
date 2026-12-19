@@ -7,6 +7,28 @@ import { z } from 'zod'
 // for group ordering, same shape Mintlify used).
 export const docs = defineDocs({
   dir: 'content/docs',
+  docs: {
+    schema: pageSchema.extend({
+      // Optional title for the browser tab and search results only. `title`
+      // stays the short label used for the H1 and the sidebar ("Discourse");
+      // this lets a page carry the longer phrase people search for ("Discourse
+      // API and webhook integration") without crowding the navigation.
+      metaTitle: z.string().optional(),
+      // Questions readers search for about this page's topic, answered in
+      // plain text. app/docs/[...slug]/page.tsx renders them as a "Common
+      // questions" section after the page body and emits the same list as a
+      // FAQPage node in the page's JSON-LD, so the visible answer and the
+      // structured one are always the same words. Same shape as the blog's.
+      faq: z
+        .array(z.object({ question: z.string().min(1), answer: z.string().min(1) }))
+        .optional(),
+      // Names of the films from lib/marketing/media.ts that the page embeds
+      // with <DemoVideo>, in page order. Each becomes a VideoObject in the
+      // page's JSON-LD and a video entry in the sitemap. A test checks this
+      // list against the page's <DemoVideo> tags so the two never drift.
+      videos: z.array(z.string()).optional(),
+    }),
+  },
 })
 
 // SEO/marketing blog. Flat under content/blog/ — every post, whatever its
@@ -57,6 +79,25 @@ export const blog = defineDocs({
       // overlap actually finds related posts instead of each post minting
       // its own one-off tag.
       tags: z.array(z.string()).optional(),
+      // Docs pages this post is about, as site paths ("/docs/integrations/
+      // slack"), most important first. Drives the cross-links in both
+      // directions (lib/blog/crosslinks.ts): the first entry is the "Set it
+      // up" box at the top of the post and every entry is listed under "In the
+      // docs" at its end, and each listed docs page shows this post under
+      // "From the blog". Required so a new post can't ship without a path
+      // into the docs; a test checks every entry resolves to a real page.
+      docs: z.array(z.string().regex(/^\/docs(\/[a-z0-9-]+)*$/)).min(1),
+      // Name of a film from lib/marketing/media.ts that the post embeds with
+      // <DemoVideo>. Adds a VideoObject to the post's JSON-LD so the film can
+      // appear as a video result.
+      video: z.string().optional(),
+      // Questions readers search for, answered in plain text. Rendered as a
+      // "Common questions" section at the end of the post and emitted as a
+      // FAQPage node in the post's JSON-LD, so the visible answer and the
+      // structured one are always the same words.
+      faq: z
+        .array(z.object({ question: z.string().min(1), answer: z.string().min(1) }))
+        .optional(),
     }),
   },
 })

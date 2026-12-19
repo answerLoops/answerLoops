@@ -6,6 +6,7 @@ export function publicPageMetadata({
   description,
   path,
   canonicalUrl,
+  article,
 }: {
   title: string
   description: string
@@ -20,17 +21,38 @@ export function publicPageMetadata({
    * than a blanket default.
    */
   canonicalUrl?: string
+  /**
+   * Marks the page as an article for link previews and search: Open Graph
+   * type `article` with its dates, author, section and tags. Only blog
+   * posts pass this; every other public page stays a `website`.
+   */
+  article?: {
+    publishedTime: string
+    modifiedTime?: string
+    authors: string[]
+    section?: string
+    tags?: string[]
+  }
 }): Metadata {
   return {
     title,
     description,
     alternates: { canonical: canonicalUrl ?? path },
     openGraph: {
-      type: 'website',
       siteName: 'answerLoops',
       title,
       description,
       url: path,
+      ...(article
+        ? {
+            type: 'article' as const,
+            publishedTime: article.publishedTime,
+            modifiedTime: article.modifiedTime ?? article.publishedTime,
+            authors: article.authors,
+            ...(article.section ? { section: article.section } : {}),
+            ...(article.tags?.length ? { tags: article.tags } : {}),
+          }
+        : { type: 'website' as const }),
     },
     twitter: { card: 'summary_large_image', title, description },
   }

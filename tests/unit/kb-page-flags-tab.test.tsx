@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   onCountsChange: { current: null as null | ((c: { open: number }) => void) },
 }))
 
+vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => h.params.current,
   useRouter: () => ({ replace: h.replace }),
@@ -76,7 +77,7 @@ describe('KB page: Flagged answers tab', () => {
 
   it('does not show it by default', async () => {
     await renderPage('')
-    expect(tab('Manage').getAttribute('aria-selected')).toBe('true')
+    expect(tab('Sources').getAttribute('aria-selected')).toBe('true')
     expect(screen.queryByTestId('flags-tab')).toBeNull()
   })
 

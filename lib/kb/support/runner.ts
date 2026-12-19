@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { after } from 'next/server'
+import { deferAfterResponse, type Defer } from '@/lib/after-response'
 import {
   countSupportAssessmentsSince,
   findSupportSettings,
@@ -64,25 +64,9 @@ export interface ScheduleSourceSupportInput {
   context: ReadonlyArray<SupportContextEntry>
 }
 
-/** Runs a task after the caller has moved on. The task never rejects. */
-export type Defer = (task: () => Promise<void>) => void
-
-/**
- * The default deferral: `after()` inside a request scope, otherwise the next
- * turn of the event loop. `after()` throws synchronously outside a request
- * scope, which is the signal to fall back.
- */
-export const deferAfterResponse: Defer = (task) => {
-  try {
-    after(task)
-    return
-  } catch {
-    // Not inside a request (the bot process, a script, a test): run it in process instead.
-  }
-  setTimeout(() => {
-    void task()
-  }, 0)
-}
+// The deferral lives in lib/after-response.ts, shared with the review-queue
+// capture; re-exported here so the runner's callers and tests keep one import.
+export { deferAfterResponse, type Defer }
 
 // --- process-local state ----------------------------------------------------
 

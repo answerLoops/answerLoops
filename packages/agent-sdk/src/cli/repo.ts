@@ -1,7 +1,9 @@
 import { join } from "node:path";
 import { fileExists, log, run, fail } from "./util.js";
 
-const REPO_URL = "https://github.com/answerLoops/answerLoops.git";
+/** The project's repository page. */
+export const REPO_WEB_URL = "https://github.com/answerLoops/answerLoops";
+const REPO_URL = `${REPO_WEB_URL}.git`;
 const MARKER = "docker-compose.ghcr.yml";
 
 /**

@@ -152,7 +152,7 @@ describe('GET /api/widget/config: slug routing and rate-limit key', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.token).toBeNull()
-    expect(body.display).toEqual({ windowSize: 'small', bubbleColor: '#2563eb', bubbleIconColor: '#ffffff', logoVersion: null })
+    expect(body.display).toEqual({ windowSize: 'small', bubbleSide: 'right', bubbleColor: '#2563eb', bubbleIconColor: '#ffffff', logoVersion: null })
     expect(h.orgHasFeature).not.toHaveBeenCalled()
   })
 
@@ -210,6 +210,9 @@ describe('public/widget.js: using the resolved token', () => {
         e.attrs[k] = v
       },
       getAttribute: (k: string) => (k in e.attrs ? e.attrs[k] : null),
+      removeAttribute: (k: string) => {
+        delete e.attrs[k]
+      },
       listeners: {},
       addEventListener: (type: string, fn: () => void) => {
         e.listeners[type] = fn

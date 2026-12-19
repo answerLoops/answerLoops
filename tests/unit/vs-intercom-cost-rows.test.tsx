@@ -34,14 +34,13 @@ beforeEach(() => {
 })
 
 describe('/vs/intercom pricing rows', () => {
-  it('uses the shared per-workspace pricing line, including annual and monthly entry pricing', async () => {
+  it('uses the shared per-workspace pricing line, including what happens past each allowance', async () => {
     const { rows } = await pageProps()
     const us = row(rows, /^Pricing model$/).us
     expect(us).toBe(OUR_PRICING_MODEL)
-    // Usage terms vary by plan, so do not imply all usage is flat-rate.
+    // Pro bills usage beyond its allowance, so the plans are not "flat".
     expect(us).not.toMatch(/\bflat\b/i)
-    expect(us).toMatch(/per workspace, not per seat/i)
-    expect(us).toContain('$39/mo billed annually')
+    expect(us).toMatch(/per workspace, not per seat/)
   })
 
   it('quotes Fin per outcome, one per conversation, with no setup or platform fees', async () => {

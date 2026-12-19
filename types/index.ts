@@ -11,7 +11,8 @@ export type AIDraftStatus = 'pending' | 'needs_human' | 'posted' | 'approved' | 
 // its included AI limit (monthly or trial), has no active plan, or AI was
 // otherwise unavailable on the platform; or the draft was skipped on purpose
 // for a bug report or feature request, or an email from a sender that could
-// not be verified.
+// not be verified; or every attempt to generate the draft failed (the
+// stuck-ticket sweep ran out of retries, or the error was one a retry cannot fix).
 export type AIDraftSkipReason =
   | 'ai_limit_reached'
   | 'trial_ai_limit_reached'
@@ -19,6 +20,8 @@ export type AIDraftSkipReason =
   | 'ai_unavailable'
   | 'bug_or_feature'
   | 'unverified_sender'
+  | 'reply_limit_reached'
+  | 'draft_failed'
 
 export type SourcePlatform = 'discord' | 'slack' | 'telegram' | 'email' | 'github' | 'mcp' | 'google_chat' | 'discourse' | 'circle'
 
@@ -102,6 +105,8 @@ export interface SLAConfig {
   updated_at: string
 }
 
+export type FAQSnapshotStatus = 'draft' | 'published'
+
 export interface FAQSnapshot {
   id: number
   week_start: string
@@ -109,6 +114,8 @@ export interface FAQSnapshot {
   content: string
   ticket_count: number
   generated_at: string
+  status: FAQSnapshotStatus
+  published_at: string | null
 }
 
 export interface GitHubRepo {
@@ -124,14 +131,48 @@ export interface GitHubRepo {
   /** Full sha of the commit the last repo files sync read; null before the first sync. */
   kb_synced_commit: string | null
   kb_chunk_count: number
+  /** Docs folders the owner picked for the knowledge base; null when none were picked. */
+  kb_paths: string[] | null
+  /** Counts from the last files sync; null before the first sync that recorded them. */
+  kb_sync_result: RepoSyncResult | null
+  /** Days between automatic re-syncs (5, 10 or 30); null when automatic sync is off. */
+  kb_sync_interval_days: number | null
   auto_deflect_enabled: 0 | 1
   added_at: string
+}
+
+/** What the last repository files sync did, counted in files. */
+export interface RepoSyncResult {
+  /** Files with at least one section in the knowledge base after the sync. */
+  synced: number
+  /** Files left out because the knowledge base reached its article limit. */
+  skippedForRoom: number
+  /** Files that could not be read or processed; the next sync tries them again. */
+  failed: number
+  /**
+   * Which of those files, and why (the first 20; `failed` is the full count).
+   * Absent on results stored before they were named.
+   */
+  failedFiles?: { path: string; reason: string }[]
+  /** Files over the size limit, skipped without being downloaded. */
+  tooLarge: number
+  /** Chosen folders that no longer exist in the repository. */
+  missingFolders: string[]
+  /**
+   * What an incremental sync did, in files. Absent on a full rebuild (the
+   * first sync after files were recorded) and on results stored before
+   * syncs became incremental.
+   */
+  updated?: number
+  added?: number
+  removed?: number
+  unchanged?: number
 }
 
 export interface Notification {
   id: number
   ticket_id: number | null
-  type: 'new_question' | 'sla_breach' | 'ai_draft_ready' | 'ticket_activity'
+  type: 'new_question' | 'sla_breach' | 'ai_draft_ready' | 'ticket_activity' | 'kb_canary_failing' | 'new_lead' | 'billing_alert'
   message: string
   read: 0 | 1
   created_at: string
@@ -152,6 +193,8 @@ export interface AIAssessment {
   auto_deflected: 0 | 1
   reasoning: string | null
   model: string | null
+  /** Why a confident answer was held although the channel would have sent it ('canary_failing' or 'repo_grounded'), or null. */
+  held_reason: 'canary_failing' | 'repo_grounded' | null
   created_at: string
 }
 
@@ -170,6 +213,18 @@ export interface PriorAnswer {
   answer: string
   /** Set when the answer came from a knowledge-base article, so its use can be counted. */
   articleId?: number
+}
+
+/** What the website widget's knowledge-base search hands the model (lib/db/queries/kb.ts getWidgetKBContext). */
+export interface WidgetKBContext {
+  /** The articles put in front of the model. Empty when nothing came close. */
+  articles: PriorAnswer[]
+  /**
+   * Whether `articles` cleared the match bar. False with articles present means
+   * they are near misses: the closest the knowledge base has, which may or may
+   * not cover the question.
+   */
+  matched: boolean
 }
 
 /**
@@ -206,6 +261,34 @@ export interface KBArticle {
   can_view_answers?: boolean
   /** A saved resolution only: documentation related to it changed after it was last saved and verified. */
   related_docs_changed?: { at: string; source: string } | null
+  /** Present on the article list: needs-review and superseded state (lib/kb/review-state.ts). */
+  review?: ArticleReview
+  /** Present on the article list: whether this viewer (owner or admin) may supersede or restore it. */
+  can_supersede?: boolean
+}
+
+/**
+ * Where an article stands for review, separate from `published`.
+ * 'needs_review' keeps answering customers; 'superseded' is excluded from every answer.
+ */
+export type ArticleReviewState = 'current' | 'needs_review' | 'superseded'
+
+/** What replaced a superseded article: another article, a documentation link, or nothing left (its replacement article was deleted). */
+export type ArticleReplacement =
+  | { kind: 'article'; article_id: number; question: string }
+  | { kind: 'url'; url: string }
+  | null
+
+export interface ArticleReview {
+  state: ArticleReviewState
+  /** When the current state was set; null for 'current' articles never flagged. */
+  at: string | null
+  /** Who set it, by name or email; null when automatic, unknown or the user was deleted. */
+  by_name: string | null
+  /** The reason given when it was flagged. */
+  note: string | null
+  /** Set only while superseded. */
+  replacement: ArticleReplacement
 }
 
 export type KBArticleEventType =
@@ -216,6 +299,11 @@ export type KBArticleEventType =
   | 'review_rejected'
   | 'review_reopened'
   | 'verified'
+  | 'flagged_for_review'
+  | 'auto_flagged_for_review'
+  | 'review_flag_cleared'
+  | 'superseded'
+  | 'restored'
 
 export type KBArticleEventOrigin = 'manual' | 'ticket_promotion' | 'review_queue' | 'import' | 'sync'
 
@@ -323,6 +411,8 @@ export interface NotionConnection {
   kb_source_id: number | null
   kb_last_synced: string | null
   kb_chunk_count: number
+  /** Days between automatic re-syncs (5, 10 or 30); null when automatic sync is off. */
+  kb_sync_interval_days: number | null
   created_at: string
   updated_at: string
 }
@@ -340,10 +430,16 @@ export interface FeedbackSummary {
   staffVote: FeedbackVote | null
 }
 
+export interface ChannelActivityCount {
+  platform: SourcePlatform
+  count: number
+}
+
 export interface TicketFilters {
   status?: TicketStatus
   priority?: Priority
   category?: TicketCategory
+  platform?: SourcePlatform
   /** Tickets with an AI assessment marked as auto-deflected. */
   autoDeflected?: boolean
   /** Open tickets whose AI assessment requires human review. */
@@ -352,10 +448,12 @@ export interface TicketFilters {
   pendingDraft?: boolean
   /** Tickets with a breached response or resolution SLA, excluding duplicates. */
   slaBreached?: boolean
+  /** Open or in-progress tickets past their response or resolve target. */
+  pastTarget?: boolean
   /** Tickets with customer replies the team hasn't opened yet. */
   newActivity?: boolean
-  /** Order by creation date (default) or by the most recent activity. */
-  sort?: 'created' | 'activity'
+  /** Order by creation date newest-first (default), oldest-first, or by most recent activity. */
+  sort?: 'created' | 'oldest' | 'activity'
 }
 
 export interface CreateTicketInput {

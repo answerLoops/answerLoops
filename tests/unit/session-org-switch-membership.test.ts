@@ -131,9 +131,10 @@ describe('the real consumer of this path keeps working', () => {
 
   it('adds the membership before requesting the org switch', () => {
     const s = inviteSrc()
-    const addMemberAt = s.indexOf('addMember(userId, invite.org_id')
+    // joinOrgFromInvitation writes the membership and commits before returning.
+    const addMemberAt = s.indexOf('await joinOrgFromInvitation(')
     const updateAt = s.indexOf('unstable_update({ orgId')
-    expect(addMemberAt, 'addMember call not found — has it been renamed?').toBeGreaterThan(-1)
+    expect(addMemberAt, 'joinOrgFromInvitation call not found — has it been renamed?').toBeGreaterThan(-1)
     expect(updateAt, 'unstable_update call not found — has it been renamed?').toBeGreaterThan(-1)
     expect(
       addMemberAt,

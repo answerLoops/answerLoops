@@ -7,7 +7,7 @@ import path from 'node:path'
  * the proxy matcher must keep it session-free (so it can be cached at the
  * edge) without loosening its siblings, the route must stay free of auth and
  * cookies, the embed script must keep pointing at the right URLs, and the
- * docs must state the same limits the route enforces.
+ * docs must state the same workspace limits the instance defaults to.
  */
 
 const root = process.cwd()
@@ -148,25 +148,19 @@ describe('public/widget.js wiring', () => {
   })
 })
 
-describe('chat-widget docs match the route limits', () => {
-  const docs = read('content/docs/product/chat-widget.mdx')
-  const route = read('app/api/widget/config/route.ts')
-  const constant = (name: string) => {
-    const m = route.match(new RegExp(`const ${name} = ([\\d_]+)`))
-    if (!m) throw new Error(`Could not find ${name} in the route`)
-    return Number(m[1].replace(/_/g, ''))
-  }
+describe('AI Chat docs match the configured limits', () => {
+  const docs = read('content/docs/product/ai-chat.mdx')
   const fmt = (n: number) => n.toLocaleString('en-US')
 
-  it('states the per-address and per-widget limits the route enforces', () => {
-    const line = docs.split('\n').find((l) => /display-settings lookup/i.test(l))
-    expect(line, 'docs must describe the display-settings lookup limits').toBeDefined()
-    expect(line).toContain(`**${fmt(constant('IP_MAX'))}/minute per visitor address**`)
-    expect(line).toContain(`**${fmt(constant('ID_MAX'))}/minute per widget**`)
+  it('states the workspace answer caps the instance defaults to', async () => {
+    const { DEFAULT_WIDGET_USAGE_LIMITS } = await import('@/lib/widget/usage-limits')
+    expect(docs).toContain(`**${fmt(DEFAULT_WIDGET_USAGE_LIMITS.perWorkspacePerHour)} answers an hour**`)
+    expect(docs).toContain(`**${fmt(DEFAULT_WIDGET_USAGE_LIMITS.perWorkspacePerDay)} answers a day**`)
   })
 
-  it('route windows are one minute, matching the per-minute wording in the docs', () => {
-    expect(constant('IP_WINDOW_MS')).toBe(60_000)
-    expect(constant('ID_WINDOW_MS')).toBe(60_000)
+  it('states the per-message length cap the chat route enforces', () => {
+    const m = read('app/api/widget/chat/route.ts').match(/const MAX_MESSAGE_CHARS = ([\d_]+)/)
+    expect(m, 'chat route must define MAX_MESSAGE_CHARS').not.toBeNull()
+    expect(docs).toContain(`**${fmt(Number(m![1].replace(/_/g, '')))} characters**`)
   })
 })

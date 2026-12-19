@@ -51,6 +51,14 @@ describe('next.config: content security policy on ordinary routes', () => {
     expect(csp.get('frame-src')).not.toMatch(/\*(?!\.js\.stripe\.com)|https:(?!\/\/)|\bdata:/)
   })
 
+  it('allows video only from this origin and the marketing media host', async () => {
+    // Marketing videos are served from the media host rather than public/.
+    // Without this directive media falls back to default-src 'self' and the
+    // browser refuses to load the video.
+    const csp = directives((await cspFor(catchAll))!)
+    expect(csp.get('media-src')).toBe("'self' https://media.answerloops.com")
+  })
+
   it('forbids plugins and base-tag injection', async () => {
     const csp = directives((await cspFor(catchAll))!)
     expect(csp.get('object-src')).toBe("'none'")

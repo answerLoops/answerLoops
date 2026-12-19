@@ -34,9 +34,15 @@ export async function POST(request: Request) {
   }
   const { ticket_id, org_id } = parsed.data
 
-  // Atomic claim — if this returns null, either another process already
-  // claimed it or the original after() job actually finished in the tiny
-  // window since the sweep's discovery read. Either way, nothing to do.
+  // Atomic claim — if this returns null, another process already claimed
+  // it, the original after() job finished in the window since the sweep's
+  // discovery read, or the ticket's retries are used up (or it is not yet
+  // due for the next one). Either way, nothing to do. A successful claim
+  // counts the attempt, which is what bounds the retries.
+  //
+  // The rerun redrafts the answer but does not announce the ticket again:
+  // runBackgroundEnrichment sends the new-ticket notification, push and
+  // email only for the run that claims the announcement.
   //
   // The claim only matches a ticket owned by the named org, so a request
   // naming the wrong org claims nothing and every step below runs with the

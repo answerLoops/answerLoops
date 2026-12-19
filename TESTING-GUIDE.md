@@ -17,11 +17,10 @@ AUTH_SECRET=                # random 32+ char string
 ENCRYPTION_KEY=             # 64-char hex string
 ```
 
-At least one OAuth provider:
+At least one OAuth provider (Google or GitHub):
 ```
-AUTH_GITHUB_ID / AUTH_GITHUB_SECRET
-AUTH_DISCORD_ID / AUTH_DISCORD_SECRET
 AUTH_GOOGLE_ID / AUTH_GOOGLE_SECRET
+AUTH_GITHUB_ID / AUTH_GITHUB_SECRET
 ```
 
 Optional but needed for full validation:
@@ -163,7 +162,7 @@ OPENAI_API_KEY=             # or configure per-org in Settings → AI Model
 
 ## 10. Knowledge Gap Dashboard (T2-1)
 
-- [ ] Go to `/knowledge-gaps` (sidebar: alert circle icon)
+- [ ] Go to `/kb?tab=gaps` (Knowledge Base → Knowledge gaps tab; `/knowledge-gaps` redirects there)
 - [ ] 4 stat cards render: Total gaps, Needs human, Low confidence, Missing KB article
 - [ ] Gap ticket list shows tickets with reason badges (`Low AI confidence` / `Needs human` / `Missing KB article`)
 - [ ] Click `+ KB` on any gap row → navigates to `/kb?sourceTicket=[id]`

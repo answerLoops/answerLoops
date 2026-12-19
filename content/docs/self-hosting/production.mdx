@@ -1,19 +1,20 @@
 ---
 title: Production Deployment
-description: Deploy answerLoops to a production server.
+metaTitle: Deploy self-hosted answerLoops to production
+description: Run self-hosted answerLoops on your own domain with HTTPS. Set up the server, work through the production checklist, add a reverse proxy and check health.
 icon: Globe
 ---
 
-This page shows how to run answerLoops on a real domain with HTTPS. When you are done, your team signs in at your own address, the bot runs in the background, and a health check confirms the app can reach its database.
+A production answerLoops deployment is the app behind HTTPS on your own domain, the bot service running in the background, and a Postgres database with `pgvector`. When you finish this page, your team signs in at your own address and a health check confirms the app is up.
 
-It assumes you have already worked through the [self-host quickstart](/docs/quickstart-self-host) locally. Production is the same app with real secrets, a real domain, and a compose file that does not include a database.
+It assumes you have already worked through the [self-host quickstart](/docs/quickstart-self-host) locally. Production is the same app with real secrets, a real domain, and usually a database you manage outside the compose stack.
 
 ## How the pieces fit
 
 <Mermaid
   caption="A production deployment. Browsers and services that send webhooks reach the app through your reverse proxy. The bot has no public address: it talks to the app and the database, and connects out to chat platforms."
   chart={`flowchart LR
-  Users["Your team, widget visitors, and webhook senders"] --> Edge["Reverse proxy or platform edge, with HTTPS"]
+  Users["Your team, AI Chat visitors, and webhook senders"] --> Edge["Reverse proxy or platform edge, with HTTPS"]
   Edge --> App["app on port 3000"]
   Bot["bot, no public port"] -->|"BOT_TARGET_URL"| App
   App --> DB[("Postgres with pgvector")]
@@ -26,7 +27,7 @@ The **app** is the only service that needs to be reachable from the internet. Th
 ## What you need
 
 - A Linux server with Docker (for example Ubuntu 22.04 or newer), or a platform such as Railway.
-- A Postgres database with the `pgvector` extension. The production compose files do not start one, so use a managed Postgres or one you run yourself. See [Prerequisites](/docs/self-hosting/prerequisites).
+- A Postgres database with the `pgvector` extension. The production compose files do not start one on their own, so use a managed Postgres or one you run yourself. See [Prerequisites](/docs/self-hosting/prerequisites). If you ran the installer on the server without a `DATABASE_URL`, it bundled Postgres into the stack instead; that works, but scheduled backups are then yours to set up (see [Upgrading](/docs/self-hosting/upgrading#upgrade) for `pg_dump`).
 - A reverse proxy for HTTPS. Caddy gets certificates automatically; nginx works too. A platform like Railway provides HTTPS for you.
 
 ## Set up the server
@@ -74,7 +75,7 @@ The **app** is the only service that needs to be reachable from the internet. Th
   </Step>
 </Steps>
 
-Database migrations run automatically when the app starts, so there is no separate migration step.
+Database migrations run automatically when the app starts, so there is no separate migration step. Running more than one app instance is safe: only one applies migrations at a time while the others wait. See [How migrations are applied](/docs/self-hosting/upgrading#how-migrations-are-applied).
 
 ## Production checklist
 
@@ -83,11 +84,12 @@ Before going live, confirm these in your production `.env`:
 - [ ] `AUTH_URL` is your public address, for example `https://app.yourdomain.com`
 - [ ] `AUTH_SECRET` is a new random value of at least 32 characters (`openssl rand -hex 32`), not the one from development
 - [ ] `ENCRYPTION_KEY` is a new random value, not the one from development
-- [ ] `DATABASE_URL` points at your production database (plus `DIRECT_DATABASE_URL` if that connection goes through a pooler)
-- [ ] The Google redirect URI is `https://<your-domain>/api/auth/callback/google` (see [OAuth setup](/docs/self-hosting/oauth))
+- [ ] `DATABASE_URL` points at your production database (plus `DIRECT_DATABASE_URL` if that connection goes through a pooler). The app works through a pooler in transaction mode because it doesn't use prepared statements
+- [ ] Each configured sign-in method has the matching callback URL: `https://<your-domain>/api/auth/callback/google` for Google or `https://<your-domain>/api/auth/callback/github` for GitHub (see [OAuth setup](/docs/self-hosting/oauth))
 - [ ] `OPENAI_API_KEY` is set, or every workspace saves its own key in Settings
 - [ ] `BOT_SECRET` is set, and `BOT_TARGET_URL` points at the app as the bot sees it
 - [ ] `TRUST_PROXY_HOPS` matches the number of proxies in front of the app (the default `1` fits a single proxy)
+- [ ] Behind Cloudflare, either `TRUST_PROXY_HOPS` counts Cloudflare as a hop, or the app is reachable only through Cloudflare and `TRUST_CLOUDFLARE_IP_HEADER=true` is set
 
 All of these are described in [Environment variables](/docs/self-hosting/environment-variables).
 
@@ -128,8 +130,14 @@ All of these are described in [Environment variables](/docs/self-hosting/environ
 ## The bot must be running
 
 <Callout type="warn">
-  Keep the **bot** service running. It is the worker that picks up queued knowledge-base syncs (Notion, GitHub), retries stuck ingests, and re-indexes content after an embedding model change. Without it those jobs never start.
+  Keep the **bot** service running. It is the worker that picks up queued knowledge-base syncs (Notion, GitHub), retries AI drafts that didn't finish, polls Slack, sends the [daily email](/docs/product/daily-email), and re-indexes content after an embedding model change. Without it those jobs never start. It runs them whether or not Discord is connected: with no Discord token it logs that Discord is not configured and keeps working, and it connects to Discord once a connection is saved (see [Discord Bot](/docs/self-hosting/discord-bot#running-without-discord)).
 </Callout>
+
+Every five minutes the bot looks for tickets whose AI draft is still pending and asks the app to retry them through `POST /api/ingest/retry-stuck`. Each ticket is retried at most three times, waiting 5, 10, then 20 minutes after the previous try, and only within 24 hours of arriving. Each retry is claimed with a single conditional database update, so several bot replicas or overlapping sweeps never retry the same ticket twice at once. When the retries run out, the bot hands the ticket to a person (shown as [a failed draft](/docs/product/tickets#when-drafting-fails)) and notifies the workspace. A retry redrafts the answer only; the new-ticket notification and push are sent once per ticket.
+
+Every six hours the bot also permanently deletes workspaces whose 30-day deletion grace period has ended. In the same pass it removes accounts that an earlier version created at sign-in but that nobody ever confirmed: no recorded acceptance of the terms, more than 24 hours old, and nothing set up in their starter workspace. An account whose workspace has content or paid billing, or that belongs to anyone else's workspace, is left alone.
+
+The bot also checks knowledge-base sources hourly when **Auto-sync** is on. For a GitHub docs repository it compares the latest commit on the branch with the last synced and last checked commits and queues a sync whenever the head moves, or as a fallback once the saved day interval has passed. For a Notion workspace it queues a sync when the chosen interval has passed. This needs the bot running with `BOT_SECRET` set, like the other background jobs; without it, sources sync only on a push or **Sync now**.
 
 The bot reaches the app at `BOT_TARGET_URL` (default `http://localhost:3000`) and sends `BOT_SECRET` with its requests. Use the same `BOT_SECRET` value on both services. If the two are not on the same Docker network or host, set `BOT_TARGET_URL` to the app's address as the bot sees it. In the bundled compose files, the bot uses `http://app:3000`.
 
@@ -150,6 +158,8 @@ If you would rather not manage a server, reverse proxy, and certificates, deploy
 
 - **App:** starts with `pnpm start` (the Dockerfile default) and uses `/api/health` as its deploy health check.
 - **Bot:** starts with `pnpm bot:start`, the same image started as the bot. It has no web port, so it has no health check.
+
+Inside the image, `pnpm start` runs the Next.js standalone server (`node server.js`) and `pnpm bot:start` runs the bot from a single pre-built file (`node bot.cjs`). The image carries only what those two need at runtime: no source tree, no development dependencies and no build tools. The app listens on every interface at `PORT`, which defaults to `3000`, so a platform that sets its own `PORT` works without changes.
 
 Railway does not read this file when it deploys. Settings reach Railway only when you run `railway config apply` (Railway CLI 5.42.1 or newer, logged in and linked to your project), so preview any change with `railway config plan` first. Environment variables stay in Railway and are never written to the file. If a service still has a "Config file path" set in the Railway dashboard, clear it before you apply, because a service cannot be managed by both systems.
 

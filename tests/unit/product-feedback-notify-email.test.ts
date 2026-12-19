@@ -85,8 +85,8 @@ describe('sendProductFeedbackNotification', () => {
       sendProductFeedbackNotification({ body: 'Setup was really quick for us.', anonymous: false })
     ).resolves.toBeUndefined()
     expect(logger.error).toHaveBeenCalledWith(
-      'Feedback alert failed',
-      expect.objectContaining({ module: 'email', error: expect.any(Error) })
+      'feedback alert email failed',
+      expect.objectContaining({ module: 'email/system', error: expect.any(String) })
     )
   })
 
@@ -98,8 +98,8 @@ describe('sendProductFeedbackNotification', () => {
     ).resolves.toBeUndefined()
     expect(logger.error).toHaveBeenCalledTimes(1)
     expect(logger.error).toHaveBeenCalledWith(
-      'Feedback alert rejected by Resend',
-      expect.objectContaining({ module: 'email', resendError: 'validation_error', resendMessage: 'The domain is not verified' })
+      'feedback alert email was not accepted',
+      expect.objectContaining({ module: 'email/system', providerError: 'validation_error', providerMessage: 'The domain is not verified' })
     )
   })
 
@@ -122,7 +122,7 @@ describe('sendProductFeedbackNotification', () => {
     const { sendProductFeedbackNotification } = await subject()
     await sendProductFeedbackNotification({ body: 'Setup was really quick for us.', anonymous: false })
     expect(send).not.toHaveBeenCalled()
-    expect(logger.warn).toHaveBeenCalledWith('Feedback alert skipped: RESEND_API_KEY is not set', { module: 'email' })
+    expect(logger.warn).toHaveBeenCalledWith('feedback alert email skipped: RESEND_API_KEY is not set', { module: 'email/system' })
   })
 
   it('sends from RESEND_FROM when set', async () => {

@@ -48,7 +48,7 @@ describe('the chat route', () => {
   const route = read('app/api/widget/chat/route.ts')
 
   it('builds the instructions through buildWidgetInstructions, from the resolved workspace', () => {
-    expect(route).toContain("import { buildWidgetInstructions } from '@/lib/widget/instructions'")
+    expect(route).toMatch(/import \{ buildWidgetInstructions(, widgetContextBlock)?(, widgetContactBlock)? \} from '@\/lib\/widget\/instructions'/)
     expect(route).toMatch(/answerScope: org\.widget_answer_scope/)
     expect(route).toMatch(/guidance: org\.widget_guidance/)
   })
@@ -77,7 +77,7 @@ describe('the query layer', () => {
 
 describe('Settings', () => {
   it('shows the controls inside the widget section, fed by what was loaded', () => {
-    const page = read('app/(dashboard)/settings/page.tsx')
+    const page = read('components/settings/widget.tsx')
     expect(page).toContain("import { WidgetAnswersSettings } from '@/components/settings/widget-answers'")
     expect(page).toContain('<WidgetAnswersSettings')
     expect(page).toContain('if (result.answerScope) setAnswerScope(result.answerScope)')

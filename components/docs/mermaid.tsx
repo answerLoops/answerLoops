@@ -43,6 +43,7 @@ async function loadMermaid() {
 
 export function Mermaid({ chart, caption }: { chart: string; caption: string }) {
   const rawId = useId()
+  const captionId = `${rawId}-caption`
   const [svg, setSvg] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -65,21 +66,25 @@ export function Mermaid({ chart, caption }: { chart: string; caption: string }) 
 
   return (
     <figure className="not-prose my-8">
-      <div className="overflow-x-auto rounded-xl border border-fd-border bg-fd-card p-4">
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Safari needs a tab stop for keyboard scrolling. */}
+      <section tabIndex={0}
+        aria-labelledby={captionId}
+        className="overflow-x-auto rounded-xl border border-fd-border bg-fd-card p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring"
+      >
         {failed ? (
           <pre className="whitespace-pre-wrap text-xs text-fd-muted-foreground">{chart.trim()}</pre>
         ) : svg ? (
           <div
             role="img"
             aria-label={caption}
-            className="docs-mermaid flex justify-center [&>svg]:h-auto [&>svg]:max-w-full"
+            className="docs-mermaid [&>svg]:mx-auto [&>svg]:h-auto [&>svg]:max-w-full"
             dangerouslySetInnerHTML={{ __html: svg }}
           />
         ) : (
           <div className="min-h-32 animate-pulse rounded-lg bg-fd-muted" aria-hidden="true" />
         )}
-      </div>
-      <figcaption className="mt-2 text-center text-sm text-fd-muted-foreground">{caption}</figcaption>
+      </section>
+      <figcaption id={captionId} className="mt-2 text-center text-sm text-fd-muted-foreground">{caption}</figcaption>
     </figure>
   )
 }

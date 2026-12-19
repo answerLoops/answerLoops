@@ -1,10 +1,20 @@
 ---
 title: Simulation Mode
-description: Dry-run the AI pipeline against past tickets without writing to the database.
+metaTitle: Test AI models and thresholds on past tickets
+description: Replay up to 100 recent tickets through answerLoops with a chosen model and confidence threshold, and compare simulated deflections with what really happened.
 icon: FlaskConical
+faq:
+  - question: Does a simulation send messages to customers or change tickets?
+    answer: No. A simulation creates, changes, and sends nothing. No tickets are touched and no messages go to customers.
+  - question: How many tickets can one simulation replay?
+    answer: From 1 to 100 of your most recent tickets, whatever their status. The default is 20.
+  - question: Does running a simulation use my included AI usage?
+    answer: On a hosted plan using included AI usage, yes. The run counts toward your included AI usage for answers, and the model picker is locked to the included model. With your own AI provider, you pick from that provider's models and your provider bills the usage.
+  - question: Which plans include Simulation Mode?
+    answer: Pro and above. Self-hosted deployments have every feature unlocked.
 ---
 
-Simulation mode lets you test how an AI setup would have performed on real past tickets before you change anything in production. It replays your recent tickets through the answering pipeline with a model and confidence threshold you choose, then compares what the AI would have done with what actually happened. Nothing is created, changed, or sent: no tickets are touched, and no messages go to customers. Open **Simulation** from the **Monitor** group in the sidebar.
+Simulation mode in answerLoops tests how an AI model and confidence threshold would have performed on your real past tickets, before you change anything in production. It replays your recent tickets through the answering pipeline with the settings you choose, then compares what the AI would have done with what actually happened. Nothing is created, changed, or sent: no tickets are touched, and no messages go to customers. Open **Knowledge Base** from the **Improve** group in the sidebar, then choose **Simulation**.
 
 <Callout type="info">
   Simulation needs the Pro plan or above. Self-hosted deployments have every feature unlocked.
@@ -25,7 +35,7 @@ Simulation mode lets you test how an AI setup would have performed on real past 
 
 <Steps>
   <Step>
-    Go to **Simulation** in the sidebar.
+    Open **Knowledge Base** in the sidebar, then choose **Simulation** in the row of links at the top of the page.
   </Step>
   <Step>
     Set **Tickets to replay**, choose a **Model**, and drag the **Deflect threshold** slider. The threshold moves in steps of 0.05.
@@ -51,7 +61,7 @@ For each of your most recent tickets, whatever its status, the simulation:
 A ticket **would be deflected** when the confidence meets your threshold and the answer fully addresses the question. In the real pipeline, a ticket counts as **Actual** deflected when the AI's reply was posted automatically. If the AI becomes unavailable partway through, for example because included usage runs out, the run stops, shows the tickets it finished, and explains why.
 
 <Callout>
-  A simulation is an approximation of live behavior: it uses a standard prompt and the three closest articles, so real answers can differ. Treat its numbers as a guide for comparing models and thresholds against each other.
+  A simulation is an approximation of live behavior. It uses a standard prompt and the three closest articles, so real answers can differ. Treat its numbers as a guide for comparing models and thresholds against each other.
 </Callout>
 
 ## Read the results
@@ -84,7 +94,7 @@ The **Per-ticket results** table has one row per ticket:
 
 A ticket that fails during the run is shown with an error answer and zero confidence, and it counts as not deflected.
 
-## What to use it for
+## When should you run a simulation?
 
 - Test a new model before switching in production.
 - See the impact of raising or lowering the confidence threshold.
@@ -94,7 +104,7 @@ A ticket that fails during the run is shown with an error answer and zero confid
 ## Where to go next
 
 <Cards>
-  <Card icon="Bot" title="AI configuration" href="/docs/product/ai-config">Choose the model and thresholds your workspace uses live.</Card>
-  <Card icon="MessageSquareReply" title="AI deflection" href="/docs/product/ai-deflection">How the AI decides whether to answer a question itself.</Card>
+  <Card icon="Bot" title="AI Model" href="/docs/product/ai-config">Choose the model and thresholds your workspace uses live.</Card>
+  <Card icon="MessageSquareReply" title="Automatic replies" href="/docs/product/ai-deflection">How the AI decides whether to answer a question itself.</Card>
   <Card icon="SearchX" title="Knowledge gaps" href="/docs/product/knowledge-gaps">Find the questions worth fixing first.</Card>
 </Cards>

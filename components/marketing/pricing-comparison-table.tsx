@@ -22,7 +22,7 @@ const IN_EVERY_PLAN = [
   'Discord, Slack, Discourse, Circle, GitHub, Telegram, Email, and Google Chat',
   'Unified ticket inbox and resolution tracking',
   'Answers from your docs with human approval by default',
-  'Website chat widget with lead capture',
+  'AI Chat with lead capture',
   'Knowledge base from files, URLs, GitHub, and Notion',
   'Bring your own AI provider',
   'MCP server and REST Agent API',
@@ -36,7 +36,7 @@ const GROUPS: Group[] = [
     title: 'Improve and scale your support',
     rows: [
       {
-        feature: 'White-label widget (remove branding)',
+        feature: 'White-label AI Chat (remove branding)',
         standard: false,
         pro: true,
         enterprise: true,

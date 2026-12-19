@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   ingestUrlAction: vi.fn(),
 }))
 
+vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn() }),
@@ -51,15 +52,23 @@ async function renderPage() {
 }
 
 async function uploadFile(name = 'guide.md') {
+  await userEvent.click(screen.getByRole('button', { name: 'Upload file' }))
   const input = document.querySelector('input[type="file"]') as HTMLInputElement
   const file = new File(['# Guide'], name, { type: 'text/markdown' })
   await userEvent.setup({ applyAccept: false }).upload(input, file)
 }
 
 async function importUrl() {
+  await userEvent.click(screen.getByRole('button', { name: 'Import URL' }))
   await userEvent.setup().type(screen.getByPlaceholderText('https://docs.example.com'), 'https://docs.example.com')
   fireEvent.submit(screen.getByRole('button', { name: 'Import' }).closest('form')!)
 }
+
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/(dashboard)/kb/page')
 
 beforeEach(() => {
   cleanup()

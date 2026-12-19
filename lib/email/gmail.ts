@@ -1,8 +1,16 @@
+import { encodeHeaderWords, sanitizeHeaderValue } from '@/lib/email/headers'
 import { OAuth2Client } from 'google-auth-library'
 import { MOCK_EXTERNALS } from '@/lib/mock-mode'
 import { logger } from '@/lib/logger'
 import type { EmailOauthConnection } from '@/lib/db/queries/email-oauth'
 import { updateOauthAccessToken } from '@/lib/db/queries/email-oauth'
+import {
+  isReauthError,
+  outcomeOfErrorStatus,
+  outcomeOfThrownSend,
+  type SendFailure,
+  type TokenFailure,
+} from '@/lib/email/send-outcome'
 
 const MOD = 'email/gmail'
 const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.send openid email'
@@ -77,13 +85,17 @@ export async function exchangeGmailCode(code: string): Promise<ExchangedGmailTok
 
 // Returns a usable access token, refreshing if the cached one is expired or
 // missing. Kept as a pure token operation — does NOT touch connection status
-// in the DB on failure; the caller decides what a reauth_required means for
-// the send path (see lib/email/reply.ts).
+// in the DB on failure; the caller decides what each failure means for the
+// send path (see lib/email/reply.ts). Only Google saying the grant is gone is
+// 'reauth_required'; a network error or an outage is temporary.
 export async function getValidGmailAccessToken(
   connection: EmailOauthConnection
-): Promise<string | { error: 'reauth_required' }> {
+): Promise<string | TokenFailure> {
   const oauth2Client = client()
-  if (!oauth2Client) return { error: 'reauth_required' }
+  if (!oauth2Client) {
+    logger.error('Gmail OAuth is not configured — cannot use the connected mailbox', { module: MOD, orgId: connection.org_id })
+    return { error: 'temporarily_unavailable' }
+  }
 
   const stillValid =
     connection.access_token &&
@@ -95,15 +107,24 @@ export async function getValidGmailAccessToken(
   try {
     oauth2Client.setCredentials({ refresh_token: connection.refresh_token })
     const { credentials } = await oauth2Client.refreshAccessToken()
-    if (!credentials.access_token) return { error: 'reauth_required' }
+    if (!credentials.access_token) return { error: 'temporarily_unavailable' }
 
     const expiresAt = new Date(credentials.expiry_date ?? Date.now() + 3600_000).toISOString()
-    await updateOauthAccessToken(connection.org_id, credentials.access_token, expiresAt)
+    const rotated = credentials.refresh_token && credentials.refresh_token !== connection.refresh_token ? credentials.refresh_token : null
+    await updateOauthAccessToken(connection.org_id, credentials.access_token, expiresAt, rotated)
 
     return credentials.access_token
   } catch (err) {
-    logger.warn('Gmail refresh token is no longer valid', { module: MOD, orgId: connection.org_id, error: err })
-    return { error: 'reauth_required' }
+    // google-auth-library raises the token endpoint's error code both as the
+    // response body's `error` and as the error message ("invalid_grant").
+    const e = err as { message?: unknown; response?: { data?: { error?: unknown } } } | null
+    const code = e?.response?.data?.error ?? e?.message
+    if (isReauthError(code)) {
+      logger.warn('Gmail refresh token is no longer valid', { module: MOD, orgId: connection.org_id, error: code })
+      return { error: 'reauth_required' }
+    }
+    logger.warn('Gmail token refresh failed for now — will try again on the next send', { module: MOD, orgId: connection.org_id, error: err })
+    return { error: 'temporarily_unavailable' }
   }
 }
 
@@ -119,28 +140,39 @@ export async function revokeGmailToken(refreshToken: string): Promise<void> {
   }
 }
 
-function encodeMimeMessage(params: {
+/**
+ * The raw message the Gmail API sends. Every header value is one line (and
+ * non-ASCII text is encoded), and the body is base64 so long or non-ASCII
+ * lines arrive intact.
+ */
+export function encodeMimeMessage(params: {
   to: string
   from: string
   subject: string
   text: string
   headers: Record<string, string>
 }): string {
+  const extra = Object.entries(params.headers)
+    .filter(([k]) => /^[A-Za-z][A-Za-z0-9-]*$/.test(k))
+    .map(([k, v]) => `${k}: ${sanitizeHeaderValue(v)}`)
   const headerLines = [
-    `From: ${params.from}`,
-    `To: ${params.to}`,
-    `Subject: ${params.subject}`,
+    `From: ${sanitizeHeaderValue(params.from)}`,
+    `To: ${sanitizeHeaderValue(params.to)}`,
+    `Subject: ${encodeHeaderWords(params.subject)}`,
+    'MIME-Version: 1.0',
     'Content-Type: text/plain; charset="UTF-8"',
-    ...Object.entries(params.headers).map(([k, v]) => `${k}: ${v}`),
+    'Content-Transfer-Encoding: base64',
+    ...extra,
   ]
-  const raw = `${headerLines.join('\r\n')}\r\n\r\n${params.text}`
+  const body = (Buffer.from(params.text.replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').match(/.{1,76}/g) ?? []).join('\r\n')
+  const raw = `${headerLines.join('\r\n')}\r\n\r\n${body}`
   return Buffer.from(raw).toString('base64url')
 }
 
 export async function sendGmail(
   accessToken: string,
   params: { to: string; from: string; subject: string; text: string; headers: Record<string, string> }
-): Promise<{ success: true } | { error: string }> {
+): Promise<{ success: true } | SendFailure> {
   try {
     const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
       method: 'POST',
@@ -154,11 +186,11 @@ export async function sendGmail(
     if (!res.ok) {
       const body = await res.text()
       logger.error('Gmail send failed', { module: MOD, status: res.status, body })
-      return { error: `Gmail API returned ${res.status}` }
+      return { error: `Gmail API returned ${res.status}`, outcome: outcomeOfErrorStatus(res.status) }
     }
     return { success: true }
   } catch (err) {
     logger.error('Gmail send threw', { module: MOD, error: err })
-    return { error: 'Gmail send failed' }
+    return { error: 'Gmail send failed', outcome: outcomeOfThrownSend(err) }
   }
 }

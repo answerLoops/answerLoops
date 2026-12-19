@@ -1,11 +1,15 @@
 ---
-title: Using Notion as your support knowledge base
+title: "Notion knowledge base for AI support answers"
 subtitle: The docs you already wrote, connected to the channels where people actually ask
-description: How answerLoops syncs Notion pages and databases into its knowledge base, and why the sharing-based scope model keeps drafts out of customer answers until you publish them.
-overview: answerLoops connects to a Notion workspace and imports every page and database that's been explicitly shared with the connection, splitting and embedding the content into the same knowledge base every other source feeds. Notion content stays unpublished — searchable on the dashboard but held back from the widget and customer answers — until you click Publish to widget.
+description: "Use Notion as your support knowledge base. answerLoops syncs the pages and databases you share, and keeps them out of customer answers until you publish."
+overview: "To use Notion as a support knowledge base, connect answerLoops with a read-only Notion connection and share the pages you want synced. Every shared page and database is split and embedded into the same knowledge base as your other sources. Notion content stays unpublished, searchable on the dashboard but kept out of customer answers, until you choose to publish it."
 author: Nathan Tarbert
 datePublished: "2026-09-17"
+dateModified: "2026-12-17"
 category: Integrations
+docs:
+  - /docs/integrations/notion
+  - /docs/product/knowledge-base
 coverImage: /blog/notion-knowledge-base-sync/opengraph-image
 coverImageAlt: A shared Notion guide passes through a published step to become a helpful support answer.
 tags:
@@ -30,7 +34,8 @@ Nobody notices until a customer hits the gap.
 In answerLoops, Notion is a knowledge base source, not a chat
 channel — it doesn't produce tickets, it feeds the content the AI
 drafts answers from, alongside URL crawls, file uploads, and a
-GitHub repo sync.
+GitHub repo sync. (For how those sources fit together, see
+[how to turn support answers into a searchable knowledge base](/blog/turn-support-answers-into-reusable-knowledge).)
 
 Setup has two separate steps, and both matter:
 
@@ -81,7 +86,7 @@ ready for a customer to read.
 After a sync, Notion content shows up as searchable from the
 dashboard — your team can already query it — but it isn't served to
 the widget or used in customer-facing answers until someone clicks
-**Publish to widget** on the Notion panel. Review what imported, fix
+**Publish to AI Chat** on the Notion panel. Review what imported, fix
 what's wrong, then flip it on. That choice is preserved across
 future re-syncs, so publishing isn't something you redo every time
 someone edits a page.
@@ -97,4 +102,4 @@ chance to catch what changed; every unpublished-until-reviewed
 import is a chance to catch what shouldn't have been there in the
 first place.
 
-[See the Knowledge Base](/docs/product/knowledge-base)
+[See the Notion integration setup](/docs/integrations/notion) · [See the Knowledge Base](/docs/product/knowledge-base)

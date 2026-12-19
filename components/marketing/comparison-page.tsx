@@ -64,7 +64,11 @@ export function ComparisonPage({
         description={intro}
         path={`/vs/${slug}`}
         breadcrumbs={[{ name: 'Comparisons', path: '/alternatives' }]}
-        faq={faq}
+        faq={[
+          { question: `When should I choose answerLoops over ${competitor}?`, answer: bestFor.us },
+          { question: `When should I choose ${competitor} over answerLoops?`, answer: bestFor.them },
+          ...faq,
+        ]}
       />
       <PageHero
         eyebrow="Product comparison"

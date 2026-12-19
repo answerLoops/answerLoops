@@ -3,7 +3,7 @@ import { getDb } from '../drizzle'
 import { subscriptions, webhookEvents } from '../schema'
 import { isAppManagedTrial, trialHasEnded } from '@/lib/billing/trial'
 
-interface Subscription {
+export interface Subscription {
   id: number
   orgId: number
   planId: string
@@ -16,6 +16,8 @@ interface Subscription {
   cancelAtPeriodEnd: boolean
   trialEndsAt: string | null
   lastEventCreated: number | null
+  paidStartedAt: string | null
+  hasPaymentMethod: boolean
   createdAt: string
   updatedAt: string
 }
@@ -48,6 +50,8 @@ function toSub(row: typeof subscriptions.$inferSelect): Subscription {
     cancelAtPeriodEnd: row.cancelAtPeriodEnd === 1,
     trialEndsAt: row.trialEndsAt ?? null,
     lastEventCreated: row.lastEventCreated ?? null,
+    paidStartedAt: row.paidStartedAt ? row.paidStartedAt.toISOString() : null,
+    hasPaymentMethod: row.hasPaymentMethod,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -71,6 +75,27 @@ export async function getSubscriptionByStripeId(stripeSubId: string): Promise<Su
   return row ? toSub(row) : null
 }
 
+export async function getSubscriptionByCustomerId(stripeCustomerId: string): Promise<Subscription | null> {
+  const [row] = await getDb()
+    .select()
+    .from(subscriptions)
+    .where(eq(subscriptions.stripeCustomerId, stripeCustomerId))
+    .limit(1)
+  return row ? toSub(row) : null
+}
+
+/**
+ * Records whether the org's Stripe subscription has a card to charge. The
+ * webhook reads it fresh from Stripe each time, so there is no event ordering
+ * to guard here.
+ */
+export async function setHasPaymentMethod(orgId: number, hasPaymentMethod: boolean): Promise<void> {
+  await getDb()
+    .update(subscriptions)
+    .set({ hasPaymentMethod, updatedAt: new Date().toISOString() })
+    .where(eq(subscriptions.orgId, orgId))
+}
+
 export async function upsertSubscription(input: {
   orgId: number
   planId: string
@@ -83,6 +108,8 @@ export async function upsertSubscription(input: {
   cancelAtPeriodEnd?: boolean
   trialEndsAt?: string | null
   lastEventCreated?: number | null
+  paidStartedAt?: string | null
+  hasPaymentMethod?: boolean
 }): Promise<void> {
   const now = new Date().toISOString()
   await getDb()
@@ -99,6 +126,8 @@ export async function upsertSubscription(input: {
       cancelAtPeriodEnd: input.cancelAtPeriodEnd ? 1 : 0,
       trialEndsAt: input.trialEndsAt ?? null,
       lastEventCreated: input.lastEventCreated ?? null,
+      paidStartedAt: input.paidStartedAt ? new Date(input.paidStartedAt) : null,
+      hasPaymentMethod: input.hasPaymentMethod ?? false,
       updatedAt: now,
     })
     .onConflictDoUpdate({
@@ -114,6 +143,10 @@ export async function upsertSubscription(input: {
         ...(input.cancelAtPeriodEnd !== undefined ? { cancelAtPeriodEnd: input.cancelAtPeriodEnd ? 1 : 0 } : {}),
         ...(input.trialEndsAt !== undefined ? { trialEndsAt: input.trialEndsAt } : {}),
         ...(input.lastEventCreated !== undefined ? { lastEventCreated: input.lastEventCreated } : {}),
+        ...(input.paidStartedAt !== undefined
+          ? { paidStartedAt: input.paidStartedAt ? new Date(input.paidStartedAt) : null }
+          : {}),
+        ...(input.hasPaymentMethod !== undefined ? { hasPaymentMethod: input.hasPaymentMethod } : {}),
         updatedAt: now,
       },
     })
@@ -140,6 +173,8 @@ export async function upsertSubscriptionAndClaimWelcome(input: {
   cancelAtPeriodEnd?: boolean
   trialEndsAt?: string | null
   lastEventCreated?: number | null
+  paidStartedAt?: string | null
+  hasPaymentMethod?: boolean
 }): Promise<boolean> {
   const now = new Date().toISOString()
   return getDb().transaction(async (tx) => {
@@ -165,6 +200,8 @@ export async function upsertSubscriptionAndClaimWelcome(input: {
         cancelAtPeriodEnd: input.cancelAtPeriodEnd ? 1 : 0,
         trialEndsAt: input.trialEndsAt ?? null,
         lastEventCreated: input.lastEventCreated ?? null,
+        paidStartedAt: input.paidStartedAt ? new Date(input.paidStartedAt) : null,
+        hasPaymentMethod: input.hasPaymentMethod ?? false,
         updatedAt: now,
       })
       .onConflictDoUpdate({
@@ -180,6 +217,10 @@ export async function upsertSubscriptionAndClaimWelcome(input: {
           ...(input.cancelAtPeriodEnd !== undefined ? { cancelAtPeriodEnd: input.cancelAtPeriodEnd ? 1 : 0 } : {}),
           ...(input.trialEndsAt !== undefined ? { trialEndsAt: input.trialEndsAt } : {}),
           ...(input.lastEventCreated !== undefined ? { lastEventCreated: input.lastEventCreated } : {}),
+          ...(input.paidStartedAt !== undefined
+            ? { paidStartedAt: input.paidStartedAt ? new Date(input.paidStartedAt) : null }
+            : {}),
+          ...(input.hasPaymentMethod !== undefined ? { hasPaymentMethod: input.hasPaymentMethod } : {}),
           updatedAt: now,
         },
       })

@@ -45,6 +45,11 @@
   var baseUrl = encodedAddress(webAddress(script.getAttribute('data-base-url') ||
     (script.src ? script.src.replace('/widget.js', '') : window.location.origin)));
   if (!baseUrl) return;
+  // The chat's origin, for checking where a message from the chat frame came from.
+  var chatOrigin = null;
+  try {
+    chatOrigin = new URL(baseUrl).origin;
+  } catch (e) {}
 
   var BUBBLE_SIZE = 56;
   // Window sizes a business can pick (small is today's size and the default).
@@ -58,9 +63,17 @@
   // How long the page waits for the settings lookup before showing the widget
   // as it looked before the lookup existed.
   var CONFIG_TIMEOUT_MS = 2000;
+  // At this browser width and below (phones), the open chat fills the whole
+  // screen instead of floating above the bubble.
+  var FULL_SCREEN_QUERY = '(max-width: 480px)';
   var TOKEN_PATTERN = /^[0-9a-f]{48}$/;
   var PANEL_W = SIZES.small[0];
   var PANEL_H = SIZES.small[1];
+  // Which bottom corner the bubble and window sit in. Only these two names are
+  // ever used, because the value ends up inside a stylesheet. The server
+  // decides which one a business gets; anything else stays on the right.
+  var SIDES = { right: 'right', left: 'left' };
+  var SIDE = SIDES.right;
   var bubbleColor = DEFAULT_COLOR;
   var iconColor = DEFAULT_ICON_COLOR;
   // The workspace's own logo, when it has one: the lookup gives a version number
@@ -83,6 +96,8 @@
   var FRAME_MAX_AGE_MS = 4 * 60 * 1000;
   var iframe = null;
   var frameLoadedAt = 0;
+  // True once the frame's current page has finished loading.
+  var frameReady = false;
 
   // Rebuilds a color that already passed the #rrggbb check from its three
   // numeric channels, so what reaches the page is made only of digits and
@@ -122,15 +137,29 @@
   function createStyles() {
     var style = document.createElement('style');
     style.textContent = [
-      '#cp-widget-bubble{position:fixed;bottom:24px;right:24px;z-index:2147483646;width:' + BUBBLE_SIZE + 'px;height:' + BUBBLE_SIZE + 'px;border-radius:50%;background:' + bubbleColor + ';box-shadow:0 4px 16px ' + rgba(bubbleColor, .4) + ';border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .15s,box-shadow .15s;}',
+      '#cp-widget-bubble{position:fixed;bottom:24px;' + SIDE + ':24px;z-index:2147483646;width:' + BUBBLE_SIZE + 'px;height:' + BUBBLE_SIZE + 'px;border-radius:50%;background:' + bubbleColor + ';box-shadow:0 4px 16px ' + rgba(bubbleColor, .4) + ';border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .15s,box-shadow .15s;}',
       '#cp-widget-bubble:hover{transform:scale(1.08);box-shadow:0 6px 20px ' + rgba(bubbleColor, .5) + ';}',
       // A two-tone ring (white inside, dark outside) so keyboard focus is visible
       // on any brand color and on any page background.
       '#cp-widget-bubble:focus-visible{outline:none;box-shadow:0 0 0 3px #ffffff,0 0 0 6px #111827;}',
       '#cp-widget-bubble .cp-logo{width:44px;height:44px;border-radius:50%;background:#ffffff;object-fit:cover;display:block;}',
-      '#cp-widget-panel{position:fixed;bottom:' + (BUBBLE_SIZE + 32) + 'px;right:24px;z-index:2147483645;width:' + PANEL_W + 'px;height:' + PANEL_H + 'px;background:#ffffff;max-width:calc(100vw - 48px);max-height:calc(100vh - ' + (BUBBLE_SIZE + 56) + 'px);border-radius:16px;box-shadow:0 8px 40px rgba(0,0,0,.18);border:1px solid #e5e7eb;overflow:hidden;transform-origin:bottom right;transition:transform .2s cubic-bezier(.34,1.56,.64,1),opacity .15s;transform:scale(.85);opacity:0;pointer-events:none;}',
-      '#cp-widget-panel.cp-open{transform:scale(1);opacity:1;pointer-events:all;}',
+      '#cp-widget-panel{position:fixed;bottom:' + (BUBBLE_SIZE + 32) + 'px;' + SIDE + ':24px;z-index:2147483645;width:' + PANEL_W + 'px;height:' + PANEL_H + 'px;background:#ffffff;max-width:calc(100vw - 48px);max-height:calc(100vh - ' + (BUBBLE_SIZE + 56) + 'px);border-radius:16px;box-shadow:0 8px 40px rgba(0,0,0,.18);border:1px solid #e5e7eb;overflow:hidden;transform-origin:bottom ' + SIDE + ';transition:transform .2s cubic-bezier(.34,1.56,.64,1),opacity .15s,visibility 0s linear .2s;transform:scale(.85);opacity:0;pointer-events:none;visibility:hidden;}',
+      // Open: visible straight away (no delay), then scales and fades in. Closed:
+      // fades out, then becomes hidden, so neither Tab nor a screen reader can
+      // reach the chat while it is closed.
+      '#cp-widget-panel.cp-open{transform:scale(1);opacity:1;pointer-events:all;visibility:visible;transition-delay:0s;}',
+      // Reduced motion: no scaling, no fade, no growing bubble.
+      '@media (prefers-reduced-motion:reduce){#cp-widget-panel,#cp-widget-panel.cp-open{transition:none;transform:none;}#cp-widget-bubble,#cp-widget-bubble:hover{transition:none;transform:none;}}',
       '#cp-widget-panel iframe{width:100%;height:100%;border:none;display:block;}',
+      // Phones: the open chat fills the screen. 100dvh follows the browser's
+      // address bar as it shows and hides, so the question box is never pushed
+      // below the bottom edge (100% is the fallback for older browsers). While
+      // it is open, the bubble (now the close button) moves to the top corner
+      // over the chat's header, so the visitor can always close the chat from
+      // this page, whatever the frame is showing: still loading, offline, or
+      // refused on this site. The chat page keeps that corner free. It is the
+      // top right corner whichever side the bubble sits on when closed.
+      '@media ' + FULL_SCREEN_QUERY + '{#cp-widget-panel{top:0;right:0;bottom:0;left:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;border-radius:0;border:none;box-shadow:none;transform-origin:bottom center;}#cp-widget-bubble[aria-expanded="true"]{top:8px;right:8px;bottom:auto;left:auto;width:44px;height:44px;box-shadow:0 2px 8px rgba(0,0,0,.2);}}',
     ].join('');
     document.head.appendChild(style);
   }
@@ -158,6 +187,8 @@
     bubble = document.createElement('button');
     bubble.id = 'cp-widget-bubble';
     bubble.setAttribute('aria-label', 'Open support chat');
+    bubble.setAttribute('aria-expanded', 'false');
+    bubble.setAttribute('aria-controls', 'cp-widget-panel');
     showClosedBubble();
     bubble.addEventListener('click', togglePanel);
     document.body.appendChild(bubble);
@@ -168,7 +199,43 @@
     panel.id = 'cp-widget-panel';
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', 'Support chat');
+    setPanelHidden(true);
     document.body.appendChild(panel);
+  }
+
+  // A closed panel is taken out of the page for keyboard and assistive tech.
+  function setPanelHidden(hidden) {
+    if (hidden) {
+      panel.setAttribute('inert', '');
+      panel.setAttribute('aria-hidden', 'true');
+    } else {
+      panel.removeAttribute('inert');
+      panel.removeAttribute('aria-hidden');
+    }
+  }
+
+  // Closes the open panel and puts keyboard focus back on the bubble, for Esc
+  // pressed on this page or inside the chat.
+  function closePanel() {
+    if (!isOpen) return;
+    togglePanel();
+    try {
+      bubble.focus();
+    } catch (e) {}
+  }
+
+  function onKeydown(e) {
+    if (isOpen && (e.key === 'Escape' || e.key === 'Esc')) closePanel();
+  }
+
+  // The chat asks to close when Esc is pressed inside it (key presses there do
+  // not reach this page). Only its own frame, from the chat's own origin, is
+  // listened to, and the message carries nothing but its type.
+  function onMessage(e) {
+    if (!iframe || e.source !== iframe.contentWindow) return;
+    if (chatOrigin && e.origin !== chatOrigin) return;
+    var data = e.data;
+    if (data && typeof data === 'object' && data.type === 'answerloops:close-panel') closePanel();
   }
 
   // Creates the chat frame on first use and (re)loads it. The embedding origin
@@ -178,26 +245,91 @@
   // the widget, so it would defeat the allowed-domains check rather than
   // support it.
   function loadFrame() {
-    if (!iframe) {
+    var created = !iframe;
+    if (created) {
       iframe = document.createElement('iframe');
       iframe.title = 'Support chat';
       iframe.setAttribute('allow', 'clipboard-write');
-      panel.appendChild(iframe);
+      iframe.addEventListener('load', function () {
+        frameReady = true;
+        announceLayout();
+        announceOpen();
+      });
     }
+    frameReady = false;
     iframe.src = baseUrl + '/widget/' + panelToken;
     frameLoadedAt = Date.now();
+    // Added only once its address is set, so the browser never loads (and
+    // reports loaded) an empty page in it first.
+    if (created) panel.appendChild(iframe);
+  }
+
+  // Whether the open chat is filling the screen (a phone-width browser).
+  function isFullScreen() {
+    if (typeof window.matchMedia !== 'function') return null;
+    try {
+      return Boolean(window.matchMedia(FULL_SCREEN_QUERY).matches);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Tells the chat page whether it is filling the screen, so it leaves room in
+  // its header for the close button this page puts there. The chat cannot tell
+  // from its own width: a full-screen phone and the floating window on a
+  // computer are about the same width. The message holds only its type and
+  // that one yes or no, and is addressed to the chat's own origin.
+  function announceLayout() {
+    if (!iframe || !frameReady) return;
+    var fullScreen = isFullScreen();
+    if (fullScreen === null) return;
+    try {
+      if (iframe.contentWindow) iframe.contentWindow.postMessage({ type: 'answerloops:panel-layout', fullScreen: fullScreen }, baseUrl);
+    } catch (e) {}
+  }
+
+  // Keeps the chat page told when the browser crosses the phone width, for
+  // example when a tablet is turned or a window is resized.
+  function watchLayout() {
+    if (typeof window.matchMedia !== 'function') return;
+    try {
+      var query = window.matchMedia(FULL_SCREEN_QUERY);
+      if (typeof query.addEventListener === 'function') query.addEventListener('change', announceLayout);
+      else if (typeof query.addListener === 'function') query.addListener(announceLayout);
+    } catch (e) {}
+  }
+
+  // Moves keyboard focus into the open chat and tells the chat page it was
+  // opened, so it can put the cursor in the question box on devices with a
+  // mouse (it leaves touch screens alone). Sent each time the panel opens,
+  // because the chat page can stay loaded while the panel is closed. The
+  // message carries no data and is addressed to the chat's own origin.
+  function announceOpen() {
+    if (!isOpen || !iframe || !frameReady) return;
+    try {
+      if (typeof iframe.focus === 'function') iframe.focus();
+    } catch (e) {}
+    try {
+      if (iframe.contentWindow) iframe.contentWindow.postMessage({ type: 'answerloops:panel-opened' }, baseUrl);
+    } catch (e) {}
   }
 
   function togglePanel() {
     isOpen = !isOpen;
     if (isOpen) {
       if (!iframe || Date.now() - frameLoadedAt > FRAME_MAX_AGE_MS) loadFrame();
+      setPanelHidden(false);
       panel.classList.add('cp-open');
       bubble.setAttribute('aria-label', 'Close support chat');
+      bubble.setAttribute('aria-expanded', 'true');
       setBubbleIcon(20, CLOSE_ICON_PATH);
+      // A frame that is still loading announces itself from its load event.
+      announceOpen();
     } else {
       panel.classList.remove('cp-open');
+      setPanelHidden(true);
       bubble.setAttribute('aria-label', 'Open support chat');
+      bubble.setAttribute('aria-expanded', 'false');
       showClosedBubble();
     }
   }
@@ -209,6 +341,9 @@
     }
     var display = config.display;
     if (display && typeof display === 'object') {
+      if (typeof display.bubbleSide === 'string' && Object.prototype.hasOwnProperty.call(SIDES, display.bubbleSide)) {
+        SIDE = SIDES[display.bubbleSide];
+      }
       if (typeof display.windowSize === 'string' && Object.prototype.hasOwnProperty.call(SIZES, display.windowSize)) {
         PANEL_W = SIZES[display.windowSize][0];
         PANEL_H = SIZES[display.windowSize][1];
@@ -262,6 +397,9 @@
       createStyles();
       createBubble();
       createPanel();
+      if (typeof document.addEventListener === 'function') document.addEventListener('keydown', onKeydown);
+      if (typeof window.addEventListener === 'function') window.addEventListener('message', onMessage);
+      watchLayout();
     });
   }
 

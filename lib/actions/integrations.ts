@@ -1,5 +1,6 @@
 'use server'
 
+import { isReservedPlatformDomain } from '@/lib/email/platform-domains'
 import crypto from 'crypto'
 import { z } from 'zod'
 import { refresh } from 'next/cache'
@@ -10,7 +11,7 @@ import {
   getIntegration,
   issueGoogleChatPairingCode,
 } from '@/lib/db/queries/integrations'
-import { updateDiscordGuildChannels, removeDiscordGuild } from '@/lib/db/queries/discord-guilds'
+import { updateDiscordGuildChannels, removeDiscordGuild, deleteDiscordConnection } from '@/lib/db/queries/discord-guilds'
 import {
   getEmailDomain,
   upsertEmailDomain,
@@ -30,6 +31,7 @@ import { planRequiredFor } from '@/lib/billing/entitlements'
 import { orgHasFeature } from '@/lib/billing/entitlements-server'
 import { getDeploymentMode, type DeploymentMode } from '@/lib/billing/plans'
 import { logger } from '@/lib/logger'
+import { joinSlackChannels } from '@/lib/slack/join-channels'
 
 /** Settings is a client component and can't read server env vars directly. */
 export async function getCurrentDeploymentMode(): Promise<DeploymentMode> {
@@ -138,7 +140,7 @@ export async function deleteDiscordIntegrationAction(
   if (!access.ok) return { error: access.error }
   const orgId = access.orgId
 
-  await deleteIntegration(orgId, 'discord')
+  await deleteDiscordConnection(orgId)
   refresh()
   return null
 }
@@ -334,48 +336,6 @@ async function verifySlackWorkspace(botToken: string, teamId: string): Promise<{
   }
 }
 
-// Slack never auto-adds a bot to a channel just because a scope was granted
-// — a bot has to explicitly call conversations.join (requires the
-// channels:join scope). Without this, picking a channel here saved cleanly
-// but left the bot outside it every time: the poller's conversations.history
-// calls failed with not_in_channel, silently, server-side only, forever —
-// the exact "looks configured, does nothing" failure mode this project
-// explicitly doesn't want. Private channels can't be auto-joined by a bot
-// at all (a hard Slack platform limit, not something to work around) — those
-// still need a human /invite, so a failure there is reported, not retried.
-export async function joinSlackChannels(
-  botToken: string,
-  channelIds: string[]
-): Promise<{ failed: { channelId: string; error: string }[] }> {
-  const failed: { channelId: string; error: string }[] = []
-
-  await Promise.all(
-    channelIds.map(async (channelId) => {
-      try {
-        const res = await fetch('https://slack.com/api/conversations.join', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${botToken}`,
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          body: new URLSearchParams({ channel: channelId }),
-          signal: AbortSignal.timeout(10_000),
-        })
-        const data = await res.json() as { ok: boolean; error?: string }
-        if (!data.ok) {
-          logger.warn('Slack conversations.join failed', { module: 'actions/integrations', channelId, error: data.error })
-          failed.push({ channelId, error: data.error ?? 'unknown_error' })
-        }
-      } catch (err) {
-        logger.warn('Slack conversations.join request failed', { module: 'actions/integrations', channelId, error: err })
-        failed.push({ channelId, error: 'network_error' })
-      }
-    })
-  )
-
-  return { failed }
-}
-
 export async function saveSlackChannelsAction(
   _prevState: unknown,
   formData: FormData
@@ -431,7 +391,6 @@ const TelegramIntegrationSchema = z.object({
   chatIds: z.string().optional(),
   escalationUsername: z.string().optional(),
   confidenceThreshold: z.coerce.number().min(0).max(1).optional(),
-  autoDeflectEnabled: z.coerce.boolean().optional(),
 })
 
 export async function saveTelegramIntegrationAction(
@@ -445,7 +404,9 @@ export async function saveTelegramIntegrationAction(
   const parsed = TelegramIntegrationSchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) return { error: parsed.error.issues[0].message }
 
-  const { botToken, chatIds, escalationUsername, confidenceThreshold, autoDeflectEnabled } = parsed.data
+  const { botToken, chatIds, escalationUsername, confidenceThreshold } = parsed.data
+  // An unchecked switch submits nothing, so its absence means off.
+  const autoDeflectEnabled = formData.get('autoDeflectEnabled') === 'on'
   const chatIdList = (chatIds ?? '')
     .split(',')
     .map((s) => s.trim())
@@ -545,7 +506,6 @@ const DiscourseIntegrationSchema = z.object({
   categoryIds: z.string().optional(),
   escalationUser: z.string().optional(),
   confidenceThreshold: z.coerce.number().min(0).max(1).optional(),
-  autoDeflectEnabled: z.coerce.boolean().optional(),
 })
 
 export async function saveDiscourseIntegrationAction(
@@ -562,7 +522,9 @@ export async function saveDiscourseIntegrationAction(
   const parsed = DiscourseIntegrationSchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) return { error: parsed.error.issues[0].message }
 
-  const { siteUrl, apiKey, botUsername, categoryIds, escalationUser, confidenceThreshold, autoDeflectEnabled } = parsed.data
+  const { siteUrl, apiKey, botUsername, categoryIds, escalationUser, confidenceThreshold } = parsed.data
+  // An unchecked switch submits nothing, so its absence means off.
+  const autoDeflectEnabled = formData.get('autoDeflectEnabled') === 'on'
   const categoryList = (categoryIds ?? '')
     .split(',')
     .map((s) => s.trim())
@@ -629,7 +591,19 @@ const CircleIntegrationSchema = z.object({
   communityUrl: z.string().optional(),
   apiToken: z.string().optional(),
   spaceIds: z.string().optional(),
-  escalationUser: z.string().optional(),
+  postAsEmail: z
+    .string()
+    .trim()
+    .refine((value) => value === '' || z.email().safeParse(value).success, {
+      message: 'Post replies as must be a member’s email address, or blank to post as the admin.',
+    })
+    .optional(),
+  teamMemberIds: z
+    .string()
+    .refine((value) => value.split(',').map((s) => s.trim()).filter(Boolean).every((id) => /^\d+$/.test(id)), {
+      message: 'Team member Circle IDs must be numeric member IDs, separated by commas.',
+    })
+    .optional(),
   confidenceThreshold: z.coerce.number().min(0).max(1).optional(),
 })
 
@@ -647,11 +621,19 @@ export async function saveCircleIntegrationAction(
   const parsed = CircleIntegrationSchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) return { error: parsed.error.issues[0].message }
 
-  const { communityUrl, apiToken, spaceIds, escalationUser, confidenceThreshold } = parsed.data
+  const { communityUrl, apiToken, spaceIds, postAsEmail, teamMemberIds, confidenceThreshold } = parsed.data
   const spaceList = (spaceIds ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
+  const teamMemberList = (teamMemberIds ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  // An unchecked switch submits nothing, so absence means off.
+  const autoDeflectEnabled = formData.get('autoDeflectEnabled') === 'on'
+  // Blank posts replies as the Admin API token's admin.
+  const postAs = postAsEmail || null
 
   const existing = await getIntegration(orgId, 'circle')
 
@@ -675,9 +657,44 @@ export async function saveCircleIntegrationAction(
     botSecret,
     teamId: normalizedUrl,
     channelIds: spaceList,
-    escalationRoleId: escalationUser?.trim() || null,
+    // No escalation user is offered for Circle; saving null clears any value
+    // stored by an earlier version of the form.
+    escalationRoleId: null,
     confidenceThreshold: confidenceThreshold ?? null,
+    botUsername: postAs,
+    // The member id learned from earlier replies belongs to the previous
+    // "post replies as" member, so it is forgotten when that member changes.
+    ...((existing?.bot_username ?? null)?.toLowerCase() !== postAs?.toLowerCase() && { botUserId: null }),
+    teamMemberIds: teamMemberList,
+    autoDeflectEnabled,
   })
+
+  refresh()
+
+  const baseUrl = process.env.AUTH_URL ?? ''
+  return { webhookUrl: `${baseUrl}/api/circle/webhook`, webhookSecret: botSecret }
+}
+
+/**
+ * Replaces the Circle integration's inbound secret with a freshly generated
+ * one. The previous secret stops resolving to this org as soon as the row is
+ * written, so both Circle Workflows need the new header value.
+ */
+export async function rotateCircleSecretAction(): Promise<{ error?: string; webhookUrl?: string; webhookSecret?: string }> {
+  const access = await requireOrgAccess(['owner', 'admin'])
+  if (!access.ok) return { error: access.error }
+  const orgId = access.orgId
+
+  const gateError = await requireFeature(orgId, 'circle_integration')
+  if (gateError) return { error: gateError }
+
+  const existing = await getIntegration(orgId, 'circle')
+  if (!existing || !existing.team_id || existing.enabled !== 1) return { error: 'Circle is not connected. Connect it first.' }
+
+  const botSecret = generateBotSecret()
+  // Only the secret is passed, so the community URL, token, spaces and
+  // threshold are left as they are.
+  await upsertIntegration({ orgId, platform: 'circle', botSecret })
 
   refresh()
 
@@ -704,7 +721,6 @@ const EmailIntegrationSchema = z.object({
   allowedSenders: z.string().optional(),
   escalationEmail: z.string().optional(),
   confidenceThreshold: z.coerce.number().min(0).max(1).optional(),
-  autoDeflectEnabled: z.coerce.boolean().optional(),
 })
 
 export async function saveEmailIntegrationAction(
@@ -718,7 +734,9 @@ export async function saveEmailIntegrationAction(
   const parsed = EmailIntegrationSchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) return { error: parsed.error.issues[0].message }
 
-  const { allowedSenders, escalationEmail, confidenceThreshold, autoDeflectEnabled } = parsed.data
+  const { allowedSenders, escalationEmail, confidenceThreshold } = parsed.data
+  // An unchecked switch submits nothing, so its absence means off.
+  const autoDeflectEnabled = formData.get('autoDeflectEnabled') === 'on'
 
   const senderList = (allowedSenders ?? '')
     .split(',')
@@ -790,6 +808,9 @@ export async function startEmailDomainVerificationAction(
   }
 
   const domainName = parsed.data.domain.toLowerCase()
+  if (isReservedPlatformDomain(domainName)) {
+    return { error: 'This domain belongs to answerLoops. Use your own company domain.' }
+  }
   const result = await registerDomain(domainName)
   if ('error' in result) return { error: result.error }
 

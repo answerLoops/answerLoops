@@ -3,8 +3,9 @@ import { safeFetch } from '@/lib/http/safe-fetch'
 
 /**
  * Shared helpers for the Discourse channel. Discourse authenticates writes
- * with an `Api-Key` + `Api-Username` header pair (the key is admin-scoped,
- * the username is the account the action is attributed to) and signs inbound
+ * with an `Api-Key` + `Api-Username` header pair (a granular key with the
+ * topics write scope is enough to post replies; the username is the account
+ * the action is attributed to) and signs inbound
  * webhooks with an HMAC-SHA256 of the raw body under a per-webhook secret.
  */
 

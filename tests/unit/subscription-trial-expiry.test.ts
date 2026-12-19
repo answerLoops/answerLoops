@@ -17,6 +17,11 @@ vi.mock('@/lib/billing/plans', async (orig) => ({
 vi.mock('@/lib/auth/org', () => ({ requireOrgAccess: async () => ({ ok: true, orgId: 7 }) }))
 vi.mock('@/lib/billing/usage', () => ({ checkDeflectionLimit: async () => ({ planId: 'pro', used: 3, limit: 100 }) }))
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() } }))
+// The overage section has its own tests (billing-status-overage.test.ts).
+vi.mock('@/lib/db/queries/overage-settings', () => ({
+  getOverageSettings: async () => ({ budgetCents: null, stopAtBudget: false, hasPaymentMethod: true, trialAllowanceOverride: null }),
+}))
+vi.mock('@/lib/db/queries/overage-charges', () => ({ listRecentCharges: async () => [] }))
 
 import { getSubscription, getSubscriptionByStripeId } from '@/lib/db/queries/billing'
 import { orgHasProductAccess, orgIsOnAppTrial } from '@/lib/billing/access'

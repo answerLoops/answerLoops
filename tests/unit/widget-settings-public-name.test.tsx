@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { WidgetSection } from '@/app/(dashboard)/settings/page'
+import { WidgetSection } from '@/components/settings/widget'
 
 /**
  * Behavioral coverage for the "Public name" field in WidgetSection: the
@@ -45,6 +45,7 @@ vi.mock('@/lib/actions/roi', () => ({ saveROIConfigAction: vi.fn() }))
 vi.mock('@/lib/actions/api-keys', () => ({ createApiKeyAction: vi.fn(), revokeApiKeyAction: vi.fn() }))
 vi.mock('@/lib/actions/account', () => ({ deleteAccountAction: vi.fn(), getCurrentOrgName: vi.fn(async () => null) }))
 vi.mock('@/components/settings/source-support', () => ({ SourceSupportSection: () => null }))
+vi.mock('@/components/settings/kb-page-titles', () => ({ KbPageTitlesSection: () => null }))
 vi.mock('@/components/billing/widget-branding-upsell', () => ({ WidgetBrandingUpsell: () => null }))
 
 const TOKEN = 'a'.repeat(48)

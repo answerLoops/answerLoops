@@ -13,9 +13,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { SupportedChannels } from './supported-channels'
-//import { IntegrationIcon } from '@/components/marketing/integration-icon'
-//import { MARKETED_CHANNELS } from '@/lib/marketing/channels'
-//import Link from 'next/link'
+import './answer-loop-overview.css'
 
 const STEPS = [
   {
@@ -25,18 +23,18 @@ const STEPS = [
   },
   {
     icon: FileText,
-    title: 'Get an answer from your guides',
-    body: 'AnswerLoops finds the relevant articles and drafts a reply.',
+    title: 'Draft from your docs',
+    body: 'answerLoops finds the closest articles and drafts a reply that cites them.',
   },
   {
     icon: ShieldCheck,
-    title: 'See the sources',
-    body: 'A second AI checks that the reply matches its sources.',
+    title: 'Check the draft',
+    body: 'A second AI checks the reply against its sources and scores its confidence.',
   },
   {
     icon: Send,
-    title: 'Get help and move forward',
-    body: 'Members get a reply where they asked. Your team can take over when more help is needed.',
+    title: 'Reply or hand off',
+    body: 'Confident replies post where the member asked. Anything else goes to your team.',
   },
 ]
 
@@ -79,6 +77,9 @@ const RUNS: { label: string; examples: Example[] }[] = [
 
 // One stage per step, then one for the loop back into the docs.
 const LOOP_STAGE = STEPS.length
+// The diagram opens paused on the last step, with the whole example shown and
+// the reply card highlighted. Motion only starts when a visitor presses play.
+const FINAL_STAGE = STEPS.length - 1
 
 function ExampleLine({ example }: { example: Example }) {
   if (example.kind === 'question') {
@@ -109,10 +110,26 @@ function ExampleLine({ example }: { example: Example }) {
   )
 }
 
-export function AnswerLoopOverview() {
+const TITLE = 'Make your community more valuable to members'
+
+interface AnswerLoopOverviewProps {
+  /**
+   * Show the diagram's own heading. Off on a docs page, where the page's
+   * heading above it already names the section and belongs in the table of
+   * contents. The figure is still named for screen readers.
+   */
+  showTitle?: boolean
+  /** Show the row of supported channels under the loop. */
+  showChannels?: boolean
+}
+
+export function AnswerLoopOverview({
+  showTitle = true,
+  showChannels = true,
+}: AnswerLoopOverviewProps = {}) {
   const [run, setRun] = useState(0)
-  const [stage, setStage] = useState(0)
-  const [paused, setPaused] = useState(false)
+  const [stage, setStage] = useState(FINAL_STAGE)
+  const [paused, setPaused] = useState(true)
   const [reducedMotion, setReducedMotion] = useState(true)
   const [visible, setVisible] = useState(true)
 
@@ -159,18 +176,25 @@ export function AnswerLoopOverview() {
   // only change the first card.
   const exampleShown = (index: number) => !animated || paused || index <= stage
   const examples = RUNS[run].examples
+  // The loop back into the docs lights up in the last beat of a run, and in
+  // the paused view, so the still diagram shows the reply and the loop together.
+  const returnActive = stage === LOOP_STAGE || (paused && stage === FINAL_STAGE)
 
   return (
     <figure
-      className="loop-overview"
-      aria-labelledby="loop-overview-title"
+      className="loop-overview not-prose"
+      aria-labelledby={showTitle ? 'loop-overview-title' : undefined}
+      aria-label={showTitle ? undefined : TITLE}
       data-stage={animated ? stage : undefined}
       data-run={run}
+      data-playing={(animated && !paused) || undefined}
     >
-      <div className="loop-overview-head">
-        <h2 id="loop-overview-title" className="loop-overview-title">
-          Every Interaction Makes Your Community Stronger
-        </h2>
+      <div className="loop-overview-head" data-untitled={!showTitle || undefined}>
+        {showTitle && (
+          <h2 id="loop-overview-title" className="loop-overview-title">
+            {TITLE}
+          </h2>
+        )}
         <div className="loop-overview-controls">
           <div className="loop-run-picker" role="group" aria-label="Example">
             {RUNS.map((item, index) => (
@@ -180,7 +204,9 @@ export function AnswerLoopOverview() {
                 aria-pressed={run === index}
                 onClick={() => {
                   setRun(index)
-                  setStage(0)
+                  // Paused, a pick shows that example's finished state.
+                  // Playing, it restarts the walk-through from the question.
+                  setStage(paused ? FINAL_STAGE : 0)
                 }}
               >
                 {item.label}
@@ -191,7 +217,11 @@ export function AnswerLoopOverview() {
             <button
               type="button"
               className="loop-overview-toggle"
-              onClick={() => setPaused((value) => !value)}
+              onClick={() => {
+                // Play always starts the walk-through from the first step.
+                if (paused) setStage(0)
+                setPaused(!paused)
+              }}
               aria-label={
                 paused ? 'Play diagram animation' : 'Pause diagram animation'
               }
@@ -211,8 +241,10 @@ export function AnswerLoopOverview() {
             data-state={stepState(index)}
           >
             <Icon size={28} strokeWidth={1.8} aria-hidden="true" />
-            <h3>{title}</h3>
-            <p>{body}</p>
+            <div className="loop-step-text">
+              <h3>{title}</h3>
+              <p>{body}</p>
+            </div>
             <div
               className="loop-example"
               data-tone={
@@ -229,22 +261,24 @@ export function AnswerLoopOverview() {
 
       <div
         className="loop-return"
-        data-state={animated ? (stage === LOOP_STAGE ? 'active' : 'idle') : 'static'}
+        data-state={animated ? (returnActive ? 'active' : 'idle') : 'static'}
       >
         <span>
           <RotateCcw size={13} aria-hidden="true" />
-          Turn useful answers into guides for future questions
+          Save good answers to the knowledge base for next time
         </span>
       </div>
-      
-      <div
-        id="integrations"
-        className="loop-channels scroll-mt-20"
-        aria-label="Supported channels"
-      >
-        <SupportedChannels variant="linked" />
-      </div>
 
+      {showChannels && (
+        <div
+          id="integrations"
+          className="loop-channels scroll-mt-20"
+          role="group"
+          aria-label="Supported channels"
+        >
+          <SupportedChannels variant="labels" />
+        </div>
+      )}
     </figure>
   )
 }

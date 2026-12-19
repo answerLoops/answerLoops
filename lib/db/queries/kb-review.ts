@@ -6,7 +6,11 @@ import { recordArticleEvent } from './kb-events'
 import { contentHash } from '@/lib/kb/revision'
 
 export type ReviewStatus = 'pending' | 'approved' | 'rejected'
-export type ReviewSource = 'ticket' | 'widget'
+/**
+ * Where an unseen question was captured: a ticket channel, the website widget,
+ * Discord's /ask command, or the Agent API and MCP generate_answer tool.
+ */
+export type ReviewSource = 'ticket' | 'widget' | 'discord' | 'agent_api'
 
 export interface KBReviewItem {
   id: number
@@ -14,6 +18,10 @@ export interface KBReviewItem {
   ticket_id: number | null
   question: string
   answer: string
+  /** The visitor's own words when `question` is the assistant's rewrite of a follow-up; null otherwise. */
+  visitor_message: string | null
+  /** Reviewer's notes for writing the answer; never searched or served. */
+  context: string | null
   confidence: number | null
   occurrences: number
   status: ReviewStatus
@@ -37,6 +45,13 @@ export const REVIEW_DUPLICATE_SIMILARITY = 0.85
 // this queue, so it must not be able to grow without bound.
 export const MAX_PENDING_REVIEW_ITEMS = 500
 
+// Ceiling on unreviewed items first captured from the Agent API and MCP. Those
+// callers are automated and can ask far more often than people do, so they get
+// a share of the queue instead of all of it: once this many are pending, new
+// agent questions still merge into existing items but add no new rows, which
+// leaves room for gaps found by customers on the other channels.
+export const MAX_PENDING_AGENT_API_REVIEW_ITEMS = 100
+
 // Most times one item's occurrence count can rise in a single UTC day.
 export const MAX_DAILY_OCCURRENCE_INCREMENTS = 20
 
@@ -54,6 +69,8 @@ function toItem(row: typeof kbReviewItems.$inferSelect): KBReviewItem {
     ticket_id: row.ticketId ?? null,
     question: row.question,
     answer: row.answer,
+    visitor_message: row.visitorMessage ?? null,
+    context: row.context ?? null,
     confidence: row.confidence ?? null,
     occurrences: row.occurrences,
     status: row.status as ReviewStatus,
@@ -100,13 +117,16 @@ export async function getReviewItem(id: number, orgId: number): Promise<KBReview
  * Records an unseen question. Folds into an existing pending or rejected item
  * when the question is a near-duplicate (a rejected gap stays rejected — the
  * count just keeps rising so it is visible if people keep asking). Returns
- * what happened ('exists' when this ticket was already captured), or 'full' when the org's pending queue is at its ceiling.
+ * what happened ('exists' when this ticket was already captured), or 'full' when the org's pending queue
+ * (or, for an 'agent_api' question, that source's share of it) is at its ceiling.
  */
 export async function recordReviewItem(
   input: {
     source: ReviewSource
     ticketId?: number | null
     question: string
+    /** The visitor's own words beside a rewritten follow-up (already scrubbed). A merge keeps the existing item's. */
+    visitorMessage?: string | null
     answer: string
     embedding: number[]
     confidence?: number | null
@@ -163,15 +183,21 @@ export async function recordReviewItem(
 
   // The queue-size check and the insert are one statement, run under a per-org
   // lock, so concurrent captures keep the queue within its limit.
+  // Agent API and MCP questions also count against their own, smaller share.
+  const sourceCeiling =
+    input.source === 'agent_api'
+      ? sql`AND (SELECT COUNT(*) FROM kb_review_items WHERE org_id = ${orgId} AND status = 'pending' AND source = 'agent_api') < ${MAX_PENDING_AGENT_API_REVIEW_ITEMS}`
+      : sql``
   const inserted = await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${REVIEW_INSERT_LOCK_KEY}, ${orgId})`)
     const rows = (await tx.execute(sql`
-      INSERT INTO kb_review_items (org_id, source, ticket_id, question, answer, embedding_vec, model, confidence)
-      SELECT ${orgId}, ${input.source}, ${input.ticketId ?? null}, ${input.question}, ${input.answer},
+      INSERT INTO kb_review_items (org_id, source, ticket_id, question, visitor_message, answer, embedding_vec, model, confidence)
+      SELECT ${orgId}, ${input.source}, ${input.ticketId ?? null}, ${input.question}, ${input.visitorMessage ?? null}, ${input.answer},
              ${JSON.stringify(input.embedding)}::vector,
              (SELECT embedding_model_in_use FROM orgs WHERE id = ${orgId}),
              ${input.confidence ?? null}
       WHERE (SELECT COUNT(*) FROM kb_review_items WHERE org_id = ${orgId} AND status = 'pending') < ${MAX_PENDING_REVIEW_ITEMS}
+        ${sourceCeiling}
       RETURNING id
     `)) as unknown as { id: number }[]
     return rows.length > 0
@@ -180,7 +206,7 @@ export async function recordReviewItem(
 }
 
 /**
- * Clears the question and answer text of rejected items and of approved items
+ * Clears the question, answer and context text of rejected items and of approved items
  * reviewed more than REVIEW_TEXT_RETENTION_DAYS ago, across every org. Rows,
  * counts and similarity vectors stay, so a rejected gap is still recognised
  * as a repeat. Idempotent. Returns how many rows were cleared. Call it on a
@@ -190,14 +216,14 @@ export async function purgeExpiredReviewText(now: Date = new Date()): Promise<nu
   const cutoff = new Date(now.getTime() - REVIEW_TEXT_RETENTION_DAYS * 86_400_000).toISOString()
   const rows = await getDb()
     .update(kbReviewItems)
-    .set({ question: '', answer: '' })
+    .set({ question: '', answer: '', visitorMessage: null, context: null })
     .where(
       and(
         or(
           eq(kbReviewItems.status, 'rejected'),
           and(eq(kbReviewItems.status, 'approved'), lt(kbReviewItems.reviewedAt, cutoff))
         ),
-        or(sql`${kbReviewItems.question} <> ''`, sql`${kbReviewItems.answer} <> ''`)
+        or(sql`${kbReviewItems.question} <> ''`, sql`${kbReviewItems.answer} <> ''`, isNotNull(kbReviewItems.visitorMessage), isNotNull(kbReviewItems.context))
       )
     )
     .returning({ id: kbReviewItems.id })
@@ -221,6 +247,8 @@ export async function approveReviewItem(
     embedding: number[]
     model: string
     reviewedBy: number
+    /** Reviewer's context to keep with the item; left as stored when omitted. */
+    context?: string
     /** Refuses with ArticleCapReachedError (and leaves the item pending) when the workspace is at this many articles. */
     cap: number
   },
@@ -234,6 +262,7 @@ export async function approveReviewItem(
         status: 'approved',
         question: input.question,
         answer: input.answer,
+        ...(input.context === undefined ? {} : { context: input.context || null }),
         reviewedBy: input.reviewedBy,
         reviewedAt: now,
         updatedAt: now,
@@ -278,6 +307,24 @@ export async function approveReviewItem(
     })
     return { ok: true as const, articleId: article.id }
   })
+}
+
+/** Keeps a reviewer's context on a pending item. Blank text clears it. */
+export async function saveReviewContext(id: number, orgId: number, context: string): Promise<ReviewResolution> {
+  const db = getDb()
+  const [row] = await db
+    .update(kbReviewItems)
+    .set({ context: context || null, updatedAt: new Date().toISOString() })
+    .where(and(eq(kbReviewItems.id, id), eq(kbReviewItems.orgId, orgId), eq(kbReviewItems.status, 'pending')))
+    .returning({ id: kbReviewItems.id })
+  if (row) return { ok: true }
+
+  const [exists] = await db
+    .select({ id: kbReviewItems.id })
+    .from(kbReviewItems)
+    .where(and(eq(kbReviewItems.id, id), eq(kbReviewItems.orgId, orgId)))
+    .limit(1)
+  return { ok: false, reason: exists ? 'not_pending' : 'not_found' }
 }
 
 async function transition(

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { type ReactNode } from 'react'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { COMPARISONS } from '@/lib/marketing/comparisons'
+import { TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
 import { readFileSync } from 'node:fs'
 
 vi.mock('@/components/marketing/layout', () => ({
@@ -23,7 +24,7 @@ describe('comparison conversion and discovery', () => {
   it('shows the decision and trial disclosure before the detail table', () => {
     expect(html).toContain('Pylon Alternative for Community Support')
     expect(html.indexOf('Start your free trial')).toBeLessThan(html.indexOf('side by side</h2>'))
-    expect(html).toContain('$39/mo (billed annually)')
+    expect(html).toContain(TRIAL_CTA_NOTE)
     expect(html).toContain('Community teams')
     expect(html).toContain('B2B accounts')
   })

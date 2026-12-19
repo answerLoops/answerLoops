@@ -75,9 +75,12 @@ export function PageHero({
 export function TrialCta({
   title = 'Give your team more time for your community',
   description = 'Start with the guides you already have. Prepare answers faster, stay in control, and spend more time helping your members.',
+  showTrialNote = true,
 }: {
   title?: string
   description?: string
+  /** Off on a page whose hero already shows the trial note, so it is not said twice. */
+  showTrialNote?: boolean
 }) {
   return (
     <section className="marketing-cta">
@@ -92,9 +95,11 @@ export function TrialCta({
             Start your free trial
             <ArrowRight size={18} strokeWidth={2.25} aria-hidden="true" />
           </Link>
-          <p className="marketing-note">
-            {TRIAL_CTA_NOTE}
-          </p>
+          {showTrialNote && (
+            <p className="marketing-note">
+              {TRIAL_CTA_NOTE}
+            </p>
+          )}
           <Link className="marketing-text-link" href={PRICING_HREF}>
             Compare plans
           </Link>

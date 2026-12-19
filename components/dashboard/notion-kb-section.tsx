@@ -19,7 +19,14 @@ async function fetchNotionKbState(): Promise<NotionKbState> {
   return { conn, sources }
 }
 
-export function NotionKBSection({ onSynced }: { onSynced: () => void }) {
+export function NotionKBSection({
+  onSynced,
+  hideWhenDisconnected = false,
+}: {
+  onSynced: () => void
+  /** Renders nothing until a workspace is connected, instead of the connect prompt. */
+  hideWhenDisconnected?: boolean
+}) {
   const [connected, setConnected] = useState<boolean | null>(null)
   const [workspace, setWorkspace] = useState<string | null>(null)
   const [source, setSource] = useState<KBSource | null>(null)
@@ -159,6 +166,7 @@ export function NotionKBSection({ onSynced }: { onSynced: () => void }) {
   if (connected === null) return null // still loading
 
   if (connected === false) {
+    if (hideWhenDisconnected) return null
     return (
       <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50 p-4">
         <h2 className="text-sm font-semibold text-gray-900">Notion workspace</h2>
@@ -204,7 +212,7 @@ export function NotionKBSection({ onSynced }: { onSynced: () => void }) {
           </p>
           {source && (
             <p className={`text-xs ${source.published === 1 ? 'text-green-600' : 'text-amber-600'}`}>
-              {source.published === 1 ? 'Live on the website widget' : 'Not visible to the website widget'}
+              {source.published === 1 ? 'Live in AI Chat' : 'Not visible to AI Chat'}
             </p>
           )}
         </div>
@@ -225,7 +233,7 @@ export function NotionKBSection({ onSynced }: { onSynced: () => void }) {
             disabled={!source || togglingPublish || confirmingPublish}
             title={!source ? 'Run a sync first' : undefined}
           >
-            {togglingPublish ? '…' : source?.published === 1 ? 'Unpublish' : 'Publish to widget'}
+            {togglingPublish ? '…' : source?.published === 1 ? 'Unpublish' : 'Publish to AI Chat'}
           </Button>
         </div>
       </div>
@@ -233,14 +241,14 @@ export function NotionKBSection({ onSynced }: { onSynced: () => void }) {
       {confirmingPublish && (
         <fieldset
           ref={confirmPanelRef}
-          aria-label="Confirm publishing to the website widget"
+          aria-label="Confirm publishing to AI Chat"
           className="min-w-0 rounded-md border border-amber-200 bg-amber-50 px-3 py-3 space-y-2"
         >
-          <p className="text-sm font-medium text-amber-900">Publish to your website widget?</p>
+          <p className="text-sm font-medium text-amber-900">Publish to AI Chat?</p>
           <p className="text-xs text-amber-800 break-words">
             {chunkCount > 0 ? `${chunkCount} chunk${chunkCount === 1 ? '' : 's'} will go live. ` : ''}
             Every page and database shared with your Notion integration becomes available to answer anyone who
-            uses your widget. Check which pages are shared in Notion before you publish.
+            uses AI Chat on your website. Check which pages are shared in Notion before you publish.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" onClick={() => setConfirmingPublish(false)}>

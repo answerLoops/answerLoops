@@ -29,7 +29,6 @@
 [![Security](https://img.shields.io/github/actions/workflow/status/answerLoops/answerLoops/security.yml?branch=main&label=security&logo=github&style=flat-square)](https://github.com/answerLoops/answerLoops/actions/workflows/security.yml)
 [![License](https://img.shields.io/github/license/answerLoops/answerLoops?style=flat-square&label=license&color=082e50)](./LICENSE)
 [![Container downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fgist.githubusercontent.com%2FNathanTarbert%2F4bd9b9314ea3e912720fbac75d3a94be%2Fraw%2Fcontainer-pulls.json&style=flat-square)](https://github.com/answerLoops/answerLoops/pkgs/container/answerloops)
-[![npm](https://img.shields.io/npm/v/%40answerloops%2Fagent-sdk?style=flat-square&label=agent-sdk&logo=npm)](https://www.npmjs.com/package/@answerloops/agent-sdk)
 [![Secured by Cycode](./.github/readme/cycode-badge.svg)](https://cycode.com)
 </div>
 
@@ -43,8 +42,6 @@ Finding the right guide, checking the details, and writing the same answer in an
 - **Stay in control.** Your team approves, edits, or dismisses drafts before they post by default. Automatic community replies are off by default.
 - **Track questions through resolution.** Questions from connected channels become tickets in one inbox, with the original conversation and status together.
 - **Make the next question easier to answer.** Reuse useful resolutions as knowledge base articles, and help members find answers on your website from the same guides.
-
-## How a member gets an answer
 
 ![A member asks where to watch a workshop replay. answerLoops drafts from the replay guide and checks the answer against it. A qualifying reply can post automatically when enabled. Otherwise the question waits for your team.](./.github/readme/member-answer-workflow.svg)
 
@@ -81,7 +78,7 @@ https://github.com/user-attachments/assets/70cfbdbb-2919-4f66-b96e-8510be58d077
 
 **Start on the hosted app**
 
-[Start a free trial](https://answerloops.com/login?plan=standard&interval=monthly&utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started&ref=readme) and connect a community, add your guides, and review your first drafts. Every feature is free for 14 days, then plans start at $39/mo billed annually ($49/mo billed monthly) if you choose to continue. No card required, nothing to install, and AI usage is included up to plan limits so you can start without a provider key. The [Cloud quickstart](https://answerloops.com/docs/quickstart-cloud?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started) walks through each step.
+[Start a free trial](https://answerloops.com/login?plan=standard&interval=monthly&utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started&ref=readme) and be live in under 10 minutes: connect a community, add your guides, and review your first drafts. Every feature is free for 14 days, then plans start at $39/mo billed annually ($49/mo billed monthly) if you choose to continue. No card required, nothing to install, and AI usage is included up to plan limits so you can start without a provider key. The [Cloud quickstart](https://answerloops.com/docs/quickstart-cloud?utm_source=github&utm_medium=readme&utm_campaign=repo&utm_content=get-started) walks through each step.
 
 <a id="self-host"></a>
 
@@ -200,7 +197,7 @@ Yes. An MCP server at `/api/mcp` lets any MCP-compatible agent search knowledge,
 <details>
 <summary><strong>How much does answerLoops cost?</strong></summary>
 
-The hosted service starts with a 14-day free trial, no card required. If you choose to continue, plans start at $39/mo billed annually ($49/mo billed monthly). You can also self-host the AGPL-3.0 application, paying for your own infrastructure and model usage. See [pricing](https://answerloops.com/pricing).
+The hosted service starts with a 14-day free trial, no card required. If you choose to continue, plans start at $39/mo billed annually ($49/mo billed monthly). Standard pauses automatic answers at its monthly limit, while Pro keeps answering and bills usage past its included replies after each month closes, with an owner-set budget. You can also self-host the AGPL-3.0 application, paying for your own infrastructure and model usage. See [pricing](https://answerloops.com/pricing).
 
 </details>
 

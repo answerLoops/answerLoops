@@ -37,7 +37,7 @@
 }
 .marketing-home-hero::before { content: none; }
 .marketing-home-hero h1,
-.marketing-home-hero h1 em { color: var(--marketing-navy); font-weight: 500; }
+.marketing-home-hero h1 em { color: var(--marketing-navy); font-weight: 600; }
 .marketing-home-hero .marketing-intro,
 .marketing-home-hero .marketing-note,
 .marketing-home-hero .marketing-eyebrow,
@@ -177,6 +177,9 @@
 .marketing-site .marketing-post-page .marketing-hero { padding-block: var(--post-space); }
 .marketing-site .marketing-post-page .marketing-post-cover { margin-block: var(--post-space) 0; }
 .marketing-site .marketing-post-page .marketing-section { padding-block: calc(var(--post-space) / 2); }
+/* Use-case pages stack many short sections; the default section padding left
+   a screen of white space between each one. */
+.marketing-site .marketing-intent-page .marketing-section { padding-block: clamp(2rem, 4vw, 3rem); }
 .marketing-site .marketing-post-page .marketing-hero + .marketing-section,
 .marketing-site .marketing-post-page .marketing-post-cover + .marketing-section { padding-top: var(--post-space); }
 .marketing-site .marketing-post-cover img { display: block; width: 100%; max-width: 46rem; margin-inline: auto; height: auto; border-radius: 12px; border: 1px solid var(--marketing-border); }
@@ -190,6 +193,12 @@
 .marketing-site .marketing-newsletter-success { font-weight: 600; color: var(--marketing-navy); margin: 0; }
 .marketing-site .marketing-post-call { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
 .marketing-site .marketing-post-call p { margin: 0; color: var(--marketing-ink); font-weight: 600; }
+/* Common questions at the end of a post. Every answer is always open, not
+   folded into a disclosure: the same text is the post's FAQPage JSON-LD, and
+   search engines weigh visible answers over hidden ones. */
+.marketing-site .marketing-post-faq { margin-top: 3rem; padding-top: 0.5rem; border-top: 1px solid var(--marketing-border); }
+.marketing-site .marketing-post-faq h3 { margin-top: 1.75rem; font-size: 1.125rem; color: var(--marketing-ink); }
+.marketing-site .marketing-post-faq p { margin-top: 0.5rem; color: var(--marketing-muted); }
 /* The "Google overview" block: a short, direct-answer paragraph meant to be
    liftable by featured snippets / AI Overviews, set apart from the article
    prose that follows it rather than reading as just the first paragraph. */
@@ -222,6 +231,20 @@
 .marketing-site .marketing-post-table tbody tr:last-child td { border-bottom: 0; }
 .marketing-site .marketing-post-table td:first-child { font-weight: 600; color: var(--marketing-navy); }
 .marketing-site .marketing-faq details[open] { border-bottom-color: #8fafba; }
+/* Cross-links into the docs: a "Set it up" box under the overview and an
+   "In the docs" list after the article (lib/blog/crosslinks.ts). */
+.marketing-site .marketing-post-setup { display: grid; gap: 0.35rem; margin: -1rem 0 2rem; padding: 1rem 1.25rem; border: 1px solid var(--marketing-border); border-radius: 12px; background: var(--marketing-aqua); }
+.marketing-site .marketing-post-setup-label { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--marketing-muted); }
+.marketing-site .marketing-post-setup a { font-size: 1.1rem; font-weight: 600; color: var(--marketing-navy); text-decoration: none; overflow-wrap: anywhere; }
+.marketing-site .marketing-post-setup a:hover { text-decoration: underline; }
+.marketing-site .marketing-post-setup p { margin: 0; color: var(--marketing-muted); font-size: 0.9375rem; }
+.marketing-site .marketing-post-docs { margin-top: 2.5rem; }
+.marketing-site .marketing-post-docs h2 { margin: 0 0 1rem; font-size: 1.5rem; }
+.marketing-site .marketing-post-docs ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 1rem; list-style: none; margin: 0; padding: 0; }
+.marketing-site .marketing-post-docs li { border: 1px solid var(--marketing-border); border-left: 3px solid var(--marketing-accent); border-radius: 0 12px 12px 0; padding: 1rem 1.25rem; }
+.marketing-site .marketing-post-docs li a { font-weight: 600; color: var(--marketing-navy); text-decoration: none; overflow-wrap: anywhere; }
+.marketing-site .marketing-post-docs li a:hover { text-decoration: underline; }
+.marketing-site .marketing-post-docs li p { margin: 0.4rem 0 0; color: var(--marketing-muted); font-size: 0.9375rem; }
 .marketing-site .marketing-related-posts h2 { margin: 0 0 1rem; font-size: 1.5rem; }
 .marketing-site .marketing-related-posts ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.25rem; list-style: none; margin: 0; padding: 0; }
 .marketing-site .marketing-related-posts li { border: 1px solid var(--marketing-border); border-radius: 12px; padding: 1.25rem; }
@@ -330,7 +353,9 @@
   --post-top-space: clamp(1.5rem, 3vw, 2.5rem);
   padding-top: var(--post-top-space);
 }
-.marketing-site .marketing-hero-compact + .marketing-post-top {
+/* The blog index has no visible hero, so its first row starts right under
+   the header and takes the same space above it as below. */
+.marketing-site .marketing-post-top {
   padding-top: var(--post-top-space);
 }
 /* The plans section and the comparison section that follows each carry the
@@ -497,7 +522,7 @@
 }
 .marketing-post-card .marketing-meta {
   color: var(--marketing-link);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 @media (min-width: 640px) {
   .marketing-site .marketing-newsletter {

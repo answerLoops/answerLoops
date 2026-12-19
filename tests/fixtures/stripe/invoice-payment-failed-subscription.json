@@ -1,0 +1,28 @@
+{
+  "id": "evt_sub_invoice_failed",
+  "object": "event",
+  "api_version": "2026-09-30.endive",
+  "created": 1767312000,
+  "type": "invoice.payment_failed",
+  "data": {
+    "object": {
+      "id": "in_sub_1",
+      "object": "invoice",
+      "customer": "cus_1",
+      "status": "open",
+      "collection_method": "charge_automatically",
+      "amount_due": 7900,
+      "currency": "usd",
+      "hosted_invoice_url": "https://invoice.stripe.com/i/acct_test/sub-1",
+      "metadata": {},
+      "parent": {
+        "type": "subscription_details",
+        "quote_details": null,
+        "subscription_details": {
+          "metadata": { "org_id": "7" },
+          "subscription": "sub_1"
+        }
+      }
+    }
+  }
+}

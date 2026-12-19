@@ -6,9 +6,12 @@ import {
   TALK_TO_US_HREF,
 } from '@/components/marketing/nav-shared'
 import { redirect } from 'next/navigation'
-import { SupportedChannels } from '@/components/marketing/supported-channels'
+import { IntegrationIcon } from '@/components/marketing/integration-icon'
+import { SUPPORTED_CHANNELS_LABEL } from '@/components/marketing/supported-channels'
+import { MARKETED_CHANNELS } from '@/lib/marketing/channels'
 import { AgentKnowledgeFlow } from '@/components/marketing/agent-knowledge-flow'
 import { TimeSavingsCalculator } from '@/components/marketing/time-savings-calculator'
+import { DemoVideo } from '@/components/marketing/demo-video'
 import { VerifiedAnswerMock, VerifiedAnswerSteps } from '@/components/marketing/verified-answer-mock'
 import { WebsiteChatMock, WebsiteChatBenefits } from '@/components/marketing/website-chat-diagram'
 import { FeatureShowcase } from '@/components/marketing/feature-showcase'
@@ -17,14 +20,24 @@ import { PageSchema } from '@/components/marketing/page-schema'
 import { jsonLdHtml } from '@/lib/marketing/json-ld'
 import { ORDERED_PLANS, TRIAL_DAYS } from '@/lib/billing/plans'
 import { isCustomPriced } from '@/lib/marketing/pricing'
-import { TRIAL_CTA_NOTE, TRIAL_PRICE_AFTER } from '@/lib/marketing/plan-summary'
+import { INCLUDED_AI_POINTS, TRIAL_CTA_NOTE, TRIAL_PRICE_AFTER } from '@/lib/marketing/plan-summary'
 import { marketingSiteEnabled } from '@/lib/site'
-import { ORGANIZATION_ID, PRODUCT_TAGLINE } from '@/lib/site-identity'
+import {
+  HOME_INTRO,
+  ORGANIZATION_ID,
+  PRODUCT_DESCRIPTION,
+  PRODUCT_HEADLINE,
+  SOFTWARE_ID,
+} from '@/lib/site-identity'
 import { ArrowRight, MessageCircle, Terminal, Users, GraduationCap, Headphones, Palette, MessagesSquare, HeartHandshake, BookOpen, MessageSquarePlus, Lightbulb, ShieldCheck, Megaphone, TrendingUp, Handshake, Share2 } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
-const PAGE_TITLE = 'Give your community team its time back | answerLoops'
-const PAGE_DESCRIPTION = PRODUCT_TAGLINE
+// Names the product and what it does, so the title, description and schema
+// describe one subject. The H1 and the visible tagline carry the positioning.
+const PAGE_TITLE = 'answerLoops: AI answers for your community, from your own docs'
+const PAGE_DESCRIPTION = PRODUCT_DESCRIPTION
+// The headline's two sentences: the second is drawn in the wordmark's teal.
+const [PRODUCT_HEADLINE_BEFORE, PRODUCT_HEADLINE_AFTER] = PRODUCT_HEADLINE.split('. ').map((part, i) => (i === 0 ? `${part}.` : part))
 export const metadata: Metadata = {
   title: PAGE_TITLE,
   description: PAGE_DESCRIPTION,
@@ -41,7 +54,18 @@ export const metadata: Metadata = {
     description: PAGE_DESCRIPTION,
   },
 }
-const FAQ_ITEMS = [
+interface FaqItem {
+  q: string
+  /** A single-paragraph answer, or `paragraphs` for one that reads better split. */
+  a?: string
+  paragraphs?: readonly string[]
+}
+
+function answerParagraphs(item: FaqItem): readonly string[] {
+  return item.paragraphs ?? [item.a ?? '']
+}
+
+const FAQ_ITEMS: FaqItem[] = [
   {
     q: 'How much time could my team get back?',
     a: 'It depends on how many questions you receive, how many your guides cover, and how long it takes to review a draft instead of writing an answer from scratch. Use the calculator above to estimate your own savings.',
@@ -63,12 +87,17 @@ const FAQ_ITEMS = [
     a: 'No. Start with the guides, FAQs, help pages, and files you already have. You can also connect GitHub repositories and Notion workspaces, then build on that knowledge over time.',
   },
   {
+    q: 'Do I need an AI provider account?',
+    // A direct answer first, then one short paragraph per point.
+    paragraphs: [`No. ${INCLUDED_AI_POINTS[0]}`, ...INCLUDED_AI_POINTS.slice(1)],
+  },
+  {
     q: 'Is answerLoops just for developer communities?',
     a: 'Not at all. It is built for anyone managing a community, including membership businesses, online courses, creators, open-source projects, and customer communities.',
   },
   {
     q: 'Can members find answers before they ask my team?',
-    a: 'Yes. Add the website chat widget to your website or help center. Visitors can get answers directly from your published knowledge, without creating an account or waiting for your team.',
+    a: 'Yes. Add the embed snippet for AI Chat to your website, help center, or documentation, and set its allowed domains on the AI Chat page in your dashboard. Visitors get answers from your published knowledge-base articles, without creating an account or waiting for your team.',
   },
   {
     q: 'Can I try answerLoops without setting up AI or hosting?',
@@ -85,7 +114,10 @@ export default function LandingPage() {
   const schema = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
+    '@id': SOFTWARE_ID,
     name: 'answerLoops',
+    url: 'https://answerloops.com',
+    image: 'https://answerloops.com/logo.png',
     description: PAGE_DESCRIPTION,
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web',
@@ -96,6 +128,14 @@ export default function LandingPage() {
       name: p.name,
       price: (p.priceMonthly / 100).toString(),
       priceCurrency: 'USD',
+      availability: 'https://schema.org/InStock',
+      url: 'https://answerloops.com/pricing',
+      priceSpecification: {
+        '@type': 'UnitPriceSpecification',
+        price: (p.priceMonthly / 100).toString(),
+        priceCurrency: 'USD',
+        billingDuration: 'P1M',
+      },
       description:
         'Monthly subscription with a 14-day trial. AI usage is included up to a limit; connect your own provider to remove it.',
     })),
@@ -103,40 +143,60 @@ export default function LandingPage() {
   return (
     <MarketingPage chat>
       <PageSchema
-        name={PAGE_TITLE}
+        name={PRODUCT_HEADLINE}
         description={metadata.description!}
         path="/"
+        mainEntityId={SOFTWARE_ID}
+        faq={FAQ_ITEMS.map((item) => ({ question: item.q, answer: answerParagraphs(item).join(' ') }))}
       />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdHtml(schema) }}
       />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: jsonLdHtml({
-            '@context': 'https://schema.org',
-            '@type': 'FAQPage',
-            mainEntity: FAQ_ITEMS.map((item) => ({
-              '@type': 'Question',
-              name: item.q,
-              acceptedAnswer: { '@type': 'Answer', text: item.a },
-            })),
-          }),
-        }}
-      />
-      <section className="marketing-home-hero outcome-hero">
-        <div className="marketing-container outcome-hero-grid">
-          <div className="outcome-hero-copy">
-            <h1>Give your community the answers they need.<br /><em>Get your time back.</em></h1>
-            <p className="marketing-intro">{PRODUCT_TAGLINE}</p>
-            <div className="marketing-actions">
-              <a href="#time-savings" className="marketing-button marketing-button-hero">Calculate your time savings <ArrowRight size={18} aria-hidden="true" /></a>
-              <Link href={START_HREF} className="marketing-button marketing-button-secondary">Start your free trial</Link>
+      {/* Hero and channel row together fill the first screen on desktop, so
+          the channel logos sit at the fold. */}
+      <div className="home-first-screen">
+        <section className="marketing-home-hero outcome-hero">
+          {/* The 3 AM film sits beside the headline from 1024px and under it on
+              smaller screens, so the first screen shows the product working. */}
+          <div className="marketing-container marketing-home-grid home-hero-stacked">
+            <div className="outcome-hero-copy home-hero-copy">
+              <h1>{PRODUCT_HEADLINE_BEFORE}{' '}<br /><em>{PRODUCT_HEADLINE_AFTER}</em></h1>
+              <p className="marketing-intro">{HOME_INTRO}</p>
+              <div className="marketing-actions">
+                <Link href={START_HREF} className="marketing-button marketing-button-hero">Start your free trial <ArrowRight size={18} aria-hidden="true" /></Link>
+              </div>
+              <a href="#time-savings" className="marketing-text-link">Calculate your time savings <ArrowRight size={16} aria-hidden="true" /></a>
+              <p className="outcome-hero-trust"><ShieldCheck size={18} aria-hidden="true" /> Automatic community replies are off by default.</p>
+              <p className="marketing-note">Live in under 10 minutes. {TRIAL_CTA_NOTE}</p>
             </div>
-            <p className="outcome-hero-trust"><ShieldCheck size={18} aria-hidden="true" /> Automatic community replies are off by default.</p>
-            <p className="marketing-note">{TRIAL_CTA_NOTE}</p>
+            <div className="home-hero-video">
+              <DemoVideo demo="three-am" autoplay />
+            </div>
           </div>
+        </section>
+        {/* Right under the film, which shows Discord: every channel it works in,
+            each linking to its setup guide. */}
+        <section className="home-channels" aria-labelledby="home-channels-title">
+          <div className="marketing-container">
+            <h2 id="home-channels-title" className="home-channels-title">
+              {SUPPORTED_CHANNELS_LABEL}
+            </h2>
+            <ul id="integrations" className="marketing-channel-list scroll-mt-20">
+              {MARKETED_CHANNELS.map(({ name, href, color }) => (
+                <li key={href}>
+                  <Link href={href}>
+                    <IntegrationIcon name={name} color={color} />
+                    <span>{name}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      </div>
+      <section className="marketing-section marketing-soft savings-section">
+        <div className="marketing-container">
           <TimeSavingsCalculator />
         </div>
       </section>
@@ -202,9 +262,6 @@ export default function LandingPage() {
           <VerifiedAnswerMock />
         </div>
       </section>
-      <section id="integrations" className="marketing-section outcome-integrations scroll-mt-20">
-        <div className="marketing-container loop-channels"><SupportedChannels variant="linked" /></div>
-      </section>
       <section id="website-chat" className="marketing-section scroll-mt-20">
         <div className="marketing-container chat-section">
           <div className="chat-section-copy">
@@ -215,15 +272,15 @@ export default function LandingPage() {
                 className="shrink-0 text-[var(--marketing-link)]"
                 aria-hidden="true"
               />
-              Website chat widget
+              AI Chat
             </p>
             <h2>Give members answers without adding to your workload</h2>
             <p className="chat-section-lead">
               Turn your website or help center into a place members can get unstuck on their own. They ask a question and get an answer from your published guides right away, without signing in.
             </p>
             <WebsiteChatBenefits />
-            <Link href="/docs/product/chat-widget" className="marketing-text-link">
-              See how to add website chat
+            <Link href="/docs/product/ai-chat" className="marketing-text-link">
+              See how to add AI Chat
             </Link>
           </div>
           <WebsiteChatMock />
@@ -242,7 +299,7 @@ export default function LandingPage() {
         <div className="marketing-container mid-cta-inner">
           <div>
             <h2 id="mid-cta-title">See what your own guides can do</h2>
-            <p>{TRIAL_CTA_NOTE}</p>
+            <p>Connect a channel, add your docs, and review the first drafts before anything is sent.</p>
           </div>
           <Link href={START_HREF} className="marketing-button marketing-button-hero">
             Start your free trial
@@ -335,13 +392,15 @@ export default function LandingPage() {
             {FAQ_ITEMS.map((item) => (
               <details key={item.q}>
                 <summary>{item.q}</summary>
-                <p>{item.a}</p>
+                {answerParagraphs(item).map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
               </details>
             ))}
           </div>
         </div>
       </section>
-      <TrialCta title="Get your team’s time back" description="Connect a community channel, add your guides, and review the first drafts before anything is sent." />
+      <TrialCta title="Get your team’s time back" description="Connect a community channel, add your guides, and review the first drafts before anything is sent." showTrialNote={false} />
     </MarketingPage>
   )
 }

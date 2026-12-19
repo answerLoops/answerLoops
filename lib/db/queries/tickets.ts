@@ -1,4 +1,6 @@
-import { eq, and, or, inArray, sql, desc, lt, ne, isNotNull, isNull, gt, getTableColumns, type SQL } from 'drizzle-orm'
+import { eq, and, or, inArray, sql, asc, desc, lt, ne, isNotNull, isNull, gt, gte, getTableColumns, type SQL } from 'drizzle-orm'
+import { isSourcePlatform } from '@/lib/tickets/platform-label'
+import { slaAnyBreachedSql } from '@/lib/sla/breach-sql'
 import { ticketActivityMessage } from '@/lib/tickets/activity'
 import { getDb } from '../drizzle'
 import { lockTicketActivity } from '../locks'
@@ -17,7 +19,7 @@ import {
   csatRatings,
   kbArticles,
 } from '../schema'
-import type { Ticket, CreateTicketInput, TicketFilters, TicketReply, TicketReplyRole, TicketEvent, AIDraftSkipReason } from '@/types'
+import type { Ticket, TicketStatus, CreateTicketInput, TicketFilters, TicketReply, TicketReplyRole, TicketEvent, AIDraftSkipReason, SourcePlatform, ChannelActivityCount } from '@/types'
 
 function toTicket(row: typeof tickets.$inferSelect): Ticket {
   return {
@@ -171,7 +173,7 @@ export async function updateTicketTriage(
 }
 
 /**
- * Keyset cursor into the `getTickets` ordering — (created_at, id) both desc.
+ * Keyset cursor into the `getTickets` ordering — (sort key, id).
  * `created_at` alone isn't unique enough to seek on: two tickets can share a
  * timestamp, and seeking on it alone would silently skip or repeat rows
  * across a page boundary. `id` (serial, insertion-ordered) breaks every tie.
@@ -209,12 +211,14 @@ export function decodeTicketCursor(value: unknown): TicketCursor | null | undefi
   return { createdAt, id }
 }
 
-export type TicketCardFilter = 'autoDeflected' | 'needsReview' | 'pendingDraft' | 'slaBreached'
+export type TicketCardFilter = 'autoDeflected' | 'needsReview' | 'pendingDraft' | 'slaBreached' | 'pastTarget'
 
 // The dashboard stat cards and the ticket list they link to must agree, so
 // both are built from this one definition: the card counts the rows the list
-// shows. Each condition is written against the tickets table.
-const ticketCardConditions: Record<TicketCardFilter, SQL> = {
+// shows. Each condition is written against the tickets table. The daily
+// email's "past target" line (lib/digest/lines.ts) counts with the same
+// pastTarget condition its link opens.
+export const ticketCardConditions: Record<TicketCardFilter, SQL> = {
   autoDeflected: sql`${tickets.status} != 'duplicate' AND EXISTS (
     SELECT 1 FROM ai_assessments a
     WHERE a.ticket_id = ${tickets.id} AND a.auto_deflected = 1
@@ -224,7 +228,11 @@ const ticketCardConditions: Record<TicketCardFilter, SQL> = {
     WHERE a.ticket_id = ${tickets.id} AND a.auto_deflected = 0
   )`,
   pendingDraft: sql`${tickets.status} = 'open' AND ${tickets.aiDraftStatus} = 'pending'`,
-  slaBreached: sql`(${tickets.slaResponseMet} = 0 OR ${tickets.slaResolveMet} = 0) AND ${tickets.status} != 'duplicate'`,
+  // Breached is decided from the deadline as well as the met flags, because
+  // the flags are only written when a new ticket arrives (lib/sla/breach-sql.ts).
+  slaBreached: sql`${slaAnyBreachedSql} AND ${tickets.status} != 'duplicate'`,
+  // Still unresolved and past its response or resolve target.
+  pastTarget: sql`${tickets.status} IN ('open', 'in_progress') AND ${slaAnyBreachedSql}`,
 }
 
 async function countTicketsMatching(filter: TicketCardFilter, orgId: number): Promise<number> {
@@ -248,21 +256,47 @@ function unseenActivityThrough(cutoff: SQL | string): SQL {
   return and(unseenActivityCondition, sql`${tickets.lastCustomerReplyAt} <= ${cutoff}::timestamptz`)!
 }
 
-/** The preview, total and visibility boundary come from the same statement snapshot. */
-export async function getUnseenActivityTickets(orgId: number, limit = 8) {
+/** The preview, total, channels, and visibility boundary come from the same statement snapshot. */
+export async function getUnseenActivityTickets(orgId: number, limit = 8): Promise<{
+  tickets: Ticket[]
+  total: number
+  channels: ChannelActivityCount[]
+  snapshot?: string
+}> {
   const cutoff = sql`statement_timestamp()`
+  const condition = unseenActivityThrough(cutoff)
   const rows = await getDb()
     .select({
       ...getTableColumns(tickets),
       snapshot: sql<string>`to_char(${cutoff} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
         || '|' || pg_current_snapshot()::text`,
       total: sql<number>`count(*) OVER ()::int`,
+      channels: sql<ChannelActivityCount[]>`coalesce(
+        (
+          SELECT json_agg(
+            json_build_object('platform', c.source_platform, 'count', c.n)
+            ORDER BY c.n DESC, c.source_platform ASC
+          )
+          FROM (
+            SELECT ${tickets.sourcePlatform}, count(*)::int AS n
+            FROM ${tickets}
+            WHERE ${eq(tickets.orgId, orgId)} AND ${condition}
+            GROUP BY ${tickets.sourcePlatform}
+          ) c
+        ),
+        '[]'::json
+      )`,
     })
     .from(tickets)
-    .where(and(eq(tickets.orgId, orgId), unseenActivityThrough(cutoff)))
+    .where(and(eq(tickets.orgId, orgId), condition))
     .orderBy(desc(tickets.lastCustomerReplyAt), desc(tickets.id))
     .limit(limit)
-  return { tickets: rows.map(toTicket), total: rows[0]?.total ?? 0, snapshot: rows[0]?.snapshot }
+  return {
+    tickets: rows.map(toTicket),
+    total: rows[0]?.total ?? 0,
+    channels: (rows[0]?.channels ?? []) as ChannelActivityCount[],
+    snapshot: rows[0]?.snapshot,
+  }
 }
 
 /** Records that something happened on the conversation, without marking it as customer activity. */
@@ -331,16 +365,19 @@ export async function getTickets(
   if (filters.status) conditions.push(eq(tickets.status, filters.status))
   if (filters.priority) conditions.push(eq(tickets.priority, filters.priority))
   if (filters.category) conditions.push(eq(tickets.category, filters.category))
+  if (filters.platform && isSourcePlatform(filters.platform)) conditions.push(eq(tickets.sourcePlatform, filters.platform))
   for (const filter of Object.keys(ticketCardConditions) as TicketCardFilter[]) {
     if (filters[filter]) conditions.push(ticketCardConditions[filter])
   }
   if (filters.newActivity) conditions.push(unseenActivityCondition)
-  // Strictly older than the cursor row on the same (sort key, id) ordering
-  // the query sorts by, so a page picks up exactly where the previous one
-  // stopped regardless of inserts/deletes elsewhere in the table. The cursor's
-  // `createdAt` carries the sort key: created_at, or last_activity_at when
-  // sorting by activity.
+  // Strictly after the cursor row in the active (sort key, id) ordering so a
+  // page picks up exactly where the previous one stopped regardless of
+  // inserts/deletes elsewhere in the table. The cursor's `createdAt` carries
+  // the sort key: created_at, or last_activity_at when sorting by activity.
   const byActivity = filters.sort === 'activity'
+  const oldestFirst = filters.sort === 'oldest'
+  const cmp = oldestFirst ? gt : lt
+  const dir = oldestFirst ? asc : desc
   if (cursor) {
     if (byActivity) {
       const at = new Date(cursor.createdAt)
@@ -353,8 +390,8 @@ export async function getTickets(
     } else {
       conditions.push(
         or(
-          lt(tickets.createdAt, cursor.createdAt),
-          and(eq(tickets.createdAt, cursor.createdAt), lt(tickets.id, cursor.id))
+          cmp(tickets.createdAt, cursor.createdAt),
+          and(eq(tickets.createdAt, cursor.createdAt), cmp(tickets.id, cursor.id))
         )!
       )
     }
@@ -367,7 +404,7 @@ export async function getTickets(
     })
     .from(tickets)
     .where(and(...conditions))
-    .orderBy(...(byActivity ? [desc(tickets.lastActivityAt), desc(tickets.id)] : [desc(tickets.createdAt), desc(tickets.id)]))
+    .orderBy(...(byActivity ? [desc(tickets.lastActivityAt), desc(tickets.id)] : [dir(tickets.createdAt), dir(tickets.id)]))
     .$dynamic()
   if (limit) query = query.limit(limit)
 
@@ -450,11 +487,13 @@ export async function getTicketBySourceMessageInChannel(
 // silently missed every "first reply to a top-level message" — the most
 // common case — even on the webhook path, which otherwise receives every
 // reply correctly.
-export async function getTicketByThreadId(threadId: string, orgId: number): Promise<Ticket | null> {
+export async function getTicketByThreadId(threadId: string, orgId: number, platform: SourcePlatform): Promise<Ticket | null> {
   const db = getDb()
   // A reply to a message that was itself appended to a ticket (a reply to a
   // reply) carries that message's id, which only exists on the stored thread
-  // message, so that is searched too. Scoped by org through the ticket row.
+  // message, so that is searched too. Scoped by org and by channel through the
+  // ticket row: thread ids are only unique within one channel (a Circle post
+  // and a Discourse topic can both be "55").
   const appendedTo = db
     .select({ ticketId: ticketReplies.ticketId })
     .from(ticketReplies)
@@ -468,7 +507,8 @@ export async function getTicketByThreadId(threadId: string, orgId: number): Prom
         eq(tickets.sourceMessageId, threadId),
         inArray(tickets.id, appendedTo)
       ),
-      eq(tickets.orgId, orgId)
+      eq(tickets.orgId, orgId),
+      eq(tickets.sourcePlatform, platform)
     ))
     .orderBy(desc(tickets.createdAt))
     .limit(1)
@@ -516,6 +556,86 @@ export async function updateTicketAIDraftStatus(
       updatedAt: new Date().toISOString(),
     })
     .where(eq(tickets.id, id))
+}
+
+/** What a draft looked like before a person's action claimed it. */
+export interface AIDraftSnapshot {
+  status: string
+  draft: string | null
+  skipReason: string | null
+}
+
+/**
+ * Claims a person's action on a ticket's AI draft. Approve, edit and dismiss
+ * all start here, so two people acting on the same draft cannot both win: the
+ * row is locked while its status is checked and changed, and the second caller
+ * sees the first one's result and gets null.
+ *
+ * The change only happens while the draft is still in one of `fromStatuses`.
+ * Returns the ticket as claimed (with `newDraft` applied when given) and the
+ * draft as it was before, which `restoreAIDraftClaim` needs to undo the claim.
+ * Null always means "don't act": the ticket is gone, belongs to another org,
+ * or a teammate already handled the draft.
+ */
+export async function claimAIDraftTransition(
+  id: number,
+  orgId: number,
+  fromStatuses: readonly string[],
+  toStatus: string,
+  newDraft?: string
+): Promise<{ ticket: Ticket; previous: AIDraftSnapshot } | null> {
+  return getDb().transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(tickets)
+      .where(and(eq(tickets.id, id), eq(tickets.orgId, orgId)))
+      .for('update')
+    if (!current || !fromStatuses.includes(current.aiDraftStatus)) return null
+
+    const [row] = await tx
+      .update(tickets)
+      .set({
+        aiDraftStatus: toStatus,
+        ...(newDraft !== undefined ? { aiDraft: newDraft } : {}),
+        ...(toStatus !== 'needs_human' ? { aiDraftSkipReason: null } : {}),
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(tickets.id, id))
+      .returning()
+    return {
+      ticket: toTicket(row),
+      previous: {
+        status: current.aiDraftStatus,
+        draft: current.aiDraft,
+        skipReason: current.aiDraftSkipReason,
+      },
+    }
+  })
+}
+
+/**
+ * Undoes a claim whose reply never reached the customer, so the draft goes
+ * back to where it was and a person can try again. Only applies while the
+ * draft is still in the state the claim left it in; if anyone has acted on it
+ * since, it is left alone. Returns true when the draft was restored.
+ */
+export async function restoreAIDraftClaim(
+  id: number,
+  orgId: number,
+  claimedStatus: string,
+  previous: AIDraftSnapshot
+): Promise<boolean> {
+  const rows = await getDb()
+    .update(tickets)
+    .set({
+      aiDraftStatus: previous.status,
+      aiDraft: previous.draft,
+      aiDraftSkipReason: previous.skipReason,
+      updatedAt: new Date().toISOString(),
+    })
+    .where(and(eq(tickets.id, id), eq(tickets.orgId, orgId), eq(tickets.aiDraftStatus, claimedStatus)))
+    .returning({ id: tickets.id })
+  return rows.length > 0
 }
 
 export async function updateTicketStatus(
@@ -643,10 +763,22 @@ export async function getTicketStats(orgId: number) {
   }
 }
 
+/** How many tickets the org has in each status, for the status tabs on the Tickets page. */
+export async function getTicketStatusCounts(orgId: number): Promise<Record<TicketStatus, number>> {
+  const rows = await getDb()
+    .select({ status: tickets.status, n: sql<number>`COUNT(*)::int` })
+    .from(tickets)
+    .where(eq(tickets.orgId, orgId))
+    .groupBy(tickets.status)
+  const counts: Record<TicketStatus, number> = { open: 0, in_progress: 0, resolved: 0, closed: 0, duplicate: 0 }
+  for (const row of rows) if (row.status in counts) counts[row.status as TicketStatus] = row.n
+  return counts
+}
+
 export async function getSLABreachedTickets(orgId: number): Promise<Ticket[]> {
   const rows = await getDb().execute(sql`
     SELECT * FROM tickets
-    WHERE (sla_response_met = 0 OR sla_resolve_met = 0)
+    WHERE ${slaAnyBreachedSql}
       AND status NOT IN ('resolved', 'closed', 'duplicate')
       AND org_id = ${orgId}
     ORDER BY created_at ASC
@@ -657,58 +789,186 @@ export async function getSLABreachedTickets(orgId: number): Promise<Ticket[]> {
 // Safety net for GitHub issue #222: a ticket's after()-scheduled background
 // job (embedding, AI draft, notifications) has been observed to silently
 // never run for some messages under rapid concurrent ingestion — no error
-// logged anywhere, no way to detect it at the call site. This finds
-// candidates for the retry sweep in bot/index.ts. Best-effort discovery
-// only — a slightly stale read here is fine, since claimStuckTicketForRetry
-// below does the actual atomic claim right before any work happens.
-// Bounded to the last 24h so a genuinely un-retryable ticket (repeatedly
-// erroring, not just never-started) doesn't get retried forever.
-export async function getStuckPendingTickets(thresholdMinutes: number): Promise<{ id: number; org_id: number }[]> {
-  // created_at is stored as text (an ISO string, see lib/db/schema.ts), not
-  // a native timestamp — cast it to timestamptz for comparison rather than
-  // casting the computed side to text, which would compare Postgres's own
-  // timestamptz-to-text format (space-separated, +00 offset) against JS's
-  // toISOString() format (T-separated, Z suffix) and risk a wrong lexical
-  // sort despite both representing the same instant.
-  // Plain interval multiplication here, not a named-argument function call
-  // — that combined with a bind parameter in the same argument position
-  // broke this query in production (postgres.js mis-tokenizing it when
-  // building the query from this sql-tagged template; no live-DB test had
-  // ever exercised this query before, only a source-shape one). `n *
-  // interval '1 minute'` has no equivalent ambiguity.
-  const rows = await getDb().execute(sql`
-    SELECT id, org_id FROM tickets
-    WHERE ai_draft_status = 'pending'
+// logged anywhere, no way to detect it at the call site. The sweep in
+// bot/index.ts retries a ticket whose draft is still pending; the same sweep
+// also retries a draft whose generation failed (an AI provider outage, say).
+//
+// Retries are bounded. A ticket is retried at most MAX_AI_DRAFT_RETRIES
+// times, each retry waiting twice as long as the one before it
+// (STUCK_DRAFT_THRESHOLD_MINUTES, then 2x, then 4x, measured from the
+// previous claim), and only within 24 hours of the ticket arriving. When the
+// retries are used up and the draft is still pending, the ticket goes to a
+// person (needs_human, reason draft_failed) instead of staying "AI pending".
+
+/** How long a draft may stay pending before the sweep retries it, in minutes. Later retries wait 2x, 4x, ... this. */
+export const STUCK_DRAFT_THRESHOLD_MINUTES = 5
+/** How many times the sweep retries a ticket's draft before handing the ticket to a person. */
+export const MAX_AI_DRAFT_RETRIES = 3
+
+// The wait since the previous claim has passed: thresholdMinutes * 2^attempts.
+// A ticket never claimed (ai_draft_last_attempt_at is null) has nothing to
+// wait on. Plain interval multiplication, not a named-argument function
+// call: that combined with a bind parameter in the same argument position
+// broke a query here in production (postgres.js mis-tokenizing it when
+// building the query from this sql-tagged template). `n * interval '1
+// minute'` has no equivalent ambiguity. ai_draft_attempts never exceeds
+// MAX_AI_DRAFT_RETRIES, so the shift stays small.
+function retryBackoffElapsed(thresholdMinutes: number): SQL {
+  return sql`(ai_draft_last_attempt_at IS NULL
+      OR ai_draft_last_attempt_at < now() - (${thresholdMinutes}::int * (1 << ai_draft_attempts) * interval '1 minute'))`
+}
+
+// Every condition a ticket must meet to be retried. Shared by the discovery
+// read and the claim, so the claim re-checks, inside its own UPDATE, exactly
+// what made the ticket a candidate.
+//
+// created_at is stored as text (an ISO string, see lib/db/schema.ts), not a
+// native timestamp. It is cast to timestamptz for comparison rather than
+// casting the computed side to text, which would compare Postgres's own
+// timestamptz-to-text format (space-separated, +00 offset) against JS's
+// toISOString() format (T-separated, Z suffix) and risk a wrong lexical sort
+// despite both representing the same instant.
+function stuckDraftEligible(thresholdMinutes: number): SQL {
+  return sql`ai_draft_status = 'pending'
       AND status = 'open'
+      AND ai_draft_attempts < ${MAX_AI_DRAFT_RETRIES}
       AND created_at::timestamptz < now() - (${thresholdMinutes} * interval '1 minute')
       AND created_at::timestamptz > now() - interval '24 hours'
+      AND ${retryBackoffElapsed(thresholdMinutes)}`
+}
+
+// Candidates for the retry sweep. Best-effort discovery only: a slightly
+// stale read here is fine, since claimStuckTicketForRetry below re-checks
+// the same conditions in its own atomic claim right before any work happens.
+export async function getStuckPendingTickets(
+  thresholdMinutes: number = STUCK_DRAFT_THRESHOLD_MINUTES
+): Promise<{ id: number; org_id: number }[]> {
+  const rows = await getDb().execute(sql`
+    SELECT id, org_id FROM tickets
+    WHERE ${stuckDraftEligible(thresholdMinutes)}
     ORDER BY created_at ASC
     LIMIT 50
   `)
   return rows as unknown as { id: number; org_id: number }[]
 }
 
-// Atomically claims a stuck ticket for retry — single UPDATE...RETURNING,
-// same race-safe pattern as getNextOrgTicketNumber.
-// Returns null if another process already claimed it, or if the original
-// background job actually finished in the tiny window between the sweep's
-// discovery read and this claim (ai_draft_status is no longer 'pending') —
-// either way, null means "don't do the work, it's already handled."
-// When `orgId` is given the claim only matches a ticket owned by that org, so a
-// caller naming the wrong org claims nothing.
-export async function claimStuckTicketForRetry(id: number, orgId?: number): Promise<Ticket | null> {
+// Claims a stuck ticket for one retry: a single conditional UPDATE...RETURNING
+// that counts the attempt and records when it was made, matching only while
+// the ticket is still eligible. Two sweeps (or two bot replicas) racing for
+// the same ticket cannot both win: Postgres re-checks the WHERE clause
+// against the row the first claim wrote, whose new attempt time makes the
+// backoff condition false, so the second claim updates nothing.
+//
+// Returns null when the ticket is not eligible any more: another process
+// claimed it, the original background job finished in the window since the
+// sweep's discovery read (ai_draft_status is no longer 'pending'), or its
+// retries are used up. Null always means "don't do the work."
+//
+// When `orgId` is given the claim only matches a ticket owned by that org, so
+// a caller naming the wrong org claims nothing. updated_at is left alone: the
+// claim is bookkeeping, not a change anyone made to the ticket.
+export async function claimStuckTicketForRetry(
+  id: number,
+  orgId?: number,
+  thresholdMinutes: number = STUCK_DRAFT_THRESHOLD_MINUTES
+): Promise<Ticket | null> {
   const [row] = await getDb()
     .update(tickets)
-    .set({ updatedAt: new Date().toISOString() })
+    .set({
+      aiDraftAttempts: sql`${tickets.aiDraftAttempts} + 1`,
+      aiDraftLastAttemptAt: sql`now()`,
+    })
     .where(
       and(
         eq(tickets.id, id),
-        eq(tickets.aiDraftStatus, 'pending'),
-        orgId !== undefined ? eq(tickets.orgId, orgId) : undefined
+        orgId !== undefined ? eq(tickets.orgId, orgId) : undefined,
+        stuckDraftEligible(thresholdMinutes)
       )
     )
     .returning()
   return row ? toTicket(row) : null
+}
+
+/**
+ * Hands a ticket whose draft could not be generated to a person: needs_human
+ * with the reason draft_failed, so the ticket page explains it and the reply
+ * form is the way forward rather than an "AI pending" notice that never ends.
+ *
+ * Only a ticket still pending changes, so a draft that was written (or a
+ * ticket already handed to a person) is never overwritten. With
+ * `onlyIfRetriesExhausted` the ticket also has to have used up its sweep
+ * retries; that is the call for an error a retry might fix, which leaves the
+ * ticket pending for the sweep until the last retry fails.
+ *
+ * Returns true when this call made the change, so the caller notifies the
+ * team exactly once.
+ */
+export async function markAIDraftFailed(
+  id: number,
+  { onlyIfRetriesExhausted }: { onlyIfRetriesExhausted: boolean }
+): Promise<boolean> {
+  const rows = await getDb()
+    .update(tickets)
+    .set({
+      aiDraftStatus: 'needs_human',
+      aiDraftSkipReason: 'draft_failed',
+      updatedAt: new Date().toISOString(),
+    })
+    .where(
+      and(
+        eq(tickets.id, id),
+        eq(tickets.aiDraftStatus, 'pending'),
+        onlyIfRetriesExhausted ? gte(tickets.aiDraftAttempts, MAX_AI_DRAFT_RETRIES) : undefined
+      )
+    )
+    .returning({ id: tickets.id })
+  return rows.length > 0
+}
+
+/**
+ * Hands to a person every ticket whose sweep retries are used up but whose
+ * draft is still pending after the last retry had its full wait to finish:
+ * a retry that died without recording its failure (a crash or a redeploy
+ * mid-run) would otherwise leave the ticket "AI pending" for good. Returns
+ * the tickets it changed, for the caller to notify each org once.
+ */
+export async function failExhaustedAIDraftRetries(
+  thresholdMinutes: number = STUCK_DRAFT_THRESHOLD_MINUTES
+): Promise<{ id: number; orgId: number; orgTicketNumber: number }[]> {
+  return getDb()
+    .update(tickets)
+    .set({
+      aiDraftStatus: 'needs_human',
+      aiDraftSkipReason: 'draft_failed',
+      updatedAt: new Date().toISOString(),
+    })
+    .where(
+      and(
+        eq(tickets.aiDraftStatus, 'pending'),
+        eq(tickets.status, 'open'),
+        gte(tickets.aiDraftAttempts, MAX_AI_DRAFT_RETRIES),
+        retryBackoffElapsed(thresholdMinutes)
+      )
+    )
+    .returning({ id: tickets.id, orgId: tickets.orgId, orgTicketNumber: tickets.orgTicketNumber })
+}
+
+/**
+ * Claims the right to announce a new ticket (dashboard notification, push,
+ * email). Returns true for exactly one caller per ticket: the conditional
+ * update stamps new_ticket_notified_at only while it is still null. The
+ * announcement belongs to the ticket's arrival, so a retried draft, which
+ * runs the same background job again, finds it already claimed and skips it,
+ * while a ticket whose first job never ran at all is still announced once by
+ * its retry.
+ */
+export async function claimNewTicketAnnouncement(id: number): Promise<boolean> {
+  const rows = await getDb()
+    .update(tickets)
+    .set({ newTicketNotifiedAt: sql`now()` })
+    .where(and(eq(tickets.id, id), isNull(tickets.newTicketNotifiedAt)))
+    .returning({ id: tickets.id })
+  return rows.length > 0
 }
 
 export async function markDiscordDeleted(sourceMessageId: string): Promise<void> {
@@ -823,6 +1083,38 @@ export async function recordAnswerLoopsReply(
     .returning({ id: ticketReplies.id })
   if (inserted.length > 0) await touchTicketActivity(ticketId)
   return inserted.length > 0
+}
+
+/**
+ * Whether answerLoops itself posted the message with this channel id, in this
+ * workspace and channel: an answer (stored by recordAnswerLoopsReply), a reply
+ * a team member sent from the dashboard (addTicketReply keeps the posted id),
+ * or the rating prompt sent after an answer. Channels that deliver every new
+ * message to the webhook, answerLoops's own included, use this to skip them.
+ */
+export async function isPostedByAnswerLoops(messageId: string, orgId: number, platform: SourcePlatform): Promise<boolean> {
+  const db = getDb()
+  const inChannel = and(eq(tickets.orgId, orgId), eq(tickets.sourcePlatform, platform))
+  const [reply] = await db
+    .select({ id: ticketReplies.id })
+    .from(ticketReplies)
+    .innerJoin(tickets, eq(tickets.id, ticketReplies.ticketId))
+    .where(and(
+      inChannel,
+      or(
+        and(eq(ticketReplies.authorRole, 'ai'), eq(ticketReplies.sourceMessageId, messageId)),
+        and(eq(ticketReplies.authorRole, 'staff'), eq(ticketReplies.discordMsgId, messageId))
+      )
+    ))
+    .limit(1)
+  if (reply) return true
+  const [prompt] = await db
+    .select({ id: csatMessages.messageId })
+    .from(csatMessages)
+    .innerJoin(tickets, eq(tickets.id, csatMessages.ticketId))
+    .where(and(inChannel, eq(csatMessages.messageId, messageId)))
+    .limit(1)
+  return !!prompt
 }
 
 /**

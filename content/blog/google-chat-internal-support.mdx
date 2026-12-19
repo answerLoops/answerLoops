@@ -1,11 +1,16 @@
 ---
-title: Running internal support in Google Chat
+title: "Google Chat support bot for internal IT help, no OAuth install"
 subtitle: A connect code, one shared service account, and no OAuth flow to fight with IT over
-description: How the Google Chat integration pairs a Workspace space to answerLoops with a connect code instead of an OAuth install, and why that fits internal IT support better than a public community bot would.
-overview: answerLoops connects to a Google Chat space with a one-time connect code posted as a message — no OAuth redirect, no per-org bot token. Every message in the paired space becomes a ticket, with thread-aware replies, attachment handling, and escalation to a specific Chat user when AI confidence is low.
+description: "How to run internal IT support in Google Chat: pair a space with a one-time connect code instead of an OAuth install, and track every request as a ticket."
+overview: To run internal support in Google Chat, pair a space with answerLoops using a one-time connect code instead of an OAuth install. A Workspace admin adds the answerLoops app to the space and posts the code there. Every message in the paired space then becomes a ticket, with thread-aware replies, attachment handling, and escalation to one named Chat user when confidence is low.
 author: Nathan Tarbert
 datePublished: "2026-08-18"
+dateModified: "2026-12-17"
 category: Integrations
+docs:
+  - /docs/integrations/google-chat
+  - /docs/self-hosting/google-chat-app
+  - /docs/product/escalation
 coverImage: /blog/google-chat-internal-support/opengraph-image
 coverImageAlt: A team question in Google Chat answered with an onboarding guide from the team knowledge base.
 tags:
@@ -24,7 +29,7 @@ into each one.
 
 Google Chat doesn't have anything like Slack's "Add to Slack" button,
 so we couldn't build an OAuth install for it the way we did for
-Slack or Discord. There's no redirect flow that hands back a space
+[Slack](/blog/slack-no-admin-approval) or Discord. There's no redirect flow that hands back a space
 id. So the setup works differently, and it's worth explaining exactly
 how, because it's arguably simpler than either of those.
 
@@ -68,15 +73,15 @@ aren't obvious from that one sentence:
   context gets dropped as noise. A lone "ok" or a thumbs-up emoji
   doesn't turn into a ticket.
 - When AI confidence is below your threshold, one specific Chat user
-  gets an escalation mention. Google Chat has no role or group-mention
+  gets an [escalation mention](/docs/product/escalation). Google Chat has no role or group-mention
   equivalent, so escalation always targets a named person, not a
   group — worth knowing before you set it up expecting Slack-style
   usergroup pings.
 
-Automatic Deflections is off for every new connection, same as every
+Automatic Replies is off for every new connection, same as every
 other channel. Until you turn it on, even a confident answer sits as
 a draft on the dashboard waiting for someone to approve, edit, or
-dismiss it — the space itself just gets a short acknowledgment. Once
+dismiss it — the space itself only gets a neutral receipt, so Chat doesn't flag the app as unresponsive. Once
 you've watched enough approved drafts to trust the answers, flip the
 toggle in the Google Chat card and it starts replying directly.
 

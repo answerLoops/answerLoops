@@ -2,7 +2,7 @@ import { publicPageMetadata } from '@/lib/marketing/metadata'
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
-import { ORDERED_PLANS } from '@/lib/billing/plans'
+import { ORDERED_PLANS, PLANS, TRIAL_DAYS } from '@/lib/billing/plans'
 import { PricingToggle } from '@/components/marketing/pricing-toggle'
 import { PricingComparisonTable } from '@/components/marketing/pricing-comparison-table'
 import {
@@ -10,33 +10,42 @@ import {
   PageHero,
   TrialCta,
 } from '@/components/marketing/layout'
+import { START_HREF } from '@/components/marketing/nav-shared'
 import { PageSchema } from '@/components/marketing/page-schema'
 import { resolveNavState } from '@/lib/marketing/nav-state'
-import { isCustomPriced, PRICING_FAQ } from '@/lib/marketing/pricing'
+import { formatPrice, isCustomPriced, PRICING_FAQ } from '@/lib/marketing/pricing'
 import { INCLUDED_AI_POINTS, TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
-import { ORGANIZATION_ID } from '@/lib/site-identity'
+import { ORGANIZATION_ID, PRODUCT_DESCRIPTION, SOFTWARE_ID } from '@/lib/site-identity'
 import { jsonLdHtml } from '@/lib/marketing/json-ld'
 import { marketingSiteEnabled } from '@/lib/site'
 import { ArrowRight, ShieldCheck } from 'lucide-react'
 import './pricing-page.css'
 export const dynamic = 'force-dynamic'
+// The first screen answers the one question a visitor arrives with: what it
+// costs to start. The entry price is the Standard monthly price, the same
+// figure every "then $X" trial note on the site quotes, read from the plan
+// table so the two cannot drift.
+const ENTRY_PRICE = formatPrice(PLANS.standard.priceMonthly)
+const PRICING_HEADLINE = `Free for ${TRIAL_DAYS} days, then ${ENTRY_PRICE} a month`
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Community support software pricing | answerLoops',
-  description:
-    'Compare community support workspaces for managing questions, improving answers, and supporting members. See pricing, included features, and AI usage.',
+  title: 'answerLoops pricing: Standard, Pro and Enterprise plans',
+  description: `answerLoops pricing: free for ${TRIAL_DAYS} days with no card, then ${ENTRY_PRICE} a month for Standard. Compare Standard, Pro and Enterprise, included AI replies and model costs.`,
   path: '/pricing',
 })
 function PricingStructuredData() {
   const softwareJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
+    // The same product node the home page describes, so both pages state the
+    // same facts about it; the offers carry this page's address.
+    '@id': SOFTWARE_ID,
     name: 'answerLoops',
+    url: 'https://answerloops.com',
+    image: 'https://answerloops.com/logo.png',
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web',
-    url: 'https://answerloops.com/pricing',
     provider: { '@id': ORGANIZATION_ID },
-    description:
-      'Hosted community support workspaces with ticket tracking, knowledge-based drafting, and a 14-day trial.',
+    description: PRODUCT_DESCRIPTION,
     offers: [
       {
         '@type': 'Offer',
@@ -44,6 +53,7 @@ function PricingStructuredData() {
         price: '0',
         priceCurrency: 'USD',
         availability: 'https://schema.org/InStock',
+        url: 'https://answerloops.com/pricing',
         description: 'Open-source platform running on your own infrastructure.',
       },
       // Custom-priced plans have no public price, so they have no offer here:
@@ -54,6 +64,7 @@ function PricingStructuredData() {
         price: (plan.priceMonthly / 100).toString(),
         priceCurrency: 'USD',
         availability: 'https://schema.org/InStock',
+        url: 'https://answerloops.com/pricing',
         priceSpecification: {
           '@type': 'UnitPriceSpecification',
           price: (plan.priceMonthly / 100).toString(),
@@ -68,29 +79,13 @@ function PricingStructuredData() {
     ],
   }
 
-  const faqJsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: PRICING_FAQ.map((item) => ({
-      '@type': 'Question',
-      name: item.q,
-      acceptedAnswer: {
-        '@type': 'Answer',
-        text: item.a,
-      },
-    })),
-  }
 
   return (
     <>
-      {/* softwareJsonLd/faqJsonLd are built from server-controlled strings (plan names, FAQ copy), never user input; jsonLdHtml escapes `<` so the payload can't break out of the script tag. */}
+      {/* softwareJsonLd is built from server-controlled strings (plan names and prices), never user input; jsonLdHtml escapes `<` so the payload can't break out of the script tag. */}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdHtml(softwareJsonLd) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLdHtml(faqJsonLd) }}
       />
     </>
   )
@@ -116,15 +111,20 @@ export default async function PricingPage({
         name="answerLoops pricing"
         description={metadata.description!}
         path="/pricing"
+        mainEntityId={SOFTWARE_ID}
+        faq={PRICING_FAQ.map((item) => ({ question: item.q, answer: item.a }))}
       />
       <PricingStructuredData />
-      <PageHero
-        title="Get your team’s time back"
-        compact
-      >
+      <PageHero eyebrow="answerLoops pricing" title={PRICING_HEADLINE} compact>
         <p>
-          Give your team one place to manage community questions, prepare answers from your own guides, and track every question to resolution. Choose the workspace that fits the way your team works.
+          No card required. Give your team one place to manage community questions, prepare answers from your own guides, and track every question to resolution. Every feature and AI usage are included while you try it, and nothing is charged until you pick a plan.
         </p>
+        <div className="marketing-actions">
+          <Link href={START_HREF} className="marketing-button marketing-button-hero">
+            Start your free trial
+            <ArrowRight size={18} strokeWidth={2.25} aria-hidden="true" />
+          </Link>
+        </div>
         <Link href="/#time-savings" className="marketing-text-link pricing-savings-link">Estimate your time savings <ArrowRight size={16} aria-hidden="true" /></Link>
       </PageHero>
       <section
@@ -186,11 +186,10 @@ export default async function PricingPage({
             </a>{' '}
             to define your enterprise agreement.
           </p>
-        </div>
-      </section>
-      <section id="ai-usage" className="marketing-section scroll-mt-24">
-        <div className="marketing-container">
-          <div className="pricing-cost-note rounded-xl border p-6 sm:p-8">
+          {/* How included AI usage works, for buyers sizing a plan. It sits
+              after the comparison rather than under the cards, so the first
+              screen stays on price, trial and the start button. */}
+          <div id="ai-usage" className="pricing-cost-note mt-8 scroll-mt-24 rounded-xl border bg-white p-6 sm:p-8">
             <h2>Plan your total cost</h2>
             <div className="pricing-usage-points">
               {INCLUDED_AI_POINTS.map((point) => (
@@ -208,7 +207,7 @@ export default async function PricingPage({
           </div>
         </div>
       </section>
-      <section className="marketing-section">
+      <section id="faq" className="marketing-section scroll-mt-24">
         <div className="marketing-container">
           <h2>Questions about pricing</h2>
           <div className="marketing-faq home-faq-grid pricing-faq-grid">

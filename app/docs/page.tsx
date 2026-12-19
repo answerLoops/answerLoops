@@ -17,7 +17,8 @@ import { PageSchema } from '@/components/marketing/page-schema'
 import { publicPageMetadata } from '@/lib/marketing/metadata'
 import { channelListSentence } from '@/lib/marketing/channels'
 
-const TITLE = 'answerLoops documentation'
+const TITLE = 'answerLoops docs'
+const HEADING = `${TITLE}: set up answers for your community and website`
 const DESCRIPTION =
   'Set up one knowledge base for answers in your community channels and on your website.'
 
@@ -40,11 +41,11 @@ export default function DocsHomePage() {
         <section className="not-prose rounded-2xl border border-fd-border bg-fd-accent px-6 py-10 sm:px-10">
           <p className="text-sm font-medium text-fd-primary">Documentation</p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
-            Set up answers for your community and website
+            {HEADING}
           </h1>
           <p className="mt-3 max-w-2xl text-fd-muted-foreground">
-            Connect the places your members and visitors ask for help, and use one knowledge
-            base to answer across {channelListSentence()}.
+            answerLoops answers questions from your members and website visitors using one
+            knowledge base. It works across {channelListSentence()}.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link

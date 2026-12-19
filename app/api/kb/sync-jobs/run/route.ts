@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  assertKbSyncJobOwned,
   getKbSyncJob,
   finishKbSyncJob,
   heartbeatKbSyncJob,
@@ -9,7 +10,9 @@ import { KbSyncUserError, KbSyncLeaseLostError, KB_SYNC_GENERIC_FAILURE } from '
 import { throttleProgress } from '@/lib/kb-sync/progress'
 import { getRepoById } from '@/lib/db/queries/github'
 import { syncNotionToKB } from '@/lib/notion/kb-sync'
-import { syncRepoToKB, syncDiscussionsToKB } from '@/lib/github/kb-sync'
+import { syncRepoToKB, syncDiscussionsToKB, describeRepoSync, repoSyncChanged } from '@/lib/github/kb-sync'
+import { runCanaries } from '@/lib/kb/canary-runner'
+import { canarySummaryLine } from '@/lib/kb/canary'
 import { NoAIProviderConfiguredError } from '@/lib/ai/models'
 import { aiUnavailableMessage } from '@/lib/ai/errors'
 import { isPlatformBotRequest } from '@/lib/http/bearer-auth'
@@ -82,10 +85,14 @@ export async function POST(request: Request) {
   try {
     let syncedCount = 0
     let detail = ''
+    // Whether this run changed what the knowledge base holds; only then are
+    // the workspace's canary questions re-checked.
+    let changed = false
 
     if (job.kind === 'notion') {
       const res = await syncNotionToKB(job.org_id, { onProgress: progress })
       syncedCount = res.synced
+      changed = res.changed
       const notes: string[] = []
       if (res.truncated) notes.push('the knowledge-base article cap was hit')
       if (res.pagesCapped) notes.push('the page limit was hit')
@@ -97,22 +104,49 @@ export async function POST(request: Request) {
       if (!job.repo_id) throw new Error('github_repo job has no repo_id')
       const repo = await getRepoById(job.repo_id, job.org_id)
       if (!repo) throw new KbSyncUserError('That repository is no longer connected — reconnect it and sync again.')
-      // Sequential: both paths read-modify-write the repo's kbChunkCount.
-      // Discussion progress is offset past the repo-files total so the KB
-      // page's bar keeps climbing across the two phases.
-      let filesTotal = 0
-      const docs = await syncRepoToKB(repo.id, repo.owner, repo.repo, repo.installation_id, job.org_id, {
-        onProgress: (d, t) => { filesTotal = t; progress(d, t) },
-      })
-      const discussions = await syncDiscussionsToKB(repo.id, repo.owner, repo.repo, repo.installation_id, job.org_id, {
-        onProgress: (d, t) => progress(filesTotal + d, filesTotal + t),
-      })
-      syncedCount = docs + discussions
-      detail = `Synced ${docs} doc chunk${docs === 1 ? '' : 's'} and ${discussions} discussion chunk${discussions === 1 ? '' : 's'}`
+      // Every file write checks this worker still owns the job, so a run that
+      // was taken over never commits a file the newer run may have written.
+      if (job.reprocess_only) {
+        // Background re-processing under new cleanup rules: docs only, and
+        // never the Discussions rebuild, which would re-embed every answer.
+        const docs = await syncRepoToKB(repo.id, repo.owner, repo.repo, repo.installation_id, job.org_id, repo.kb_paths, {
+          onProgress: (d, t, item) => progress(d, t, item),
+          reprocessOnly: job.reprocess_only,
+          guard: (tx) => assertKbSyncJobOwned(tx, jobId, attempt),
+        })
+        syncedCount = docs.chunks
+        changed = repoSyncChanged(docs.result)
+        detail = describeRepoSync(docs.result, null)
+      } else {
+        // Sequential: both paths read-modify-write the repo's kbChunkCount.
+        // Discussion progress is offset past the repo-files total so the KB
+        // page's bar keeps climbing across the two phases.
+        let filesTotal = 0
+        const docs = await syncRepoToKB(repo.id, repo.owner, repo.repo, repo.installation_id, job.org_id, repo.kb_paths, {
+          onProgress: (d, t, item) => { filesTotal = t; progress(d, t, item) },
+          guard: (tx) => assertKbSyncJobOwned(tx, jobId, attempt),
+        })
+        const discussions = await syncDiscussionsToKB(repo.id, repo.owner, repo.repo, repo.installation_id, job.org_id, {
+          onProgress: (d, t) => progress(filesTotal + d, filesTotal + t),
+        })
+        syncedCount = docs.chunks + discussions
+        // The Discussions pass rebuilds its articles every run.
+        changed = repoSyncChanged(docs.result) || discussions > 0
+        detail = describeRepoSync(docs.result, discussions)
+      }
     } else {
       throw new Error(`unknown kb sync job kind: ${job.kind}`)
     }
 
+    if (leaseLost) throw new KbSyncLeaseLostError(jobId)
+    // The new content is live, and the job is still ours (the heartbeat keeps
+    // running), so the canaries check what customers now get, and their result
+    // joins the sync's one-line summary. runCanaries never throws, so the sync
+    // is recorded as it went whatever happens here.
+    if (changed) {
+      const canaryLine = canarySummaryLine(await runCanaries(job.org_id, { trigger: 'sync', syncJobId: jobId }))
+      if (canaryLine) detail = `${detail}. ${canaryLine}`
+    }
     if (leaseLost) throw new KbSyncLeaseLostError(jobId)
     const recorded = await finishKbSyncJob(jobId, attempt, { status: 'succeeded', detail, syncedCount }, FOLLOW_UP_DELAY_MS)
     if (!recorded) {

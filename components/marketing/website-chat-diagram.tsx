@@ -1,6 +1,50 @@
 import { ArrowRight, BookOpen, Mail, MessageCircle, SendHorizontal } from 'lucide-react'
 
-// Unlike community replies, website chat answers are delivered directly from
+// Mirrors the "How it works" flow on the AI Chat docs page. AI Chat answers
+// have no review step or approval queue, so this must not borrow the
+// draft-and-review steps from WorkflowDiagram.
+const STEPS = [
+  {
+    title: 'A visitor asks a question on your website',
+    body: 'They open the chat bubble on your site or docs. No account or sign-up needed.',
+  },
+  {
+    title: 'answerLoops searches your articles',
+    body: 'Only the knowledge-base articles you publish. Past tickets and internal notes are never used.',
+  },
+  {
+    title: 'The answer appears in the chat right away',
+    body: 'Written in the visitor’s language, with steps, links, or contact options when they help.',
+  },
+]
+
+export function WebsiteChatSteps() {
+  return (
+    <>
+      <ol className="chat-steps">
+        {STEPS.map((step, index) => (
+          <li key={step.title}>
+            <span className="chat-steps-number" aria-hidden="true">
+              {index + 1}
+            </span>
+            <div>
+              <h3>{step.title}</h3>
+              <p>{step.body}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p className="chat-steps-miss">
+        <strong>Not covered by your articles?</strong> The chat offers to take
+        the visitor’s email so your team can follow up. On Pro and Enterprise,
+        the question also lands in your Review queue so you can write the
+        missing article.
+      </p>
+    </>
+  )
+}
+
+// Unlike community replies, AI Chat answers are delivered directly from
 // published articles, without the draft-and-approval workflow.
 export function WebsiteChatBenefits() {
   return (
@@ -26,7 +70,7 @@ export function WebsiteChatBenefits() {
 /** An illustrative website and chat exchange for a fictional member community. */
 export function WebsiteChatMock() {
   return (
-    <figure className="chat-mock" aria-label="Illustrative example: a member asks how to change their email and receives steps and a link from the membership guide">
+    <figure className="chat-mock" aria-label="Illustrative example: a member asks AI Chat how to change their email and receives steps and a link from the membership guide">
       <div className="chat-mock-stage" aria-hidden="true">
         <div className="chat-mock-browser">
           <div className="chat-mock-bar">

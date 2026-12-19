@@ -331,13 +331,14 @@ describe('lib/db/queries/widgets: compiled SQL', () => {
   it('getOrgByWidgetToken selects the allowlist column and returns it', async () => {
     const { getOrgByWidgetToken } = await queries()
     // Positional row, in select order: id, name, widget_token,
-    // widget_token_expires_at, widget_allowed_origins,
+    // widget_token_expires_at, widget_slug, widget_allowed_origins,
     // widget_lead_capture_mode, widget_answer_scope, widget_guidance,
-    // widget_title, widget_welcome, widget_brand_color,
-    // widget_starter_questions, widget_starter_enabled, plan_id.
+    // widget_daily_answer_limit, widget_title, widget_welcome,
+    // widget_brand_color, widget_starter_questions, widget_starter_enabled,
+    // widget_follow_ups_enabled, widget_source_links_enabled, widget_window_size, widget_bubble_side, plan_id.
     rowsFor.push({
       match: 'select',
-      rows: [[7, 'Acme', 'tok-abc', null, 'example.com', 'on-failure', 'general', null, null, null, null, null, null, null, 'pro']],
+      rows: [[7, 'Acme', 'tok-abc', null, null, 'example.com', 'on-failure', 'general', null, null, null, null, null, null, null, null, null, null, null, 'pro']],
     })
 
     const org = await getOrgByWidgetToken('tok-abc')
@@ -357,18 +358,33 @@ describe('lib/db/queries/widgets: compiled SQL', () => {
       id: 7,
       name: 'Acme',
       widget_token: 'tok-abc',
+      widget_slug: null,
       plan_id: 'pro',
       widget_allowed_origins: 'example.com',
       widget_lead_capture_mode: 'on-failure',
       widget_answer_scope: 'general',
       widget_guidance: null,
-      widget_appearance: { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true },
+      widget_daily_answer_limit: null,
+      widget_appearance: { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small', bubbleSide: 'right' },
     })
+  })
+
+  it('getOrgByWidgetToken reads the source links switch into the appearance the chat and panel use', async () => {
+    const { getOrgByWidgetToken } = await queries()
+    // Same positional order as above; widget_follow_ups_enabled is false and
+    // widget_source_links_enabled is true, so a swapped mapping shows up.
+    rowsFor.push({
+      match: 'select',
+      rows: [[7, 'Acme', 'tok-abc', null, null, 'example.com', 'on-failure', 'general', null, null, null, null, null, null, null, false, true, null, null, 'pro']],
+    })
+    const org = await getOrgByWidgetToken('tok-abc')
+    expect(calls[0].sql).toContain('"orgs"."widget_source_links_enabled"')
+    expect(org!.widget_appearance).toMatchObject({ followUpsEnabled: false, sourceLinksEnabled: true })
   })
 
   it('getOrgByWidgetToken passes a NULL allowlist straight through', async () => {
     const { getOrgByWidgetToken } = await queries()
-    rowsFor.push({ match: 'select', rows: [[7, 'Acme', 'tok-abc', null, null, 'on-failure', null]] })
+    rowsFor.push({ match: 'select', rows: [[7, 'Acme', 'tok-abc', null, null, null, 'on-failure', null]] })
 
     const org = await getOrgByWidgetToken('tok-abc')
     // null must survive as null — the caller distinguishes "no allowlist" from
@@ -415,6 +431,7 @@ interface FakeElement {
   children: FakeElement[]
   setAttribute(k: string, v: string): void
   getAttribute(k: string): string | null
+  removeAttribute(k: string): void
   addEventListener(): void
   appendChild(c: FakeElement): void
   classList: { add(): void; remove(): void }
@@ -435,6 +452,9 @@ function makeElement(tag: string): FakeElement {
     },
     getAttribute(k) {
       return k in el.attrs ? el.attrs[k] : null
+    },
+    removeAttribute(k) {
+      delete el.attrs[k]
     },
     addEventListener() {},
     appendChild(c) {

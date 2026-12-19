@@ -1,10 +1,22 @@
 ---
 title: Billing
-description: Manage your plan, usage, and payment method from the Billing page.
+metaTitle: Plans, AI reply limits, and overage billing
+description: Compare answerLoops plans, track AI replies against your monthly limit, set a Pro overage budget, use the 14-day trial, and change or cancel your plan.
 icon: CreditCard
+faq:
+  - question: What counts as an AI reply?
+    answer: An AI reply is an answer answerLoops posts on its own, without a person stepping in. Drafts held for your team do not count, even if a team member later approves or edits them. High-confidence standalone answers from the MCP server or Agent API count too.
+  - question: What happens when the Standard plan reaches its monthly limit?
+    answer: Standard has a hard cap of 500 AI replies a month. At the limit, automatic answering pauses until the next calendar month (UTC) and new questions go to your human queue. There is no overage charge on Standard.
+  - question: How much does overage cost on Pro?
+    answer: Pro includes 3,000 AI replies a month. Replies past that cost $5 for each started block of 100, billed on a separate invoice after the month ends. The owner can set a monthly budget and choose whether answering stops when it is reached.
+  - question: Do I need a card to start the free trial?
+    answer: No. Every new hosted account starts with a 14-day free trial that includes every feature, with no card required. When it ends, access stops until you choose a plan and add a card at checkout.
+  - question: Can I restore a workspace after deleting it?
+    answer: Yes, for 30 days. During that window the owner can sign back in and choose Restore my account. After 30 days the data is permanently deleted.
 ---
 
-The **Billing** page shows which plan your workspace is on, how many AI replies you have used this month, and where to upgrade, change plan, or update your card. Open it from **Billing** in the **Configure** group of the sidebar. Everyone in the workspace can view it; starting an upgrade needs an owner or admin, and managing the subscription needs the owner.
+The **Billing** page in answerLoops shows which plan your workspace is on, how many AI replies you have used this month, and where to upgrade, change plan, or update your card. Open it from **Billing** in the **Configure** group of the sidebar. Everyone in the workspace can view it; starting an upgrade needs an owner or admin, and managing the subscription needs the owner.
 
 <Hotspots
   shot="billing"
@@ -13,7 +25,7 @@ The **Billing** page shows which plan your workspace is on, how many AI replies 
     usage: 'AI replies used this month against your plan limit, with the percentage used and how many remain.',
     standard: 'Each plan card lists its price and what it includes, with an Upgrade button on plans other than your own.',
     'current-plan': 'Your current plan is outlined and labeled, with a Your current plan badge in place of the button.',
-    enterprise: 'Enterprise has no AI reply limit, so there is nothing to reach.',
+    enterprise: 'Enterprise is custom priced and has no AI reply limit. Its card links to Talk to us instead of checkout.',
   }}
 />
 
@@ -23,7 +35,7 @@ The **Billing** page shows which plan your workspace is on, how many AI replies 
 
 ## Plans at a glance
 
-All hosted plans include the full AI pipeline and begin with a 14-day trial. Higher plans add scale, insight, and support.
+All hosted plans include the full AI pipeline and begin with a 14-day trial. Higher plans add scale, insight, and support. The plan cards list the same features as the public pricing page.
 
 | Plan | Price | Included estimated AI replies per month | At the limit |
 | --- | --- | --- | --- |
@@ -35,17 +47,40 @@ An **AI reply** is an answer answerLoops posts on its own, with confidence above
 
 ## Track your usage
 
-**Usage this month** shows AI replies used against your plan's limit, resetting at the start of each calendar month. Once you pass 80%, a warning banner appears with a one-click upgrade to the next tier, so you see the limit coming instead of being surprised mid-month.
+**Usage this month** shows AI replies used against your plan's limit, resetting at the start of each calendar month (UTC). Under the heading it names your plan and price, and, on an active paid plan, the date it renews (for example "Pro · $149/mo · Renews Dec 25, 2026"). The renewal date is left out during a trial, once the plan is set to cancel, and when payment is past due. Once you pass 80%, a warning banner appears with a one-click upgrade to the next tier, so you see the limit coming instead of being surprised mid-month.
 
 What happens at 100% depends on your plan:
 
 - **Standard (hard cap):** AI auto-answering pauses until the next calendar-month reset, and new questions route to your human queue instead. There is no Standard overage charge.
-- **Pro (soft cap):** answers keep going out. Usage past your included 3,000 AI replies is billed at $5 per 100 (rounded up to the next 100), and the usage bar shows how far over you are.
+- **Pro (soft cap):** answers keep going out. Usage past your included 3,000 AI replies is billed at $5 per 100 (rounded up to the next 100), and the usage bar shows how far over you are. You can set a monthly budget for this, and choose whether answering stops when it is reached. See [Overage on Pro](#overage-on-pro).
 - **Enterprise:** unlimited. The page shows your count with no limit.
 
 <Callout type="info">
   Self-hosted deployments are not metered. The Billing page says "Self-hosted — no usage limit" and shows no plans.
 </Callout>
+
+## Overage on Pro
+
+Pro includes 3,000 AI replies each calendar month (UTC). Replies past that are overage, billed at $5 for each started block of 100: 3,001 to 3,100 replies costs $5, 3,101 to 3,200 costs $10, and so on.
+
+Overage is not added to your subscription invoice. After each month ends, answerLoops sends a separate invoice for that month's overage, and Stripe charges the card on file. A month with no overage has no invoice.
+
+### Set a monthly budget
+
+The **Overage budget** card on the Billing page shows this month's overage as it builds up, for example "1,234 over · $65 so far · charged after the month ends". Below it, the workspace owner sets:
+
+- **Monthly overage budget (USD).** A whole-dollar amount, or leave it empty for no budget. New Pro workspaces start with no budget.
+- **Stop answering when the budget is reached.** With this on, answerLoops stops posting AI replies once the next reply would take this month's overage past the budget. New questions go to your human queue instead, and answering resumes when the month resets or when you raise the budget or turn the stop off. With it off, the budget only drives alerts and answers keep going out.
+
+Only the owner can change these. Admins and members see the current budget and whether the stop is on.
+
+### Budget alerts
+
+With a budget set, owners and admins get an email and a notification in the dashboard bell when this month's overage reaches 75%, 90%, and 100% of the budget. Each alert is sent once per month. If you raise the budget, alerts start again against the new amount. A month that reached its budget also shows up in the [daily email](/docs/product/daily-email).
+
+### Overage history
+
+**Overage charges** lists the last 12 months with overage: the month, the amount, and where the invoice stands (being invoiced, invoice sent, paid, or payment failed), with a **View invoice** link once Stripe has issued it. A failed overage payment does not change your subscription status. Pay it from its **View invoice** link, which accepts a new card.
 
 ## Change your plan
 
@@ -54,7 +89,7 @@ What happens at 100% depends on your plan:
 
 ### Pick a plan
 
-Click **Upgrade to [plan]** on any plan card, or use the upgrade button in the warning banner.
+Click **Upgrade to [plan]** on the Standard or Pro card, or use the upgrade button in the warning banner. Enterprise is custom priced, so its card and the banner link to **Talk to us** instead of checkout.
 
 </Step>
 <Step>
@@ -68,20 +103,22 @@ You are taken to a secure checkout page. Upgrades take effect immediately, and S
 
 ### Downgrade or cancel from the portal
 
-Click **Manage subscription →** to open the Stripe customer portal, where the owner can update the payment method, change plan, or cancel. Downgrades take effect at the end of your current billing period.
+Click **Manage subscription →**, in the card between the usage and the plan cards, to open the Stripe customer portal, where the owner can update the payment method, change plan, or cancel. Downgrades take effect at the end of your current billing period.
 
 </Step>
 </Steps>
 
 If a payment fails, the page shows a **Payment past due** badge. Choose **Manage subscription** to add or update a payment method. A subscription set to cancel shows a **Cancels** badge with the date.
 
-## Start with a trial
+## How does the free trial work?
 
 Every new hosted account starts with a 14-day free trial that includes every feature. No card is required, and nothing is charged. If you choose to continue, plans start at $39/month billed annually or $49 billed monthly. The trial banner shows the days remaining, and you can subscribe at any time from a plan card. When the trial ends, access stops until you choose a plan and add a card at checkout, and your card is charged when you confirm. Each person gets one trial. Your workspace and knowledge base are kept while you decide.
 
+The trial starts after you accept the terms. For returning owners who accepted the terms but have not started a trial, sign-in first saves their account and workspace, then attempts to start the eligible trial. If that step fails, the account and workspace remain saved and the next sign-in retries it. Concurrent sign-ins reuse the same trial, and welcome emails are sent only when a trial actually starts.
+
 ### Reminders before it ends
 
-- **Welcome email.** When you accept the terms and the trial starts, the workspace owner gets a welcome email.
+- **Welcome email.** When you accept the terms and the trial starts, the workspace owner gets a welcome email. An existing workspace that starts its trial later, on a returning owner's sign-in, gets a welcome-back version that says the trial started in that existing workspace.
 - **Dashboard banner.** For the last three days, a banner across the top of the dashboard shows how many days are left, with a **Choose a plan** button that opens checkout. It turns red on the last day.
 - **Two emails.** The workspace owner is emailed three days before the trial ends and again one day before. Each has a **Choose a plan** button that opens checkout directly, signing you in first if your session has lapsed. Each email is sent once.
 

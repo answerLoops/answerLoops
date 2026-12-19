@@ -47,7 +47,7 @@ function LoopList({ className }: { className?: string }) {
             >
               <span
                 aria-hidden="true"
-                className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                className={`flex size-6 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
                   last ? 'bg-fd-primary-foreground text-fd-primary' : 'bg-fd-primary text-fd-primary-foreground'
                 }`}
               >
@@ -55,7 +55,7 @@ function LoopList({ className }: { className?: string }) {
               </span>
               <span className="min-w-0">
                 <span className="block text-sm font-semibold">{step.label}</span>
-                <span className={`block text-xs ${last ? 'opacity-80' : 'text-fd-muted-foreground'}`}>
+                <span className={`block text-sm ${last ? 'opacity-80' : 'text-fd-muted-foreground'}`}>
                   {step.sub}
                 </span>
               </span>
@@ -63,7 +63,7 @@ function LoopList({ className }: { className?: string }) {
           )
         })}
       </ol>
-      <p className="mt-2 text-center text-xs text-fd-muted-foreground">
+      <p className="mt-2 text-center text-sm text-fd-muted-foreground">
         Fixes and gaps improve the next answer
       </p>
     </div>

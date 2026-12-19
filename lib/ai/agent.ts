@@ -19,13 +19,15 @@ import { captureUnansweredQuestion } from '@/lib/kb/review-capture'
 import { getIntegration } from '@/lib/db/queries/integrations'
 import { updateTicketAIDraftStatus, getTicketById, recordAnswerLoopsReply } from '@/lib/db/queries/tickets'
 import { logger } from '@/lib/logger'
+import { recordAIDraftFailure } from '@/lib/ai/draft-failure'
 import { countArticleUsage, newAnswerId, recordAnswerSources } from '@/lib/kb/usage'
 import { scheduleSourceSupport } from '@/lib/kb/support/runner'
 import type { AIDraftSkipReason, PriorAnswer, TicketCategory } from '@/types'
-import { REFERENCE_MATERIAL_NOTICE, renderReferenceBlock } from '@/lib/ai/reference-block'
+import { referenceMessage } from '@/lib/ai/reference-block'
 import { createEvidenceCollector } from '@/lib/ai/assess-evidence'
 import { pickWorkaround } from '@/lib/ai/workaround'
 import type { Match } from '@/lib/ai/related'
+import { canaryHoldActive } from '@/lib/db/queries/kb-canaries'
 
 const MOD = 'ai/agent'
 
@@ -41,14 +43,16 @@ async function dispatch(
   platform: Platform,
   ticketId?: number,
   slackChannelId?: string,
-  slackThreadTs?: string
+  slackThreadTs?: string,
+  replyToMessageId?: string
 ): Promise<string | null> {
   if (platform === 'github' && ticketId) {
     const ticket = await getTicketById(ticketId, orgId)
-    if (!ticket?.source_channel_id || !ticket?.source_message_id) return null
-    return postReplyToGithub(ticket.source_channel_id, ticket.source_message_id, content, orgId)
+    if (!ticket) return null
+    return postReplyToGithub(ticket, content, orgId)
   }
-  return postReply(channelId, content, orgId, platform, ticketId, slackChannelId, slackThreadTs)
+  // Everything this file posts is sent by answerLoops itself.
+  return postReply(channelId, content, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId, true)
 }
 
 // After answerLoops posts a reply to a ticket's channel: remember the message
@@ -151,7 +155,8 @@ async function postNeedsHumanReview(
   slackThreadTs?: string,
   postDraftPublicly: boolean = true,
   postToChannel: boolean = true,
-  skipReason?: AIDraftSkipReason
+  skipReason?: AIDraftSkipReason,
+  replyToMessageId?: string
 ): Promise<void> {
   await updateTicketAIDraftStatus(ticketId, 'needs_human', undefined, skipReason)
   if (!postToChannel) {
@@ -162,7 +167,7 @@ async function postNeedsHumanReview(
   const acknowledgment = postDraftPublicly
     ? `${bodyText}\n\n*A team member will follow up shortly.*`
     : 'Thanks for reaching out — a team member will follow up shortly.'
-  const postedMessageId = await dispatch(channelId, `${acknowledgment}${escalationMention}`, orgId, platform, ticketId, slackChannelId, slackThreadTs)
+  const postedMessageId = await dispatch(channelId, `${acknowledgment}${escalationMention}`, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
   await recordPostedReply(ticketId, postedMessageId, acknowledgment)
 }
 
@@ -184,14 +189,20 @@ export async function runAIAgent(
   // that param means something different for Discord (thread-id-or-channel)
   // than for Slack (which needs both a real channel and thread_ts).
   slackChannelId?: string,
-  slackThreadTs?: string
+  slackThreadTs?: string,
+  // The customer's own message when the ticket has no thread: Slack and
+  // Discord answers go under it rather than as a new channel message.
+  replyToMessageId?: string
 ): Promise<void> {
   // A ticket already held for a person gets no draft and no automated message.
+  // If the ticket cannot be read, nothing is drafted or sent: the ticket stays
+  // for a person to pick up rather than being answered on an unknown state.
   let held: Awaited<ReturnType<typeof getTicketById>> | null = null
   try {
     held = await getTicketById(ticketId, orgId)
-  } catch {
-    held = null
+  } catch (error) {
+    logger.error('could not read the ticket before answering — skipping automated answer', { module: MOD, ticketId, orgId, error })
+    return
   }
   if (held?.ai_draft_status === 'needs_human') {
     logger.info('ticket held for review — skipping automated answer', { module: MOD, ticketId, orgId })
@@ -221,9 +232,8 @@ export async function runAIAgent(
   // leaving a human to approve and send from the dashboard. GitHub has no
   // `integrations` row (see the `integration` fetch above), so its toggle
   // lives on the repo's own auto_deflect_enabled column instead.
-  const autoDeflectEnabled = await (async () => {
+  const channelAutoDeflect = await (async () => {
     if (platform === 'mcp') return false // no live channel regardless
-    if (platform === 'circle') return false // ingest-only (stage 1) — no write path
     if (platform === 'github') {
       const [owner, repo] = channelId.split('/')
       if (!owner || !repo) return false
@@ -233,6 +243,20 @@ export async function runAIAgent(
     }
     return integration?.auto_deflect_enabled === 1
   })()
+
+  // A workspace can choose to hold every automatic reply for review while one
+  // of its canary questions is failing (Knowledge Base → Canary questions).
+  // Checked only when the channel would otherwise send. If the check itself
+  // fails, the channel's own switch decides, as it did before the setting.
+  let heldByCanary = false
+  if (channelAutoDeflect) {
+    try {
+      heldByCanary = await canaryHoldActive(orgId)
+    } catch (err) {
+      logger.error('canary hold check failed — using the channel setting', { module: MOD, ticketId, orgId, error: err })
+    }
+  }
+  const autoDeflectEnabled = channelAutoDeflect && !heldByCanary
 
   // Bug reports and feature requests are not KB-deflectable — the fix or feature
   // doesn't exist yet, so a generated "answer" would either hallucinate a
@@ -257,7 +281,7 @@ export async function runAIAgent(
         if (autoDeflectEnabled) {
           await updateTicketAIDraft(ticketId, text)
           const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-          const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs)
+          const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
           await recordPostedReply(ticketId, postedMessageId, text)
         } else {
           // Automatic Deflections off — draft stays saved for approval, no real content posts to the channel.
@@ -285,7 +309,7 @@ export async function runAIAgent(
         if (autoDeflectEnabled) {
           await updateTicketAIDraft(ticketId, text)
           const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-          const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs)
+          const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
           await recordPostedReply(ticketId, postedMessageId, text)
         } else {
           // Automatic Deflections off — draft stays saved for approval, no real content posts to the channel.
@@ -316,12 +340,19 @@ export async function runAIAgent(
         slackChannelId,
         slackThreadTs,
         true, // this ack is always a static template, never AI-drafted content — safe to post as-is when Automatic Deflections is on
-        autoDeflectEnabled, // off means no channel post at all, not even the generic ack
-        'bug_or_feature'
+        // The channel's own setting, not autoDeflectEnabled: the canary hold
+        // holds knowledge-base answers, not this fixed acknowledgement.
+        channelAutoDeflect, // off means no channel post at all, not even the generic ack
+        'bug_or_feature',
+        replyToMessageId
       )
       logger.info('bug/feature_request routed to human review', { module: MOD, ticketId, category, platform, autoDeflectEnabled })
     } catch (err) {
       logger.error('agent failed', { module: MOD, ticketId, error: err })
+      // Left alone, the ticket would stay "AI pending" and the sweep would
+      // retry it; this bounds that (see recordAIDraftFailure). A no-op when
+      // the ticket already moved off pending before the error.
+      await recordAIDraftFailure({ ticketId, orgId, orgTicketNumber, error: err })
     }
     return
   }
@@ -334,10 +365,18 @@ export async function runAIAgent(
     logger.info('no GitHub repos configured — running agent in KB-only mode', { module: MOD, ticketId, orgId })
   }
 
-  // Prior resolved answers for similar questions — prefer reusing these.
-  const priorContext = priorAnswers.length
-    ? `\n\nThe team has already answered similar questions before. Prefer reusing and adapting these resolved answers when they fit${hasCodeSearch ? '; only search the source code if they don’t fully cover the question' : ''}:\n\n${REFERENCE_MATERIAL_NOTICE}\n${renderReferenceBlock(priorAnswers.map((p) => ({ question: p.summary, answer: p.answer })))}`
-    : ''
+  // Prior resolved answers for similar questions — prefer reusing these. They
+  // go in a user message ahead of the question, never in the system
+  // instructions, so stored text is read as material to answer from.
+  const messages = [
+    ...(priorAnswers.length
+      ? [referenceMessage(
+          `The team has already answered similar questions before. Prefer reusing and adapting these resolved answers when they fit${hasCodeSearch ? '; only search the source code if they don’t fully cover the question' : ''}.`,
+          priorAnswers.map((p) => ({ question: p.summary, answer: p.answer }))
+        )]
+      : []),
+    { role: 'user' as const, content: question },
+  ]
 
   const system = hasCodeSearch
     ? `You are a technical support agent for an open source software project.
@@ -345,21 +384,21 @@ You have tools to search and read the project source code on GitHub.
 Configured repositories: ${repoList}
 
 Guidelines:
-- If a prior resolved answer below already covers the question, reuse and adapt it instead of searching
+- Answer the user's last message. If a prior resolved answer in the reference material already covers it, reuse and adapt that instead of searching
 - Otherwise search the source code before answering
 - Cite specific files and relevant code when applicable
 - Be concise, accurate, and helpful
 - If you cannot find relevant code, say so honestly
 - Format your answer in markdown for Discord
-- Respond in the same language as the question — if the user wrote in Spanish, reply in Spanish; French, reply in French; etc.${priorContext}`
+- Respond in the same language as the question — if the user wrote in Spanish, reply in Spanish; French, reply in French; etc.`
     : `You are a technical support agent for a software project.
 
 Guidelines:
-- Answer using the team's prior resolved answers below when they cover the question
+- Answer the user's last message using the team's prior resolved answers in the reference material when they cover it
 - Do not invent project-specific details (APIs, file names, config options) that are not in the prior answers — if the prior answers don't cover the question, say honestly that a team member will follow up
 - Be concise, accurate, and helpful
 - Format your answer in markdown for Discord
-- Respond in the same language as the question — if the user wrote in Spanish, reply in Spanish; French, reply in French; etc.${priorContext}`
+- Respond in the same language as the question — if the user wrote in Spanish, reply in Spanish; French, reply in French; etc.`
 
   // One id for this generation, so a repeat records the answer once.
   const answerId = newAnswerId()
@@ -372,6 +411,10 @@ Guidelines:
     // What the code tools return is evidence the draft may rest on, so it is
     // kept for the grading step alongside the knowledge-base answers.
     const evidence = createEvidenceCollector()
+    // Set when the draft looked anything up in the configured repositories.
+    // A reply that used repository code always waits for a person to approve
+    // it, even on a channel that sends automatic replies.
+    let usedRepository = false
     const tools = hasCodeSearch
       ? {
           searchCode: createTool({
@@ -382,6 +425,7 @@ Guidelines:
               repo: z.string().describe(`Repository in owner/repo format. Available: ${repoList}`),
             }),
             execute: async (input) => {
+              usedRepository = true
               const result = await searchCode(input.query, input.repo, orgId)
               evidence.recordSearch(input.repo, input.query, result)
               return result
@@ -396,6 +440,7 @@ Guidelines:
               ref: z.string().optional().describe('Branch name or commit SHA (default: main)'),
             }),
             execute: async (input) => {
+              usedRepository = true
               const result = await readFile(input.path, input.repo, orgId, input.ref)
               evidence.recordFile(input.repo, input.path, result)
               return result
@@ -408,7 +453,10 @@ Guidelines:
               path: z.string().describe('Directory path, e.g. src/components or empty string for root'),
               repo: z.string().describe(`Repository in owner/repo format. Available: ${repoList}`),
             }),
-            execute: async (input) => listFiles(input.path, input.repo, orgId),
+            execute: async (input) => {
+              usedRepository = true
+              return listFiles(input.path, input.repo, orgId)
+            },
           }),
         }
       : undefined
@@ -430,7 +478,7 @@ Guidelines:
       tools,
     })
 
-    const { text } = await supportAgent.generate(question, { maxSteps: 5 })
+    const { text } = await supportAgent.generate(messages, { maxSteps: 5 })
 
     logger.info('agent answer generated', { module: MOD, ticketId, durationMs: Date.now() - t0 })
     await updateTicketAIDraft(ticketId, text)
@@ -454,7 +502,10 @@ Guidelines:
     // so it always falls back to the platform-wide AUTO_DEFLECT_THRESHOLD.
     const threshold = integration?.confidence_threshold ?? AUTO_DEFLECT_THRESHOLD
     const meetsConfidenceBar = shouldAutoDeflect(assessment, threshold)
-    const wantsAutoDeflect = meetsConfidenceBar && autoDeflectEnabled
+    // Held for review: confident, and the channel would have sent it, but the
+    // draft used repository code.
+    const heldForRepository = meetsConfidenceBar && autoDeflectEnabled && usedRepository
+    const wantsAutoDeflect = meetsConfidenceBar && autoDeflectEnabled && !usedRepository
     const pct = Math.round(assessment.confidence * 100)
 
     const assessmentFields = {
@@ -463,6 +514,11 @@ Guidelines:
       answeredFully: assessment.answered_fully,
       reasoning: assessment.reasoning,
       model: ASSESS_MODEL,
+      heldReason: heldByCanary && meetsConfidenceBar
+        ? ('canary_failing' as const)
+        : heldForRepository
+          ? ('repo_grounded' as const)
+          : null,
     }
 
     // Only the auto-deflect path counts against the plan's monthly limit, so
@@ -483,12 +539,12 @@ Guidelines:
     if (autoDeflect) {
       await createNotification('ai_draft_ready', `Auto-answered (${pct}%) — ticket #${orgTicketNumber}`, ticketId, orgId)
       const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-      const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs)
+      const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
       await recordPostedReply(ticketId, postedMessageId, text)
 
       // Post CSAT prompt as follow-up and store its message ID
       const csatPrompt = `*How would you rate this answer?*\n1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣\n_(React with a number to rate)_`
-      const csatMessageId = await dispatch(channelId, csatPrompt, orgId, platform, ticketId, slackChannelId, slackThreadTs)
+      const csatMessageId = await dispatch(channelId, csatPrompt, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
       if (csatMessageId) await mapCsatMessage(csatMessageId, ticketId)
 
       logger.info('auto-deflected', { module: MOD, ticketId, confidence: pct, platform })
@@ -501,8 +557,12 @@ Guidelines:
       // confusing; "ready to send, just waiting on the toggle" isn't.
       const heldByToggleOnly = meetsConfidenceBar && !autoDeflectEnabled
       const notificationText = heldByToggleOnly
-        ? `Ready to send (${pct}%) — Automatic Deflections is off — ticket #${orgTicketNumber}`
-        : `Needs human review (${pct}%) — ticket #${orgTicketNumber}`
+        ? heldByCanary
+          ? `Ready to send (${pct}%) — held while a canary question is failing — ticket #${orgTicketNumber}`
+          : `Ready to send (${pct}%) — Automatic Deflections is off — ticket #${orgTicketNumber}`
+        : heldForRepository
+          ? `Ready to send (${pct}%) — used repository code, so it waits for review — ticket #${orgTicketNumber}`
+          : `Needs human review (${pct}%) — ticket #${orgTicketNumber}`
       await createNotification('ai_draft_ready', notificationText, ticketId, orgId)
       await postNeedsHumanReview(
         ticketId,
@@ -519,9 +579,13 @@ Guidelines:
         slackChannelId,
         slackThreadTs,
         false, // never post the unreviewed AI draft publicly — a generic ack goes out instead, see postNeedsHumanReview's doc comment
-        autoDeflectEnabled // Automatic Deflections off means no channel post at all, not even the generic ack
+        // The channel's own setting, not autoDeflectEnabled: an answer held by
+        // the canary hold still gets the generic ack rather than silence.
+        channelAutoDeflect, // Automatic Deflections off means no channel post at all, not even the generic ack
+        undefined,
+        replyToMessageId
       )
-      logger.info('routed to human review — draft held for approval, generic ack sent instead', { module: MOD, ticketId, confidence: pct, platform, escalated: !!escalationRoleId, heldByToggleOnly })
+      logger.info('routed to human review — draft held for approval, generic ack sent instead', { module: MOD, ticketId, confidence: pct, platform, escalated: !!escalationRoleId, heldByToggleOnly, heldForRepository })
     }
 
     // The draft was recorded as generated above and the reply (or the hold for
@@ -563,5 +627,9 @@ Guidelines:
     // generation itself failed, record what was supplied with the outcome failed.
     await recordAnswerSources({ orgId, answerId, ticketId, surface: 'ticket', outcome: 'failed', context: priorAnswers })
     logger.error('agent failed', { module: MOD, ticketId, error: err })
+    // An error a retry cannot fix, or the last of the sweep's retries, hands
+    // the ticket to a person; otherwise it stays pending for the next retry.
+    // A no-op when the draft was already written before the error.
+    await recordAIDraftFailure({ ticketId, orgId, orgTicketNumber, error: err })
   }
 }

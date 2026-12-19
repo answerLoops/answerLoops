@@ -1,20 +1,34 @@
 import NextAuth from 'next-auth'
-import Google from 'next-auth/providers/google'
+import { isAllowedSignIn } from '@/lib/auth/signin'
+import { verifyAccountIdentity } from '@/lib/auth/identity'
+import { getRegisteredProviders } from '@/lib/auth/providers'
+import { provisionUser } from '@/lib/auth/provision'
+import {
+  completeSignup,
+  pendingSignupFrom,
+  readConfirmSignupRequest,
+  readPendingSignup,
+} from '@/lib/auth/pending-signup'
+import { logger } from '@/lib/logger'
 import { NextResponse } from 'next/server'
-import { and, eq, sql } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { getDb } from '@/lib/db/drizzle'
-import { users, memberships, orgs } from '@/lib/db/schema'
-import { DEFAULT_ORG_ID } from '@/lib/db/schema'
+import { orgs, DEFAULT_ORG_ID } from '@/lib/db/schema'
 import { resolveOrgIdForSessionUpdate, resolveOrgAccess } from '@/lib/auth/membership'
+import { sessionIdleSeconds } from '@/lib/auth/session-lifetime'
 import { orgHasProductAccess, isAccessExempt } from '@/lib/billing/access'
 import { appOrigin } from '@/lib/site'
 import { isWebsitePath } from '@/lib/marketing/website-paths'
 import { isKnownRoute } from '@/lib/marketing/known-routes'
 import { notFoundResponse } from '@/lib/marketing/not-found-response'
-import { beginTrial } from '@/lib/auth/signup'
-import { DEFAULT_WIDGET_LEAD_CAPTURE_MODE } from '@/lib/widget/lead-capture'
+import {
+  RETURNING_VISITOR_COOKIE,
+  returningVisitorCookieOptions,
+  signReturningVisitor,
+  verifyReturningVisitor,
+} from '@/lib/auth/returning-visitor'
 
-const PUBLIC_PATHS = ['/', '/login', '/api/auth', '/api/ingest', '/api/feedback', '/api/slack', '/api/widget', '/widget', '/widget.js', '/api/billing/webhook', '/api/newsletter', '/unsubscribe', '/api/health', '/api/github/webhook', '/api/telegram/webhook', '/api/circle/webhook', '/api/discourse/webhook', '/api/email/ingest', '/api/mcp', '/api/v1/agent', '/openapi.json', '/.well-known', '/api/google-chat', '/api/nav-state', '/api/kb/sync-jobs/run', '/api/kb/embedding-migration/run', '/api/billing/trial-reminders/run','/vs', '/alternatives', '/about', '/blog', '/changelog', '/pricing', '/agentic-support', '/docs', '/privacy', '/terms', '/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/architecture', '/circle-ai-answers', '/discourse-ai-answers', '/dual-agent-ai-support', '/discord-github-support', '/mcp-support-agents', '/open-source-support', '/self-hosted-ai-support', '/self-hosting-proof', '/support-example', '/support-workflow']
+const PUBLIC_PATHS = ['/', '/login', '/api/auth', '/api/ingest', '/api/feedback', '/api/slack', '/api/widget', '/widget', '/widget.js', '/api/billing/webhook', '/api/newsletter', '/unsubscribe', '/api/health', '/api/github/webhook', '/api/telegram/webhook', '/api/circle/webhook', '/api/discourse/webhook', '/api/email/ingest', '/api/slash', '/api/mcp', '/api/v1/agent', '/openapi.json', '/.well-known', '/api/google-chat', '/api/nav-state', '/api/kb/sync-jobs/run', '/api/kb/embedding-migration/run', '/api/kb/retitle-imports/run', '/api/kb/docs-reprocess/run', '/api/kb/auto-sync/run', '/api/billing/trial-reminders/run', '/api/billing/overage/run', '/api/digest/run','/vs', '/alternatives', '/about', '/blog', '/changelog', '/pricing', '/agentic-support', '/docs', '/privacy', '/terms', '/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/architecture', '/circle-ai-answers', '/discourse-ai-answers', '/dual-agent-ai-support', '/discord-github-support', '/mcp-support-agents', '/open-source-support', '/self-hosted-ai-support', '/self-hosting-proof', '/support-example', '/support-workflow']
 const ONBOARDING_PATH = '/onboarding'
 const ACCOUNT_DELETED_PATH = '/account-deleted'
 const START_TRIAL_PATH = '/start-trial'
@@ -35,89 +49,6 @@ function isPublic(pathname: string): boolean {
 // with next.config.ts's redirects() — that's the other half of the host
 // split, sending a website path hit on the app subdomain back here.
 
-async function provisionUser(
-  email: string,
-  name: string | null,
-  image: string | null,
-  provider: string,
-  providerAccountId: string | null
-): Promise<{ userId: number; orgId: number }> {
-  const db = getDb()
-  const signedInAt = new Date()
-
-  // Upsert user. Everyone who signs in is recorded here — this table is the
-  // list of people we can later contact, subject to their marketing choice —
-  // and each sign-in stamps last_login_at. The provider's account id is
-  // written once; it is the stable identity the trial ledger keys on.
-  //
-  // Nothing about consent is written here. Signing in is one action for a new
-  // and a returning person, and this is the first moment we can tell them
-  // apart; a new person accepts the terms on the step that follows
-  // (lib/actions/terms.ts), and the access gate in `authorized` below holds
-  // them there until they have.
-  await db
-    .insert(users)
-    .values({ email, name, image, provider, providerAccountId, lastLoginAt: signedInAt })
-    .onConflictDoUpdate({
-      target: users.email,
-      set: {
-        name: name ?? undefined,
-        image: image ?? undefined,
-        lastLoginAt: signedInAt,
-        providerAccountId: sql`COALESCE(${users.providerAccountId}, ${providerAccountId})`,
-      },
-    })
-
-  const [user] = await db
-    .select({ id: users.id, termsAcceptedAt: users.termsAcceptedAt })
-    .from(users)
-    .where(eq(users.email, email))
-    .limit(1)
-
-  // Returning user: find existing membership
-  const [existing] = await db
-    .select({ orgId: memberships.orgId, role: memberships.role })
-    .from(memberships)
-    .where(eq(memberships.userId, user.id))
-    .limit(1)
-
-  if (existing) {
-    // An account that predates the card-free trial and never subscribed has
-    // never had a trial. Offer it once; startTrial leaves an org that already
-    // has a subscription row alone and refuses anyone the ledger has seen, so
-    // this cannot reset a customer or hand out a second trial. Only once the
-    // terms are accepted: someone still on that step gets theirs from it.
-    if (existing.role === 'owner' && user.termsAcceptedAt) {
-      await beginTrial({ userId: user.id, orgId: existing.orgId, email, name, providerAccountId })
-    }
-    return { userId: user.id, orgId: existing.orgId }
-  }
-
-  // New user: create a fresh org workspace. The trial starts when they accept
-  // the terms, not here.
-  //
-  // widgetLeadCaptureMode is set explicitly rather than left to the column's
-  // own default: that default is 'up-front' so existing workspaces aren't
-  // silently switched when the column was added, but a brand-new workspace
-  // should start on the product's actual recommended behavior. See
-  // lib/widget/lead-capture.ts and lib/db/schema.ts's doc comment on the column.
-  const [newOrg] = await db
-    .insert(orgs)
-    .values({
-      name: 'My Workspace',
-      slug: `org-${user.id}-${Date.now()}`,
-      widgetLeadCaptureMode: DEFAULT_WIDGET_LEAD_CAPTURE_MODE,
-    })
-    .returning({ id: orgs.id })
-
-  await db
-    .insert(memberships)
-    .values({ userId: user.id, orgId: newOrg.id, role: 'owner' })
-    .onConflictDoNothing()
-
-  return { userId: user.id, orgId: newOrg.id }
-}
-
 // Cloud runs the dashboard at app.answerloops.com alongside the marketing
 // site's root domain (a Railway custom-domain plan cap means they share one
 // service rather than each getting its own — see next.config.ts). A session
@@ -129,13 +60,20 @@ const cookieDomain = process.env.AUTH_COOKIE_DOMAIN
 const useSecureCookies = process.env.NODE_ENV === 'production'
 
 export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
-  providers: [
-    Google,
-  ],
+  providers: getRegisteredProviders(),
 
   pages: {
     signIn: '/login',
     error: '/login',
+  },
+
+  // A sign-in lasts AUTH_SESSION_IDLE_HOURS (default 8) without activity,
+  // instead of the auth library's 30 days. Each request re-issues the cookie
+  // with a fresh expiry, so this is an idle limit, not a fixed one; the
+  // dashboard's idle timer covers a tab left open (lib/auth/session-lifetime.ts).
+  session: {
+    strategy: 'jwt',
+    maxAge: sessionIdleSeconds(),
   },
 
   // Without this, Auth.js always completes the OAuth flow on the fixed
@@ -267,15 +205,23 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
   }),
 
   callbacks: {
-    // Runs once per OAuth sign-in, before a session exists. An address the
-    // provider has not verified is refused here: the trial is limited to one per
-    // person by email identity, so an unverified address would let someone claim
-    // a mailbox that is not theirs, or spend a stranger's trial on it.
+    // Runs once per OAuth sign-in, before a session exists. Validates identity
+    // and email verification, and ensures provider identity matches existing accounts.
     async signIn({ user, account, profile }) {
-      if (!user.email || !account) return false
-      if (account.provider === 'google' && (profile as { email_verified?: boolean } | undefined)?.email_verified !== true) {
-        return '/login?error=EmailNotVerified'
+      const allowed = isAllowedSignIn({ user, account, profile })
+      if (allowed !== true) return allowed
+
+      if (!user?.email || !account?.provider || !account?.providerAccountId?.trim()) {
+        return false
       }
+
+      const identityCheck = await verifyAccountIdentity({
+        provider: account.provider,
+        providerAccountId: account.providerAccountId,
+        email: user.email,
+      })
+      if (!identityCheck.allowed) return identityCheck.redirectUrl
+
       return true
     },
 
@@ -330,7 +276,30 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
         return NextResponse.redirect(new URL(`${pathname}${search}`, appHostOrigin!))
       }
 
-      if (isPublic(pathname)) return true
+      // A signed-in page view lets the request through as before, and stamps
+      // the returning-visitor marker if this browser lacks a valid one, so
+      // /login shows a plain sign-in screen rather than the trial pitch once
+      // the session ends. API calls are skipped: they're fetches, not a person
+      // browsing. See lib/auth/returning-visitor.ts.
+      // A pending sign-up has no account yet, so it is not a returning visitor.
+      const pendingSignup = Boolean((session as { pendingSignup?: unknown } | null)?.pendingSignup)
+      const allow = async (): Promise<true | NextResponse> => {
+        if (!session?.user || pendingSignup || pathname.startsWith('/api/')) return true
+        const secret = process.env.AUTH_SECRET
+        const current = request.cookies.get(RETURNING_VISITOR_COOKIE)?.value
+        if (await verifyReturningVisitor(current, secret)) return true
+        const value = await signReturningVisitor(secret)
+        if (!value) return true
+        const response = NextResponse.next()
+        response.cookies.set(
+          RETURNING_VISITOR_COOKIE,
+          value,
+          returningVisitorCookieOptions(cookieDomain, useSecureCookies)
+        )
+        return response
+      }
+
+      if (isPublic(pathname)) return allow()
 
       if (!session?.user) {
         if (pathname.startsWith('/api/')) {
@@ -345,10 +314,24 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
         //
         // Relative by construction: both halves are read off this request's
         // own URL, never from anything a caller supplies, and the consumer in
-        // lib/actions/auth.ts accepts only a value beginning with a single
-        // slash. searchParams.set handles the encoding.
+        // lib/actions/auth.ts accepts only a same-origin path on this site
+        // (lib/auth/return-path.ts). searchParams.set handles the encoding.
         loginUrl.searchParams.set('callbackUrl', `${pathname}${search}`)
         return NextResponse.redirect(loginUrl)
+      }
+
+      // Signed in with an identity that has no account yet. Nothing exists for
+      // it until the person confirms on the terms step, so that step is the
+      // only page it can reach; everything else waits there, carrying where
+      // the person was headed. See lib/auth/pending-signup.ts.
+      if (pendingSignup) {
+        if (pathname === ACCEPT_TERMS_PATH) return true
+        if (pathname.startsWith('/api/')) {
+          return NextResponse.json({ error: 'Account not created yet' }, { status: 403 })
+        }
+        const confirmUrl = new URL(ACCEPT_TERMS_PATH, incomingOrigin)
+        if (pathname !== '/dashboard') confirmUrl.searchParams.set('callbackUrl', `${pathname}${search}`)
+        return NextResponse.redirect(confirmUrl)
       }
 
       // Org state and membership are both resolved live here rather than read
@@ -439,10 +422,30 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
         }
       }
 
-      return true
+      return allow()
     },
 
     async jwt({ token, user, account, trigger, session: updateData }) {
+      // The confirm step asking to create the account for a pending sign-up.
+      // Who the account is for comes from the token, never the payload. A
+      // failure keeps the session pending instead of ending it, and the
+      // confirm step reports it (lib/actions/terms.ts).
+      const pending = readPendingSignup(token.pendingSignup)
+      if (trigger === 'update' && pending) {
+        const request = readConfirmSignupRequest(updateData)
+        if (request) {
+          try {
+            const created = await completeSignup(pending, request.confirmSignup)
+            token.userId = String(created.userId)
+            token.orgId = created.orgId
+            delete token.pendingSignup
+          } catch (err) {
+            logger.error('Could not create account for a confirmed sign-up', { module: 'auth', error: err })
+          }
+        }
+        return token
+      }
+
       if (trigger === 'update' && updateData) {
         const data = updateData as { orgId?: number; onboarded?: boolean }
         // updateData is caller-supplied, and this claim scopes every org query
@@ -456,13 +459,27 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
         if (data.onboarded) token.onboarded = true
       }
       if (user?.email && account) {
-        const { userId, orgId } = await provisionUser(
+        const existing = await provisionUser(
           user.email,
           user.name ?? null,
           user.image ?? null,
           account.provider,
-          account.providerAccountId ?? null
+          account.providerAccountId ?? null,
+          { createIfMissing: false }
         )
+        if (!existing) {
+          // No account for this identity. Hold it as a pending sign-up and
+          // write nothing until the person confirms on /accept-terms.
+          const signup = pendingSignupFrom(user, account)
+          if (!signup) throw new Error('Sign-in identity is incomplete')
+          token.pendingSignup = signup
+          delete token.userId
+          delete token.orgId
+          delete token.onboarded
+          return token
+        }
+        delete token.pendingSignup
+        const { userId, orgId } = existing
         token.userId = String(userId)
         token.orgId = orgId
 
@@ -480,6 +497,13 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
     session({ session, token }) {
       session.orgId = (token.orgId as number | undefined) ?? DEFAULT_ORG_ID
       session.onboarded = token.onboarded === true
+      const pending = readPendingSignup(token.pendingSignup)
+      if (pending) {
+        // No account yet, so no user id: every org check fails closed.
+        session.pendingSignup = { email: pending.email, name: pending.name }
+        if (session.user) session.user.id = ''
+        return session
+      }
       if (session.user) {
         session.user.id = token.userId as string ?? token.sub ?? ''
       }

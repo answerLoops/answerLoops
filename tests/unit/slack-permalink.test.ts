@@ -100,9 +100,23 @@ describe('tickets.source_url is threaded from ingest all the way to the ticket',
 
   it('the ticket detail page renders a real Slack link when source_url is present, falling back to plain text otherwise', () => {
     const src = read('app/(dashboard)/tickets/[id]/page.tsx')
-    expect(src).toMatch(/source_platform === 'slack' && ticket\.source_channel_id && ticket\.source_url/)
+    expect(src).toMatch(/source_platform === 'slack' && ticket\.source_channel_id && isSafeExternalUrl\(ticket\.source_url\)/)
     expect(src).toContain('View in Slack ↗')
     // The no-link fallback must still exist for tickets with no resolved permalink
     expect(src).toMatch(/source_platform === 'slack' && ticket\.source_channel_id \?/)
+  })
+
+  it('the ticket detail page only links a source_url that is an http(s) address', () => {
+    const src = read('app/(dashboard)/tickets/[id]/page.tsx')
+    expect(src).toContain("import { isSafeExternalUrl } from '@/lib/url/safe-external'")
+    for (const platform of ['discourse', 'circle']) {
+      expect(src).toContain(`source_platform === '${platform}' && isSafeExternalUrl(ticket.source_url) ?`)
+    }
+    // Every branch that puts source_url in a link checks it first.
+    const links = src.match(/href=\{ticket\.source_url\}/g) ?? []
+    const guards = src.match(/isSafeExternalUrl\(ticket\.source_url\) \?/g) ?? []
+    expect(links.length).toBeGreaterThan(0)
+    expect(guards.length).toBe(links.length)
+    expect(src).not.toMatch(/&& ticket\.source_url \?/)
   })
 })

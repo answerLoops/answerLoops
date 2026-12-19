@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { AIModelSection } from '@/app/(dashboard)/settings/page'
+import { AIModelSection } from '@/components/settings/ai-model'
 import { testAIConfigAction, saveAIConfigAction } from '@/lib/actions/ai-config'
 
 vi.mock('next/navigation', () => ({
@@ -32,6 +32,7 @@ vi.mock('@/lib/actions/ai-config', () => ({
 vi.mock('@/lib/actions/roi', () => ({ saveROIConfigAction: vi.fn() }))
 vi.mock('@/lib/actions/account', () => ({ deleteAccountAction: vi.fn(), getCurrentOrgName: vi.fn(async () => null) }))
 vi.mock('@/components/settings/source-support', () => ({ SourceSupportSection: () => null }))
+vi.mock('@/components/settings/kb-page-titles', () => ({ KbPageTitlesSection: () => null }))
 
 beforeEach(() => {
   vi.clearAllMocks()

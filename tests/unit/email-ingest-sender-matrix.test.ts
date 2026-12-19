@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
   recordCustomerReply: vi.fn(),
   getTicketById: vi.fn(),
   createNotification: vi.fn(),
-  recordInboundEmail: vi.fn(),
+  claimInboundEmail: vi.fn(),
   findTicketByMessageIds: vi.fn(),
   updateTicketAIDraftStatus: vi.fn(),
 }))
@@ -30,11 +30,11 @@ vi.mock('@/lib/db/queries/tickets', () => ({
 }))
 vi.mock('@/lib/db/queries/notifications', () => ({ createNotification: h.createNotification }))
 vi.mock('@/lib/db/queries/email-messages', () => ({
-  recordInboundEmail: h.recordInboundEmail,
+  claimInboundEmail: h.claimInboundEmail,
   updateEmailMessageStatus: vi.fn(),
   setEmailMessageTicket: vi.fn(),
   findTicketByMessageIds: h.findTicketByMessageIds,
-  countRecentOutboundToSender: vi.fn(async () => 0),
+  countRecentAutomatedRepliesTo: vi.fn(async () => 0),
   markStatusByProviderMessageId: vi.fn(),
 }))
 vi.mock('@/lib/ratelimit', () => ({ rateLimitShared: vi.fn(async () => ({ ok: true })) }))
@@ -61,12 +61,18 @@ function inbound(headers: Pairs, extra: Record<string, unknown> = {}) {
   })
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/api/email/ingest/route')
+
 beforeEach(() => {
   vi.clearAllMocks()
   h.getIntegrationByBotSecret.mockResolvedValue({ org_id: 3, platform: 'email', enabled: 1 })
   h.findTicketByMessageIds.mockResolvedValue(77)
   h.getTicketById.mockResolvedValue({ id: 77, org_ticket_number: 12, source_author_id: 'customer@example.com' })
-  h.recordInboundEmail.mockResolvedValue({ id: 1 })
+  h.claimInboundEmail.mockResolvedValue({ id: 1 })
   h.processCommunityMessage.mockResolvedValue({ ticket_id: 500 })
 })
 
@@ -106,16 +112,23 @@ describe('inbound sender check at the route', () => {
     })
   }
 
-  it('only the first Authentication-Results header counts: a failing first header is not overridden by a later passing one', async () => {
+  it('every Authentication-Results header must pass: a failing first header is not overridden by a later passing one', async () => {
     const { POST } = await import('@/app/api/email/ingest/route')
     await POST(inbound([...base, ...auth('mx.acme.test; dmarc=fail', 'forwarded.test; dmarc=pass; spf=pass; dkim=pass')]) as never)
     expect(appended()).toBe(false)
     expect(h.updateTicketAIDraftStatus).toHaveBeenCalledWith(500, 'needs_human', undefined, 'unverified_sender')
   })
 
-  it('only the first Authentication-Results header counts: a passing first header is not overridden by a later failing one', async () => {
+  it('every Authentication-Results header must pass: a later failing header holds the reply for review', async () => {
     const { POST } = await import('@/app/api/email/ingest/route')
     await POST(inbound([...base, ...auth('mx.acme.test; dmarc=pass', 'forwarded.test; dmarc=fail')]) as never)
+    expect(appended()).toBe(false)
+    expect(h.updateTicketAIDraftStatus).toHaveBeenCalledWith(500, 'needs_human', undefined, 'unverified_sender')
+  })
+
+  it('all passing Authentication-Results headers let the reply join its thread', async () => {
+    const { POST } = await import('@/app/api/email/ingest/route')
+    await POST(inbound([...base, ...auth('mx.acme.test; dmarc=pass', 'forwarded.test; spf=pass; dkim=pass')]) as never)
     expect(appended()).toBe(true)
     expect(h.updateTicketAIDraftStatus).not.toHaveBeenCalled()
   })
@@ -173,10 +186,12 @@ describe('inbound sender check at the route', () => {
     expect(h.updateTicketAIDraftStatus).not.toHaveBeenCalled()
   })
 
-  it('does not hold a message the pipeline reports as a duplicate', async () => {
+  it('still holds an unverified email when a retry finds the ticket an earlier delivery created', async () => {
+    // Only this same email can come back as a duplicate: a retry of a delivery
+    // that failed before it finished. The hold must still be applied.
     h.processCommunityMessage.mockResolvedValue({ ticket_id: 500, duplicate: true })
     const { POST } = await import('@/app/api/email/ingest/route')
     await POST(inbound(base) as never)
-    expect(h.updateTicketAIDraftStatus).not.toHaveBeenCalled()
+    expect(h.updateTicketAIDraftStatus).toHaveBeenCalledWith(500, 'needs_human', undefined, 'unverified_sender')
   })
 })

@@ -1,0 +1,61 @@
+# Bundled Postgres for the published-image stack. An overlay, never used on its
+# own: it adds a `postgres` service to docker-compose.ghcr.yml and points the
+# app and bot at it.
+#
+#   docker compose -f docker-compose.ghcr.yml -f docker-compose.ghcr.postgres.yml up -d
+#
+# `npx @answerloops/agent-sdk setup` uses this overlay when .env has no
+# DATABASE_URL of your own. It generates POSTGRES_PASSWORD, writes it to .env,
+# and records ANSWERLOOPS_BUNDLED_DB=true so every later run (and every upgrade)
+# keeps passing both files. Run every compose command for that install with
+# both -f flags, or the database is left out.
+#
+# Data lives in the named volume `pgdata`. The base file pins the project name
+# to `answerloops`, so the volume is `answerloops_pgdata` and survives
+# upgrades. Never run `down -v`: it deletes that volume and all your data.
+#
+# The database publishes no host port. The app and bot reach it as `postgres`
+# on the compose network; use `docker compose ... exec postgres psql` to look
+# inside.
+
+services:
+  postgres:
+    # Same image as docker-compose.yml: postgres:16 with the pgvector extension
+    # installed. The app's migrations run CREATE EXTENSION vector as the
+    # database owner on first start.
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: community
+      POSTGRES_DB: community
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for the bundled database}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U community -d community"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  app:
+    environment:
+      # Set here rather than only in .env, the same way docker-compose.yml
+      # does, so a DATABASE_URL or DIRECT_DATABASE_URL left over in .env cannot
+      # send the app somewhere other than the bundled database.
+      - DATABASE_URL=postgres://community:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for the bundled database}@postgres:5432/community
+      - DIRECT_DATABASE_URL=postgres://community:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for the bundled database}@postgres:5432/community
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  bot:
+    environment:
+      - DATABASE_URL=postgres://community:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for the bundled database}@postgres:5432/community
+      - DIRECT_DATABASE_URL=postgres://community:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for the bundled database}@postgres:5432/community
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata: # Postgres data — never delete unless you mean to wipe the install

@@ -11,7 +11,7 @@ import SimulationClient from '@/app/(dashboard)/simulation/simulation-client'
 
 describe('SimulationClient model picker', () => {
   it('hosted without an own key: only the included model, locked, with a pointer to settings', () => {
-    render(<SimulationClient configuredProvider={null} configuredModel={null} includedModel="gpt-5.6-terra" />)
+    render(<SimulationClient configuredProvider={null} configuredModel={null} includedModel="gpt-5.6-terra" selfHostedDefaultProvider={null} selfHostedDefaultModel={null} />)
     const select = screen.getByRole('combobox', { name: /model/i })
     expect(select).toBeDisabled()
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['gpt-5.6-terra'])
@@ -19,17 +19,17 @@ describe('SimulationClient model picker', () => {
   })
 
   it('own provider: its models, selectable', () => {
-    render(<SimulationClient configuredProvider="anthropic" configuredModel="claude-sonnet-4-6" includedModel={null} />)
+    render(<SimulationClient configuredProvider="anthropic" configuredModel="claude-sonnet-4-6" includedModel={null} selfHostedDefaultProvider={null} selfHostedDefaultModel={null} />)
     const select = screen.getByRole('combobox', { name: /model/i })
     expect(select).toBeEnabled()
     expect(screen.getAllByRole('option').length).toBeGreaterThan(1)
     expect(screen.queryByText(/Included model/)).not.toBeInTheDocument()
   })
 
-  it('self-hosted without an own key: the platform key with a choice of models', () => {
-    render(<SimulationClient configuredProvider={null} configuredModel={null} includedModel={null} />)
+  it('self-hosted without an own key: model choice remains enabled', () => {
+    render(<SimulationClient configuredProvider={null} configuredModel={null} includedModel={null} selfHostedDefaultProvider={null} selfHostedDefaultModel={null} />)
     expect(screen.getByRole('combobox', { name: /model/i })).toBeEnabled()
-    expect(screen.getByText(/No AI provider connected/)).toBeInTheDocument()
+    expect(screen.getByText(/Using the server's default OpenAI key/i)).toBeInTheDocument()
   })
 
   describe('running a simulation', () => {
@@ -48,7 +48,7 @@ describe('SimulationClient model picker', () => {
     it('submits the included model in the run request', async () => {
       const fetchMock = pendingRunFetch()
       const user = userEvent.setup()
-      render(<SimulationClient configuredProvider={null} configuredModel={null} includedModel="gpt-5.6-terra" />)
+      render(<SimulationClient configuredProvider={null} configuredModel={null} includedModel="gpt-5.6-terra" selfHostedDefaultProvider={null} selfHostedDefaultModel={null} />)
 
       await user.click(screen.getByRole('button', { name: 'Run simulation' }))
 
@@ -61,7 +61,7 @@ describe('SimulationClient model picker', () => {
     it('locks the picker for an own-provider workspace while a run is in progress', async () => {
       pendingRunFetch()
       const user = userEvent.setup()
-      render(<SimulationClient configuredProvider="anthropic" configuredModel="claude-sonnet-4-6" includedModel={null} />)
+      render(<SimulationClient configuredProvider="anthropic" configuredModel="claude-sonnet-4-6" includedModel={null} selfHostedDefaultProvider={null} selfHostedDefaultModel={null} />)
       const select = screen.getByRole('combobox', { name: /model/i })
       expect(select).toBeEnabled()
 

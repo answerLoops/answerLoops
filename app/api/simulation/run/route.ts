@@ -10,6 +10,7 @@ import { aiUnavailableMessage } from '@/lib/ai/errors'
 import { assessAnswer, AUTO_DEFLECT_THRESHOLD } from '@/lib/ai/assess'
 import { searchArticles } from '@/lib/db/queries/kb'
 import { embedText } from '@/lib/ai/embed'
+import { referenceMessage } from '@/lib/ai/reference-block'
 import { logger } from '@/lib/logger'
 import { orgHasFeature, orgRateLimitPerMinute } from '@/lib/billing/entitlements-server'
 import { rateLimitShared } from '@/lib/ratelimit'
@@ -115,8 +116,8 @@ export async function POST(request: Request) {
       // provider (with the model picked here), or, without one, the included
       // platform chat model, metered to the workspace's chat usage. It is
       // resolved again for every ticket so each generation is checked against
-      // the budget, not just the first; the per-ticket KB context is passed
-      // as an instructions override on each generate() call.
+      // the budget, not just the first; the per-ticket KB context goes in a
+      // user message ahead of the ticket, never in the instructions.
       const buildAgent = async () => new Agent({
         id: 'simulation-agent',
         name: 'simulation-agent',
@@ -150,7 +151,7 @@ export async function POST(request: Request) {
 
         try {
           const simAgent = await buildAgent()
-          let kbContext = ''
+          let kbMessages: ReturnType<typeof referenceMessage>[] = []
           // The same articles the simulated draft is given, so the grading
           // step checks it against them just as the live pipeline does.
           let gradingSources: { question: string; answer: string }[] = []
@@ -160,14 +161,18 @@ export async function POST(request: Request) {
             const articles = await searchArticles(vec, 3, orgId)
             if (articles.length) {
               gradingSources = articles.map(a => ({ question: a.question, answer: a.answer }))
-              kbContext = `\n\nKnowledge base:\n${articles.map(a => `Q: ${a.question}\nA: ${a.answer}`).join('\n\n')}`
+              kbMessages = [referenceMessage(
+                'These knowledge base articles may help answer the question that follows.',
+                gradingSources
+              )]
             }
           } catch { /* ignore */ }
 
           send({ type: 'step', index: i + 1, total: rows.length, step: 'generating', ticketId: ticket.id, preview })
-          const { text: simAnswer } = await simAgent.generate(ticket.content, {
-            instructions: `You are a technical support agent. Answer the user's question concisely and accurately.${kbContext}`,
-          })
+          const { text: simAnswer } = await simAgent.generate([
+            ...kbMessages,
+            { role: 'user' as const, content: ticket.content },
+          ])
 
           send({ type: 'step', index: i + 1, total: rows.length, step: 'assessing', ticketId: ticket.id, preview })
           const assessment = await assessAnswer(ticket.content, simAnswer, orgId, gradingSources)

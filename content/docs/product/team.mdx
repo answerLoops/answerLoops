@@ -1,10 +1,20 @@
 ---
 title: Team
-description: Invite teammates and manage workspace membership.
+metaTitle: Invite teammates and manage workspace roles
+description: Invite teammates to your answerLoops workspace, choose Owner, Admin or Member roles, manage pending invitations, remove members, and transfer ownership.
 icon: Users
+faq:
+  - question: How long does a team invitation last?
+    answer: Invitations are valid for 7 days. Sending a new invitation to the same address replaces the earlier pending one.
+  - question: Can a workspace have more than one owner?
+    answer: No. Invitations cannot create another owner. The current owner can transfer ownership to another member, and then becomes a regular member.
+  - question: Is team management included on every plan?
+    answer: Yes. Inviting teammates, managing roles, and removing members are included on every plan.
+  - question: Why was I signed out of answerLoops?
+    answer: By default everyone is signed out after 8 hours without activity. Clicking, typing, or scrolling in any open dashboard tab counts as activity, and signing back in returns you to the page you had open.
 ---
 
-Bring your colleagues into the workspace so they can answer tickets, review AI drafts, and keep the knowledge base current. Owners and admins manage the whole team from **Settings → Team**: invite people, see who has access, and remove or hand over ownership when things change. Team management is included on every plan.
+The Team settings in answerLoops let you bring colleagues into your workspace so they can answer tickets, review AI drafts, and keep the knowledge base current. Owners and admins manage the whole team from **Settings → Team**: invite people, see who has access, and remove or hand over ownership when things change. Team management is included on every plan.
 
 <Hotspots
   shot="team"
@@ -44,21 +54,25 @@ Under **Invite a teammate**, enter the person's email address and choose **Membe
 
 Click **Send invite**. The invitation link is copied to your clipboard automatically, so you can paste it straight into a message. If the person is already a member, you will see a message saying so instead.
 
+A workspace can send up to 20 invites an hour and 60 a day. Past that, **Send invite** tells you when you can try again.
+
 </Step>
 <Step>
 
 ### Ask them to accept
 
-Ask the recipient to open the link and sign in with the invited email address. They join as soon as they select **Accept invitation**.
+Ask the recipient to open the link and sign in with the invited email address. If they don't have an answerLoops account yet, they first confirm creating one and accept the terms, then return to the invitation. They join as soon as they select **Accept invitation**, and land in your workspace.
+
+If the person signed up on their own before accepting, they already have a workspace of their own. When that workspace is still untouched (setup not finished, nothing added to it, and no paid plan), it is removed as they join, together with its free trial. A workspace they have started using, or one someone else also belongs to, is kept.
 
 </Step>
 </Steps>
 
 Where email delivery is configured, answerLoops also emails the invitation. Invitations are valid for 7 days, and sending a new invitation to the same address replaces the earlier pending one. If you lose the link, copy it again with **Copy link** under **Pending Invites**.
 
-The new person appears in **Members** after accepting, and the list updates on its own, without a refresh.
+The new person appears in **Members** after accepting, and the list updates on its own, without a refresh. Each person is a member of a workspace once: opening the same invitation again, or accepting it from two tabs, does not add them twice. Someone who is already a member keeps their current role, and the invitation simply leaves **Pending Invites**.
 
-## Choose the right role
+## Which role should a teammate get?
 
 | Role | Purpose | Who can grant it |
 | --- | --- | --- |
@@ -66,7 +80,7 @@ The new person appears in **Members** after accepting, and the list updates on i
 | Admin | Manages workspace settings and membership. | Owners |
 | Member | Works with support tickets and workspace content. | Owners and admins |
 
-Give administrative access only to people who need to manage the workspace. Invitations cannot create another owner; use ownership transfer instead.
+Give administrative access only to people who need to manage the workspace. Invitations cannot create another owner. Use ownership transfer instead.
 
 ## Manage invitations
 
@@ -77,7 +91,7 @@ Give administrative access only to people who need to manage the workspace. Invi
 
 ## Remove a member
 
-Find the person in **Members** and choose **Remove**. Their membership is removed straight away. A few rules apply:
+Find the person in **Members** and choose **Remove**. Their membership is removed straight away, and they lose access to the workspace from their next action, even if they are signed in at the time. A few rules apply:
 
 - The owner cannot be removed. Transfer ownership first when the current owner is leaving.
 - You cannot remove yourself.
@@ -105,6 +119,18 @@ Check the name in the dialog, then select **Yes, transfer ownership**.
 <Callout type="warn">
   You become a regular member and lose owner privileges. This cannot be undone unless the new owner transfers ownership back to you.
 </Callout>
+
+## Daily email
+
+Each row in **Members** shows whether that person gets the [daily email](/docs/product/daily-email). Owners and admins get it by default. An owner or admin can add other members with **Approve** and take them off again with **Remove from email**. Anyone who gets it can switch it off for themselves on their own row.
+
+## Staying signed in
+
+Everyone on the team is signed out after 8 hours without activity, whether the dashboard was closed or left open in a tab. Clicking, typing or scrolling in any open dashboard tab counts as activity and keeps every tab signed in. After signing out this way, the sign-in page says so, and signing back in returns you to the page you had open.
+
+A browser that has been signed in before gets a short sign-in screen the next time, instead of the free-trial page new visitors see. It has a **Start a free trial** link for someone new using the same computer.
+
+Self-hosted instances can change the number of hours with `AUTH_SESSION_IDLE_HOURS` (see the [environment variables reference](/docs/reference/environment-variables)).
 
 ## If an invitation does not work
 

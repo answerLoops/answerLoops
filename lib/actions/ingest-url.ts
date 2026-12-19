@@ -87,7 +87,7 @@ export async function ingestUrlAction(
     }
     const msg = err instanceof Error ? err.message : ''
     if (msg.includes('API key is missing') || msg.includes('AI_LoadAPIKeyError')) {
-      return { error: 'No AI provider configured. Add OPENAI_API_KEY to your environment variables, or configure a provider in Settings → AI Model.' }
+      return { error: 'No AI provider configured. Check the server default provider and API key environment variables, or configure a provider in Settings → AI Model.' }
     }
     if (msg.includes('Rate limit exceeded') || msg.includes('FirecrawlSdkError')) {
       return { error: 'Import rate limit exceeded. Wait a minute and try again, or use Single page mode instead of Entire site.' }

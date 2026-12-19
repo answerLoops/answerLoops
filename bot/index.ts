@@ -12,15 +12,19 @@ import {
   PartialUser,
   ChatInputCommandInteraction,
   AnyThreadChannel,
+  MessageFlags,
 } from 'discord.js'
 import {
   forwardMessage,
   forwardReaction,
+  resolveGuildBotSecret,
+  resolveSlashConfig,
   type BotConfig,
   type IncomingMessage,
   type IncomingReaction,
 } from './handlers'
-import { registerSlashCommands, handleAsk, handleSummarize, type SlashConfig } from './slash'
+import { registerSlashCommands, handleAsk, handleSummarize, SLASH_NOT_CONNECTED_MESSAGE } from './slash'
+import { createDiscordConnection } from './discord-connection'
 import { logger } from '../lib/logger'
 import { getIntegration, listActiveSlackIntegrations, parseChannelIds, saveGuildChannelMap } from '../lib/db/queries/integrations'
 import { getDiscordGuildByGuildId, parseDiscordGuildChannelIds } from '../lib/db/queries/discord-guilds'
@@ -28,7 +32,9 @@ import { markDiscordDeleted, markThreadDiscordDeleted } from '../lib/db/queries/
 import { DEFAULT_ORG_ID } from '../lib/db/schema'
 import { startSlackPoller, reloadSlackPoller, stopSlackPoller } from '../lib/slack/poller'
 import { getOrgsPendingPurge, hardPurgeOrg } from '../lib/db/queries/orgs'
-import { getStuckPendingTickets } from '../lib/db/queries/tickets'
+import { getUnconfirmedAccounts, removeUnconfirmedAccount } from '../lib/db/queries/unconfirmed-accounts'
+import { failExhaustedAIDraftRetries, getStuckPendingTickets, STUCK_DRAFT_THRESHOLD_MINUTES } from '../lib/db/queries/tickets'
+import { notifyDraftFailed } from '../lib/ai/draft-failure'
 import { claimNextKbSyncJob, reclaimStuckKbSyncJobs } from '../lib/db/queries/kb-sync-jobs'
 import { purgeExpiredReviewText } from '../lib/db/queries/kb-review'
 import { purgeExpiredFlagText } from '../lib/db/queries/widget-answer-flags'
@@ -38,6 +44,7 @@ import { sweepSupportAssessments } from '../lib/db/queries/kb-support'
 import { getDirectDatabaseUrl } from '../lib/db/direct-url'
 import { getDeploymentMode } from '../lib/billing/plans'
 import { getOrgIdsWithFlag } from '../lib/db/queries/feature-flags'
+import { nextDigestRunDelayMs, type DigestRunOutcome } from './daily-digest-schedule'
 
 const MOD = 'bot'
 
@@ -81,6 +88,27 @@ function startKbRetentionSweep(): void {
   setInterval(() => { sweep().catch(() => {}) }, KB_RETENTION_SWEEP_INTERVAL_MS)
 }
 
+// Accounts that sign-in created before anyone confirmed them, and that were
+// never confirmed. See lib/db/queries/unconfirmed-accounts.ts. Runs with the
+// org purge because it is the same kind of work on the same schedule.
+async function removeUnconfirmedAccounts(): Promise<void> {
+  let userIds: number[]
+  try {
+    userIds = await getUnconfirmedAccounts()
+  } catch (err) {
+    logger.error('unconfirmed account sweep: failed to list accounts', { module: MOD, error: err })
+    return
+  }
+  for (const userId of userIds) {
+    try {
+      const outcome = await removeUnconfirmedAccount(userId)
+      if (outcome === 'removed') logger.info('unconfirmed account removed', { module: MOD, userId })
+    } catch (err) {
+      logger.error('unconfirmed account sweep: failed to remove account', { module: MOD, userId, error: err })
+    }
+  }
+}
+
 function startOrgPurgeSweep(): void {
   const sweep = async () => {
     let orgIds: number[]
@@ -100,6 +128,7 @@ function startOrgPurgeSweep(): void {
         logger.error('org purge sweep: failed to purge org', { module: MOD, orgId, error: err })
       }
     }
+    await removeUnconfirmedAccounts()
   }
   sweep().catch(() => {})
   setInterval(() => { sweep().catch(() => {}) }, ORG_PURGE_SWEEP_INTERVAL_MS)
@@ -115,8 +144,14 @@ function startOrgPurgeSweep(): void {
 // instead of importing the pipeline in-process, the same reason the Slack
 // poller forwards to /api/ingest rather than calling processCommunityMessage
 // directly (see lib/slack/poller.ts).
+//
+// The same sweep retries a draft whose generation failed, a bounded number
+// of times with a growing wait (MAX_AI_DRAFT_RETRIES and
+// STUCK_DRAFT_THRESHOLD_MINUTES in lib/db/queries/tickets.ts); the route's
+// claim enforces both. Each pass first hands to a person any ticket whose
+// retries are used up but whose draft is still pending, so no ticket stays
+// "AI pending" for good.
 const STUCK_TICKET_SWEEP_INTERVAL_MS = 5 * 60 * 1000
-const STUCK_TICKET_THRESHOLD_MINUTES = 5
 
 function startStuckTicketSweep(): void {
   const targetUrl = process.env.BOT_TARGET_URL ?? 'http://localhost:3000'
@@ -125,9 +160,24 @@ function startStuckTicketSweep(): void {
   const sweep = async () => {
     if (!botSecret) return // retry-stuck route requires BOT_SECRET; nothing to do without it
 
+    try {
+      const exhausted = await failExhaustedAIDraftRetries(STUCK_DRAFT_THRESHOLD_MINUTES)
+      for (const { id, orgId, orgTicketNumber } of exhausted) {
+        logger.warn('stuck ticket sweep: retries used up — handed to a person', { module: MOD, ticketId: id, orgId })
+        try {
+          await notifyDraftFailed(id, orgId, orgTicketNumber)
+        } catch (err) {
+          logger.error('stuck ticket sweep: failed to notify about a failed draft', { module: MOD, ticketId: id, error: err })
+        }
+      }
+    } catch (err) {
+      // Must not stop the retries below; the next pass tries again.
+      logger.error('stuck ticket sweep: failed to hand over exhausted tickets', { module: MOD, error: err })
+    }
+
     let candidates: { id: number; org_id: number }[]
     try {
-      candidates = await getStuckPendingTickets(STUCK_TICKET_THRESHOLD_MINUTES)
+      candidates = await getStuckPendingTickets(STUCK_DRAFT_THRESHOLD_MINUTES)
     } catch (err) {
       logger.error('stuck ticket sweep: failed to list candidates', { module: MOD, error: err })
       return
@@ -192,6 +242,116 @@ function startEmbeddingMigrationSweep(): void {
   setInterval(() => { sweep().catch(() => {}) }, EMBEDDING_MIGRATION_SWEEP_INTERVAL_MS)
 }
 
+// Re-titles sections from pages imported before section titles carried the
+// page ("Pro" becomes "pricing › Pro") and re-embeds them, for workspaces on
+// the platform embedding model. The app route lists them and does the work;
+// this process just keeps the sweep running. Same cadence and bounds as the
+// re-embed sweep above.
+const RETITLE_IMPORTS_SWEEP_INTERVAL_MS = 5 * 60 * 1000
+const RETITLE_IMPORTS_REQUEST_TIMEOUT_MS = 10 * 60 * 1000
+
+function startRetitleImportsSweep(): void {
+  const targetUrl = process.env.BOT_TARGET_URL ?? 'http://localhost:3000'
+  const botSecret = process.env.BOT_SECRET
+  let inFlight = false
+
+  const sweep = async () => {
+    if (!botSecret) return // the route requires BOT_SECRET; nothing to do without it
+    if (inFlight) return // the previous sweep is still running; never overlap
+    inFlight = true
+    try {
+      const res = await fetch(`${targetUrl}/api/kb/retitle-imports/run`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${botSecret}` },
+        signal: AbortSignal.timeout(RETITLE_IMPORTS_REQUEST_TIMEOUT_MS),
+      })
+      if (!res.ok) {
+        logger.warn('re-title sweep: request failed', { module: MOD, status: res.status })
+      }
+    } catch (err) {
+      // Must not crash the bot process; it retries on the next sweep.
+      logger.error('re-title sweep failed', { module: MOD, error: err })
+    } finally {
+      inFlight = false
+    }
+  }
+  sweep().catch(() => {})
+  setInterval(() => { sweep().catch(() => {}) }, RETITLE_IMPORTS_SWEEP_INTERVAL_MS)
+}
+
+// Re-processing synced repo docs under new cleanup rules, once (see
+// lib/github/docs-reprocess.ts). The app route decides which repos and
+// queues ordinary KB sync jobs, which the KB sync sweep then runs; this
+// process only keeps the sweep going.
+const DOCS_REPROCESS_SWEEP_INTERVAL_MS = 15 * 60 * 1000
+const DOCS_REPROCESS_REQUEST_TIMEOUT_MS = 60 * 1000
+
+function startDocsReprocessSweep(): void {
+  const targetUrl = process.env.BOT_TARGET_URL ?? 'http://localhost:3000'
+  const botSecret = process.env.BOT_SECRET
+  let inFlight = false
+
+  const sweep = async () => {
+    if (!botSecret) return // the route requires BOT_SECRET; nothing to do without it
+    if (inFlight) return // the previous sweep is still running; never overlap
+    inFlight = true
+    try {
+      const res = await fetch(`${targetUrl}/api/kb/docs-reprocess/run`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${botSecret}` },
+        signal: AbortSignal.timeout(DOCS_REPROCESS_REQUEST_TIMEOUT_MS),
+      })
+      if (!res.ok) {
+        logger.warn('docs re-processing sweep: request failed', { module: MOD, status: res.status })
+      }
+    } catch (err) {
+      // Must not crash the bot process; it retries on the next sweep.
+      logger.error('docs re-processing sweep failed', { module: MOD, error: err })
+    } finally {
+      inFlight = false
+    }
+  }
+  sweep().catch(() => {})
+  setInterval(() => { sweep().catch(() => {}) }, DOCS_REPROCESS_SWEEP_INTERVAL_MS)
+}
+
+// Automatic re-sync of connected knowledge-base sources (a GitHub docs repo, a
+// Notion workspace) on the interval each one has set. The app route decides
+// which sources are due and queues ordinary KB sync jobs, which the KB sync
+// sweep then runs; this process only keeps the sweep going. Hourly is fine
+// for intervals counted in days.
+const KB_AUTO_SYNC_SWEEP_INTERVAL_MS = 60 * 60 * 1000
+const KB_AUTO_SYNC_REQUEST_TIMEOUT_MS = 60 * 1000
+
+function startKbAutoSyncSweep(): void {
+  const targetUrl = process.env.BOT_TARGET_URL ?? 'http://localhost:3000'
+  const botSecret = process.env.BOT_SECRET
+  let inFlight = false
+
+  const sweep = async () => {
+    if (!botSecret) return // the route requires BOT_SECRET; nothing to do without it
+    if (inFlight) return // the previous sweep is still running; never overlap
+    inFlight = true
+    try {
+      const res = await fetch(`${targetUrl}/api/kb/auto-sync/run`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${botSecret}` },
+        signal: AbortSignal.timeout(KB_AUTO_SYNC_REQUEST_TIMEOUT_MS),
+      })
+      if (!res.ok) {
+        logger.warn('kb auto-sync sweep: request failed', { module: MOD, status: res.status })
+      }
+    } catch (err) {
+      // Must not crash the bot process; it retries on the next sweep.
+      logger.error('kb auto-sync sweep failed', { module: MOD, error: err })
+    } finally {
+      inFlight = false
+    }
+  }
+  sweep().catch(() => {})
+  setInterval(() => { sweep().catch(() => {}) }, KB_AUTO_SYNC_SWEEP_INTERVAL_MS)
+}
+
 // Trial-ending reminder emails (3 days and 1 day before a card-free trial
 // ends). The app route decides who is due and sends; this process only keeps
 // the sweep running. Hourly is fine-grained enough for notices counted in days,
@@ -229,15 +389,15 @@ function startTrialReminderSweep(): void {
   setInterval(() => { sweep().catch(() => {}) }, TRIAL_REMINDER_SWEEP_INTERVAL_MS)
 }
 
-// Website chat lead emails. When a visitor leaves their email, the app emails
-// the team at once if that workspace has not been emailed in the last few
-// minutes; leads that arrive inside that window wait. This sweep sends those
-// waiting leads together once the window has closed. The app route decides who
-// is due and sends; this process only keeps the sweep running.
-const WIDGET_LEAD_SWEEP_INTERVAL_MS = 5 * 60 * 1000
-const WIDGET_LEAD_REQUEST_TIMEOUT_MS = 2 * 60 * 1000
+// Pro overage month close. The app route snapshots last month's overage and
+// invoices it once the month has closed; this process only keeps the sweep
+// running. Hourly, so an invoice that failed is retried within the hour, and
+// every step is claimed in the database or keyed in Stripe, so a repeat or
+// overlapping run never bills twice.
+const OVERAGE_CLOSE_SWEEP_INTERVAL_MS = 60 * 60 * 1000
+const OVERAGE_CLOSE_REQUEST_TIMEOUT_MS = 5 * 60 * 1000
 
-function startWidgetLeadSweep(): void {
+function startOverageCloseSweep(): void {
   const targetUrl = process.env.BOT_TARGET_URL ?? 'http://localhost:3000'
   const botSecret = process.env.BOT_SECRET
   let inFlight = false
@@ -247,23 +407,70 @@ function startWidgetLeadSweep(): void {
     if (inFlight) return // the previous sweep is still running; never overlap
     inFlight = true
     try {
-      const res = await fetch(`${targetUrl}/api/widget/lead-notifications/run`, {
+      const res = await fetch(`${targetUrl}/api/billing/overage/run`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${botSecret}` },
-        signal: AbortSignal.timeout(WIDGET_LEAD_REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(OVERAGE_CLOSE_REQUEST_TIMEOUT_MS),
       })
       if (!res.ok) {
-        logger.warn('widget lead sweep: request failed', { module: MOD, status: res.status })
+        logger.warn('overage close sweep: request failed', { module: MOD, status: res.status })
       }
     } catch (err) {
       // Must not crash the bot process; it retries on the next sweep.
-      logger.error('widget lead sweep failed', { module: MOD, error: err })
+      logger.error('overage close sweep failed', { module: MOD, error: err })
     } finally {
       inFlight = false
     }
   }
   sweep().catch(() => {})
-  setInterval(() => { sweep().catch(() => {}) }, WIDGET_LEAD_SWEEP_INTERVAL_MS)
+  setInterval(() => { sweep().catch(() => {}) }, OVERAGE_CLOSE_SWEEP_INTERVAL_MS)
+}
+
+// Daily email. Once a day at 08:45 New York time the bot calls the run route,
+// which builds and sends every due workspace's daily email. The app decides
+// who is due and sends; this process only decides when to call. It calls once
+// at startup too, so a restart after 08:45 still sends that day's email; each
+// workspace's run for a day is claimed in the database, so a repeat call sends
+// nothing twice. A call that fails, or reports `retryPending`, is followed by
+// another 5 minutes later while within 3 hours of that day's 08:45 (see
+// bot/daily-digest-schedule.ts). One timer at a time, never a polling loop.
+const DAILY_DIGEST_REQUEST_TIMEOUT_MS = 2 * 60 * 1000
+
+function startDailyDigestSchedule(): void {
+  const targetUrl = process.env.BOT_TARGET_URL ?? 'http://localhost:3000'
+  const botSecret = process.env.BOT_SECRET
+  let inFlight = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+
+  const run = async () => {
+    if (!botSecret) return // the route requires BOT_SECRET; nothing to do without it
+    if (inFlight) return // the previous run is still going; it schedules the next one
+    inFlight = true
+    const startedAt = new Date()
+    let outcome: DigestRunOutcome = { ok: false }
+    try {
+      const res = await fetch(`${targetUrl}/api/digest/run`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${botSecret}` },
+        signal: AbortSignal.timeout(DAILY_DIGEST_REQUEST_TIMEOUT_MS),
+      })
+      if (res.ok) {
+        const body = (await res.json()) as { retryPending?: unknown }
+        outcome = { ok: true, retryPending: body.retryPending === true }
+      } else {
+        logger.warn('daily email run: request failed', { module: MOD, status: res.status })
+      }
+    } catch (err) {
+      // Must not crash the bot process; the next call is scheduled below.
+      logger.error('daily email run failed', { module: MOD, error: err })
+    } finally {
+      inFlight = false
+    }
+    const delayMs = nextDigestRunDelayMs({ now: new Date(), startedAt, outcome })
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => { run().catch(() => {}) }, delayMs)
+  }
+  run().catch(() => {})
 }
 
 // KB sync worker. Notion/GitHub KB syncs are enqueued into kb_sync_jobs (by the
@@ -528,12 +735,27 @@ async function loadOrgConfigForGuild(guildId: string): Promise<{ config: BotConf
       })
       return null
     }
+    const botSecret = resolveGuildBotSecret({
+      guildOrgId: guildRow.org_id,
+      orgBotSecret: orgIntegration?.bot_secret,
+      envBotSecret: process.env.BOT_SECRET,
+      defaultOrgId: DEFAULT_ORG_ID,
+    })
+    if (botSecret === null) {
+      // The server is connected to an org that has no Discord credential on
+      // file. Resolve it to that org with nothing monitored, rather than
+      // returning null: null would make callers fall back to live.config,
+      // which forwards as the default org.
+      logger.warn('Discord server is connected to an org with no Discord credential — not forwarding', {
+        module: MOD, guildId, orgId: guildRow.org_id,
+      })
+    }
     result = {
       orgId: guildRow.org_id,
       config: {
         targetUrl,
-        botSecret: orgIntegration?.bot_secret ?? process.env.BOT_SECRET ?? '',
-        channelIds: parseDiscordGuildChannelIds(guildRow),
+        botSecret: botSecret ?? '',
+        channelIds: botSecret === null ? [] : parseDiscordGuildChannelIds(guildRow),
       },
     }
   }
@@ -545,7 +767,8 @@ async function loadOrgConfigForGuild(guildId: string): Promise<{ config: BotConf
 async function loadConfig(): Promise<{
   discordToken: string
   config: BotConfig
-  slashConfig: SlashConfig
+  /** True when the database read failed and these values are the environment fallback. */
+  dbLookupFailed: boolean
 }> {
   const targetUrl = process.env.BOT_TARGET_URL ?? 'http://localhost:3000'
   let dbIntegration: Awaited<ReturnType<typeof getIntegration>> = null
@@ -582,113 +805,23 @@ async function loadConfig(): Promise<{
   return {
     discordToken,
     config: { targetUrl, botSecret, channelIds },
-    slashConfig: { targetUrl, botSecret },
+    dbLookupFailed,
   }
 }
 
-async function main() {
-  const initial = await loadConfig()
-
-  if (!initial.discordToken) {
-    logger.error('No Discord token found — set it in Settings → Integrations or DISCORD_TOKEN env var', { module: MOD })
-    process.exit(1)
-  }
-
+/**
+ * Builds the Discord client, wires every gateway handler and logs in. Called by
+ * the Discord connection (bot/discord-connection.ts) only once a token exists,
+ * so nothing here runs, and no client exists, on an install without Discord.
+ * Rejects if the login fails, after tearing the half-built client down.
+ */
+async function startDiscordClient(token: string, live: { config: BotConfig }): Promise<Client> {
   if (!process.env.DISCORD_APPLICATION_ID) {
     logger.warn('DISCORD_APPLICATION_ID not set — slash commands will not be registered', { module: MOD })
   }
 
-  if (initial.config.channelIds.length === 0) {
+  if (live.config.channelIds.length === 0) {
     logger.warn('No channel IDs configured — bot will not forward any messages. Set them in Settings → Integrations.', { module: MOD })
-  }
-
-  // Mutable ref — event handlers read from this on every invocation so
-  // config changes (channels, thresholds, bot secret) apply without restart.
-  // The Discord token cannot be hot-swapped (already logged in); a token
-  // change requires a bot restart.
-  const live = {
-    config: initial.config,
-    slashConfig: initial.slashConfig,
-  }
-
-  // client is declared below — capture via closure after it's assigned
-  let clientRef: Client | null = null
-
-  async function reloadConfig() {
-    const fresh = await loadConfig().catch(() => null)
-    if (!fresh) return
-    const prev = live.config.channelIds.join(',')
-    const next = fresh.config.channelIds.join(',')
-    live.config = fresh.config
-    live.slashConfig = fresh.slashConfig
-    // Invalidate per-guild cache so new channel/secret values are used immediately.
-    clearGuildConfigCache()
-    if (prev !== next) {
-      logger.info('config reloaded — channel list changed', {
-        module: MOD,
-        channelCount: fresh.config.channelIds.length,
-      })
-    }
-  }
-
-  async function refreshGuildMap() {
-    if (!clientRef?.isReady()) return
-    const guildMap = buildGuildChannelMap(
-      clientRef.guilds.cache as unknown as Map<string, { channels: { cache: Map<string, unknown> } }>
-    )
-    await saveGuildChannelMap(DEFAULT_ORG_ID, guildMap).catch(() => null)
-  }
-
-  // Self-hosted deployments poll every org unconditionally — we can't tell
-  // from our side whether a given self-hoster actually has their own Events
-  // API subscription live, so polling stays a safe universal fallback there
-  // (see the docs' reasoning on public-URL constraints). On cloud, every org
-  // already gets real-time delivery via the Events API webhook
-  // (app/api/slack/events, handled by the app service directly) — polling
-  // only runs for orgs with the 'slack_force_polling' flag set in
-  // org_feature_flags, a manual per-contract override (set internally, never
-  // self-serve) for enterprise Slack admins who require an outbound-only
-  // integration regardless of who hosts the webhook receiver.
-  async function loadSlackOrgIds(): Promise<number[]> {
-    try {
-      const all = await listActiveSlackIntegrations()
-      const allOrgIds = all.map((i) => i.org_id)
-      if (getDeploymentMode() === 'self-hosted') return allOrgIds
-      const flagged = await getOrgIdsWithFlag(allOrgIds, 'slack_force_polling')
-      return allOrgIds.filter((id) => flagged.has(id))
-    } catch {
-      return []
-    }
-  }
-
-  const kbSyncSweep = startKbSyncSweep()
-
-  // Replace polling with Postgres LISTEN/NOTIFY — fires instantly when the
-  // integrations table is written from the settings UI, or a kb_sync_jobs
-  // row is enqueued/requeued.
-  // Do NOT call refreshGuildMap() from the config_changed handler:
-  // saveGuildChannelMap() writes to integrations, which fires config_changed
-  // again → infinite loop. Guild map updates happen only on ClientReady and
-  // GuildCreate.
-  const stopListening = watchNotifications({
-    config_changed: async () => {
-      await reloadConfig()
-      // loadSlackOrgIds already returns the mode/flag-aware list — always
-      // safe to reload regardless of deployment mode.
-      const orgIds = await loadSlackOrgIds()
-      reloadSlackPoller(orgIds)
-    },
-    kb_sync_job_queued: () => { kbSyncSweep.trigger() },
-  })
-
-  // Graceful shutdown
-  for (const sig of ['SIGINT', 'SIGTERM']) {
-    process.once(sig, async () => {
-      stopSlackPoller()
-      kbSyncSweep.stop()
-      await stopListening()
-      process.exit(0)
-    })
   }
 
   const client = new Client({
@@ -702,7 +835,6 @@ async function main() {
     // via the REST API), so we must opt into partials to receive those events.
     partials: [Partials.Message, Partials.Reaction],
   })
-  clientRef = client
 
   // The client can go silently deaf to gateway events (a zombie WebSocket
   // connection, a shard dropped without a clean disconnect) while `client`
@@ -740,7 +872,7 @@ async function main() {
     const applicationId = process.env.DISCORD_APPLICATION_ID
     if (applicationId) {
       await registerSlashCommands(
-        initial.discordToken,
+        token,
         applicationId,
         process.env.DISCORD_GUILD_ID
       )
@@ -885,12 +1017,156 @@ async function main() {
 
     logger.info('slash command received', { module: MOD, command: cmd.commandName, userId: cmd.user.id })
 
+    if (cmd.commandName !== 'ask' && cmd.commandName !== 'summarize') return
+
+    // Each command runs for the org that owns the server it was used in.
+    const channel = cmd.channel
+    const parentChannelId = channel && channel.isThread() ? channel.parentId : null
+    const orgCfg = cmd.guildId ? await loadOrgConfigForGuild(cmd.guildId) : null
+    const slashCfg = resolveSlashConfig({
+      guildId: cmd.guildId,
+      channelId: cmd.channelId,
+      parentChannelId,
+      orgCfg,
+      fallback: live.config,
+    })
+    if (!slashCfg) {
+      logger.info('slash command not run — server not connected', { module: MOD, command: cmd.commandName, guildId: cmd.guildId })
+      await cmd.reply({ content: SLASH_NOT_CONNECTED_MESSAGE, flags: MessageFlags.Ephemeral }).catch(() => null)
+      return
+    }
+
     if (cmd.commandName === 'ask') {
-      await handleAsk(cmd, live.slashConfig)
-    } else if (cmd.commandName === 'summarize') {
-      await handleSummarize(cmd, live.slashConfig)
+      await handleAsk(cmd, slashCfg)
+    } else {
+      await handleSummarize(cmd, slashCfg)
     }
   })
+
+  // Keeps the guild→channel map current when the bot joins or leaves a server.
+  // Never called from the config_changed handler: saveGuildChannelMap() writes
+  // to integrations, which fires config_changed again → infinite loop.
+  async function refreshGuildMap() {
+    if (!client.isReady()) return
+    const guildMap = buildGuildChannelMap(
+      client.guilds.cache as unknown as Map<string, { channels: { cache: Map<string, unknown> } }>
+    )
+    await saveGuildChannelMap(DEFAULT_ORG_ID, guildMap).catch(() => null)
+  }
+
+  try {
+    await client.login(token)
+  } catch (err) {
+    await client.destroy().catch(() => {})
+    throw err
+  }
+  return client
+}
+
+// How long to wait before reading the config again after the database read
+// failed, so a Discord connection saved in Settings is still picked up when the
+// database was briefly unreachable at startup (no notification would follow).
+const CONFIG_RETRY_DELAY_MS = 60 * 1000
+
+async function main() {
+  const initial = await loadConfig()
+
+  // Mutable ref — event handlers read from this on every invocation so
+  // config changes (channels, thresholds, bot secret) apply without restart.
+  const live = {
+    config: initial.config,
+  }
+
+  // Discord is optional. Without a token the process still runs every
+  // background job below and connects once a token is saved: a Discord
+  // connection saved in Settings fires config_changed, and reloadConfig hands
+  // the new token to apply(). A token that changes after a successful login
+  // still needs a bot restart (see bot/discord-connection.ts).
+  const discord = createDiscordConnection({
+    connect: (token) => startDiscordClient(token, live),
+    log: logger,
+  })
+
+  let configRetry: ReturnType<typeof setTimeout> | null = null
+  function scheduleConfigRetry() {
+    if (configRetry) return
+    configRetry = setTimeout(() => {
+      configRetry = null
+      reloadConfig().catch(() => {})
+    }, CONFIG_RETRY_DELAY_MS)
+  }
+
+  async function reloadConfig() {
+    const fresh = await loadConfig().catch(() => null)
+    if (!fresh) return
+    const prev = live.config.channelIds.join(',')
+    const next = fresh.config.channelIds.join(',')
+    live.config = fresh.config
+    // Invalidate per-guild cache so new channel/secret values are used immediately.
+    clearGuildConfigCache()
+    if (prev !== next) {
+      logger.info('config reloaded — channel list changed', {
+        module: MOD,
+        channelCount: fresh.config.channelIds.length,
+      })
+    }
+    discord.apply(fresh.discordToken, { authoritative: !fresh.dbLookupFailed })
+    if (fresh.dbLookupFailed) scheduleConfigRetry()
+  }
+
+  // Self-hosted deployments poll every org unconditionally — we can't tell
+  // from our side whether a given self-hoster actually has their own Events
+  // API subscription live, so polling stays a safe universal fallback there
+  // (see the docs' reasoning on public-URL constraints). On cloud, every org
+  // already gets real-time delivery via the Events API webhook
+  // (app/api/slack/events, handled by the app service directly) — polling
+  // only runs for orgs with the 'slack_force_polling' flag set in
+  // org_feature_flags, a manual per-contract override (set internally, never
+  // self-serve) for enterprise Slack admins who require an outbound-only
+  // integration regardless of who hosts the webhook receiver.
+  async function loadSlackOrgIds(): Promise<number[]> {
+    try {
+      const all = await listActiveSlackIntegrations()
+      const allOrgIds = all.map((i) => i.org_id)
+      if (getDeploymentMode() === 'self-hosted') return allOrgIds
+      const flagged = await getOrgIdsWithFlag(allOrgIds, 'slack_force_polling')
+      return allOrgIds.filter((id) => flagged.has(id))
+    } catch {
+      return []
+    }
+  }
+
+  const kbSyncSweep = startKbSyncSweep()
+
+  // Replace polling with Postgres LISTEN/NOTIFY — fires instantly when the
+  // integrations table is written from the settings UI, or a kb_sync_jobs
+  // row is enqueued/requeued.
+  // Do NOT refresh the guild map from the config_changed handler:
+  // saveGuildChannelMap() writes to integrations, which fires config_changed
+  // again → infinite loop. Guild map updates happen only on ClientReady,
+  // GuildCreate and GuildDelete (see startDiscordClient).
+  const stopListening = watchNotifications({
+    config_changed: async () => {
+      await reloadConfig()
+      // loadSlackOrgIds already returns the mode/flag-aware list — always
+      // safe to reload regardless of deployment mode.
+      const orgIds = await loadSlackOrgIds()
+      reloadSlackPoller(orgIds)
+    },
+    kb_sync_job_queued: () => { kbSyncSweep.trigger() },
+  })
+
+  // Graceful shutdown
+  for (const sig of ['SIGINT', 'SIGTERM']) {
+    process.once(sig, async () => {
+      stopSlackPoller()
+      kbSyncSweep.stop()
+      if (configRetry) clearTimeout(configRetry)
+      await discord.stop()
+      await stopListening()
+      process.exit(0)
+    })
+  }
 
   // loadSlackOrgIds returns the mode/flag-aware org list — every org on
   // self-hosted, and only orgs with the slack_force_polling flag on cloud
@@ -907,10 +1183,18 @@ async function main() {
   startKbRetentionSweep()
   startStuckTicketSweep()
   startEmbeddingMigrationSweep()
+  startRetitleImportsSweep()
+  startDocsReprocessSweep()
+  startKbAutoSyncSweep()
   startTrialReminderSweep()
-  startWidgetLeadSweep()
+  startDailyDigestSchedule()
+  startOverageCloseSweep()
 
-  client.login(initial.discordToken)
+  // Last, so every job above is already running whatever happens with
+  // Discord: no token logs once and stays off Discord, and a failed login is
+  // logged and retried in the background without stopping the process.
+  discord.apply(initial.discordToken)
+  if (initial.dbLookupFailed) scheduleConfigRetry()
 }
 
 main().catch((err) => {

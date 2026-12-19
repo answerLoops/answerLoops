@@ -90,7 +90,7 @@ function FlagCard({ flag, onChanged }: { flag: AnswerFlag; onChanged: () => void
           )}
           {flag.answer && (
             <div>
-              <p className="text-xs font-medium text-slate-500">The widget answered</p>
+              <p className="text-xs font-medium text-slate-500">AI Chat answered</p>
               <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-slate-600">{flag.answer}</p>
             </div>
           )}
@@ -216,7 +216,7 @@ export function FlagsTab({ onCountsChange }: { onCountsChange?: (counts: FlagCou
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-500">
-        When a visitor gives an answer in your chat widget a thumbs-down, it lands here with the question, the reply and
+        When a visitor gives an answer in AI Chat a thumbs-down, it lands here with the question, the reply and
         the articles it cited. Fix the article, then mark the flag resolved.
       </p>
 

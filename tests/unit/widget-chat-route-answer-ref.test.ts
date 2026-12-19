@@ -19,7 +19,7 @@ const h = vi.hoisted(() => ({
   orgHasFeature: vi.fn(async (_orgId: number, _feature: string) => true),
   setLeadSignal: vi.fn(),
   setTurnAnswer: vi.fn(),
-  getKBContext: vi.fn(async () => [] as { summary: string; answer: string; articleId?: number }[]),
+  getWidgetKBContext: vi.fn(async () => ({ articles: [] as { summary: string; answer: string; articleId?: number }[], matched: false })),
 }))
 
 vi.mock('@/lib/billing/usage', () => ({
@@ -49,7 +49,7 @@ vi.mock('@/lib/ai/embed', () => ({
   embedTextWithModel: vi.fn(async () => ({ embedding: [0.1], model: 'test-embed-model' })),
 }))
 vi.mock('@/lib/ai/embedding-pin', () => ({ getPinnedModel: async () => 'test-embed-model' }))
-vi.mock('@/lib/db/queries/kb', () => ({ getKBContext: h.getKBContext }))
+vi.mock('@/lib/db/queries/kb', () => ({ getWidgetKBContext: h.getWidgetKBContext }))
 vi.mock('@/lib/ai/memory', () => ({ getWidgetChatMemory: () => ({}) }))
 vi.mock('@/lib/widget/lead-signal-stash', () => ({
   setLeadSignal: h.setLeadSignal,
@@ -71,10 +71,16 @@ async function ask(question: string, visitorId = 'v1', turnId: unknown = 'turn-1
   return res
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/api/widget/chat/route')
+
 beforeEach(() => {
   vi.clearAllMocks()
   h.orgHasFeature.mockResolvedValue(true)
-  h.getKBContext.mockResolvedValue([])
+  h.getWidgetKBContext.mockResolvedValue({ articles: [], matched: false })
 })
 
 describe('widget chat route onFinish: the answer held for flagging', () => {

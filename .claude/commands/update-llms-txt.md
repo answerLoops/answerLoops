@@ -48,6 +48,7 @@ Make the smallest edit that makes each claim true again. Do not regenerate the n
 - **Core capabilities / Connected channels** — must name every channel in the "Ingest channels" table of `content/docs/introduction.mdx`.
 - **Frequently asked** — the channel lists repeated in the answers.
 - **Agent onboarding** — MCP tool names, endpoint paths, skill names.
+- **AGENTS.md** — if the diff ships, renames or removes a channel or integration, re-read `AGENTS.md` for notes that name it (for example the capability-copy section) and correct any that are now stale. It is a public file, so keep it free of internal workspace names.
 - **Links** — only `https://answerloops.com/...`, never `docs.answerloops.com` (not provisioned, see PR #251) and never a stale repo owner/name.
 
 Follow the capability-copy rule in `AGENTS.md`: an owner-sanctioned pre-build capability is written in the present tense, with no "coming soon" hedging.

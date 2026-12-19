@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 
 /**
- * The Manage tab's "related docs changed" notice: a saved resolution whose
+ * The Sources tab's "related docs changed" notice: a saved resolution whose
  * related documentation changed after it was saved says so under its Saved
  * line, and the notice goes away once the list reloads without the flag (after
  * the answer is verified again). The other sections of the page are stubbed.
@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   articles: { current: [] as unknown[] },
 }))
 
+vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn() }),

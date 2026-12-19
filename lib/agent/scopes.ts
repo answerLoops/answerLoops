@@ -17,7 +17,7 @@
  */
 
 export const API_SCOPES = {
-  'kb:read': "Search the organization's knowledge base",
+  'kb:read': "Search the organization's knowledge base and read its canary question results",
   'faq:read': 'Read the latest generated FAQ digest',
   'tickets:read': 'List support tickets',
   'tickets:write': 'Open support tickets on behalf of a user',
@@ -38,6 +38,7 @@ export const READONLY_SCOPES: readonly ApiScope[] = ['kb:read', 'faq:read', 'tic
  */
 export const TOOL_SCOPES = {
   search_kb: 'kb:read',
+  get_canaries: 'kb:read',
   get_faq: 'faq:read',
   get_tickets: 'tickets:read',
   create_ticket: 'tickets:write',

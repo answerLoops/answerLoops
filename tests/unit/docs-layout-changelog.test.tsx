@@ -104,7 +104,9 @@ describe('docs layout changelog link', () => {
   it('keeps the sign-in and start CTA entries configured in the docs layout', () => {
     delete process.env.DEPLOYMENT_MODE
     const links = layoutProps().links
-    expect(links).toHaveLength(2)
-    expect(links.some((l) => l.type === 'button')).toBe(true)
+    // The two CTAs, then the GitHub icon link.
+    expect(links).toHaveLength(3)
+    expect(links.filter((l) => l.type === 'button')).toHaveLength(2)
+    expect(links.filter((l) => l.type === 'icon')).toHaveLength(1)
   })
 })

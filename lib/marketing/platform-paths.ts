@@ -31,10 +31,16 @@ export const PLATFORM_PATHS = [
   '/leads',
   '/analytics',
   '/integrations',
+  '/ai-chat',
   '/simulation',
   '/settings',
   '/billing',
   '/faq',
+  // The self-hosted prompts' tracked links (/go/star, /go/feedback) and the
+  // daily email's workspace links (/go/<orgId>); see app/go/[target].
+  '/go',
+  // Where a workspace link lands for someone who is not a member of it.
+  '/no-access',
 ] as const
 
 const startsWithPath = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`)

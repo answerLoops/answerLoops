@@ -116,6 +116,7 @@ describe('Discord /ask', () => {
   beforeEach(() => {
     vi.doMock('@/lib/db/queries/integrations', () => ({ getIntegrationByBotSecret: async () => ({ org_id: 5 }) }))
     vi.doMock('@/lib/db/schema', () => ({ DEFAULT_ORG_ID: 1 }))
+    vi.doMock('@/lib/db/queries/discord-guilds', () => ({ getDiscordGuildOrgId: async () => 5 }))
     vi.doMock('@/lib/billing/usage', () => ({
       reserveGeneration: async () => ({ granted: true, generationId: 1 }),
       commitDeflection: async () => true,
@@ -131,7 +132,7 @@ describe('Discord /ask', () => {
       new Request('http://localhost/api/slash/ask', {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: 'Bearer bot-secret' },
-        body: JSON.stringify({ question: 'How do I reset my password?', channel_id: 'c1' }),
+        body: JSON.stringify({ question: 'How do I reset my password?', channel_id: 'c1', guild_id: '300000000000000005' }),
       })
     )
   }

@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 
 /**
- * The Manage tab's article list: each article shows whether a person has checked
+ * The Sources tab's article list: each article shows whether a person has checked
  * it, and the control to do so reloads the list when it succeeds. The other
  * sections of the page are stubbed.
  */
@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   articles: { current: [] as unknown[] },
 }))
 
+vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn() }),

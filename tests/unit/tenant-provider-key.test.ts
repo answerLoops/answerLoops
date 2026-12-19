@@ -34,6 +34,12 @@ async function attemptEmbed(model: unknown) {
 
 const realFetch = globalThis.fetch
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/ai/models')
+
 beforeEach(() => {
   h.requests.length = 0
   vi.stubEnv('OPENAI_API_KEY', ENV_SENTINEL)

@@ -1,20 +1,48 @@
 ---
 title: Cloud quickstart
-description: Create a workspace, add knowledge, and test your first channel.
+metaTitle: "Cloud quickstart: from sign-up to your first AI answer"
+description: Start a 14-day answerLoops trial with Google or GitHub sign-in, name your workspace, connect a channel, import your docs, and review your first AI draft.
 icon: Rocket
+videos:
+  - cloud-quickstart
+faq:
+  - question: Do I need a credit card to start the answerLoops trial?
+    answer: No. The 14-day trial starts as soon as you sign in with Google or GitHub and accept the terms, with every feature unlocked and no card or checkout.
+  - question: What happens when the answerLoops trial ends?
+    answer: When the 14 days end, you choose a plan and add a card to keep using your workspace.
+  - question: Will answerLoops reply to my community as soon as I connect a channel?
+    answer: No. Automatic replies are off by default, so new questions become tickets with a draft answer for your team to review. You turn on Automatic Deflections per channel when you are ready.
+  - question: Do I need my own AI provider key on answerLoops Cloud?
+    answer: No. AI usage is included in the trial and the plans, so you can import your docs and see drafts without a key. You can connect your own provider in Settings at any time, and that provider then bills its usage directly.
 ---
 
-Go from sign-up to a first AI-drafted answer on the hosted version of answerLoops. Most of the wait is your first knowledge import finishing.
+answerLoops Cloud gets you live in under 10 minutes: connect your community, add your knowledge base, and go live. Sign in with Google or GitHub and the 14-day trial starts right away, with no card, no servers to run, and no AI provider key to set up.
+
+This video clicks through the whole setup on a real workspace: adding the bot to Discord, choosing the channel it watches, connecting Notion as the knowledge base, and approving the first drafted answer.
+
+<DemoVideo demo="cloud-quickstart" />
+
+<TrialCta title="Go live in under 10 minutes">
+  Every feature is unlocked for the whole trial.
+</TrialCta>
+
+## Why start on Cloud
+
+- **Nothing to install or maintain.** There are no servers, databases or updates to look after. New features reach your workspace as they ship.
+- **AI usage is included.** Drafts work from the moment you import your docs, with no model-provider account or key. You can connect your own provider later if you want to.
+- **You stay in control.** Automatic replies are off when you connect a channel, so every early answer waits for your team to approve it.
+
+## Set it up
 
 <Callout type="info" title="What you need">
-  A Google account to sign in, nothing else to pay for: the 14-day trial needs no card, a page or file with your current help content, and permission to install or configure an integration on the platform you want to connect.
+  A Google or GitHub account to sign in, nothing else to pay for: the 14-day trial needs no card, a page or file with your current help content, and permission to install or configure an integration on the platform you want to connect.
 </Callout>
 
 <Steps>
   <Step>
     ### Start the 14-day trial
 
-    Open [answerLoops pricing](https://answerloops.com/pricing) and select **Start 14-day free trial**. Sign in with **Google**. If you are new, a short step follows: tick the box to accept the terms of service, optionally say it is OK to email you product updates, and select **Start my free trial**. There is no card and no checkout, and your trial starts right then. If you already have an account, signing in simply takes you back to your dashboard.
+    Open [answerLoops pricing](https://answerloops.com/pricing) and select **Start 14-day free trial**. Sign in with **Google** or **GitHub**. If you are new, a short step follows. It shows the address you signed in with and asks whether to create an account for it. Tick the box to accept the terms of service, optionally say it is OK to email you product updates, and select **Create account and start free trial**. Nothing is created before you select it: if you picked the wrong account, select **Use a different account** instead. There is no card and no checkout, and your trial starts right then. If you already have an account, signing in simply takes you back to your dashboard.
 
     | Plan | Monthly | Annual, per month | Estimated AI replies per month |
     |---|---|---|---|
@@ -29,29 +57,29 @@ Go from sign-up to a first AI-drafted answer on the hosted version of answerLoop
   <Step>
     ### Name your workspace
 
-    Enter a **Workspace name**, such as your community or product name, and select **Continue →**. Your team uses this name to recognize the workspace.
+    Enter a **Workspace name** of up to 48 characters, such as your organization, community or product name, and select **Continue →**. It appears at the top of the dashboard, and you can change it later in **Settings → General**.
 
     **What you should see:** the wizard moves on to **Connect your community**.
   </Step>
   <Step>
     ### Connect a channel
 
-    The wizard offers **Discord**, **Slack**, **GitHub**, and **Website Widget**. Pick one and follow the prompts, or select **Skip for now — connect later in Integrations**. Every other channel is connected from **Integrations** in the sidebar, where each channel has its own tab.
+    The wizard offers **Discord**, **Slack**, **GitHub**, and **AI Chat**. Pick one and follow the prompts, or select **Skip for now — connect later in Integrations**. Every other channel is connected from **Integrations** in the sidebar, where each channel has its own tab.
 
     - [Discord](/docs/integrations/discord) and [Slack](/docs/integrations/slack)
     - [Discourse](/docs/integrations/discourse) and [Circle](/docs/integrations/circle)
     - [GitHub](/docs/integrations/github)
     - [Telegram](/docs/integrations/telegram), [Email](/docs/integrations/email), and [Google Chat](/docs/integrations/google-chat)
-    - [Website widget](/docs/product/chat-widget)
+    - [AI Chat](/docs/product/ai-chat)
 
     You need permission to install or configure the integration on that platform. Select the channels, spaces, or repositories answerLoops should monitor.
 
     <Screenshot
       shot="integrations"
-      caption="The Integrations page has a tab for each channel and service. A connected channel shows its status and the servers or spaces it monitors."
+      caption="The Integrations page has a card for each channel and knowledge source, showing whether it is connected. Choose Connect or Manage to open it."
     />
 
-    **What you should see:** the channel's tab on **Integrations** shows it as connected, with the channels or spaces you chose.
+    **What you should see:** the channel's card on **Integrations** shows **Connected**, and opening it lists the channels or spaces you chose.
   </Step>
   <Step>
     ### Add knowledge
@@ -86,7 +114,7 @@ Go from sign-up to a first AI-drafted answer on the hosted version of answerLoop
   <Step>
     ### Choose reply settings
 
-    Open the channel's tab on **Integrations** and turn on **Automatic Deflections** for the channels you are ready to automate. A draft must pass the configured confidence threshold (0.8 by default) before it qualifies. If the source material is missing or inaccurate, correct it before changing the threshold.
+    Open the channel on **Integrations** and turn on **Automatic Deflections** for the channels you are ready to automate. A draft must pass the configured confidence threshold (0.8 by default) before it qualifies. If the source material is missing or inaccurate, correct it before changing the threshold.
 
     Invite teammates through [Settings → Team](/docs/product/team), and review [AI Model](/docs/product/ai-config) and [Billing Plans](/docs/reference/billing-plans) before launch.
 
@@ -98,6 +126,10 @@ Go from sign-up to a first AI-drafted answer on the hosted version of answerLoop
   A confidence score is an AI assessment, not a guarantee. Review several drafts from real questions before turning on Automatic Deflections.
 </Callout>
 
+<TrialCta title="Ready to try it on your own community?">
+  Connect a channel, import your docs, and review your first drafted answer.
+</TrialCta>
+
 ## Where to go next
 
 <Cards>
@@ -105,5 +137,5 @@ Go from sign-up to a first AI-drafted answer on the hosted version of answerLoop
   <Card icon="Ticket" title="Tickets" href="/docs/product/tickets">Review drafts, approve replies, and follow up.</Card>
   <Card icon="BookOpen" title="Knowledge base" href="/docs/product/knowledge-base">Import more sources and keep articles current.</Card>
   <Card icon="Plug" title="Integrations" href="/docs/integrations/discord">Connect more channels.</Card>
-  <Card icon="MessageSquare" title="Chat widget" href="/docs/product/chat-widget">Add support chat to your website.</Card>
+  <Card icon="MessageSquare" title="AI Chat" href="/docs/product/ai-chat">Add support chat to your website.</Card>
 </Cards>

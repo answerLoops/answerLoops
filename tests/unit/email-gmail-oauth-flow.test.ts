@@ -33,6 +33,13 @@ function withEnv(vars: Partial<Record<(typeof ENV_KEYS)[number], string>>) {
   }
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/email/gmail')
+await import('@/lib/db/queries/email-oauth')
+
 describe('lib/email/gmail.ts', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -129,7 +136,7 @@ describe('lib/email/gmail.ts', () => {
       })
 
       expect(result).toBe('new-token')
-      expect(updateOauthAccessToken).toHaveBeenCalledWith(5, 'new-token', expect.any(String))
+      expect(updateOauthAccessToken).toHaveBeenCalledWith(5, 'new-token', expect.any(String), null)
     })
 
     it('returns reauth_required when the refresh token is dead (invalid_grant)', async () => {
@@ -174,7 +181,7 @@ describe('lib/email/gmail.ts', () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401, text: async () => 'unauthorized' }))
       const { sendGmail } = await import('@/lib/email/gmail')
       const result = await sendGmail('bad-token', { to: 'a@b.com', from: 'org@gmail.com', subject: 's', text: 't', headers: {} })
-      expect(result).toEqual({ error: expect.stringContaining('401') })
+      expect(result).toEqual({ error: expect.stringContaining('401'), outcome: 'not_sent' })
       vi.unstubAllGlobals()
     })
   })

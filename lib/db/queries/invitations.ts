@@ -89,8 +89,12 @@ export async function getPendingInvitations(orgId: number): Promise<Invitation[]
   return rows.map(toInvitation)
 }
 
-export async function acceptInvitation(token: string): Promise<void> {
-  await getDb()
+type Db = ReturnType<typeof getDb>
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+
+/** Marks the invitation accepted. Pass a transaction handle to include it in a larger unit of work. */
+export async function acceptInvitation(token: string, executor: Db | Tx = getDb()): Promise<void> {
+  await executor
     .update(invitations)
     .set({ acceptedAt: new Date().toISOString() })
     .where(eq(invitations.token, token))

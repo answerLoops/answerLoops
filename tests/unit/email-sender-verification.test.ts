@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { compactRawPayload, readSenderVerification, toHeaderPairs, extractHeaderPairs, MAX_STORED_PAYLOAD_BYTES } from '@/lib/email/sender-verification'
 
 describe('readSenderVerification', () => {
@@ -18,7 +18,7 @@ describe('readSenderVerification', () => {
     expect(readSenderVerification({ 'authentication-results': 'mx; spf=pass; dkim=pass; dmarc=fail' }, {}).verified).toBe(false)
   })
 
-  it('reads the first header of an array of header pairs and ignores later ones', () => {
+  it('needs every header in an array of header pairs to pass', () => {
     const headers = [
       { name: 'Authentication-Results', value: 'mx; dmarc=fail' },
       { name: 'Authentication-Results', value: 'earlier-hop; dmarc=pass' },
@@ -113,5 +113,52 @@ describe('compactRawPayload', () => {
   it('never exceeds the stored size limit', () => {
     const out = compactRawPayload({ from: 'a@b.test', text: 't'.repeat(900_000), html: 'h'.repeat(900_000), subject: 's'.repeat(100_000) }, {})
     expect(Buffer.byteLength(JSON.stringify(out))).toBeLessThanOrEqual(MAX_STORED_PAYLOAD_BYTES)
+  })
+
+  it('reads provider-reported fields before any header', () => {
+    expect(readSenderVerification({ 'authentication-results': 'mx; dmarc=pass' }, { dmarc: 'fail' })).toEqual({
+      verified: false,
+      source: 'payload',
+    })
+    expect(readSenderVerification({ 'authentication-results': 'mx; dmarc=fail' }, { spf: 'pass', dkim: 'pass' })).toEqual({
+      verified: true,
+      source: 'payload',
+    })
+  })
+
+  it('needs every Authentication-Results header to pass when no receiving system is configured', () => {
+    const headers = [
+      { name: 'Authentication-Results', value: 'mx.receiver.test; dmarc=pass' },
+      { name: 'Authentication-Results', value: 'other.test; dmarc=fail' },
+    ]
+    expect(readSenderVerification(headers, {}).verified).toBe(false)
+  })
+
+  describe('with EMAIL_TRUSTED_AUTHSERV_IDS set', () => {
+    afterEach(() => vi.unstubAllEnvs())
+
+    it('reads only headers from the configured receiving systems', () => {
+      vi.stubEnv('EMAIL_TRUSTED_AUTHSERV_IDS', 'mx.receiver.test, backup.receiver.test')
+      const headers = [
+        { name: 'Authentication-Results', value: 'other.test; dmarc=fail' },
+        { name: 'Authentication-Results', value: 'MX.receiver.test; dmarc=pass header.from=a.test' },
+      ]
+      expect(readSenderVerification(headers, {})).toEqual({ verified: true, source: 'authentication-results' })
+    })
+
+    it('is unverified when no header comes from a configured receiving system', () => {
+      vi.stubEnv('EMAIL_TRUSTED_AUTHSERV_IDS', 'mx.receiver.test')
+      const headers = [{ name: 'Authentication-Results', value: 'other.test; dmarc=pass' }]
+      expect(readSenderVerification(headers, {}).verified).toBe(false)
+    })
+
+    it('needs every configured receiving system header to pass', () => {
+      vi.stubEnv('EMAIL_TRUSTED_AUTHSERV_IDS', 'mx.receiver.test')
+      const headers = [
+        { name: 'Authentication-Results', value: 'mx.receiver.test; dmarc=pass' },
+        { name: 'Authentication-Results', value: 'mx.receiver.test; dmarc=fail' },
+      ]
+      expect(readSenderVerification(headers, {}).verified).toBe(false)
+    })
   })
 })

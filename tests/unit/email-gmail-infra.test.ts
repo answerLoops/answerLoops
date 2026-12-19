@@ -14,6 +14,14 @@ function readSrc(relPath: string): string {
   return fs.readFileSync(absPath, 'utf-8')
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('../../lib/db/schema')
+await import('../../lib/email/gmail')
+await import('../../lib/db/queries/email-oauth')
+
 describe('schema: emailOauthConnections', () => {
   it('defines the emailOauthConnections table with the token/status columns', async () => {
     const { emailOauthConnections } = await import('../../lib/db/schema')
@@ -90,18 +98,24 @@ describe('send path: lib/email/reply.ts branches on email_send_method === oauth'
     expect(oauthIdx).toBeLessThan(apiKeyIdx)
   })
 
-  it('flips the connection to disconnected and notifies admins on a dead refresh token', () => {
+  it('flips the connection to disconnected and notifies admins only when the grant is gone', () => {
     const src = readSrc('lib/email/reply.ts')
-    expect(src).toContain('markEmailOauthDisconnected(orgId)')
-    expect(src).toContain("notifyAdminsOauthDisconnected(orgId, 'gmail')")
+    const helper = src.slice(src.indexOf('async function handleTokenFailure'), src.indexOf('async function sendViaGmail'))
+    expect(helper).toContain("if (failure.error === 'reauth_required')")
+    expect(helper).toContain('markEmailOauthDisconnected(orgId)')
+    expect(helper).toContain('notifyAdminsOauthDisconnected(orgId, provider)')
+    expect(src).toContain("handleTokenFailure(token, orgId, 'gmail')")
   })
 
-  it('falls back to the Resend path instead of returning null on Gmail failure', () => {
+  it('falls back to the Resend path unless the mailbox may already have sent the reply', () => {
     const src = readSrc('lib/email/reply.ts')
     const oauthBlockStart = src.indexOf("integration?.email_send_method === 'oauth'")
     const oauthBlockEnd = src.indexOf('const apiKey = process.env.RESEND_API_KEY')
     const oauthBlock = src.slice(oauthBlockStart, oauthBlockEnd)
-    expect(oauthBlock).not.toContain('return null') // only `if (sent) return sent` — anything else falls through
+    // The only early return of null is the 'stop' case; 'fallback' falls through.
+    expect(oauthBlock.match(/return null/g)).toHaveLength(1)
+    expect(oauthBlock.indexOf("if (sent === 'stop')")).toBeLessThan(oauthBlock.indexOf('return null'))
+    expect(oauthBlock).toContain("if (sent !== 'fallback') return sent.rfcMessageId")
   })
 })
 

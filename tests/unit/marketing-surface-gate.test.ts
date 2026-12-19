@@ -4,10 +4,10 @@ import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 // fails to parse under vitest. The docs/blog entries are not what is under
 // test — whether the sitemap is emitted at all is.
 vi.mock('@/lib/docs/source', () => ({
-  docsSource: { getPages: () => [{ url: '/docs/introduction' }] },
+  docsSource: { getPages: () => [{ url: '/docs/introduction', data: { title: 'What is answerLoops?' } }] },
 }))
 vi.mock('@/lib/blog/posts', () => ({
-  getBlogPosts: () => [{ url: '/blog/example-post', data: { datePublished: '2026-01-01' } }],
+  getBlogPosts: () => [{ url: '/blog/example-post', data: { title: 'Example', datePublished: '2026-01-01' } }],
 }))
 
 /**
@@ -160,12 +160,16 @@ describe('the marketing pages themselves are gated', () => {
       'app/self-hosting-proof/page.tsx',
       'app/support-example/page.tsx',
       'app/support-workflow/page.tsx',
+      'app/vs/ada/page.tsx',
       'app/vs/chatbase/page.tsx',
+      'app/vs/forethought/page.tsx',
       'app/vs/helpcrunch/page.tsx',
       'app/vs/intercom/page.tsx',
       'app/vs/olark/page.tsx',
       'app/vs/plain/page.tsx',
       'app/vs/pylon/page.tsx',
+      'app/vs/respond-io/page.tsx',
+      'app/vs/ticketcord/page.tsx',
       'app/vs/zendesk-ai/page.tsx',
     ]
     for (const file of files) {

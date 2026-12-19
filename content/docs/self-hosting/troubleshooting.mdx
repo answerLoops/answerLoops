@@ -1,17 +1,27 @@
 ---
 title: Troubleshooting
-description: Fixes for common issues encountered when self-hosting answerLoops.
+metaTitle: Troubleshoot a self-hosted answerLoops install
+description: Fix common self-hosted answerLoops problems by symptom, from startup and database errors to sign-in failures, missing AI drafts and silent channel bots.
 icon: LifeBuoy
+faq:
+  - question: Why does the answerLoops bot connect but never reply in the channel?
+    answer: Automatic Deflections is off by default. While it is off, answers wait on the dashboard as drafts for your team to approve, edit or dismiss, so nothing is posted on its own. Turn it on for the channel in its integration settings once you trust the answers.
+  - question: Why does my self-hosted sign-in page show no sign-in button?
+    answer: The sign-in page only offers a method when both its client ID and client secret are set. Set AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET, or AUTH_GITHUB_ID and AUTH_GITHUB_SECRET, in the .env file and restart the app.
+  - question: Why do knowledge-base syncs never finish on a self-hosted install?
+    answer: The bot service runs knowledge-base syncs and re-indexing, even when Discord is not connected. Check that the bot service is running and that BOT_SECRET has the same value on the app and the bot.
+  - question: Why did all my answerLoops data disappear after a restart?
+    answer: The database volume was deleted, most often by running docker compose down with the -v flag, which removes named volumes. The data cannot be recovered without a backup, so stop the stack without -v.
 ---
 
-Find your symptom below, open it, and follow the fix. Problems are grouped by where you notice them. For most of them, the first thing to check is the logs.
+This page lists fixes for the problems self-hosters of answerLoops run into most, grouped by where you notice them: startup and database, sign-in, answers and AI, and channels. Find your symptom, open it, and follow the fix. For most problems, the first thing to check is the logs.
 
 ```bash
 docker compose logs app --tail=50
 docker compose logs bot --tail=50
 ```
 
-If you run the published-image or from-source stack, add `-f docker-compose.ghcr.yml` or `-f docker-compose.prod.yml` after `docker compose`.
+If you run the published-image or from-source stack, add `-f docker-compose.ghcr.yml` or `-f docker-compose.prod.yml` after `docker compose`. If the installer bundled your database, add `-f docker-compose.ghcr.yml -f docker-compose.ghcr.postgres.yml`; the `postgres` commands below need both files.
 
 ## Quick lookup
 
@@ -19,11 +29,12 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
 |---|---|---|
 | App will not start | Missing setting, or the database is not ready | [Startup and database](#startup-and-database) |
 | `ECONNREFUSED` on port 5432 | Wrong database host, or Postgres still starting | [Startup and database](#startup-and-database) |
-| `redirect_uri_mismatch` | Google redirect URI does not match `AUTH_URL` | [Sign-in and access](#sign-in-and-access) |
-| No sign-in button | Google credentials not set | [Sign-in and access](#sign-in-and-access) |
+| `redirect_uri_mismatch` | Provider redirect URI does not match `AUTH_URL` | [Sign-in and access](#sign-in-and-access) |
+| No sign-in button | OAuth credentials not set | [Sign-in and access](#sign-in-and-access) |
 | No AI draft on a ticket | No usable AI key | [Answers and AI](#answers-and-ai) |
 | Bot connects but never replies | Automatic Deflections is off | [Channels](#channels) |
 | Knowledge-base syncs never finish | Bot service is not running | [Channels](#channels) |
+| No daily email arrives | System email not configured, or bot service not running | [Answers and AI](#answers-and-ai) |
 | Data gone after a restart | Volumes were deleted | [Startup and database](#startup-and-database) |
 
 ## Startup and database
@@ -49,13 +60,13 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
     DATABASE_URL=postgresql://community:<your-password>@postgres:5432/community
     ```
 
-    The default compose file sets this for you. Bring-your-own-Postgres stacks use the address you provide.
+    The default compose file and the installer's bundled database set this for you. Bring-your-own-Postgres stacks use the address you provide.
   </Accordion>
   <Accordion title="Live updates or settings changes do not appear">
     If `DATABASE_URL` goes through a connection pooler, live updates and config reload need a direct connection. Set `DIRECT_DATABASE_URL` to your provider's direct or session-mode connection string and restart.
   </Accordion>
   <Accordion title="All my data disappeared after a restart">
-    The database volume was deleted, most likely by `docker compose down -v`. The `-v` flag removes named volumes, including `postgres-data`. This cannot be undone without a backup.
+    The database volume was deleted, most likely by `docker compose down -v`. The `-v` flag removes named volumes, including `postgres-data` (or `answerloops_pgdata` for a bundled-database install). This cannot be undone without a backup.
 
     Stop the stack with `docker compose down` and never add `-v` unless you mean to wipe everything. See [Upgrading](/docs/self-hosting/upgrading) for how to take backups.
   </Accordion>
@@ -74,17 +85,18 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
 ## Sign-in and access
 
 <Accordions>
-  <Accordion title="Google shows redirect_uri_mismatch">
-    The redirect URI registered in Google does not match what your instance sends. Sign-in is Google only, so there is a single address to fix:
+  <Accordion title="Provider shows redirect_uri_mismatch">
+    The redirect URI registered in Google or GitHub does not match what your instance sends. Ensure the callback URL in your provider settings matches your deployment:
 
     ```
     https://<your-domain>/api/auth/callback/google
+    https://<your-domain>/api/auth/callback/github
     ```
 
-    Add it exactly as shown under your OAuth client's authorized redirect URIs. Then make sure `AUTH_URL` in `.env` matches your public address, including `https://`, with no trailing slash. See [OAuth setup](/docs/self-hosting/oauth).
+    Add the matching address under your OAuth client's authorized redirect URIs. Then make sure `AUTH_URL` in `.env` matches your public address, including `https://`, with no trailing slash. See [OAuth setup](/docs/self-hosting/oauth).
   </Accordion>
   <Accordion title="The sign-in page has no button">
-    The page only offers a method whose credentials are set. Set `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` in `.env` and restart.
+    The page only offers a method whose credentials are set. Set Google credentials (`AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`) or GitHub credentials (`AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET`) in `.env` and restart.
   </Accordion>
 </Accordions>
 
@@ -94,9 +106,11 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
   <Accordion title="An AI draft never appears">
     Open the ticket. Where the draft would be, a notice explains why there is none (see [When a ticket has no draft](/docs/product/tickets#when-a-ticket-has-no-draft)). Bug reports and feature requests are never answered automatically, and email from an unverified sender is held for a person, so no draft is expected for those.
 
-    For an ordinary question on a self-hosted instance, a missing draft usually means there is no usable AI key. Go to **Settings → AI Model** and add one, or set `OPENAI_API_KEY` in `.env` and restart. The Settings page shows a **Key saved** badge after a successful save.
+    For an ordinary question on a self-hosted instance, a missing draft usually means there is no usable AI key. Go to **Settings → AI Model** and add one, or configure `DEFAULT_CHAT_PROVIDER` and its matching environment API key in `.env`, then restart. OpenAI is the default provider when `DEFAULT_CHAT_PROVIDER` is unset. The Settings page shows a **Key saved** badge after a successful save.
 
-    Anthropic, Gemini, Groq, and Mistral keys can only be saved in **Settings → AI Model**; they are not read from `.env`.
+    Server-wide chat defaults support OpenAI, Anthropic, Google Gemini, Groq and Mistral. Workspace settings take precedence over these environment defaults.
+
+    A ticket that stays on **AI pending** is retried by the bot service, so check that the bot is running with the same `BOT_SECRET` as the app (see [The bot must be running](/docs/self-hosting/production#the-bot-must-be-running)). After three failed retries the ticket is handed to a person with a notice that the draft could not be written; the app logs show the error from each attempt.
   </Accordion>
   <Accordion title="Knowledge-base search or import fails after switching chat provider">
     A chat provider other than OpenAI cannot produce embeddings. Add an OpenAI key in the **Embeddings** section of **Settings → AI Model**. See [AI model settings](/docs/product/ai-config#self-hosted-installs).
@@ -108,6 +122,14 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
 
     Without these settings, email notifications are skipped silently.
   </Accordion>
+  <Accordion title="No daily email arrives">
+    1. Check that system email is configured, as in **Emails are not sending** above. Without it, the daily email is skipped.
+    2. Check that the bot service is running. It sends the daily email at 8:45 AM Eastern (see [The bot must be running](/docs/self-hosting/production#the-bot-must-be-running)).
+    3. Check that `AUTH_URL` is set to your deployment's public address. The email's links use it.
+    4. Look at the logs: `docker compose logs app --tail=200 | grep -i "daily email"`.
+
+    The email is only sent on a day with something to report, on the days chosen in **Settings → General**, to the people listed in [Who gets it](/docs/product/daily-email#who-gets-it).
+  </Accordion>
 </Accordions>
 
 ## Channels
@@ -117,7 +139,7 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
     **Automatic Deflections** is off by default. While it is off, answers are held as drafts on the dashboard for your team to approve, edit, or dismiss, and nothing is posted to the channel on its own. Turn it on for the channel in its integration settings once you trust the answers.
   </Accordion>
   <Accordion title="Knowledge-base syncs or re-indexing never finish">
-    The **bot** service runs those jobs. Check that it is running (`docker compose ps`) and that `BOT_SECRET` is set to the same value on the app and the bot. If the bot and app are on different hosts, set `BOT_TARGET_URL` on the bot to the app's address.
+    The **bot** service runs those jobs, whether or not Discord is connected. Check that it is running (`docker compose ps`) and that `BOT_SECRET` is set to the same value on the app and the bot. If the bot and app are on different hosts, set `BOT_TARGET_URL` on the bot to the app's address.
   </Accordion>
   <Accordion title="The bot gets 404 on /api/ingest">
     The bot adds `/api/ingest` to the end of `BOT_TARGET_URL`, so a trailing slash or period breaks the address.
@@ -134,7 +156,7 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
     The picker asks Discord for your channels from the **app** service, so `DISCORD_TOKEN` must be set on the app and not only on the bot. Add it to the app's environment and restart: `docker compose up -d app`.
   </Accordion>
   <Accordion title="The Discord bot will not connect">
-    `DISCORD_TOKEN` and `DISCORD_CLIENT_ID` must come from the same Discord application. If you created a new application or regenerated the token, update both together and restart the bot.
+    Check the bot logs (`docker compose logs bot`). "Discord is not configured" means the bot found no token: save a Discord connection in Settings, or set `DISCORD_TOKEN` and restart the bot. "Discord login failed" means the token was rejected. `DISCORD_TOKEN` and `DISCORD_CLIENT_ID` must come from the same Discord application. If you created a new application or regenerated the token, update both together and restart the bot.
   </Accordion>
   <Accordion title="Slack events are not arriving">
     1. Check that `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, and `SLACK_SIGNING_SECRET` are all set.
@@ -147,12 +169,12 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
     - **503:** `GITHUB_WEBHOOK_SECRET` is not set. Set it to the same value you configured on the GitHub App.
     - **401:** the secret does not match. Check that the value in `.env` has no trailing whitespace or newline, then restart the app and re-deliver the failed webhook from the GitHub App settings page.
   </Accordion>
-  <Accordion title="The widget returns an error">
-    A 500 from the widget usually means the browser cannot reach the app, or the embed snippet no longer matches the workspace.
+  <Accordion title="AI Chat returns an error">
+    A 500 from AI Chat usually means the browser cannot reach the app, or the embed snippet no longer matches the workspace. Visitors see a short message such as "Sorry, that didn't go through" with a **Retry** button, never the error itself; the details are written to the browser console.
 
     1. Open the browser console and read the error from the failed request.
     2. Confirm the app is reachable at its public address.
-    3. In **Settings → Widget**, confirm the widget token in your embed snippet is the current one.
+    3. On the **AI Chat** page, confirm the embed token in your snippet is the current one.
   </Accordion>
 </Accordions>
 

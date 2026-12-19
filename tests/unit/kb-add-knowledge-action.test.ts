@@ -40,6 +40,14 @@ async function run(fields: Record<string, string> = good) {
   return addKnowledgeAction(null, form(fields))
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/actions/kb')
+await import('@/lib/db/queries/kb-duplicates')
+await import('@/lib/db/queries/kb-article-cap')
+
 beforeEach(() => {
   vi.clearAllMocks()
   h.requireOrgAccess.mockResolvedValue({ ok: true, orgId: 7, userId: 3, role: 'admin' })

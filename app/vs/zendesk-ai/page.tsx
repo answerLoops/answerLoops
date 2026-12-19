@@ -7,19 +7,23 @@ import { PLANS } from '@/lib/billing/plans'
 import { formatPrice } from '@/lib/marketing/pricing'
 import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
-// What Zendesk lists on zendesk.com/pricing, read December 19, 2026. Kept in
+// What Zendesk lists on zendesk.com/pricing, read December 3, 2026. Kept in
 // cents so the page formats them the same way as our own prices.
 const ZENDESK_SUITE_TEAM_CENTS = 5500
 const ZENDESK_SUITE_PROFESSIONAL_CENTS = 11500
+const ZENDESK_SUITE_TEAM_INCLUDED_RESOLUTIONS = 5
+const ZENDESK_SUITE_PROFESSIONAL_INCLUDED_RESOLUTIONS = 10
+const ZENDESK_COMMITTED_RESOLUTION_CENTS = 150
+const ZENDESK_PAYG_RESOLUTION_CENTS = 200
 const ZENDESK_COPILOT_CENTS = 5000
 
 const { standard } = PLANS
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Zendesk AI Alternative for Community Teams | answerLoops',
+  title: 'Zendesk AI Alternatives: answerLoops vs Zendesk AI',
   description:
-    'Compare Zendesk AI and answerLoops on per-agent versus workspace pricing, helpdesk scope, community channels, and human-approved answers.',
+    'Looking for a Zendesk AI alternative? Compare per-agent seats and per-resolution AI charges with an answerLoops workspace plan, plus Zendesk vs Intercom Fin.',
   path: '/vs/zendesk-ai',
 })
 export default function Page() {
@@ -32,7 +36,7 @@ export default function Page() {
       competitor="Zendesk AI"
       slug="zendesk-ai"
       source="https://www.zendesk.com/pricing/"
-      reviewedOn="December 19, 2026"
+      reviewedOn="December 3, 2026"
       competitorSummary="Zendesk offers a support suite with ticketing, AI agents, and additional products for support operations."
       heroTitle="Zendesk AI Alternative for Community Teams"
       intro="Zendesk is a broad customer service suite. If your team spends much of its time answering questions in online communities, answerLoops focuses on that work: preparing replies from your knowledge, keeping your team in control, and tracking tickets through resolution."
@@ -50,7 +54,7 @@ export default function Page() {
         {
           feature: 'AI resolutions',
           us: 'AI replies are included up to the plan’s allowance. Drafts held for your team do not count against it.',
-          them: 'AI resolution allowances and additional usage depend on the account’s pricing model. Zendesk documents a resolution budget with tiered charges for eligible accounts.',
+          them: `Suite Team includes ${ZENDESK_SUITE_TEAM_INCLUDED_RESOLUTIONS} automated resolutions per agent a month and Suite Professional ${ZENDESK_SUITE_PROFESSIONAL_INCLUDED_RESOLUTIONS}. Beyond that, Zendesk lists ${formatPrice(ZENDESK_COMMITTED_RESOLUTION_CENTS)} per committed resolution or ${formatPrice(ZENDESK_PAYG_RESOLUTION_CENTS)} pay-as-you-go.`,
         },
         {
           feature: 'AI help for your team',
@@ -76,12 +80,12 @@ export default function Page() {
       faq={[
         {
           question: 'What is a cheaper alternative to Zendesk AI?',
-          answer: `answerLoops starts at $39/mo billed annually or ${formatPrice(standard.priceMonthly)}/mo billed monthly for the workspace, including an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies. Zendesk Suite is priced per agent, and AI usage terms vary. Compare your team size, channels, and expected AI use before deciding.`,
+          answer: `answerLoops starts at ${formatPrice(standard.priceMonthly)} a month for the whole workspace, with an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies included. Zendesk charges per agent and per automated resolution beyond each plan’s allowance, so its cost grows with both team size and AI volume.`,
         },
         {
           question: 'How does Zendesk compare with Intercom Fin?',
           answer:
-            'Both pair a helpdesk with an AI agent that is billed by outcome. Zendesk sells per-agent Suite plans with resolution allowances that depend on the account’s pricing model. Fin can run inside Intercom or connect to another helpdesk, and is billed per outcome.',
+            'Both pair a helpdesk with an AI agent that is billed by outcome. Zendesk sells per-agent Suite plans with a small number of automated resolutions included. Fin can run inside Intercom or connect to another helpdesk, and is billed per outcome.',
         },
         {
           question: 'How does Zendesk compare with Olark?',

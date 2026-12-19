@@ -5,7 +5,7 @@ import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
 import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
-// What Plain lists on plain.com/pricing, read December 19, 2026.
+// What Plain lists on plain.com/pricing, read December 3, 2026.
 const PLAIN_FOUNDATION_ANNUAL_DOLLARS = 45
 const PLAIN_FOUNDATION_MONTHLY_DOLLARS = 55
 const PLAIN_HORIZON_ANNUAL_DOLLARS = 99
@@ -16,9 +16,9 @@ const PLAIN_CREDITS_PER_RESOLUTION = 100
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Plain Alternative for Community Support | answerLoops',
+  title: 'Plain Alternatives: answerLoops vs Plain',
   description:
-    'Compare Plain and answerLoops on per-user versus workspace pricing, knowledge-based answers, review workflows, and community channels.',
+    'Looking for a Plain alternative? Compare answerLoops and Plain on channels, per-user vs workspace pricing, AI credits, and self-hosting, plus Plain vs Pylon.',
   path: '/vs/plain',
 })
 export default function Page() {
@@ -30,8 +30,8 @@ export default function Page() {
     <ComparisonPage
       competitor="Plain"
       slug="plain"
-      source="https://plain.com/pricing"
-      reviewedOn="December 19, 2026"
+      source="https://www.plain.com/pricing"
+      reviewedOn="December 3, 2026"
       competitorSummary="Plain offers a B2B support workspace, AI assistants and agents, workflows, and APIs."
       heroTitle="Plain Alternative for Community Support"
       intro="Plain and answerLoops both help teams manage conversations and use AI. If your priority is getting time back across community channels, answerLoops brings questions into one ticket queue, drafts from your guides, and lets your team approve replies by default."

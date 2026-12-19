@@ -15,7 +15,11 @@ import {
   setWidgetSlug,
   getWidgetAppearance,
   setWidgetAppearance,
+  getWidgetDailyAnswerLimit,
+  setWidgetDailyAnswerLimit,
 } from '@/lib/db/queries/widgets'
+import { normalizeDailyLimit, widgetUsageLimits } from '@/lib/widget/usage-limits'
+import { getOrg } from '@/lib/db/queries/orgs'
 import { orgHasFeature } from '@/lib/billing/entitlements-server'
 import { deleteWidgetLogo, getWidgetLogoVersion } from '@/lib/db/queries/widget-logos'
 import { widgetLogoPath } from '@/lib/widget/logo'
@@ -24,11 +28,14 @@ import {
   normalizeStarterQuestions,
   normalizeWidgetTitle,
   readFollowUpsEnabled,
+  readSourceLinksEnabled,
+  readWindowSize,
+  readBubbleSide,
   readStarterEnabled,
   normalizeWidgetWelcome,
   type WidgetAppearance,
 } from '@/lib/widget/appearance'
-import { parseAllowedOrigins } from '@/lib/widget/origin'
+import { splitAllowedOrigins } from '@/lib/widget/origin'
 import { isWidgetLeadCaptureMode, type WidgetLeadCaptureMode } from '@/lib/widget/lead-capture'
 import {
   isWidgetAnswerScope,
@@ -61,6 +68,12 @@ interface WidgetTokenResult {
   customizationAvailable?: boolean
   /** The address of the workspace's logo, or null. Only given while the plan includes customization. */
   logoUrl?: string | null
+  /** The owner's own daily answer limit, or null when they set none. */
+  dailyAnswerLimit?: number | null
+  /** The most answers a day this instance allows any workspace. */
+  dailyAnswerCeiling?: number
+  /** The workspace's name, for the default chat title in the appearance preview; null if it could not be read. */
+  orgName?: string | null
   error?: string
 }
 
@@ -81,8 +94,16 @@ export async function getWidgetTokenAction(): Promise<WidgetTokenResult> {
   const appearance = await getWidgetAppearance(access.orgId)
   const customizationAvailable = await orgHasFeature(access.orgId, 'white_label_widget')
   const logo = customizationAvailable ? await getWidgetLogoVersion(access.orgId) : null
+  const dailyAnswerLimit = await getWidgetDailyAnswerLimit(access.orgId)
+  // Only for the preview's default title; a failed lookup must not hide the settings.
+  const orgName = await getOrg(access.orgId)
+    .then((org) => org?.name ?? null)
+    .catch(() => null)
   return {
+    orgName,
     token: info.token,
+    dailyAnswerLimit,
+    dailyAnswerCeiling: widgetUsageLimits().perWorkspacePerDay,
     appearance,
     customizationAvailable,
     logoUrl: logo ? widgetLogoPath(info.token, logo.etag) : null,
@@ -127,8 +148,15 @@ export async function saveWidgetOriginsAction(
 
   // Normalise before storing so the request-time check compares bare hostnames
   // against bare hostnames, and the user sees exactly what will be matched
-  // rather than whatever they pasted.
-  const origins = parseAllowedOrigins(raw)
+  // rather than whatever they pasted. An entry that cannot be used is reported
+  // and nothing is saved, so the owner never ends up with a list that quietly
+  // differs from what they typed.
+  const { origins, rejected } = splitAllowedOrigins(raw)
+  if (rejected.length > 0) {
+    return {
+      error: `${rejected.length === 1 ? 'This entry' : 'These entries'} can't be used: ${rejected.join(', ')}. Enter your site's own domain, such as example.com or acme.vercel.app. Each domain also covers its subdomains, so an ending many sites share, such as co.uk or vercel.app, is not accepted.`,
+    }
+  }
   await setWidgetAllowedOrigins(access.orgId, origins)
   return { origins }
 }
@@ -155,6 +183,34 @@ export async function saveWidgetLeadCaptureModeAction(
 
   await setWidgetLeadCaptureMode(access.orgId, mode)
   return { mode }
+}
+
+interface WidgetDailyLimitResult {
+  /** What was stored: the owner's limit, or null for none of their own. */
+  limit?: number | null
+  error?: string
+}
+
+/**
+ * Saves the owner's daily limit on widget answers, or clears it when the field
+ * is left empty. It decides when the live widget stops answering, so it gets
+ * the owner/admin gate like the other widget settings, and the value is
+ * validated here against the instance's ceiling rather than trusted from the form.
+ */
+export async function saveWidgetDailyLimitAction(
+  _prevState: unknown,
+  formData: FormData
+): Promise<WidgetDailyLimitResult> {
+  const access = await requireOrgAccess(WIDGET_ADMIN_ROLES)
+  if (!access.ok) return { error: access.error }
+
+  const raw = formData.get('limit')
+  if (raw !== null && typeof raw !== 'string') return { error: 'Invalid input' }
+  const result = normalizeDailyLimit(raw, widgetUsageLimits().perWorkspacePerDay)
+  if (!result.ok) return { error: result.error }
+
+  await setWidgetDailyAnswerLimit(access.orgId, result.value)
+  return { limit: result.value }
 }
 
 interface WidgetAnswerScopeResult {
@@ -241,7 +297,7 @@ interface WidgetAppearanceResult {
 }
 
 const CUSTOMIZATION_REQUIRES_PRO =
-  'Customizing the widget is included with Pro and above. Upgrade your plan to change its title, welcome message and color.'
+  'Customizing AI Chat is included with Pro and above. Upgrade your plan to change its title, welcome message and color.'
 
 /**
  * Saves the chat title, welcome message and brand color. Pro and above only:
@@ -277,6 +333,9 @@ export async function saveWidgetAppearanceAction(
     starterQuestions: starters.value,
     starterEnabled: readStarterEnabled(formData.get('starterEnabled')),
     followUpsEnabled: readFollowUpsEnabled(formData.get('followUpsEnabled')),
+    sourceLinksEnabled: readSourceLinksEnabled(formData.get('sourceLinksEnabled')),
+    windowSize: readWindowSize(formData.get('windowSize')),
+    bubbleSide: readBubbleSide(formData.get('bubbleSide')),
   })
   return { appearance }
 }
@@ -288,7 +347,7 @@ export async function resetWidgetAppearanceAction(): Promise<WidgetAppearanceRes
   if (!(await orgHasFeature(access.orgId, 'white_label_widget'))) {
     return { error: CUSTOMIZATION_REQUIRES_PRO }
   }
-  const appearance = await setWidgetAppearance(access.orgId, { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true })
+  const appearance = await setWidgetAppearance(access.orgId, { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small', bubbleSide: 'right' })
   // Back to the answerLoops look includes the answerLoops mark.
   await deleteWidgetLogo(access.orgId)
   return { appearance }

@@ -8,6 +8,8 @@ import { saveDiscordIntegrationAction, saveDiscordGuildChannelsAction, saveSlack
 import { ingestUrlAction } from '@/lib/actions/ingest-url'
 import type { IngestUrlResult } from '@/lib/actions/ingest-url'
 import { getWidgetTokenAction } from '@/lib/actions/widget'
+import { PROVIDER_HOSTS, redirectToProvider } from '@/lib/url/provider-redirect'
+import { WORKSPACE_NAME_MAX } from '@/lib/workspace/name'
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
 
@@ -143,7 +145,7 @@ function NameStep({ onDone, initialName }: { onDone: () => void; initialName: st
     <div className="space-y-8">
       <div className="space-y-1.5">
         <h2 className="text-xl font-bold text-ink-900">Name your workspace</h2>
-        <p className="text-sm text-ink-500">This is how your team will identify this workspace.</p>
+        <p className="text-sm text-ink-500">This is how your team will identify this workspace. You can change it later in Settings.</p>
       </div>
       <form action={formAction} className="space-y-6">
         <Field label="Workspace name">
@@ -152,6 +154,7 @@ function NameStep({ onDone, initialName }: { onDone: () => void; initialName: st
             type="text"
             defaultValue={initialName}
             placeholder="Acme Community"
+            maxLength={WORKSPACE_NAME_MAX}
             className={inputCls}
             required
             autoFocus
@@ -453,12 +456,9 @@ export function GitHubFlow({ onDone, onBack, connected }: { onDone: () => void; 
     try {
       const res = await fetch('/api/github/install-url?from=onboarding')
       const data = await res.json() as { url?: string; error?: string }
-      if (data.url) {
-        window.location.href = data.url
-      } else {
-        setError(data.error ?? 'Failed to get GitHub install URL')
-        setConnecting(false)
-      }
+      if (data.url && redirectToProvider(data.url, PROVIDER_HOSTS.github)) return
+      setError(data.error ?? 'Failed to get GitHub install URL')
+      setConnecting(false)
     } catch {
       setError('Failed to connect to GitHub')
       setConnecting(false)
@@ -503,7 +503,7 @@ export function WidgetFlow({ onDone, onBack }: { onDone: () => void; onBack: () 
   useEffect(() => {
     getWidgetTokenAction()
       .then((result) => {
-        if (result.error || !result.token) { setError(result.error ?? 'Failed to load the widget embed code.'); return }
+        if (result.error || !result.token) { setError(result.error ?? 'Failed to load the AI Chat embed code.'); return }
         setToken(result.token)
       })
       .finally(() => setLoading(false))
@@ -524,7 +524,7 @@ export function WidgetFlow({ onDone, onBack }: { onDone: () => void; onBack: () 
     <div className="space-y-5">
       <BackButton onClick={onBack} />
       <div className="space-y-1.5">
-        <p className="text-sm font-semibold text-ink-800">Add the chat widget to your site</p>
+        <p className="text-sm font-semibold text-ink-800">Add AI Chat to your site</p>
         <p className="text-xs text-ink-500">
           Paste this before <code className="text-brand-600">&lt;/body&gt;</code>. You can restrict which domains it loads on later in Integrations.
         </p>
@@ -593,7 +593,7 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected }: 
             />
             <PlatformCard
               icon={<WidgetIcon className="h-7 w-7 text-brand-500" />}
-              label="Website Widget"
+              label="AI Chat"
               bg="hover:bg-brand-50/60 bg-white"
               borderColor="border-border hover:border-brand-400/50"
               onClick={() => setPlatform('widget')}
@@ -658,12 +658,9 @@ function SlackFlow({ onDone, onBack, slackConnected }: { onDone: () => void; onB
     try {
       const res = await fetch('/api/slack/install?from=onboarding')
       const data = await res.json() as { url?: string; error?: string }
-      if (data.url) {
-        window.location.href = data.url
-      } else {
-        setConnectError(data.error ?? 'Failed to get Slack install URL')
-        setConnecting(false)
-      }
+      if (data.url && redirectToProvider(data.url, PROVIDER_HOSTS.slack)) return
+      setConnectError(data.error ?? 'Failed to get Slack install URL')
+      setConnecting(false)
     } catch {
       setConnectError('Failed to connect to Slack')
       setConnecting(false)

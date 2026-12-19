@@ -1,10 +1,20 @@
 ---
 title: Analytics
-description: Understand automated answers, feedback, response times, and estimated savings.
+metaTitle: "Support analytics: deflection rate, SLA and savings"
+description: Read answerLoops analytics for deflection rate and daily trend, response-time SLA results, answer quality by category, CSAT, and estimated staff time saved.
 icon: ChartNoAxesColumn
+faq:
+  - question: How is the deflection rate calculated?
+    answer: The deflection rate is the number of questions the AI resolved automatically divided by the number of answered questions. Duplicate tickets, bug reports, and feature requests are left out of both numbers.
+  - question: Why are bug reports and feature requests left out of the deflection rate?
+    answer: They always go to a person for review, because the knowledge base cannot contain a fix or feature that does not exist yet. Counting them would make the AI look worse for doing the right thing.
+  - question: How is staff time saved estimated?
+    answer: Automatically resolved questions are multiplied by your minutes-per-ticket assumption and divided by 60. The dollar figure multiplies those hours by your staff hourly rate. The defaults are 10 minutes and $50 an hour, and owners and admins can change both.
+  - question: Is Analytics available on every plan?
+    answer: Yes. The customer satisfaction (CSAT) panel is the one part that needs Pro or Enterprise.
 ---
 
-Analytics shows what the AI resolves on its own, where it hesitates, and how much staff time that gives back to your team. Open **Analytics** from the **Monitor** group in the sidebar. It is available on every plan; the customer satisfaction panel is the one part that needs Pro or Enterprise.
+Analytics in answerLoops shows what the AI resolves on its own, where it hesitates, and how much staff time that gives back to your team. Open **Analytics** from the **Monitor** group in the sidebar. It is available on every plan. The customer satisfaction panel is the one part that needs Pro or Enterprise.
 
 <Hotspots
   shot="analytics"
@@ -13,7 +23,7 @@ Analytics shows what the AI resolves on its own, where it hesitates, and how muc
     'time-saved': 'An estimate of staff time returned to your team, with a dollar figure based on your own assumptions.',
     'deflection-rate': 'The share of answered questions the AI resolved without a person stepping in.',
     'questions-handled': 'The number of tickets included in the metrics, plus the minutes-per-deflection assumption in use.',
-    trend: 'A day-by-day view of answered and automatically resolved questions.',
+    trend: 'A column for each day, split into automatically resolved and handled by a person. Switch between 7, 30 and 90 days.',
   }}
 />
 
@@ -21,7 +31,7 @@ Analytics shows what the AI resolves on its own, where it hesitates, and how muc
   The screenshot shows a demo workspace with sample data. Your own numbers will differ.
 </Callout>
 
-## Read the headline numbers
+## What do the headline numbers mean?
 
 The three cards at the top summarize the period at a glance.
 
@@ -35,7 +45,9 @@ Duplicate tickets, bug reports, and feature requests are left out of the deflect
 
 ## Follow the trend
 
-**Deflection trend** lists the last 14 days, one row per day that had answered questions. Each row shows how many answered questions were resolved automatically (for example, "4/6 deflected"). A day with no answered questions does not appear.
+**Deflection trend** is a chart with one column for each day. Each column is split into the questions the AI resolved automatically (green) and the ones a person handled (grey). Hover a column to see the day's exact numbers. The text above the chart sums up the whole window, for example "8 of 10 answered questions resolved automatically in the last 30 days".
+
+Choose **7 days**, **30 days** (the default) or **90 days** at the top right of the chart. The choice is in the address as `?range=7`, `?range=30` or `?range=90`, so you can bookmark or share a view. It changes the trend only; the other figures on the page cover all time. Quiet days show as empty columns.
 
 **Trending topics** counts tickets by category, most common first. It counts every category, including bug reports and feature requests, and leaves out only duplicates. Use it to see what your customers ask about most.
 
@@ -45,9 +57,9 @@ The **SLA & responsiveness** panel reports against the response targets you set 
 
 | Metric | What it measures |
 | --- | --- |
-| Response SLA met | Responses that met their target divided by responses with an evaluated target. Shows a dash until there is one. |
+| Response SLA met | Tickets that met their response target, divided by tickets that met or missed it. An open ticket past its response deadline counts as missed as soon as the deadline passes. Shows a dash until there is one. |
 | Avg. time to first response | The average delay, in minutes, before the first response was recorded. |
-| SLA breaches | Response and resolution targets that were missed. |
+| SLA breaches | Response and resolution targets that were missed, including tickets still waiting past their deadline. |
 
 ## Estimated savings
 
@@ -80,7 +92,7 @@ The CSAT panel reports the average rating out of 5, the total number of ratings,
 
 ## Find documentation work
 
-**Documentation gaps** lists resolved or closed how-to and documentation tickets that have not been promoted to the knowledge base, newest first, up to 20. Open a ticket, check the explanation, and promote it if it will help answer future questions.
+**Documentation gaps** previews resolved or closed how-to and documentation tickets that have not been promoted to the knowledge base, newest first, up to five. Where your plan includes it, **See all in Knowledge gaps →** opens the full queue on the Knowledge Base page. Open a ticket, check the explanation, and promote it if it will help answer future questions.
 
 ## Where to go next
 

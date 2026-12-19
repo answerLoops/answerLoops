@@ -1,3 +1,4 @@
+import { normalizeForHash } from '@/lib/kb/revision'
 import { embedText } from '@/lib/ai/embed'
 import { orgHasFeature } from '@/lib/billing/entitlements-server'
 import { recordReviewItem, type ReviewSource } from '@/lib/db/queries/kb-review'
@@ -63,13 +64,16 @@ export function scrubPersonalData(text: string): string {
  * article. Nothing captured here is served to anyone until that approval.
  *
  * Best-effort by design: it runs beside the live answer path (a ticket draft,
- * a widget reply) and must never fail or slow it, so every error is logged and
+ * a widget reply, a Discord /ask answer, an Agent API or MCP generate_answer
+ * call) and must never fail or slow it, so every error is logged and
  * swallowed. Only orgs with the review-queue feature capture anything.
  */
 export async function captureUnansweredQuestion(input: {
   orgId: number
   source: ReviewSource
   question: string
+  /** The visitor's own words when `question` is the assistant's standalone rewrite of a follow-up. */
+  visitorMessage?: string
   answer: string
   ticketId?: number
   confidence?: number
@@ -80,6 +84,15 @@ export async function captureUnansweredQuestion(input: {
   try {
     const question = scrubPersonalData(parseAttachmentLines(input.question).text).trim().slice(0, MAX_QUESTION_CHARS)
     const answer = scrubPersonalData(input.answer).trim().slice(0, MAX_ANSWER_CHARS)
+    const scrubbedVisitor = input.visitorMessage
+      ? scrubPersonalData(parseAttachmentLines(input.visitorMessage).text).trim().slice(0, MAX_QUESTION_CHARS)
+      : ''
+    // Kept only when it says something the question doesn't: a rewrite that
+    // repeats the visitor's words would show the same sentence twice.
+    const visitorMessage =
+      scrubbedVisitor && normalizeForHash(scrubbedVisitor).toLowerCase() !== normalizeForHash(question).toLowerCase()
+        ? scrubbedVisitor
+        : null
     // An empty answer is valid: the assistant had nothing usable, so the
     // reviewer writes one. Only the question is required.
     if (!question) return
@@ -91,6 +104,7 @@ export async function captureUnansweredQuestion(input: {
         source: input.source,
         ticketId: input.ticketId ?? null,
         question,
+        visitorMessage,
         answer,
         embedding,
         confidence: input.confidence ?? null,
@@ -98,7 +112,7 @@ export async function captureUnansweredQuestion(input: {
       input.orgId
     )
     if (outcome === 'full') {
-      logger.warn('review queue is full — unanswered question not captured', { module: MOD, orgId: input.orgId })
+      logger.warn('review queue is full — unanswered question not captured', { module: MOD, orgId: input.orgId, source: input.source })
     }
   } catch (err) {
     logger.error('failed to capture unanswered question for review', {

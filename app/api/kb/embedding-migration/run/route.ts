@@ -3,6 +3,7 @@ import { listMigrationCandidates, runEmbeddingMigration } from '@/lib/kb/embeddi
 import { getPlatformModel } from '@/lib/ai/platform-models'
 import { getDeploymentMode } from '@/lib/billing/plans'
 import { DEFAULT_EMBEDDING_MODEL } from '@/lib/ai/model-defaults'
+import { runCanaries } from '@/lib/kb/canary-runner'
 import { logger } from '@/lib/logger'
 
 export const dynamic = 'force-dynamic'
@@ -27,7 +28,9 @@ export async function POST(request: Request) {
     if (Date.now() - started >= ROUTE_TIME_BUDGET_MS) break
     ran++
     try {
-      await runEmbeddingMigration(orgId)
+      const { switched } = await runEmbeddingMigration(orgId)
+      // Search just moved to the new model: re-check the canaries against it.
+      if (switched) await runCanaries(orgId, { trigger: 'embedding_change' })
     } catch (err) {
       // One workspace failing must not block the rest; it backs off and a
       // later sweep retries it.

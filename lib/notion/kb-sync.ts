@@ -23,9 +23,9 @@ import {
 } from '@/lib/notion/client'
 import { blocksToMarkdown } from '@/lib/notion/blocks-to-markdown'
 import type { KbSyncProgressOpts } from '@/lib/kb-sync/progress'
+import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
 
 const MOD = 'notion/kb-sync'
-const MAX_ARTICLES_PER_ORG = 2000
 
 /** The stable dedup key for the single per-workspace kb_sources row. */
 export const NOTION_SOURCE_FILENAME = 'notion:workspace'
@@ -44,6 +44,11 @@ interface NotionSyncResult {
   pagesCapped: boolean
   /** Ditto for databases. */
   databasesCapped: boolean
+  /**
+   * Whether the knowledge base was rebuilt from Notion. False only when the
+   * knowledge base was already full and nothing was replaced.
+   */
+  changed: boolean
 }
 
 
@@ -79,7 +84,7 @@ export async function syncNotionToKB(
   const budget = Math.max(0, MAX_ARTICLES_PER_ORG - ((await countArticles(orgId)) - existingNotionChunks))
   if (budget === 0) {
     logger.warn('kb full — skipping notion sync', { module: MOD, orgId })
-    return { synced: existingNotionChunks, truncated: true, pagesCapped, databasesCapped }
+    return { synced: existingNotionChunks, truncated: true, pagesCapped, databasesCapped, changed: false }
   }
 
   // ---- Fetch phase: everything that can fail on Notion's side, up front. ----
@@ -212,5 +217,5 @@ export async function syncNotionToKB(
   })
 
   logger.info('notion kb sync done', { module: MOD, orgId, created, workCount, pagesCapped, databasesCapped })
-  return { synced: created, truncated: created >= budget, pagesCapped, databasesCapped }
+  return { synced: created, truncated: created >= budget, pagesCapped, databasesCapped, changed: true }
 }

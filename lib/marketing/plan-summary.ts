@@ -13,9 +13,13 @@ export const STARTING_ANNUAL_MONTHLY_PRICE = `$${annualMonthlyPrice(standard) / 
 export const STARTING_MONTHLY_PRICE = `$${standard.priceMonthly / 100}`
 export const TRIAL_PRICE_AFTER = `Then from ${STARTING_ANNUAL_MONTHLY_PRICE}/mo (billed annually).`
 
-/** No card is collected for the trial; continuing is an optional purchase. */
+/**
+ * The line under every "start your trial" button: the no-card promise, the
+ * trial length, and the Standard price the trial leads to. The price is read
+ * from the plan table, so it changes with it.
+ */
 export const TRIAL_CTA_NOTE =
-  `Every feature is free for ${TRIAL_DAYS} days. ${TRIAL_PRICE_AFTER} No card required, no obligation.`
+  `No card required. Every feature is free for ${TRIAL_DAYS} days, then ${STARTING_MONTHLY_PRICE}.`
 
 /**
  * What included AI usage covers, in the order a buyer asks: what it is, what

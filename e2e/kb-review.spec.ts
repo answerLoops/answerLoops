@@ -7,6 +7,7 @@ interface ReviewItem {
   source: 'ticket' | 'widget'
   question: string
   answer: string
+  context: string | null
   occurrences: number
   status: 'pending' | 'approved' | 'rejected'
   article_id: number | null
@@ -64,6 +65,30 @@ test.describe('knowledge base review queue', () => {
       .get(`/api/kb/search?q=${encodeURIComponent(question)}`)
       .then((r) => r.json())) as { results: { id: number }[] }
     expect(results.some((a) => a.id === approved.article_id)).toBe(true)
+  })
+
+  test('a reviewer adds context, drafts an answer from it, and approving publishes it', async ({ request, page }) => {
+    const { topic, item } = await unseenQuestion(request)
+    // Mock mode echoes the context into the draft, so the article shows it was used.
+    const context = `The ${topic} switch is under Settings, in the Advanced section.`
+
+    await page.goto('/kb?tab=review')
+    const answer = page.locator(`#review-a-${item.id}`)
+    const card = page.getByRole('listitem').filter({ has: answer })
+    await page.locator(`#review-c-${item.id}`).fill(context)
+    await card.getByRole('button', { name: 'Draft answer from context' }).click()
+    await expect(answer).toHaveValue(`Draft from context: ${context}`)
+
+    // Drafting keeps the context on the item and publishes nothing.
+    const drafted = (await listItems(request, 'pending')).items.find((i) => i.id === item.id)
+    expect(drafted?.context).toBe(context)
+    expect(drafted?.article_id).toBeNull()
+
+    await card.getByRole('button', { name: /approve and add to knowledge base/i }).click()
+    const approved = await waitFor(async () => (await listItems(request, 'approved')).items.find((i) => i.id === item.id) ?? false)
+    expect(approved.context).toBe(context)
+    const articles = (await request.get('/api/kb').then((r) => r.json())) as { id: number; answer: string }[]
+    expect(articles.find((a) => a.id === approved.article_id)?.answer).toContain(context)
   })
 
   test('asking the same unseen question again raises the count instead of adding a row', async ({ request }) => {

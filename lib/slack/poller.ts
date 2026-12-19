@@ -47,6 +47,132 @@ async function setCursor(orgId: number, channelId: string, ts: string): Promise<
   `)
 }
 
+// conversations.history returns the newest messages in the (oldest, latest)
+// window first and pages backwards in time, so a window holding more than one
+// page can only be processed oldest-first once its last page has been read.
+// 200 is the largest page size Slack recommends.
+const HISTORY_PAGE_SIZE = 200
+
+// Upper bound on history requests per channel per poll. A channel only needs
+// more than one page when a large backlog built up (a busy channel, or ingest
+// unavailable for a while), and walking an unbounded backlog every minute
+// would burn through Slack's per-workspace rate limit. When the cap is hit the
+// walk resumes on the next poll from where it stopped; see resumeBounds.
+export const MAX_HISTORY_PAGES_PER_POLL = 5
+
+// Used when Slack answers 429 without a usable Retry-After header.
+const DEFAULT_RATE_LIMIT_BACKOFF_MS = 60_000
+
+// /api/ingest statuses that mean "this message will never be accepted":
+// schema validation (400), payload too large (413), unprocessable (422).
+// Retrying them would block the channel behind one message forever, so the
+// cursor moves past them. Every other failure (auth, platform mismatch, rate
+// limit, server error, network) is treated as transient: the cursor stays put
+// and the message is sent again on the next poll, which is safe because
+// ingest deduplicates on message_id.
+const PERMANENT_INGEST_STATUSES = new Set([400, 413, 422])
+
+// Per channel, a stack of exclusive `latest` bounds for a backlog walk that
+// hit MAX_HISTORY_PAGES_PER_POLL. Each entry is the oldest ts fetched by a
+// capped walk, so everything newer than it has already been seen and the
+// unread remainder lies between the stored cursor and that bound. The last
+// entry is the lowest bound. Once the segment under it is fully ingested the
+// entry is popped and the next poll works on the segment above it.
+//
+// This lives in memory on purpose: losing it (a restart) only means the next
+// poll walks back down from the newest message again. Nothing is skipped,
+// because the stored cursor never moves past a message that was not ingested.
+const resumeBounds = new Map<string, string[]>()
+
+// Earliest time (ms) the next conversations.history call may be made, per
+// org. Slack applies its rate limits per method, per workspace, per app.
+const rateLimitedUntil = new Map<number, number>()
+
+/** Clears in-memory walk and backoff state. Exported for tests. */
+export function resetSlackPollerState(): void {
+  resumeBounds.clear()
+  rateLimitedUntil.clear()
+}
+
+// Slack ts values are "<unix seconds>.<6 digit sequence>" strings. Comparing
+// them as floats loses precision at 16 significant digits, so compare the
+// whole-second and fractional parts separately as zero-padded digit strings.
+export function compareSlackTs(a: string, b: string): number {
+  const [aSec = '0', aFrac = ''] = a.split('.')
+  const [bSec = '0', bFrac = ''] = b.split('.')
+  const width = Math.max(aSec.length, bSec.length)
+  const as = aSec.padStart(width, '0') + aFrac.padEnd(6, '0')
+  const bs = bSec.padStart(width, '0') + bFrac.padEnd(6, '0')
+  return as < bs ? -1 : as > bs ? 1 : 0
+}
+
+interface HistoryPage {
+  messages: SlackMessage[]
+  hasMore: boolean
+  nextCursor: string | null
+}
+
+type HistoryResult =
+  | { kind: 'ok'; page: HistoryPage }
+  | { kind: 'rate_limited'; retryAfterMs: number }
+  | { kind: 'error'; error: unknown }
+
+async function fetchHistoryPage(
+  botToken: string,
+  channelId: string,
+  params: { oldest?: string; latest?: string; cursor?: string; limit: number }
+): Promise<HistoryResult> {
+  const url = new URL('https://slack.com/api/conversations.history')
+  url.searchParams.set('channel', channelId)
+  url.searchParams.set('limit', String(params.limit))
+  // oldest and latest are both exclusive (inclusive defaults to false).
+  if (params.oldest) url.searchParams.set('oldest', params.oldest)
+  if (params.latest) url.searchParams.set('latest', params.latest)
+  if (params.cursor) url.searchParams.set('cursor', params.cursor)
+
+  try {
+    const res = await fetch(url.toString(), {
+      headers: { Authorization: `Bearer ${botToken}` },
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (res.status === 429) {
+      return { kind: 'rate_limited', retryAfterMs: retryAfterMs(res) }
+    }
+    const data = await res.json() as {
+      ok: boolean
+      messages?: SlackMessage[]
+      has_more?: boolean
+      response_metadata?: { next_cursor?: string }
+      error?: string
+    }
+    if (!data.ok) {
+      if (data.error === 'ratelimited') return { kind: 'rate_limited', retryAfterMs: retryAfterMs(res) }
+      return { kind: 'error', error: data.error }
+    }
+    return {
+      kind: 'ok',
+      page: {
+        messages: data.messages ?? [],
+        hasMore: data.has_more === true,
+        nextCursor: data.response_metadata?.next_cursor || null,
+      },
+    }
+  } catch (err) {
+    return { kind: 'error', error: err }
+  }
+}
+
+function retryAfterMs(res: Response): number {
+  const header = res.headers?.get?.('retry-after')
+  const seconds = header ? Number(header) : NaN
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : DEFAULT_RATE_LIMIT_BACKOFF_MS
+}
+
+function noteRateLimit(orgId: number, channelId: string, retryMs: number): void {
+  rateLimitedUntil.set(orgId, Date.now() + retryMs)
+  logger.warn('Slack conversations.history rate limited', { module: MOD, orgId, channelId, retryAfterMs: retryMs })
+}
+
 export async function pollChannel(
   orgId: number,
   channelId: string,
@@ -54,102 +180,193 @@ export async function pollChannel(
   botSecret: string,
   targetUrl: string
 ): Promise<void> {
-  const cursor = await getCursor(orgId, channelId)
-  const isFirstPoll = cursor === null
-
-  const url = new URL('https://slack.com/api/conversations.history')
-  url.searchParams.set('channel', channelId)
-  url.searchParams.set('limit', '100')
-  // oldest is exclusive — only fetch messages newer than the cursor. On a
-  // first poll there's no cursor yet, so this intentionally fetches
-  // whatever Slack returns (up to 100 recent messages) purely to find the
-  // current newest ts — none of them get ticketed, see below.
-  if (!isFirstPoll) url.searchParams.set('oldest', cursor)
-
-  const res = await fetch(url.toString(), {
-    headers: { Authorization: `Bearer ${botToken}` },
-    signal: AbortSignal.timeout(10_000),
-  })
-  const data = await res.json() as { ok: boolean; messages?: SlackMessage[]; error?: string }
-
-  if (!data.ok) {
-    logger.warn('Slack conversations.history failed', { module: MOD, channelId, error: data.error })
-    return
+  const until = rateLimitedUntil.get(orgId)
+  if (until !== undefined) {
+    if (Date.now() < until) return
+    rateLimitedUntil.delete(orgId)
   }
 
-  const rawMessages = data.messages ?? []
+  const key = `${orgId}:${channelId}`
+  const cursor = await getCursor(orgId, channelId)
 
-  if (isFirstPoll) {
+  if (cursor === null) {
     // Never backfill a channel's pre-existing history into tickets — only
     // messages posted after this point should ever be ingested, matching
     // Discord's gateway (which never sees anything older than the moment
-    // the bot joined). Slack returns newest-first, so [0] is the newest;
-    // if the channel has no messages at all yet, seed to "now" in Slack's
-    // ts format (unix seconds, fractional) so the next poll's oldest bound
-    // is still meaningful.
-    const seedTs = rawMessages[0]?.ts ?? String(Date.now() / 1000)
+    // the bot joined). No oldest bound: this request exists purely to find
+    // the current newest ts. Slack returns newest-first, so [0] is the
+    // newest; if the channel has no messages at all yet, seed to "now" in
+    // Slack's ts format (unix seconds, fractional) so the next poll's oldest
+    // bound is still meaningful.
+    resumeBounds.delete(key)
+    const result = await fetchHistoryPage(botToken, channelId, { limit: 1 })
+    if (result.kind === 'rate_limited') return noteRateLimit(orgId, channelId, result.retryAfterMs)
+    if (result.kind === 'error') {
+      logger.warn('Slack conversations.history failed', { module: MOD, channelId, error: result.error })
+      return
+    }
+    const seedTs = result.page.messages[0]?.ts ?? String(Date.now() / 1000)
     await setCursor(orgId, channelId, seedTs)
     logger.info('Slack first poll — cursor seeded, no history backfilled', { module: MOD, orgId, channelId })
     return
   }
 
-  const messages = rawMessages
+  // A bound at or below the cursor has nothing left under it.
+  const bounds = resumeBounds.get(key) ?? []
+  while (bounds.length > 0 && compareSlackTs(bounds[bounds.length - 1], cursor) <= 0) bounds.pop()
+  const latest = bounds[bounds.length - 1]
+
+  // Walk the (cursor, latest) window page by page, newest to oldest, until
+  // Slack says there is nothing older left in it.
+  const seen = new Map<string, SlackMessage>()
+  let pageCursor: string | undefined
+  let complete = false
+  let pages = 0
+  while (pages < MAX_HISTORY_PAGES_PER_POLL) {
+    const result = await fetchHistoryPage(botToken, channelId, {
+      oldest: cursor,
+      latest,
+      cursor: pageCursor,
+      limit: HISTORY_PAGE_SIZE,
+    })
+    if (result.kind === 'rate_limited') {
+      noteRateLimit(orgId, channelId, result.retryAfterMs)
+      break
+    }
+    if (result.kind === 'error') {
+      logger.warn('Slack conversations.history failed', { module: MOD, channelId, error: result.error })
+      break
+    }
+    pages++
+    for (const m of result.page.messages) seen.set(m.ts, m)
+    if (!result.page.hasMore) {
+      complete = true
+      break
+    }
+    if (!result.page.nextCursor) {
+      // has_more without a cursor: treat like hitting the cap, so the rest
+      // is read on the next poll below the oldest message seen so far.
+      break
+    }
+    pageCursor = result.page.nextCursor
+  }
+
+  const rawMessages = [...seen.values()].sort((a, b) => compareSlackTs(a.ts, b.ts))
+
+  if (!complete) {
+    // The messages read so far are the newest part of the window; older
+    // ones are still unread, so none of these can be ingested yet without
+    // risking an out-of-order cursor that skips the unread ones. Remember
+    // where this walk stopped so the next poll continues below it instead of
+    // starting over from the top.
+    const oldestSeen = rawMessages[0]?.ts
+    if (oldestSeen) {
+      resumeBounds.set(key, [...bounds, oldestSeen])
+      logger.info('Slack poll backlog walk paused, resuming next poll', {
+        module: MOD, orgId, channelId, pages, pendingBounds: bounds.length + 1,
+      })
+    }
+    return
+  }
+
+  // Process oldest-first and advance the cursor only through the last
+  // message that was handled. Messages the filter skips count as handled.
+  let lastHandledTs: string | null = null
+  let ingested = 0
+  let stoppedOnFailure = false
+  for (const m of rawMessages) {
     // Ignore bot messages plus genuine noise subtypes (edits, deletions,
     // channel-join announcements) — but NOT a real message that just
     // happens to carry a subtype, like `file_share` (an attached file).
-    .filter((m) => !m.bot_id && !isIgnoredSlackSubtype(m.subtype) && m.user && (m.text?.trim().length ?? 0) >= 10)
-    // Slack returns newest-first; process oldest-first so cursor advances correctly
-    .reverse()
-
-  for (const msg of messages) {
-    try {
-      // Resolved best-effort — a failed lookup must never block ticket
-      // creation, so getSlackPermalink/getSlackDisplayName already swallow
-      // their own errors and return null rather than throwing.
-      const sourceUrl = await getSlackPermalink(botToken, channelId, msg.ts)
-      const displayName = await getSlackDisplayName(botToken, msg.user!)
-
-      // Forward over HTTP to the app's /api/ingest, exactly like Discord's
-      // forwardMessage — never call processCommunityMessage directly from
-      // the bot process. Its pipeline uses next/server's after(), which
-      // throws "called outside a request scope" anywhere other than a real
-      // Next.js request — the bot is a plain Node process with no Next.js
-      // runtime at all. Found live: every polled Slack message got a ticket
-      // created (the part before after()) but the entire background job —
-      // notifications, embeddings, duplicate detection, and critically the
-      // AI agent draft/deflect step — silently never ran, for every single
-      // self-hosted or force-polling org.
-      const res = await fetch(`${targetUrl}/api/ingest`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${botSecret}`,
-        },
-        body: JSON.stringify({
-          message_id: msg.ts,
-          content: msg.text!.trim(),
-          author_id: msg.user!,
-          author_name: displayName ?? msg.user!,
-          channel_id: channelId,
-          thread_id: msg.thread_ts,
-          platform: 'slack',
-          source_url: sourceUrl ?? undefined,
-        }),
-        signal: AbortSignal.timeout(10_000),
-      })
-      if (!res.ok) {
-        logger.warn('ingest failed for polled Slack message', { module: MOD, ts: msg.ts, status: res.status })
+    const wanted = !m.bot_id && !isIgnoredSlackSubtype(m.subtype) && m.user && (m.text?.trim().length ?? 0) >= 10
+    if (wanted) {
+      const outcome = await forwardToIngest(m, channelId, botToken, botSecret, targetUrl)
+      if (outcome === 'transient') {
+        stoppedOnFailure = true
+        break
       }
-    } catch (err) {
-      logger.warn('failed to process polled Slack message', { module: MOD, ts: msg.ts, error: err })
+      ingested++
+    }
+    lastHandledTs = m.ts
+  }
+
+  if (lastHandledTs !== null) {
+    await setCursor(orgId, channelId, lastHandledTs)
+  }
+
+  if (!stoppedOnFailure) {
+    // The segment under the lowest bound is done; the next poll moves up to
+    // the segment above it (or to the newest messages when none remain).
+    if (bounds.length > 0) {
+      bounds.pop()
+      if (bounds.length > 0) resumeBounds.set(key, bounds)
+      else resumeBounds.delete(key)
+    } else {
+      resumeBounds.delete(key)
     }
   }
 
-  // Advance cursor to the newest message we saw
-  if (messages.length > 0) {
-    const newestTs = messages[messages.length - 1].ts
-    await setCursor(orgId, channelId, newestTs)
-    logger.info('Slack poll complete', { module: MOD, orgId, channelId, newMessages: messages.length })
+  if (rawMessages.length > 0) {
+    logger.info('Slack poll complete', {
+      module: MOD, orgId, channelId, newMessages: ingested, pages, stoppedOnFailure,
+    })
+  }
+}
+
+type IngestOutcome = 'ok' | 'rejected' | 'transient'
+
+async function forwardToIngest(
+  msg: SlackMessage,
+  channelId: string,
+  botToken: string,
+  botSecret: string,
+  targetUrl: string
+): Promise<IngestOutcome> {
+  try {
+    // Resolved best-effort — a failed lookup must never block ticket
+    // creation, so getSlackPermalink/getSlackDisplayName already swallow
+    // their own errors and return null rather than throwing.
+    const sourceUrl = await getSlackPermalink(botToken, channelId, msg.ts)
+    const displayName = await getSlackDisplayName(botToken, msg.user!)
+
+    // Forward over HTTP to the app's /api/ingest, exactly like Discord's
+    // forwardMessage — never call processCommunityMessage directly from
+    // the bot process. Its pipeline uses next/server's after(), which
+    // throws "called outside a request scope" anywhere other than a real
+    // Next.js request — the bot is a plain Node process with no Next.js
+    // runtime at all. Found live: every polled Slack message got a ticket
+    // created (the part before after()) but the entire background job —
+    // notifications, embeddings, duplicate detection, and critically the
+    // AI agent draft/deflect step — silently never ran, for every single
+    // self-hosted or force-polling org.
+    const res = await fetch(`${targetUrl}/api/ingest`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${botSecret}`,
+      },
+      body: JSON.stringify({
+        message_id: msg.ts,
+        content: msg.text!.trim(),
+        author_id: msg.user!,
+        author_name: displayName ?? msg.user!,
+        channel_id: channelId,
+        thread_id: msg.thread_ts,
+        platform: 'slack',
+        source_url: sourceUrl ?? undefined,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (res.ok) return 'ok'
+    if (PERMANENT_INGEST_STATUSES.has(res.status)) {
+      logger.warn('ingest rejected polled Slack message, skipping it', { module: MOD, ts: msg.ts, status: res.status })
+      return 'rejected'
+    }
+    logger.warn('ingest failed for polled Slack message, will retry next poll', { module: MOD, ts: msg.ts, status: res.status })
+    return 'transient'
+  } catch (err) {
+    logger.warn('failed to process polled Slack message, will retry next poll', { module: MOD, ts: msg.ts, error: err })
+    return 'transient'
   }
 }
 

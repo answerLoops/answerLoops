@@ -12,10 +12,18 @@ npx @answerloops/agent-sdk setup
 
 Clones the repo if needed, checks Docker + git are present, generates
 `AUTH_SECRET`/`ENCRYPTION_KEY`, starts the published image via Docker
-Compose, and polls `/api/health` until it's actually up. It never invents a
-real credential — if `DATABASE_URL`, `AUTH_URL`, or the Google OAuth pair are
-missing, it tells you exactly what to add to `.env` and exits, rather than
-guessing.
+Compose, and polls `/api/health` until it's actually up.
+
+If `DATABASE_URL` is set (in `.env` or your shell), it uses that database.
+If not, it runs a bundled Postgres alongside the app: it generates
+`POSTGRES_PASSWORD`, points `DATABASE_URL` at the bundled database, and
+records `ANSWERLOOPS_BUNDLED_DB=true` in `.env` so re-runs and upgrades keep
+the same database. Pass `--external-db` to never bundle one. Generated values
+go to `.env` and are never printed.
+
+It never invents a real credential — if `AUTH_URL` or the Google OAuth pair
+are missing, it tells you exactly what to add to `.env` and exits, rather
+than guessing. Re-run the same command to upgrade.
 
 Already have a workspace (hosted or self-hosted) and just want an agent
 connected to it? Install the Claude Code skills instead:
@@ -51,6 +59,12 @@ const ticket = await client.createTicket({ content: "My webhook stopped firing."
 const { tickets, next_cursor } = await client.getTickets({ status: "open", limit: 10 });
 // next_cursor is non-null while more tickets remain — pass it back as `cursor` to keep paging:
 // await client.getTickets({ status: "open", limit: 10, cursor: next_cursor });
+
+// After a docs change: did the answers that matter still land?
+const { summary, canaries } = await client.getCanaries();
+if (summary.failing > 0) {
+  console.log(canaries.filter((c) => c.status === "failing"));
+}
 ```
 
 Every key carries least-privilege scopes (`kb:read`, `faq:read`, `tickets:read`, `tickets:write`, `answers:write`) set in **Settings → API Keys**. A call against a scope the key doesn't have throws `AgentApiError` with `status === 403`.

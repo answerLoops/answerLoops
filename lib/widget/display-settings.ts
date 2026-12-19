@@ -9,14 +9,20 @@ import {
   DEFAULT_WIDGET_BRAND_COLOR,
   ON_BRAND_LIGHT,
   isValidBrandColor,
+  isWidgetBubbleSide,
+  isWidgetWindowSize,
   readableTextColor,
+  type WidgetBubbleSide,
+  type WidgetWindowSize,
 } from '@/lib/widget/appearance'
 
-export const WIDGET_WINDOW_SIZES = ['small', 'medium', 'large'] as const
-export type WidgetWindowSize = (typeof WIDGET_WINDOW_SIZES)[number]
+// The sizes are defined with the rest of the appearance settings.
+export { WIDGET_WINDOW_SIZES, isWidgetWindowSize, type WidgetWindowSize } from '@/lib/widget/appearance'
 
 export interface WidgetDisplaySettings {
   windowSize: WidgetWindowSize
+  /** Which bottom corner of the page the bubble and window sit in. */
+  bubbleSide: WidgetBubbleSide
   /** `#rrggbb`. */
   bubbleColor: string
   /** `#rrggbb`: the icon on the bubble, white or near-black, whichever reads better on `bubbleColor`. */
@@ -29,13 +35,10 @@ export interface WidgetDisplaySettings {
 // existing install keeps its appearance without re-pasting the snippet.
 export const DEFAULT_WIDGET_DISPLAY: WidgetDisplaySettings = {
   windowSize: 'small',
+  bubbleSide: 'right',
   bubbleColor: DEFAULT_WIDGET_BRAND_COLOR,
   bubbleIconColor: ON_BRAND_LIGHT,
   logoVersion: null,
-}
-
-export function isWidgetWindowSize(value: unknown): value is WidgetWindowSize {
-  return typeof value === 'string' && (WIDGET_WINDOW_SIZES as readonly string[]).includes(value)
 }
 
 export function isWidgetBubbleColor(value: unknown): value is string {
@@ -44,13 +47,14 @@ export function isWidgetBubbleColor(value: unknown): value is string {
 
 export interface StoredWidgetDisplay {
   windowSize?: string | null
+  bubbleSide?: string | null
   bubbleColor?: string | null
   /** The workspace's logo version, when it has a logo. */
   logoVersion?: number | null
 }
 
 export interface DisplayPlanLimits {
-  /** Window sizes and a brand bubble color are customisation, a Pro feature. */
+  /** Window sizes, the bubble side and a brand bubble color are customisation, a Pro feature. */
   customization: boolean
 }
 
@@ -70,6 +74,7 @@ export function resolveWidgetDisplay(
     windowSize: isWidgetWindowSize(stored.windowSize)
       ? stored.windowSize
       : DEFAULT_WIDGET_DISPLAY.windowSize,
+    bubbleSide: isWidgetBubbleSide(stored.bubbleSide) ? stored.bubbleSide : DEFAULT_WIDGET_DISPLAY.bubbleSide,
     bubbleColor,
     bubbleIconColor: readableTextColor(bubbleColor),
     logoVersion:

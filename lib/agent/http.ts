@@ -49,7 +49,7 @@ const MAX_BODY_BYTES = 64 * 1024
  * the billing cycle vs. upgrade the plan) if it knows which one it hit,
  * and the message string alone isn't a stable contract to match on.
  */
-type AgentErrorCode = 'rate_limited' | 'deflection_limit_reached' | 'call_limit_reached'
+type AgentErrorCode = 'rate_limited' | 'deflection_limit_reached' | 'call_limit_reached' | 'budget_limit_reached' | 'trial_limit_reached'
 
 interface AgentErrorBody {
   error: { message: string; code?: AgentErrorCode }

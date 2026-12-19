@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react'
 import { updateAIDraftAction } from '@/lib/actions/tickets'
 import { Button } from '@/components/ui/button'
+import { SelfHostPrompt } from '@/components/self-host-prompt/self-host-prompt'
 import type { AIDraftStatus } from '@/types'
 
 interface AIDraftPanelProps {
@@ -98,6 +99,8 @@ export function AIDraftPanel({ ticketId, draft, status, sourcePlatform = 'discor
         )}
         {state?.error && <p className="mt-2 text-xs text-red-600">{state.error}</p>}
       </div>
+      {/* Only ever set on a self-hosted install, for an owner or admin, after the org's first approved answer is posted. */}
+      {state?.prompt && <SelfHostPrompt moment={state.prompt} variant="toast" />}
     </div>
   )
 }

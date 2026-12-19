@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 /**
- * The Manage tab's saved-resolution age: resolutions show when they were last
+ * The Sources tab's saved-resolution age: resolutions show when they were last
  * saved, the list can be sorted by that date or narrowed to resolutions, and
  * both controls step aside while a search is in play. The other sections of
  * the page are stubbed. Only Date is faked so user events still run.
@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   results: { current: [] as unknown[] },
 }))
 
+vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn() }),
@@ -67,6 +68,12 @@ const card = (question: string) => screen.getByRole('heading', { name: question 
 const sortSelect = () => screen.getByRole('combobox', { name: /sort/i }) as HTMLSelectElement
 const onlyBox = () => screen.getByRole('checkbox', { name: /saved resolutions only/i }) as HTMLInputElement
 const searchBox = () => screen.getByPlaceholderText('Search the knowledge base…')
+
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/(dashboard)/kb/page')
 
 beforeEach(() => {
   cleanup()

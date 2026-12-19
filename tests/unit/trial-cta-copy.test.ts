@@ -1,17 +1,17 @@
 import { describe, it, expect } from 'vitest'
 import { annualMonthlyPrice, PLANS, TRIAL_DAYS } from '@/lib/billing/plans'
-import { TRIAL_CTA_NOTE, STARTING_MONTHLY_PRICE, INCLUDED_AI_SUMMARY } from '@/lib/marketing/plan-summary'
+import { TRIAL_CTA_NOTE, TRIAL_PRICE_AFTER, STARTING_MONTHLY_PRICE, INCLUDED_AI_SUMMARY } from '@/lib/marketing/plan-summary'
 
 // Numbers in this copy come from lib/billing/plans.ts, never retyped, so the
 // marketing copy cannot drift from what the product charges and allows.
 
 describe('plan summary copy', () => {
-  it('shows the trial length, correct annual starting price, and no-card promise', () => {
-    expect(TRIAL_CTA_NOTE).toContain(`${TRIAL_DAYS} days`)
-    expect(TRIAL_CTA_NOTE).toMatch(/no card required/i)
-    const annual = `$${annualMonthlyPrice(PLANS.standard) / 100}/mo`
-    expect(TRIAL_CTA_NOTE).toContain(`Then from ${annual} (billed annually)`)
+  it('gives the no-card promise, the trial length and the Standard price from the plan table', () => {
+    expect(TRIAL_CTA_NOTE).toBe(
+      `No card required. Every feature is free for ${TRIAL_DAYS} days, then $${PLANS.standard.priceMonthly / 100}.`
+    )
     expect(STARTING_MONTHLY_PRICE).toBe(`$${PLANS.standard.priceMonthly / 100}`)
+    expect(TRIAL_PRICE_AFTER).toContain(`from $${annualMonthlyPrice(PLANS.standard) / 100}/mo (billed annually)`)
   })
 
   it('says included AI usage is separate from the plan allowance and scales with the plan', () => {
