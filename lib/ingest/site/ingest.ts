@@ -21,6 +21,7 @@ import {
 import { chunkMarkdown } from '@/lib/ingest/url'
 import { KbSyncLeaseLostError } from '@/lib/kb-sync/errors'
 import { articleCapForOrg } from '@/lib/kb/limits'
+import { MAX_SCRAPE_ATTEMPTS } from '@/lib/kb/site-limits'
 import { contentHash } from '@/lib/kb/revision'
 import { logger } from '@/lib/logger'
 
@@ -73,6 +74,7 @@ async function finishPage(
   await getDb().execute(sql`
     UPDATE kb_url_pages SET
       status = ${status}, last_error = ${note}, markdown = NULL,
+      scrape_attempts = CASE WHEN ${status} = 'failed' THEN GREATEST(scrape_attempts, ${MAX_SCRAPE_ATTEMPTS}) ELSE scrape_attempts END,
       source_id = ${extra.sourceId ?? null}, chunk_count = ${extra.chunkCount ?? 0}, simhash = ${extra.simhash === undefined ? null : extra.simhash?.toString() ?? null}::bigint,
       ingested_at = ${status === 'ingested' ? sql`now()` : sql`ingested_at`}
     WHERE id = ${id} AND org_id = ${site.orgId} AND site_id = ${site.id}
@@ -83,7 +85,8 @@ async function claimPages(job: Job, site: KbUrlSite): Promise<Claimed[]> {
   return getDb().transaction(async (tx) => {
     await assertKbSyncJobOwned(tx, job.id, job.attempt)
     await tx.execute(sql`
-      UPDATE kb_url_pages SET status = 'failed', last_error = ${GENERIC_FAILURE}, markdown = NULL, title = NULL
+      UPDATE kb_url_pages SET status = 'failed', last_error = ${GENERIC_FAILURE}, markdown = NULL, title = NULL,
+        scrape_attempts = GREATEST(scrape_attempts, ${MAX_SCRAPE_ATTEMPTS})
       WHERE org_id = ${site.orgId} AND site_id = ${site.id} AND status = 'scraped' AND ingest_attempts >= ${MAX_INGEST_ATTEMPTS}
     `)
     return rowsOf<Claimed>(await tx.execute(sql`

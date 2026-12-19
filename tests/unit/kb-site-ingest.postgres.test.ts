@@ -261,6 +261,8 @@ describe.skipIf(!url)('ingesting scraped site pages on PostgreSQL', () => {
     await sql`UPDATE kb_url_pages SET ingest_attempts = 3`
     await ingestScrapedPages(job, await site(), farFuture())
     expect(await page('a')).toMatchObject({ status: 'failed', last_error: 'This page could not be imported', markdown: null })
+    // A page that failed to import is never picked up for scraping again.
+    expect((await page('a')).scrape_attempts).toBeGreaterThanOrEqual(3)
   })
 
   it('skips a page with no usable sections', async () => {
