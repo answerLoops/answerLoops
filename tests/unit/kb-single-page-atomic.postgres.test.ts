@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
+import * as schema from '@/lib/db/schema'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runMigrations } from '@/lib/db/migrate'
 import { createOwnDatabase, type OwnDatabase } from './helpers/pg-own-database'
@@ -162,8 +163,8 @@ describe.skipIf(!url)('a single page is imported whole or not at all, on Postgre
 
   it('creates one source when two imports of the same address run at once', async () => {
     const filename = address()
-    const first = drizzle(sql)
-    const second = drizzle(other)
+    const first = drizzle(sql, { schema })
+    const second = drizzle(other, { schema })
     let release!: () => void
     const gate = new Promise<void>((resolve) => (release = resolve))
     const a = first.transaction(async (tx) => {
