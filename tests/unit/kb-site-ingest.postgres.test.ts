@@ -92,6 +92,15 @@ describe.skipIf(!url)('ingesting scraped site pages on PostgreSQL', () => {
     expect((await page('a')).simhash).not.toBeNull()
   })
 
+  it('stops between rounds when asked to and leaves the rest scraped', async () => {
+    for (let i = 0; i < 25; i++) await seed(`p${i}`, pageOf(`p${i}`, 1))
+    const shouldStop = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true)
+    const result = await ingestScrapedPages(job, await site(), farFuture(), { shouldStop })
+    expect(result.ingested).toBe(20)
+    expect((await sql`SELECT count(*)::int AS n FROM kb_url_pages WHERE site_id = ${siteId} AND status = 'scraped'`)[0].n).toBe(5)
+    expect(shouldStop).toHaveBeenCalledTimes(2)
+  })
+
   it('embeds the sections of several pages together', async () => {
     await seed('a', pageOf('a', 3))
     await seed('b', pageOf('b', 3))

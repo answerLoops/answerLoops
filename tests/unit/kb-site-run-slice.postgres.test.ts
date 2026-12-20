@@ -37,7 +37,7 @@ vi.mock('@/lib/ingest/site/scrape-client', () => ({
   scrapeClient: () => ({ cancelCrawl: h.cancelCrawl, getCrawlStatus: h.crawlStatus }),
 }))
 
-import { KB_FULL_MESSAGE, NO_PAGES_MESSAGE, NOTHING_IMPORTED_MESSAGE, runSiteSlice, WAITING_MESSAGE } from '@/lib/ingest/site/run-slice'
+import { KB_FULL_MESSAGE, NO_PAGES_MESSAGE, CANCEL_INGEST_MS, NOTHING_IMPORTED_MESSAGE, runSiteSlice, WAITING_MESSAGE } from '@/lib/ingest/site/run-slice'
 import { KbSyncLeaseLostError, KbSyncUserError } from '@/lib/kb-sync/errors'
 import { SiteImportNotConfiguredError } from '@/lib/kb/site-limits'
 
@@ -240,6 +240,29 @@ describe.skipIf(!url)('running a site import slice on PostgreSQL', () => {
     expect(h.collect).toHaveBeenCalledWith(expect.objectContaining({ id: siteId }), 1)
     expect(h.ingest).toHaveBeenCalled()
     expect(await job()).toMatchObject({ status: 'cancelled', detail: 'Import cancelled' })
+  })
+
+  it('gives the import of kept pages only a short time once cancelled', async () => {
+    await mapped()
+    await seedPages(3, 'scraped')
+    await sql`UPDATE kb_sync_jobs SET cancel_requested = true WHERE id = ${jobId}`
+    await runSiteSlice(jobId, { sliceMs: 10 * 60_000, pollMs: 20 })
+    const deadline = h.ingest.mock.calls[0][2] as number
+    expect(deadline - Date.now()).toBeLessThanOrEqual(CANCEL_INGEST_MS)
+  })
+
+  it('lets the page import notice a cancel between rounds', async () => {
+    await mapped()
+    await seedPages(3, 'scraped')
+    let stop: (() => Promise<boolean>) | undefined
+    h.ingest.mockImplementationOnce(async (_job: unknown, _site: unknown, _deadline: number, opts?: { shouldStop?: () => Promise<boolean> }) => {
+      stop = opts?.shouldStop
+      return { ...idle }
+    })
+    await runSiteSlice(jobId, fast)
+    expect(await stop?.()).toBe(false)
+    await sql`UPDATE kb_sync_jobs SET cancel_requested = true WHERE id = ${jobId}`
+    expect(await stop?.()).toBe(true)
   })
 
   it('cancels a crawl that is still running', async () => {

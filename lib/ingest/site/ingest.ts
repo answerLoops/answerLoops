@@ -202,12 +202,17 @@ async function markRemainingOverCap(site: KbUrlSite): Promise<void> {
 }
 
 /**
- * Turn scraped pages into articles until none are left or `deadline` (a
- * timestamp in ms) passes. Pages are embedded together in as few provider
- * calls as the limits allow, then saved one page per transaction, so a page
- * is stored whole or not at all.
+ * Turn scraped pages into articles until none are left, `deadline` (a
+ * timestamp in ms) passes, or `shouldStop` says to stop between rounds. Pages
+ * are embedded together in as few provider calls as the limits allow, then
+ * saved one page per transaction, so a page is stored whole or not at all.
  */
-export async function ingestScrapedPages(job: Job, site: KbUrlSite, deadline: number): Promise<IngestResult> {
+export async function ingestScrapedPages(
+  job: Job,
+  site: KbUrlSite,
+  deadline: number,
+  opts: { shouldStop?: () => Promise<boolean> } = {},
+): Promise<IngestResult> {
   const result: IngestResult = { ingested: 0, failed: 0, skipped: 0, overCap: false, embeddingDown: false, modelChanged: false }
   const known: bigint[] = rowsOf<{ simhash: string }>(await getDb().execute(sql`
     SELECT simhash FROM kb_url_pages
@@ -217,6 +222,7 @@ export async function ingestScrapedPages(job: Job, site: KbUrlSite, deadline: nu
   let succeeded = 0
 
   while (Date.now() < deadline) {
+    if (await opts.shouldStop?.()) break
     const claimed = await claimPages(job, site)
     if (claimed.length === 0) break
     const waiting = new Set(claimed.map((p) => p.id))

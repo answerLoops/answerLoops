@@ -31,6 +31,8 @@ const MOD = 'ingest/site/run-slice'
 export const SLICE_MS = 4 * 60_000
 // Left at the end of a slice for the final canary check.
 const CANARY_RESERVE_MS = 60_000
+/** How long pages already scraped may keep being imported after a cancel. */
+export const CANCEL_INGEST_MS = 15_000
 const POLL_MS = 5_000
 const MAX_BATCHES_IN_FLIGHT = 2
 const CRAWL_GIVE_UP_MS = 20 * 60_000
@@ -176,7 +178,7 @@ export async function runSiteSlice(
 
     if (await isKbSyncCancelRequested(owned.id)) {
       await cancelOpenBatches()
-      await ingestScrapedPages(owned, site, deadline).catch((err) => {
+      await ingestScrapedPages(owned, site, Math.min(deadline, Date.now() + CANCEL_INGEST_MS)).catch((err) => {
         if (err instanceof KbSyncLeaseLostError) throw err
         logger.warn('site import: kept pages were not imported before cancelling', { module: MOD, siteId: site!.id })
       })
@@ -248,7 +250,7 @@ export async function runSiteSlice(
       }
     }
 
-    const ingest = await ingestScrapedPages(owned, site, loopDeadline)
+    const ingest = await ingestScrapedPages(owned, site, loopDeadline, { shouldStop: () => isKbSyncCancelRequested(owned.id) })
     if (ingest.ingested + ingest.skipped + ingest.failed > 0) {
       activity = true
       madeProgress = true
