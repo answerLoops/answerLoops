@@ -162,6 +162,8 @@ describe('the marketing pages themselves are gated', () => {
       'app/support-workflow/page.tsx',
       'app/vs/ada/page.tsx',
       'app/vs/chatbase/page.tsx',
+      'app/vs/chatwoot/page.tsx',
+      'app/vs/inkeep/page.tsx',
       'app/vs/forethought/page.tsx',
       'app/vs/helpcrunch/page.tsx',
       'app/vs/intercom/page.tsx',

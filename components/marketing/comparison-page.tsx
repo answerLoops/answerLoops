@@ -3,8 +3,12 @@ import { PRICING_HREF, START_HREF } from '@/components/marketing/nav-shared'
 import Link from 'next/link'
 import { MarketingPage, PageHero, TrialCta } from './layout'
 import { PageSchema } from './page-schema'
-import { TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
-import { ArrowRight, Clock, ShieldCheck, Ticket } from 'lucide-react'
+import { STARTING_ANNUAL_MONTHLY_PRICE, STARTING_MONTHLY_PRICE } from '@/lib/marketing/plan-summary'
+import { TRIAL_DAYS } from '@/lib/billing/plans'
+import { getComparisonBuyerContent, type ComparisonBuyerQuestion } from '@/lib/marketing/comparison-buyer-content'
+import { getShot } from '@/components/docs/shots'
+import Image from 'next/image'
+import { ArrowRight, ArrowUpRight, BookOpen, CheckCircle2, Code2, ShieldCheck } from 'lucide-react'
 import './comparison-page.css'
 import { alternativesTo } from '@/lib/marketing/comparisons'
 interface ComparisonRow {
@@ -25,6 +29,7 @@ interface ComparisonPageProps {
   bestFor: { us: string; them: string }
   slug?: string
   source: string
+  additionalSources?: { label: string; href: string }[]
   /**
    * Date line shown under the summary. Defaults to the date the original
    * comparisons were reviewed; pass `null` to leave the date out.
@@ -51,49 +56,113 @@ export function ComparisonPage({
   bestFor,
   slug: providedSlug,
   source,
+  additionalSources = [],
   reviewedOn = 'September 11, 2026',
   faq = [],
   featuredAlternatives = [],
 }: ComparisonPageProps) {
   const slug = providedSlug ?? competitor.toLowerCase()
   const alternatives = alternativesTo(slug, featuredAlternatives)
+  const buyer = getComparisonBuyerContent(slug)
+  const title = buyer?.title.replace(/\s*\|\s*answerLoops$/i, '') ?? heroTitle ?? `answerLoops vs ${competitor}`
+  const directAnswer = buyer?.directAnswer ?? intro
+  const commonQuestions: ComparisonBuyerQuestion[] = [
+    { question: 'What if the AI gets an answer wrong?', answer: 'A separate reviewing agent checks each draft against the source articles. Your team can edit, approve or dismiss it. Automatic community replies are off by default; a confidence score is not a guarantee of accuracy.', proof: { label: 'See how answer review works', href: '/support-example' } },
+    { question: 'How much does answerLoops cost for my whole team?', answer: `Hosted Standard starts at ${STARTING_ANNUAL_MONTHLY_PRICE}/month billed annually or ${STARTING_MONTHLY_PRICE}/month billed monthly, per workspace rather than per seat. AI usage and reply allowances vary by plan. The ${TRIAL_DAYS}-day trial requires no card.`, proof: { label: 'See current plans and usage details', href: PRICING_HREF } },
+    { question: 'Can I evaluate answerLoops without posting in my community?', answer: 'Yes. Review the interactive sample without an account, or start a trial and connect a channel with automatic replies off. Simulation on Pro and Enterprise can replay recent tickets without creating tickets or sending replies; it uses AI usage.', proof: { label: 'Read about simulation', href: '/docs/product/simulation' } },
+  ]
+  const visibleFaq: ComparisonBuyerQuestion[] = [
+    { question: `When should I choose answerLoops over ${competitor}?`, answer: bestFor.us },
+    { question: `When might ${competitor} be a better fit?`, answer: bestFor.them },
+    ...(buyer ? [...buyer.questions, ...commonQuestions.filter((item, index) => {
+      const evidence = buyer.questions.map((q) => q.proof?.href)
+      return index === 0 ? !evidence.includes('/docs/product/ai-deflection')
+        : index === 1 ? !evidence.includes('/docs/product/billing') && !evidence.includes('/pricing')
+        : !evidence.includes('/docs/product/simulation') && !evidence.includes('/docs/quickstart-cloud')
+    })] : faq),
+  ]
+  const shot = getShot('tickets-list')
   return (
     <MarketingPage>
       <PageSchema
-        name={heroTitle ?? `answerLoops vs ${competitor}`}
-        description={intro}
+        name={title}
+        description={directAnswer}
         path={`/vs/${slug}`}
         breadcrumbs={[{ name: 'Comparisons', path: '/alternatives' }]}
-        faq={[
-          { question: `When should I choose answerLoops over ${competitor}?`, answer: bestFor.us },
-          { question: `When should I choose ${competitor} over answerLoops?`, answer: bestFor.them },
-          ...faq,
-        ]}
+        faq={visibleFaq.map(({ question, answer }) => ({ question, answer }))}
       />
       <PageHero
-        eyebrow="Product comparison"
+        eyebrow={`answerLoops vs ${competitor}`}
         compact
-        title={heroTitle ?? `answerLoops vs ${competitor}`}
+        title={title}
         aside={
-          <div className="comparison-fit" aria-label="Which product fits your team?">
+          <div className="comparison-fit" aria-label="What you can verify before switching">
             <article className="comparison-fit-primary">
-              <h2>Choose answerLoops if…</h2>
-              <p>{bestFor.us}</p>
+              <h2>Try it with your own community</h2>
+              <p>Connect a supported channel and your guides. Review drafts before posting, and track member questions in one inbox.</p>
+              <Link className="marketing-text-link" href="/docs/quickstart-cloud">See the setup walkthrough <ArrowUpRight size={15} aria-hidden="true" /></Link>
             </article>
             <article>
-              <h2>Choose {competitor} if…</h2>
-              <p>{bestFor.them}</p>
+              <h2>See the answer before you sign up</h2>
+              <p>Explore a sample question, its source and the review decision.</p>
+              <Link className="marketing-text-link" href="/support-example">Try an interactive example <ArrowRight size={15} aria-hidden="true" /></Link>
             </article>
           </div>
         }
       >
-        <p>{intro}</p>
+        <p>{directAnswer}</p>
         <div className="marketing-actions comparison-hero-actions">
           <Link className="marketing-button marketing-button-hero" href={START_HREF}>Start your free trial <ArrowRight size={18} aria-hidden="true" /></Link>
           <Link className="marketing-button marketing-button-secondary" href="#comparison-details">Compare side by side</Link>
         </div>
-        <p className="marketing-note">{TRIAL_CTA_NOTE}</p>
+        <p className="marketing-note">Free for {TRIAL_DAYS} days. No card required. Then from {STARTING_ANNUAL_MONTHLY_PRICE}/mo billed annually ({STARTING_MONTHLY_PRICE}/mo billed monthly).</p>
       </PageHero>
+      {buyer && (
+        <section className="marketing-section comparison-reasons" aria-labelledby="comparison-reasons-title">
+          <div className="marketing-container">
+            <div className="comparison-outcomes-heading">
+              <h2 id="comparison-reasons-title">Why choose answerLoops over {competitor}?</h2>
+              <p>{bestFor.us}</p>
+            </div>
+            <div className="comparison-outcome-grid">
+              {buyer.reasons.map(({title: reason, body, proof}) => (
+                <article key={reason}>
+                  <CheckCircle2 size={25} aria-hidden="true" />
+                  <h3>{reason}</h3><p>{body}</p>
+                  <Link className="marketing-text-link" href={proof.href}>{proof.label} <ArrowRight size={15} aria-hidden="true" /></Link>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+      <section className="marketing-section marketing-soft comparison-proof" aria-labelledby="comparison-proof-title">
+        <div className="marketing-container comparison-proof-grid">
+          <div>
+            <h2 id="comparison-proof-title">See what your team gets, not just what AI promises.</h2>
+            <p>Questions from connected channels become tickets. Your team sees the original source, status and review state, then tracks questions through resolution.</p>
+            <div className="comparison-proof-actions">
+              <Link className="marketing-button marketing-button-hero" href="/support-example">Try a reviewed answer <ArrowRight size={18} aria-hidden="true" /></Link>
+              <Link className="marketing-text-link" href="/support-workflow">Explore the ticket workflow <ArrowRight size={15} aria-hidden="true" /></Link>
+              <Link className="marketing-text-link" href="/#time-savings">Estimate your team's time savings <ArrowRight size={15} aria-hidden="true" /></Link>
+            </div>
+          </div>
+          <figure className="comparison-proof-figure">
+            <Image src={shot.src} alt={shot.alt} width={shot.width} height={shot.height} unoptimized />
+            <figcaption><span>Product screenshot · Example workspace</span><a href={shot.src} className="marketing-text-link" target="_blank" rel="noopener noreferrer" aria-label="View full size ticket screenshot (opens in a new tab)">View full size <ArrowUpRight size={15} aria-hidden="true" /></a></figcaption>
+          </figure>
+        </div>
+      </section>
+      <section className="marketing-section comparison-trust" aria-labelledby="comparison-trust-title">
+        <div className="marketing-container">
+          <h2 id="comparison-trust-title">Evaluate the product before you commit.</h2>
+          <div className="comparison-outcome-grid">
+            <article><BookOpen aria-hidden="true" /><h3>See it in action</h3><p>Follow the recorded cloud setup and explore the product documentation.</p><Link className="marketing-text-link" href="/docs/quickstart-cloud">Setup walkthrough <ArrowRight size={15} aria-hidden="true" /></Link></article>
+            <article><Code2 aria-hidden="true" /><h3>Inspect what we build</h3><p>Review public releases, architecture and the open-source repository.</p><Link className="marketing-text-link" href="/changelog">Release history <ArrowRight size={15} aria-hidden="true" /></Link><Link className="marketing-text-link" href="/architecture">Architecture</Link><a className="marketing-text-link" href="https://github.com/answerLoops/answerLoops">Source code</a></article>
+            <article><ShieldCheck aria-hidden="true" /><h3>Understand your options</h3><p>Review our privacy policy, team permissions, security reporting policy and self-hosting requirements.</p><Link className="marketing-text-link" href="/privacy">Privacy policy</Link><Link className="marketing-text-link" href="/docs/product/team">Team permissions</Link><a className="marketing-text-link" href="https://github.com/answerLoops/answerLoops/blob/main/SECURITY.md">Security policy</a><Link className="marketing-text-link" href="/self-hosting-proof">Self-hosting requirements</Link></article>
+          </div>
+        </div>
+      </section>
       <section className="marketing-section comparison-details" id="comparison-details" aria-labelledby="comparison-details-title">
         <div className="marketing-container">
           <h2 id="comparison-details-title">answerLoops vs {competitor}: side by side</h2>
@@ -103,6 +172,7 @@ export function ComparisonPage({
             <a className="marketing-text-link" href={source}>
               {competitor}’s published product information
             </a>
+            {additionalSources.map(({label, href}) => <span key={href}>{' · '}<a className="marketing-text-link" href={href}>{label}</a></span>)}
             . This comparison covers selected capabilities; check plan
             availability with each provider.
           </p>
@@ -155,37 +225,21 @@ export function ComparisonPage({
           </p>
         </div>
       </section>
-      <section className="marketing-section marketing-soft comparison-outcomes" aria-labelledby="comparison-outcomes-title">
+      <section className="marketing-section comparison-questions" aria-labelledby="comparison-faq">
         <div className="marketing-container">
-          <div className="comparison-outcomes-heading">
-            <h2 id="comparison-outcomes-title">More time to grow your community.</h2>
-            <p>See how answerLoops helps your team spend less time researching and writing repeat answers without taking control away from your people.</p>
-          </div>
-          <div className="comparison-outcome-grid">
-            <article><Clock aria-hidden="true" /><h3>Give your team time back</h3><p>Estimate the time and value your team could reclaim.</p><Link className="marketing-text-link" href="/#time-savings">Calculate your time savings <ArrowRight size={15} aria-hidden="true" /></Link></article>
-            <article><ShieldCheck aria-hidden="true" /><h3>Stay in control of replies</h3><p>One agent prepares an answer from your guides. Another checks it. Your team approves by default.</p><Link className="marketing-text-link" href="/support-example">See an example answer <ArrowRight size={15} aria-hidden="true" /></Link></article>
-            <article><Ticket aria-hidden="true" /><h3>Track every question</h3><p>Questions from connected channels become tickets you can track through resolution.</p><Link className="marketing-text-link" href="/support-workflow">Explore the workflow <ArrowRight size={15} aria-hidden="true" /></Link></article>
+          <h2 id="comparison-faq">Questions to ask before switching from {competitor}</h2>
+          <div className="comparison-faq-grid mt-6">
+            {visibleFaq.map((item) => (
+              <article className="marketing-card" key={item.question}>
+                <h3 className="!text-lg">{item.question}</h3>
+                <p>{item.answer}</p>
+                {item.proof && <Link className="marketing-text-link" href={item.proof.href}>{item.proof.label} <ArrowRight size={15} aria-hidden="true" /></Link>}
+              </article>
+            ))}
           </div>
         </div>
       </section>
-      <TrialCta />
-      {faq.length > 0 ? (
-        <section className="marketing-section" aria-labelledby="comparison-faq">
-          <div className="marketing-container">
-            <h2 id="comparison-faq">
-              answerLoops and {competitor}: common questions
-            </h2>
-            <div className="comparison-faq-grid mt-6">
-              {faq.map((item) => (
-                <article className="marketing-card" key={item.question}>
-                  <h3 className="!text-lg">{item.question}</h3>
-                  <p>{item.answer}</p>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-      ) : null}
+      <TrialCta showTrialNote={false} />
       <section
         className="marketing-section"
         aria-labelledby="comparison-alternatives"
@@ -199,7 +253,7 @@ export function ComparisonPage({
             {alternatives.slice(0, 4).map((c) => (
               <article className="marketing-card" key={c.slug}>
                 <h3 className="!text-lg">{c.name}</h3>
-                <p>{c.summary}</p>
+                <p>{getComparisonBuyerContent(c.slug)?.description ?? c.summary}</p>
                 <Link
                   className="marketing-text-link"
                   href={`/vs/${c.slug}`}

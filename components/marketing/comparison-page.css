@@ -25,3 +25,18 @@
 .marketing-site .comparison-details .marketing-table thead th:first-child { width: 20%; }
 .marketing-site .comparison-details .marketing-table thead th:nth-child(2), .marketing-site .comparison-details .marketing-table thead th:nth-child(3) { width: 40%; }
 .marketing-site .comparison-details .marketing-table tbody td:nth-child(2) { background: #f4fafb; }
+
+/* Evidence and buyer decisions come before the detailed feature table. */
+.marketing-site .comparison-reasons, .marketing-site .comparison-trust, .marketing-site .comparison-proof { padding-block: clamp(2.5rem, 4vw, 4.5rem); }
+.comparison-fit article a { display: inline-flex; align-items: center; gap: .35rem; margin-top: .7rem; }
+.comparison-proof-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); align-items: center; gap: clamp(1.5rem, 4vw, 3rem); }
+.comparison-proof-actions { display: flex; flex-direction: column; align-items: flex-start; gap: .9rem; margin-top: 1.3rem; }
+.comparison-proof-figure { min-width: 0; margin: 0; overflow: hidden; background: white; border: 1px solid #d5e0e4; border-radius: 14px; box-shadow: 0 12px 36px #0b304411; }
+.comparison-proof-figure img { width: 100%; height: auto; display: block; }
+.comparison-proof-figure figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; padding: .8rem 1rem; border-top: 1px solid #d5e0e4; font-size: .95rem; }
+.comparison-proof-figure figcaption a, .comparison-proof-actions a, .comparison-faq-grid article a { display: inline-flex; align-items: center; gap: .35rem; }
+.comparison-proof-actions a svg, .comparison-outcome-grid a svg, .comparison-faq-grid a svg { flex-shrink: 0; }
+.comparison-trust h2 { margin-bottom: 1.5rem; }
+.comparison-trust .comparison-outcome-grid a { margin-top: 0; }
+.comparison-faq-grid article a { margin-top: .5rem; }
+@media (max-width: 760px) { .comparison-proof-grid { grid-template-columns: minmax(0,1fr); } .comparison-proof-actions { align-items: stretch; } }

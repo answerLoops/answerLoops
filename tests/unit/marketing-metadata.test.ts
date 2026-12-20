@@ -19,9 +19,9 @@ describe('public route metadata', () => {
     ['/about', 'About answerLoops', about],
     ['/blog', 'answerLoops blog', blog],
     ['/alternatives', 'Compare Community Support Platforms | answerLoops', alternatives],
-    ['/vs/pylon', 'Pylon Alternatives and Competitors: answerLoops vs Pylon', pylon],
-    ['/vs/plain', 'Plain Alternatives: answerLoops vs Plain', plain],
-    ['/vs/zendesk-ai', 'Zendesk AI Alternatives: answerLoops vs Zendesk AI', zendesk],
+    ['/vs/pylon', 'Pylon Alternative for Community Support | answerLoops', pylon],
+    ['/vs/plain', 'Plain Alternative for Community Support | answerLoops', plain],
+    ['/vs/zendesk-ai', 'Zendesk AI Alternative for Community Teams | answerLoops', zendesk],
   ])('%s has its own search and social identity', (path, title, metadata) => {
     expect(metadata.title).toBe(title)
     expect(metadata.description).toBeTruthy()

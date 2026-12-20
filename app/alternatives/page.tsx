@@ -10,11 +10,12 @@ import {
 import { PageSchema } from '@/components/marketing/page-schema'
 import { marketingSiteEnabled } from '@/lib/site'
 import { COMPARISONS } from '@/lib/marketing/comparisons'
+import { getComparisonBuyerContent } from '@/lib/marketing/comparison-buyer-content'
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
   title: 'Compare Community Support Platforms | answerLoops',
   description:
-    'Compare answerLoops with Intercom Fin, Zendesk AI, Pylon, Plain, Kapa.ai, Chatbase, Ada, Forethought, respond.io, TicketCord, and other AI support tools.',
+    'Compare answerLoops with Intercom Fin, Zendesk AI, Pylon, Plain, Kapa.ai, Chatbase, Chatwoot, Inkeep, Ada, Forethought, respond.io, TicketCord, and other AI support tools.',
   path: '/alternatives',
 })
 export default function AlternativesPage() {
@@ -43,7 +44,7 @@ export default function AlternativesPage() {
           {COMPARISONS.map((c) => (
             <article className="marketing-card" key={c.slug}>
               <h2 className="!text-xl">answerLoops vs {c.name}</h2>
-              <p>{c.summary}</p>
+              <p>{getComparisonBuyerContent(c.slug)?.description ?? c.summary}</p>
               <Link className="marketing-text-link" href={`/vs/${c.slug}`}>
                 Compare {c.name}
               </Link>

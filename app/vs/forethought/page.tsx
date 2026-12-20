@@ -1,4 +1,5 @@
 import { publicPageMetadata } from '@/lib/marketing/metadata'
+import { COMPARISON_BUYER_CONTENT } from '@/lib/marketing/comparison-buyer-content'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
@@ -10,9 +11,8 @@ import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Forethought Alternatives: answerLoops vs Forethought',
-  description:
-    'Forethought alternative: compare quoted, outcome-based AI agents, now part of Zendesk, with published plans for AI answers in community channels.',
+  title: COMPARISON_BUYER_CONTENT['forethought'].title,
+  description: COMPARISON_BUYER_CONTENT['forethought'].description,
   path: '/vs/forethought',
 })
 export default function Page() {
@@ -27,7 +27,7 @@ export default function Page() {
       source="https://forethought.ai/pricing"
       reviewedOn="December 3, 2026"
       competitorSummary="Forethought, now part of Zendesk, offers AI agents that resolve, triage, and draft replies for enterprise support teams on top of their helpdesk."
-      intro="Forethought and answerLoops both answer support questions with AI and leave the rest to your team. Compare the channels you support, how pricing is published, and whether you want to operate the application yourself."
+      intro={COMPARISON_BUYER_CONTENT['forethought'].directAnswer}
       rows={[
         {
           feature: 'Channels',
@@ -65,28 +65,6 @@ export default function Page() {
         them: 'You run an enterprise support team on an established helpdesk and want AI agents for resolution, triage, agent assistance, and QA.',
       }}
       featuredAlternatives={['zendesk-ai', 'ada', 'intercom', 'pylon']}
-      faq={[
-        {
-          question: 'How does Forethought relate to Zendesk?',
-          answer:
-            'Forethought’s website says it is now part of Zendesk. Its agents also work with other helpdesks, including Salesforce, Intercom, Freshworks, and ServiceNow. Zendesk’s own suite is priced per agent and includes its own AI agents, with charges for automated resolutions beyond each plan’s allowance.',
-        },
-        {
-          question: 'Does Forethought publish its pricing?',
-          answer:
-            'No. Every Forethought plan is quoted on request, and it describes a platform fee combined with outcome-based pricing. answerLoops publishes its plan prices and AI reply allowances on its pricing page.',
-        },
-        {
-          question: 'What is a Forethought alternative for community support?',
-          answer:
-            'If your customers ask in Discord, Slack, Discourse, Circle, GitHub, or Telegram, answerLoops answers them from your documentation and sends anything it can’t answer to a shared ticket queue. Forethought is built to sit on top of an enterprise helpdesk across chat, email, and voice.',
-        },
-        {
-          question: 'Can I self-host a Forethought alternative?',
-          answer:
-            'Yes. answerLoops is open source under AGPL-3.0, so you can run the full application on your own infrastructure with your own AI provider, or use a managed plan instead.',
-        },
-      ]}
     />
   )
 }

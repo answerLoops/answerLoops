@@ -1,9 +1,10 @@
 import { publicPageMetadata } from '@/lib/marketing/metadata'
+import { COMPARISON_BUYER_CONTENT } from '@/lib/marketing/comparison-buyer-content'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
-import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
+import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What Plain lists on plain.com/pricing, read December 3, 2026.
 const PLAIN_FOUNDATION_ANNUAL_DOLLARS = 45
@@ -16,9 +17,8 @@ const PLAIN_CREDITS_PER_RESOLUTION = 100
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Plain Alternatives: answerLoops vs Plain',
-  description:
-    'Looking for a Plain alternative? Compare answerLoops and Plain on channels, per-user vs workspace pricing, AI credits, and self-hosting, plus Plain vs Pylon.',
+  title: COMPARISON_BUYER_CONTENT['plain'].title,
+  description: COMPARISON_BUYER_CONTENT['plain'].description,
   path: '/vs/plain',
 })
 export default function Page() {
@@ -33,8 +33,7 @@ export default function Page() {
       source="https://www.plain.com/pricing"
       reviewedOn="December 3, 2026"
       competitorSummary="Plain offers a B2B support workspace, AI assistants and agents, workflows, and APIs."
-      heroTitle="Plain Alternative for Community Support"
-      intro="Plain and answerLoops both help teams manage conversations and use AI. If your priority is getting time back across community channels, answerLoops brings questions into one ticket queue, drafts from your guides, and lets your team approve replies by default."
+      intro={COMPARISON_BUYER_CONTENT['plain'].directAnswer}
       rows={[
         {
           feature: 'Channels',
@@ -72,27 +71,6 @@ export default function Page() {
         them: 'You want a B2B support workspace with multiple AI agents, workflow automation, and an extensible API.',
       }}
       featuredAlternatives={['pylon', 'intercom', 'zendesk-ai', 'kapa-ai']}
-      faq={[
-        {
-          question: 'What is the best Plain alternative for community support?',
-          answer:
-            'If your users ask questions in Discord, Discourse, Circle, Slack, GitHub, or Telegram, answerLoops turns each question into a ticket, prepares a reply from your documentation, and holds it for your team to approve by default. Plain is a B2B support workspace, so it fits teams handling account-based support through Slack, email, and a customer portal.',
-        },
-        {
-          question: 'How does Plain compare with Pylon?',
-          answer:
-            'Both are B2B support workspaces with AI agents. Plain publishes per-user monthly prices with an included AI credit allowance and offers a customer portal. Pylon adds account and product intelligence, phone, and WhatsApp, and offers per-seat annual contract pricing. Neither lists a self-hosted option.',
-        },
-        {
-          question: 'Is answerLoops priced per user like Plain?',
-          answer: `No. ${OUR_PER_SEAT_ANSWER}`,
-        },
-        {
-          question: 'Can I self-host a Plain alternative?',
-          answer:
-            'Yes. answerLoops is open source under AGPL-3.0, so you can run the full application on your own infrastructure with your own AI provider, or use a managed plan instead.',
-        },
-      ]}
     />
   )
 }
