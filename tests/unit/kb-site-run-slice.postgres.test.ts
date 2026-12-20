@@ -37,7 +37,7 @@ vi.mock('@/lib/ingest/site/scrape-client', () => ({
   scrapeClient: () => ({ cancelCrawl: h.cancelCrawl, getCrawlStatus: h.crawlStatus }),
 }))
 
-import { KB_FULL_MESSAGE, NO_PAGES_MESSAGE, runSiteSlice } from '@/lib/ingest/site/run-slice'
+import { KB_FULL_MESSAGE, NO_PAGES_MESSAGE, NOTHING_IMPORTED_MESSAGE, runSiteSlice } from '@/lib/ingest/site/run-slice'
 import { KbSyncLeaseLostError, KbSyncUserError } from '@/lib/kb-sync/errors'
 import { SiteImportNotConfiguredError } from '@/lib/kb/site-limits'
 
@@ -142,6 +142,24 @@ describe.skipIf(!url)('running a site import slice on PostgreSQL', () => {
     expect((await job()).detail).toContain('Imported 9 articles from 3 pages')
     expect((await job()).detail).toContain('1 page could not be imported')
     expect(h.canaries).toHaveBeenCalledTimes(1)
+  })
+
+  it('fails the job when every page failed and nothing was imported', async () => {
+    await mapped()
+    await seedPages(2, 'failed')
+    await sql`UPDATE kb_url_pages SET scrape_attempts = 3`
+    const result = await runSiteSlice(jobId, fast)
+    expect(result).toMatchObject({ done: true, cancelled: false, created: 0 })
+    expect(await job()).toMatchObject({ status: 'failed', detail: NOTHING_IMPORTED_MESSAGE })
+    expect(h.canaries).not.toHaveBeenCalled()
+  })
+
+  it('keeps the job succeeded when some pages failed but others were imported', async () => {
+    await mapped()
+    await seedPages(1, 'ingested', 3)
+    await sql`INSERT INTO kb_url_pages (org_id, site_id, url, status, scrape_attempts) VALUES (${org}, ${siteId}, ${addr(9)}, 'failed', 3)`
+    await runSiteSlice(jobId, fast)
+    expect(await job()).toMatchObject({ status: 'succeeded' })
   })
 
   it('queues the job again when the slice runs out of time with work left', async () => {

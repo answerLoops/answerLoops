@@ -37,6 +37,7 @@ const CRAWL_GIVE_UP_MS = 20 * 60_000
 const EMBEDDING_BACKOFF_MINUTES = [1, 5, 15]
 
 export const NO_PAGES_MESSAGE = 'No pages were found at this address. If it redirects to another address, import that address instead.'
+export const NOTHING_IMPORTED_MESSAGE = 'None of the pages at this address could be imported. Check that the address opens in a browser, then try again.'
 export const KB_FULL_MESSAGE = 'The knowledge base is full. Delete some articles to import more.'
 
 export type SliceResult = { done: boolean; cancelled: boolean; created: number; failed: number; detail?: string }
@@ -263,6 +264,9 @@ export async function runSiteSlice(
 
     const inFlightBatches = (await openBatches(site)).length
     const drained = inFlightBatches === 0 && counts.scraped === 0 && !crawlRunning
+    if (drained && counts.waiting === 0 && counts.ingested === 0 && counts.skipped === 0 && counts.failed > 0) {
+      return finish('failed', NOTHING_IMPORTED_MESSAGE, 0)
+    }
     if (drained && counts.waiting === 0) {
       const articles = counts.articles
       let detail = `Imported ${articles} article${articles === 1 ? '' : 's'} from ${counts.ingested} page${counts.ingested === 1 ? '' : 's'}`
