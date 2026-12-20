@@ -38,6 +38,7 @@ const EMBEDDING_BACKOFF_MINUTES = [1, 5, 15]
 
 export const NO_PAGES_MESSAGE = 'No pages were found at this address. If it redirects to another address, import that address instead.'
 export const NOTHING_IMPORTED_MESSAGE = 'None of the pages at this address could be imported. Check that the address opens in a browser, then try again.'
+export const WAITING_MESSAGE = "Today's page allowance is used up. The import carries on tomorrow."
 export const KB_FULL_MESSAGE = 'The knowledge base is full. Delete some articles to import more.'
 
 export type SliceResult = { done: boolean; cancelled: boolean; created: number; failed: number; detail?: string }
@@ -280,7 +281,7 @@ export async function runSiteSlice(
     }
     if (drained && waitReason !== null) {
       // The day's allowance is used up: carry on at the start of the next UTC day.
-      await requeueKbSyncJob(owned.id, owned.attempt, { notBefore: nextUtcDay(), waiting: true, madeProgress })
+      await requeueKbSyncJob(owned.id, owned.attempt, { notBefore: nextUtcDay(), waiting: true, madeProgress, detail: WAITING_MESSAGE })
       return { done: false, cancelled: false, created: counts.articles, failed: counts.failed }
     }
 

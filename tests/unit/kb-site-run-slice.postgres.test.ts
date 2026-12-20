@@ -37,7 +37,7 @@ vi.mock('@/lib/ingest/site/scrape-client', () => ({
   scrapeClient: () => ({ cancelCrawl: h.cancelCrawl, getCrawlStatus: h.crawlStatus }),
 }))
 
-import { KB_FULL_MESSAGE, NO_PAGES_MESSAGE, NOTHING_IMPORTED_MESSAGE, runSiteSlice } from '@/lib/ingest/site/run-slice'
+import { KB_FULL_MESSAGE, NO_PAGES_MESSAGE, NOTHING_IMPORTED_MESSAGE, runSiteSlice, WAITING_MESSAGE } from '@/lib/ingest/site/run-slice'
 import { KbSyncLeaseLostError, KbSyncUserError } from '@/lib/kb-sync/errors'
 import { SiteImportNotConfiguredError } from '@/lib/kb/site-limits'
 
@@ -186,6 +186,19 @@ describe.skipIf(!url)('running a site import slice on PostgreSQL', () => {
     const tomorrow = new Date()
     tomorrow.setUTCHours(24, 0, 0, 0)
     expect(new Date(row.not_before).getTime()).toBe(tomorrow.getTime())
+    expect(row.detail).toBe(WAITING_MESSAGE)
+  })
+
+  it('clears the waiting message when the job is picked up again', async () => {
+    await mapped()
+    await seedPages(5, 'pending')
+    h.start.mockResolvedValue({ wait: 'platform' })
+    await runSiteSlice(jobId, fast)
+    expect((await job()).detail).toBe(WAITING_MESSAGE)
+    await sql`UPDATE kb_sync_jobs SET not_before = now() WHERE id = ${jobId}`
+    const claimed = await claimNextKbSyncJob('site')
+    expect(claimed?.id).toBe(jobId)
+    expect((await job()).detail).toBeNull()
   })
 
   it('imports pages while a batch is still being scraped', async () => {
