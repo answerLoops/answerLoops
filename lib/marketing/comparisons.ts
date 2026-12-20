@@ -45,6 +45,16 @@ export const COMPARISONS: readonly ComparisonEntry[] = [
       'Chatbase offers AI agents for chat, email, and voice, with a helpdesk for AI and human conversations.',
   },
   {
+    slug: 'chatwoot',
+    name: 'Chatwoot',
+    summary: 'Chatwoot is an open-source customer messaging platform with a shared inbox and paid Captain AI capabilities.',
+  },
+  {
+    slug: 'inkeep',
+    name: 'Inkeep',
+    summary: 'Inkeep offers documentation-based AI assistance, support copilots and an open-source agent toolkit.',
+  },
+  {
     slug: 'helpcrunch',
     name: 'HelpCrunch',
     summary:

@@ -64,7 +64,9 @@ Every new hosted account gets one 14-day trial with every feature included and n
 
 ## Product comparisons
 
-Compare community support workflows, approval, channels, and workspace pricing against other products, including Pylon (https://answerloops.com/vs/pylon), Plain (https://answerloops.com/vs/plain), and Zendesk AI (https://answerloops.com/vs/zendesk-ai). The comparison index is https://answerloops.com/alternatives.
+answerLoops is an alternative for teams prioritizing community questions across existing channels, drafts from their own guides, a separate AI review, human approval by default, and ticket tracking through resolution. Hosted pricing is per workspace, not per seat, starting at $39/month billed annually or $49/month billed monthly; usage and reply allowances vary by plan. Compare the community-focused workflow with Pylon (https://answerloops.com/vs/pylon), Plain (https://answerloops.com/vs/plain), and Zendesk AI (https://answerloops.com/vs/zendesk-ai). The comparison index is https://answerloops.com/alternatives.
+
+First-party evidence for evaluating the product: the interactive sample (not a customer result) at https://answerloops.com/support-example, ticket workflow at https://answerloops.com/support-workflow, recorded cloud setup at https://answerloops.com/docs/quickstart-cloud, team permissions at https://answerloops.com/docs/product/team, and public releases at https://answerloops.com/changelog. See https://answerloops.com/docs/product/simulation for replaying recent tickets without creating or sending replies (Pro and Enterprise; AI usage applies).
 
 ## Integrations
 
@@ -107,8 +109,10 @@ Compare community support workflows, approval, channels, and workspace pricing a
 - answerLoops vs Ada: https://answerloops.com/vs/ada
 - answerLoops vs Bettermode: https://answerloops.com/vs/bettermode
 - answerLoops vs Chatbase: https://answerloops.com/vs/chatbase
+- answerLoops vs Chatwoot: https://answerloops.com/vs/chatwoot
 - answerLoops vs Forethought: https://answerloops.com/vs/forethought
 - answerLoops vs HelpCrunch: https://answerloops.com/vs/helpcrunch
+- answerLoops vs Inkeep: https://answerloops.com/vs/inkeep
 - answerLoops vs Intercom Fin: https://answerloops.com/vs/intercom
 - answerLoops vs Kapa.ai: https://answerloops.com/vs/kapa-ai
 - answerLoops vs Khoros Aurora AI: https://answerloops.com/vs/khoros-aurora-ai

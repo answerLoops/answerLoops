@@ -1,4 +1,5 @@
 import { publicPageMetadata } from '@/lib/marketing/metadata'
+import { COMPARISON_BUYER_CONTENT } from '@/lib/marketing/comparison-buyer-content'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
@@ -17,9 +18,8 @@ const TICKETCORD_ENTERPRISE_SOURCES = 15
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'TicketCord Alternatives: answerLoops vs TicketCord',
-  description:
-    'TicketCord alternative: compare Discord AI answers, which plans include AI drafts, knowledge sources, and the confidence rules for escalating to staff.',
+  title: COMPARISON_BUYER_CONTENT['ticketcord'].title,
+  description: COMPARISON_BUYER_CONTENT['ticketcord'].description,
   path: '/vs/ticketcord',
 })
 export default function Page() {
@@ -34,7 +34,7 @@ export default function Page() {
       source="https://ticketcord.com/pricing"
       reviewedOn="December 3, 2026"
       competitorSummary="TicketCord is a hosted Discord ticket bot with ModMail, ticket panels, and an AI assistant on its paid AI plans."
-      intro="TicketCord and answerLoops both answer support questions in Discord from your own content. Compare where else your community asks, which plans include AI, and how much control you keep over what gets posted automatically."
+      intro={COMPARISON_BUYER_CONTENT['ticketcord'].directAnswer}
       rows={[
         {
           feature: 'Channels',
@@ -72,27 +72,6 @@ export default function Page() {
         them: 'Your support lives only in Discord and you want an inexpensive ticket bot with panels, transcripts, and ModMail.',
       }}
       featuredAlternatives={['kapa-ai', 'pylon', 'chatbase', 'bettermode']}
-      faq={[
-        {
-          question: 'Can TicketCord Free or Basic use AI reply drafts?',
-          answer:
-            'Not according to TicketCord’s pricing page. Free has no AI, and Basic is described as everything in Pro without AI. AI answers and private AI drafts for staff come with Pro and Enterprise. answerLoops includes AI drafting and review on every plan.',
-        },
-        {
-          question: 'Does TicketCord send AI answers automatically?',
-          answer:
-            'On Pro and Enterprise, yes: TicketCord says its AI posts answers to members directly, with no staff approval needed for each reply. In answerLoops, automatic replies are off by default for each newly connected channel. Until you turn them on, every draft waits in the ticket queue for your team.',
-        },
-        {
-          question: 'Can TicketCord answer from a knowledge base?',
-          answer: `Yes. TicketCord can answer from web pages, Discord channels, GitHub repositories, uploaded files, and answers you write, with ${TICKETCORD_PRO_SOURCES} sources on Pro and ${TICKETCORD_ENTERPRISE_SOURCES} on Enterprise. answerLoops imports whole sites as well as pages, syncs GitHub and Notion, and can add a resolved ticket to the knowledge base.`,
-        },
-        {
-          question: 'Does TicketCord use a confidence threshold before escalating to staff?',
-          answer:
-            'TicketCord’s help pages say there is no threshold to set. When its AI cannot answer, it says so and offers a button to reach staff, and it hands the ticket over straight away when a member asks for a person. In answerLoops, a review agent scores each draft from 0 to 1 against a threshold you set per channel (0.8 by default). Anything below it goes to your ticket queue, and when automatic replies are on, members get a short note that your team will follow up, mentioning the escalation contact you chose.',
-        },
-      ]}
     />
   )
 }

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { render, screen, within } from '@testing-library/react'
 import { COMPARISONS, alternativesTo } from '@/lib/marketing/comparisons'
+import { getComparisonBuyerContent } from '@/lib/marketing/comparison-buyer-content'
 
 // The marketing chrome (nav, footer, trial CTA) is not what is under test, and
 // it pulls in session and site config. A pass-through keeps the page body.
@@ -70,28 +71,26 @@ describe('ComparisonPage', () => {
     expect(hrefs.filter((h) => h?.startsWith('/vs/'))).toHaveLength(COMPARISONS.length - 1)
   })
 
-  it('shows no FAQ section when the page has no questions', () => {
+  it('renders buyer decision questions visibly and publishes exactly the same questions and answers as FAQPage schema', () => {
     const { container } = render(<ComparisonPage {...baseProps} />)
-    expect(screen.queryByRole('region', { name: /common questions/ })).toBeNull()
-    // The schema still carries the two "when to choose" answers shown as cards.
-    expect(faqSchema(container)).toHaveLength(2)
-  })
-
-  it('renders each FAQ visibly and publishes the same questions as FAQPage schema', () => {
-    const faq = [
-      { question: 'Is it priced per seat?', answer: 'No, per workspace.' },
-      { question: 'Can I self-host it?', answer: 'Yes, under AGPL-3.0.' },
-    ]
-    const { container } = render(<ComparisonPage {...baseProps} faq={faq} />)
-    const section = screen.getByRole('region', { name: 'answerLoops and Pylon: common questions' })
-    for (const item of faq) {
-      expect(within(section).getByRole('heading', { name: item.question })).toBeTruthy()
-      expect(within(section).getByText(item.answer)).toBeTruthy()
-    }
+    const section = screen.getByRole('region', { name: 'Questions to ask before switching from Pylon' })
     const published = faqSchema(container)
-    expect(published).toHaveLength(4)
-    expect(published.slice(2).map((q) => [q.name, q.acceptedAnswer.text])).toEqual(
-      faq.map((q) => [q.question, q.answer]),
-    )
+    const headings = within(section).getAllByRole('heading', { level: 3 })
+    expect(published).toHaveLength(headings.length)
+    expect(published.map(q => q.name)).toEqual(headings.map(h => h.textContent))
+    for (const item of published) {
+      const heading = within(section).getByRole('heading', { level: 3, name: item.name })
+      expect(heading.parentElement).toHaveTextContent(item.acceptedAnswer.text)
+    }
+    const buyer = getComparisonBuyerContent('pylon')!
+    for (const item of buyer.questions) {
+      expect(within(section).getByRole('heading', { name: item.question })).toBeTruthy()
+      if (item.proof) {
+        expect(within(section).getByRole('link', { name: item.proof.label })).toHaveAttribute('href', item.proof.href)
+      }
+    }
+    expect(within(section).getByRole('heading', { name: 'What if the AI gets an answer wrong?' })).toBeTruthy()
+    expect(within(section).getByRole('heading', { name: 'How does answerLoops pricing work for a team evaluating Pylon?' })).toBeTruthy()
+    expect(within(section).getByRole('heading', { name: 'Can we test AI on past questions before enabling replies?' })).toBeTruthy()
   })
 })

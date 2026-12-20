@@ -1,11 +1,10 @@
 import { publicPageMetadata } from '@/lib/marketing/metadata'
+import { COMPARISON_BUYER_CONTENT } from '@/lib/marketing/comparison-buyer-content'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
-import { PLANS } from '@/lib/billing/plans'
-import { formatPrice } from '@/lib/marketing/pricing'
-import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
+import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What Chatbase lists on chatbase.co/pricing, read December 3, 2026.
 // Monthly-equivalent prices: "annual" is billed yearly, "monthly" billed monthly.
@@ -21,13 +20,11 @@ const CHATBASE_BUSINESS_CREDITS = 15000
 const CHATBASE_RECHARGE_DOLLARS_PER_1000_CREDITS = 40
 const CHATBASE_EXTRA_AGENT_DOLLARS = 25
 
-const { standard, pro } = PLANS
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Chatbase Alternatives: answerLoops vs Chatbase',
-  description:
-    'Looking for a Chatbase alternative? Compare answerLoops and Chatbase on community channels, message credits vs AI replies, and self-hosting (AGPL-3.0).',
+  title: COMPARISON_BUYER_CONTENT['chatbase'].title,
+  description: COMPARISON_BUYER_CONTENT['chatbase'].description,
   path: '/vs/chatbase',
 })
 export default function Page() {
@@ -42,7 +39,7 @@ export default function Page() {
       source="https://www.chatbase.co/pricing"
       reviewedOn="December 3, 2026"
       competitorSummary="Chatbase offers AI agents for chat, email, and voice, with a helpdesk for AI and human conversations."
-      intro="Chatbase now covers more than a website widget. Compare its customer-service channels and agent configuration with answerLoops’ community ticket workflow and self-hosting option."
+      intro={COMPARISON_BUYER_CONTENT['chatbase'].directAnswer}
       rows={[
         {
           feature: 'Channels',
@@ -79,27 +76,7 @@ export default function Page() {
         us: 'You want to spend less time preparing repeat answers, track community questions through resolution, and retain control of what gets posted.',
         them: 'You need chat, email, and voice agents with configured procedures and customer actions.',
       }}
-      featuredAlternatives={['intercom', 'olark', 'helpcrunch', 'kapa-ai']}
-      faq={[
-        {
-          question: 'What is the best Chatbase alternative for community support?',
-          answer:
-            'If your customers ask questions in Discord, Discourse, Circle, Slack, GitHub, or Telegram, answerLoops answers them there from your documentation, has a second AI check each draft, and sends anything it can’t answer to a shared ticket queue. Chatbase is built around website chat, email, and voice agents with configured actions.',
-        },
-        {
-          question: 'How do Chatbase message credits compare with answerLoops AI replies?',
-          answer: `Chatbase charges message credits for each AI model request, and the number depends on the model you pick. answerLoops plans list an estimated number of AI replies instead: ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} on Standard at ${formatPrice(standard.priceMonthly)} a month and ${(pro.deflectionsPerMonth ?? 0).toLocaleString('en-US')} on Pro at ${formatPrice(pro.priceMonthly)}, with AI usage included.`,
-        },
-        {
-          question: 'Is answerLoops priced per seat?',
-          answer: `No. ${OUR_PER_SEAT_ANSWER}`,
-        },
-        {
-          question: 'Can I self-host a Chatbase alternative?',
-          answer:
-            'Yes. answerLoops is open source under AGPL-3.0, so you can run the full application on your own infrastructure with your own AI provider, or use a managed plan instead.',
-        },
-      ]}
+      featuredAlternatives={['chatwoot', 'inkeep', 'intercom', 'kapa-ai']}
     />
   )
 }

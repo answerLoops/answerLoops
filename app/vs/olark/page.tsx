@@ -1,23 +1,20 @@
 import { publicPageMetadata } from '@/lib/marketing/metadata'
+import { COMPARISON_BUYER_CONTENT } from '@/lib/marketing/comparison-buyer-content'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
-import { PLANS } from '@/lib/billing/plans'
-import { formatPrice } from '@/lib/marketing/pricing'
-import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
+import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What Olark lists on olark.com/pricing, read December 3, 2026.
 const OLARK_AI_AGENT_ANNUAL_DOLLARS = 400
 const OLARK_SEAT_DOLLARS = 29
 
-const { standard, pro } = PLANS
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Olark Alternatives: answerLoops vs Olark',
-  description:
-    'Looking for an Olark alternative? Compare answerLoops and Olark on where customers ask, per-workspace vs per-agent pricing, AI handoff, and self-hosting.',
+  title: COMPARISON_BUYER_CONTENT['olark'].title,
+  description: COMPARISON_BUYER_CONTENT['olark'].description,
   path: '/vs/olark',
 })
 export default function Page() {
@@ -32,7 +29,7 @@ export default function Page() {
       source="https://www.olark.com/pricing"
       reviewedOn="December 3, 2026"
       competitorSummary="Olark is a live chat product for websites. Its AI Website Agent, powered by Olark’s Aiden AI engine, learns from your live site and hands the conversation to a person when it can’t help."
-      intro="Olark puts a chat box on your website, with an AI agent in front of your human team. answerLoops answers questions where your community already talks, then checks each draft before it goes out. Which one fits depends on where your customers ask for help."
+      intro={COMPARISON_BUYER_CONTENT['olark'].directAnswer}
       rows={[
         {
           feature: 'Where people ask',
@@ -70,26 +67,6 @@ export default function Page() {
         them: "Most of your conversations start on your website, you want live chat with your own agents next to an AI agent, and you’d rather have one price that includes the model.",
       }}
       featuredAlternatives={['helpcrunch', 'intercom', 'chatbase', 'zendesk-ai']}
-      faq={[
-        {
-          question: 'What is the best Olark alternative for community support?',
-          answer:
-            'If your customers ask for help in Discord, Slack, Discourse, Circle, GitHub, or Telegram rather than a website chat box, answerLoops answers them there from your documentation, has a second AI check each draft, and sends anything it can’t answer to a shared ticket queue.',
-        },
-        {
-          question: 'Is answerLoops priced per agent like Olark?',
-          answer: `No. Olark charges $${OLARK_SEAT_DOLLARS} per human agent a month beyond the seat its AI plan includes. ${OUR_PER_SEAT_ANSWER}`,
-        },
-        {
-          question: 'How does Olark’s AI agent pricing compare?',
-          answer: `Olark lists its AI Website Agent at $${OLARK_AI_AGENT_ANNUAL_DOLLARS} a month billed annually with unlimited AI conversations. answerLoops starts at ${formatPrice(standard.priceMonthly)} a month for an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies, or ${formatPrice(pro.priceMonthly)} for ${(pro.deflectionsPerMonth ?? 0).toLocaleString('en-US')}.`,
-        },
-        {
-          question: 'Can I self-host a Olark alternative?',
-          answer:
-            'Yes. answerLoops is open source under AGPL-3.0, so you can run the full application on your own infrastructure with your own AI provider, or use a managed plan instead.',
-        },
-      ]}
     />
   )
 }

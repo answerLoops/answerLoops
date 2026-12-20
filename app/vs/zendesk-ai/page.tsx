@@ -1,9 +1,9 @@
 import { publicPageMetadata } from '@/lib/marketing/metadata'
+import { COMPARISON_BUYER_CONTENT } from '@/lib/marketing/comparison-buyer-content'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
-import { PLANS } from '@/lib/billing/plans'
 import { formatPrice } from '@/lib/marketing/pricing'
 import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
@@ -17,13 +17,11 @@ const ZENDESK_COMMITTED_RESOLUTION_CENTS = 150
 const ZENDESK_PAYG_RESOLUTION_CENTS = 200
 const ZENDESK_COPILOT_CENTS = 5000
 
-const { standard } = PLANS
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Zendesk AI Alternatives: answerLoops vs Zendesk AI',
-  description:
-    'Looking for a Zendesk AI alternative? Compare per-agent seats and per-resolution AI charges with an answerLoops workspace plan, plus Zendesk vs Intercom Fin.',
+  title: COMPARISON_BUYER_CONTENT['zendesk-ai'].title,
+  description: COMPARISON_BUYER_CONTENT['zendesk-ai'].description,
   path: '/vs/zendesk-ai',
 })
 export default function Page() {
@@ -38,8 +36,7 @@ export default function Page() {
       source="https://www.zendesk.com/pricing/"
       reviewedOn="December 3, 2026"
       competitorSummary="Zendesk offers a support suite with ticketing, AI agents, and additional products for support operations."
-      heroTitle="Zendesk AI Alternative for Community Teams"
-      intro="Zendesk is a broad customer service suite. If your team spends much of its time answering questions in online communities, answerLoops focuses on that work: preparing replies from your knowledge, keeping your team in control, and tracking tickets through resolution."
+      intro={COMPARISON_BUYER_CONTENT['zendesk-ai'].directAnswer}
       rows={[
         {
           feature: 'Platform',
@@ -77,27 +74,6 @@ export default function Page() {
         them: 'You need the broader Zendesk suite and want to evaluate its AI agents alongside existing support operations.',
       }}
       featuredAlternatives={['intercom', 'olark', 'helpcrunch', 'chatbase']}
-      faq={[
-        {
-          question: 'What is a cheaper alternative to Zendesk AI?',
-          answer: `answerLoops starts at ${formatPrice(standard.priceMonthly)} a month for the whole workspace, with an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies included. Zendesk charges per agent and per automated resolution beyond each plan’s allowance, so its cost grows with both team size and AI volume.`,
-        },
-        {
-          question: 'How does Zendesk compare with Intercom Fin?',
-          answer:
-            'Both pair a helpdesk with an AI agent that is billed by outcome. Zendesk sells per-agent Suite plans with a small number of automated resolutions included. Fin can run inside Intercom or connect to another helpdesk, and is billed per outcome.',
-        },
-        {
-          question: 'How does Zendesk compare with Olark?',
-          answer:
-            'Olark is website live chat with an AI agent that learns from your site and hands off to your team. Zendesk is a broader support suite with ticketing, AI agents, and add-ons for support operations. Olark centers on the chat on your website; Zendesk covers the wider support operation.',
-        },
-        {
-          question: 'Can I replace Zendesk AI with answerLoops?',
-          answer:
-            'If your questions come through community channels such as Discord, Slack, Discourse, Circle, GitHub, or Telegram, or through AI Chat on your website, answerLoops tracks them in its ticket queue and helps your team prepare and review replies from your documentation. If you rely on the wider Zendesk suite to run a large support operation, answerLoops fits better alongside it than as a replacement.',
-        },
-      ]}
     />
   )
 }
