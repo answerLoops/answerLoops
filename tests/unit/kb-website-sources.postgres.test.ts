@@ -4,6 +4,7 @@ import postgres from 'postgres'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { runMigrations } from '@/lib/db/migrate'
 import { listWebsiteSources } from '@/lib/db/queries/kb-url-sites'
+import { countKBSourceTotals } from '@/lib/db/queries/kb-sources'
 import * as schema from '@/lib/db/schema'
 import { createOwnDatabase, type OwnDatabase } from './helpers/pg-own-database'
 
@@ -113,5 +114,36 @@ describe.skipIf(!databaseUrl)('website source listing on PostgreSQL', () => {
       job: null,
     })
     expect((await listWebsiteSources(otherWorkspace.id)).map(({ id }) => id)).toEqual([foreign.id])
+  })
+
+  it('counts each website once and leaves its page sources out of the source total', async () => {
+    const [org] = await sql<{ id: number }[]>`INSERT INTO orgs (name) VALUES ('Totals owner') RETURNING id`
+    const [other] = await sql<{ id: number }[]>`INSERT INTO orgs (name) VALUES ('Totals other') RETURNING id`
+    const site = async (owner: number, host: string, status = 'active') =>
+      (await sql<{ id: number }[]>`
+        INSERT INTO kb_url_sites (org_id, host, path_prefix, root_url, page_cap, status)
+        VALUES (${owner}, ${host}, '/', ${'https://' + host}, 5000, ${status}) RETURNING id`)[0]
+    const source = async (owner: number, name: string, chunks: number) =>
+      (await sql<{ id: number }[]>`
+        INSERT INTO kb_sources (org_id, filename, file_type, size_bytes, chunk_count)
+        VALUES (${owner}, ${name}, 'url', 1, ${chunks}) RETURNING id`)[0]
+    const mine = await site(org.id, 'totals-a.example.com')
+    await site(org.id, 'totals-b.example.com', 'deleting')
+    const theirs = await site(other.id, 'totals-c.example.com')
+    const standalone = await source(org.id, 'https://totals-a.example.com/standalone', 5)
+    const pageOne = await source(org.id, 'https://totals-a.example.com/one', 3)
+    const pageTwo = await source(org.id, 'https://totals-a.example.com/two', 4)
+    const foreignPage = await source(other.id, 'https://totals-c.example.com/one', 9)
+    await sql`
+      INSERT INTO kb_url_pages (org_id, site_id, url, status, source_id) VALUES
+        (${org.id}, ${mine.id}, 'https://totals-a.example.com/one', 'ingested', ${pageOne.id}),
+        (${org.id}, ${mine.id}, 'https://totals-a.example.com/two', 'ingested', ${pageTwo.id}),
+        (${other.id}, ${theirs.id}, 'https://totals-c.example.com/one', 'ingested', ${foreignPage.id})
+    `
+    expect(standalone.id).toBeGreaterThan(0)
+    // One standalone source plus one active website; the deleting site and the other workspace do not count.
+    expect(await countKBSourceTotals(org.id)).toEqual({ sources: 2, chunks: 12 })
+    // The other workspace has one website and no standalone source.
+    expect(await countKBSourceTotals(other.id)).toEqual({ sources: 1, chunks: 9 })
   })
 })

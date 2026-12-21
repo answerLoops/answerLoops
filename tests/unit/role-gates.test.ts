@@ -79,7 +79,6 @@ vi.mock('@/lib/crypto/tokens', () => ({ encryptToken: (t: string) => t }))
 vi.mock('@/lib/mock-mode', () => ({ MOCK_EXTERNALS: true }))
 vi.mock('@/lib/ingest/url', () => ({
   ingestUrl: h.ingestUrl,
-  ingestSite: vi.fn(),
   IngestLimitError: class extends Error {},
 }))
 vi.mock('@/lib/ratelimit', () => ({ rateLimit: () => ({ ok: true }), rateLimitShared: async () => ({ ok: true, retryAfterMs: 0 }) }))

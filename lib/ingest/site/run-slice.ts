@@ -8,6 +8,7 @@ import {
   updateKbSyncJobProgress,
 } from '@/lib/db/queries/kb-sync-jobs'
 import { getSiteForOrg, type KbUrlSite } from '@/lib/db/queries/kb-url-sites'
+import { deleteSiteInBatches, requestSiteDeletion } from '@/lib/ingest/site/delete-site'
 import { CRAWL_REMOTE_PREFIX, discoverSite } from '@/lib/ingest/site/discover'
 import { ingestScrapedPages } from '@/lib/ingest/site/ingest'
 import { collectBatch, collectCrawl, concurrencyFor, pollBatch, startNextBatch } from '@/lib/ingest/site/scrape'
@@ -128,7 +129,8 @@ export async function runSiteSlice(
   if (job.site_id == null) throw new Error('site job has no site')
   let site = await getSiteForOrg(job.org_id, job.site_id)
   if (!site || site.orgId !== job.org_id) throw new Error('site job points at a site that is not in this workspace')
-  if (!readSiteImportBudgets().ok) throw new SiteImportNotConfiguredError()
+  // Removing a site needs no import settings.
+  if (site.status !== 'deleting' && !readSiteImportBudgets().ok) throw new SiteImportNotConfiguredError()
 
   const owned = { id: job.id, attempt: job.attempts, org_id: job.org_id }
   const checkLease = async (progress: number, total: number) => {
@@ -145,6 +147,8 @@ export async function runSiteSlice(
     await getDb().execute(sql`UPDATE kb_url_sites SET last_synced_at = now(), updated_at = now() WHERE id = ${site!.id} AND org_id = ${site!.orgId}`)
     const recorded = await finishKbSyncJob(owned.id, owned.attempt, { status, detail, syncedCount: created })
     if (!recorded) throw new KbSyncLeaseLostError(owned.id)
+    // A delete asked for just as this job ended finds no job to stop; queue one so the site is still removed.
+    if ((await getSiteForOrg(site!.orgId, site!.id))?.status === 'deleting') await requestSiteDeletion(site!.orgId, site!.id)
     return { done: true, cancelled: status === 'cancelled', created, failed: counts.failed, detail }
   }
 
@@ -173,10 +177,25 @@ export async function runSiteSlice(
     throw new KbSyncUserError(KB_FULL_MESSAGE)
   }
 
+  // The job row goes with the site, so a finished delete has nothing left to record.
+  const removeSite = async (): Promise<SliceResult> => {
+    await cancelOpenBatches()
+    const removal = await deleteSiteInBatches(site!.orgId, site!.id, { deadline: loopDeadline })
+    if (removal.done) return { done: true, cancelled: true, created: 0, failed: 0, detail: 'Website deleted' }
+    await requeueKbSyncJob(owned.id, owned.attempt, { madeProgress: removal.articlesDeleted > 0 })
+    return { done: false, cancelled: true, created: 0, failed: 0 }
+  }
+  if (site.status === 'deleting') return removeSite()
+
   while (true) {
     if (signal?.aborted) return { done: false, cancelled: false, created: counts.articles, failed: counts.failed }
 
     if (await isKbSyncCancelRequested(owned.id)) {
+      const current = await getSiteForOrg(site.orgId, site.id)
+      if (current?.status === 'deleting') {
+        site = current
+        return removeSite()
+      }
       await cancelOpenBatches()
       await ingestScrapedPages(owned, site, Math.min(deadline, Date.now() + CANCEL_INGEST_MS)).catch((err) => {
         if (err instanceof KbSyncLeaseLostError) throw err

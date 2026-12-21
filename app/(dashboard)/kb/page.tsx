@@ -615,12 +615,13 @@ function useIngestProgress(pending: boolean) {
   return { elapsed, phase }
 }
 
-function UrlIngestSection({ onImported }: { onImported: () => void }) {
+function UrlIngestSection({ onImported, onQueued }: { onImported: () => void; onQueued: () => void }) {
   const [result, action, pending] = useActionState<IngestUrlResult, FormData>(
     async (prev, fd) => {
       try {
         const r = await ingestUrlAction(prev, fd)
         if (!r.error) onImported()
+        if (r.queued && !r.error) onQueued()
         return r
       } catch {
         // Network timeout or connection dropped — import may have completed server-side
@@ -643,9 +644,14 @@ function UrlIngestSection({ onImported }: { onImported: () => void }) {
           </label>
           <label className="flex items-center gap-1.5 text-xs text-gray-700 cursor-pointer">
             <input type="radio" name="mode" value="site" checked={mode === 'site'} onChange={() => setMode('site')} />
-            Entire site <span className="text-gray-400">(up to 25 pages)</span>
+            Entire site
           </label>
         </div>
+        {mode === 'site' && (
+          <p className="text-xs text-gray-500">
+            Imports every page under this address, up to 5,000. It runs in the background, so you can leave this page.
+          </p>
+        )}
 
         <div className="flex gap-2">
           <input
@@ -654,7 +660,7 @@ function UrlIngestSection({ onImported }: { onImported: () => void }) {
             required
             disabled={pending}
             placeholder="https://docs.example.com"
-            className="flex-1 rounded-md border border-gray-200 bg-white px-3 py-2 text-sm focus:border-brand-300 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:opacity-50"
+            className="min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-3 py-2 text-sm focus:border-brand-300 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:opacity-50"
           />
           <Button type="submit" size="sm" disabled={pending} className="flex items-center gap-1.5 min-w-[90px] justify-center">
             {pending && (
@@ -667,7 +673,7 @@ function UrlIngestSection({ onImported }: { onImported: () => void }) {
           </Button>
         </div>
 
-        {pending && (
+        {pending && mode === 'page' && (
           <div className="flex items-start gap-2.5 rounded-md border border-brand-100 bg-brand-50 px-3 py-2.5">
             <svg className="h-4 w-4 animate-spin text-brand-500 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none">
               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
@@ -686,17 +692,14 @@ function UrlIngestSection({ onImported }: { onImported: () => void }) {
         {result.error && (
           <p className="break-words text-xs text-red-500">{result.error}</p>
         )}
+        {result.queued && !result.error && (
+          <p className="break-words text-xs text-green-600">
+            Importing in the background. You can leave this page; the site appears under Websites as it is read.
+          </p>
+        )}
         {result.created != null && !result.error && (
-          <p className={`break-words text-xs ${
-            result.created === 0 && !result.duplicates ? 'text-red-600' : result.incomplete ? 'text-amber-600' : 'text-green-600'
-          }`}>
-            {result.pages != null
-              ? result.pages === 0 && !result.skipped
-                ? `No pages found at this URL — check that the site is publicly reachable (not behind a login/waitlist, and not blocked by robots.txt).`
-                : `Imported ${result.created} articles from ${result.pages}${result.pagesFound ? ` of ${result.pagesFound}` : ''} pages${result.skipped ? ` (${result.skipped} already in KB, skipped)` : ''}.${duplicatesNote(result.duplicates)}`
-              : `Imported ${result.created} articles${result.skipped ? ` (${result.skipped} already in KB, skipped)` : ''}.${duplicatesNote(result.duplicates)}`}
-            {result.incomplete && ' Import was interrupted partway through — click Import again to pick up the remaining pages.'}
-            {!result.incomplete && result.remaining ? ` ${result.remaining} more page${result.remaining !== 1 ? 's' : ''} found — click Import again to continue.` : ''}
+          <p className={`break-words text-xs ${result.created === 0 && !result.duplicates ? 'text-red-600' : 'text-green-600'}`}>
+            {`Imported ${result.created} articles${result.skipped ? ` (${result.skipped} already in KB, skipped)` : ''}.${duplicatesNote(result.duplicates)}`}
           </p>
         )}
       </form>
@@ -1082,6 +1085,8 @@ export default function KBPage() {
   const [sourceTotals, setSourceTotals] = useState<SourceTotals | null>(null)
   const [articleCount, setArticleCount] = useState<number | null>(null)
   const [dialog, setDialog] = useState<'write' | 'file' | 'url' | null>(null)
+  // Bumped when a website import is queued, so the Websites list reloads.
+  const [sitesRefresh, setSitesRefresh] = useState(0)
   const [sortOrder, setSortOrder] = useState<ArticleSortOrder>('newest')
   const [resolutionsOnly, setResolutionsOnly] = useState(false)
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all')
@@ -1387,7 +1392,7 @@ export default function KBPage() {
         description="Crawl a page or entire site and add the content to the knowledge base."
         onClose={() => setDialog(null)}
       >
-        <UrlIngestSection onImported={() => { loadAll(); refreshSources() }} />
+        <UrlIngestSection onImported={() => { loadAll(); refreshSources() }} onQueued={() => setSitesRefresh((n) => n + 1)} />
       </Modal>
 
       <div className="dashboard-tabs flex min-w-0 gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2" role="tablist">
@@ -1443,7 +1448,7 @@ export default function KBPage() {
           {draftError}
         </p>
       )}
-      <WebsiteSourcesPanel onContentChanged={() => { void loadAll({ quiet: true }); refreshSources() }} />
+      <WebsiteSourcesPanel refreshKey={sitesRefresh} onContentChanged={() => { void loadAll({ quiet: true }); refreshSources() }} />
       <SourcesList
         key={sourcesKey}
         // The list reloads itself after a delete. Remounting it here would also
