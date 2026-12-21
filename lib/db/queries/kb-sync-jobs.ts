@@ -208,7 +208,8 @@ export async function claimNextKbSyncJob(lane: KbSyncLane = 'sync'): Promise<KbS
         status = 'running',
         started_at = now(),
         heartbeat_at = now(),
-        attempts = attempts + 1
+        attempts = attempts + 1,
+        detail = CASE WHEN kind = 'url_site' THEN NULL ELSE detail END
       WHERE id = (
         SELECT id FROM kb_sync_jobs queued
         WHERE status = 'queued' AND (not_before IS NULL OR not_before <= now())
@@ -246,7 +247,7 @@ export async function nextDueKbSyncJobAt(lane: KbSyncLane): Promise<Date | null>
 export async function requeueKbSyncJob(
   id: number,
   attempt: number,
-  opts: { notBefore?: Date; madeProgress: boolean; waiting?: boolean },
+  opts: { notBefore?: Date; madeProgress: boolean; waiting?: boolean; detail?: string },
 ): Promise<boolean> {
   const idleSlices = sql`CASE
     WHEN ${opts.madeProgress} THEN 0
@@ -256,7 +257,7 @@ export async function requeueKbSyncJob(
   const rows = await getDb().execute<{ id: number }>(sql`
     UPDATE kb_sync_jobs SET
       status = CASE WHEN ${exhausted} THEN 'failed' ELSE 'queued' END,
-      detail = CASE WHEN ${exhausted} THEN 'Site import did not make progress' ELSE detail END,
+      detail = CASE WHEN ${exhausted} THEN 'Site import did not make progress' ELSE COALESCE(${opts.detail ?? null}::text, detail) END,
       finished_at = CASE WHEN ${exhausted} THEN now()::text ELSE NULL END,
       queued_at = now(),
       not_before = CASE WHEN cancel_requested THEN now() ELSE COALESCE(${opts.notBefore?.toISOString() ?? null}::timestamptz, now()) END,

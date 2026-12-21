@@ -120,6 +120,12 @@ Optional, and mainly for self-hosted instances. Each sets one of AI Chat's [rate
 |---|---|
 | `FIRECRAWL_API_KEY` | Optional. Firecrawl API key; needed for URL crawl imports into the knowledge base |
 | `FIRECRAWL_API_URL` | Optional. Point at a self-hosted Firecrawl instance instead of the managed service |
+| `FIRECRAWL_MAX_CONCURRENCY` | Optional. How many pages the scraping service may read at the same time across all running website imports. Each import gets an equal share. Leave it unset to use the service's own default |
+| `KB_SITE_IMPORT_WORKERS` | Optional. How many website imports the bot runs at once. Defaults to 2. An empty value uses the default |
+| `KB_SITE_IMPORT_DAILY_PAGES` | Pages one workspace can import per day. Required in a cloud deployment; optional when self-hosting, where no daily limit applies if it is unset |
+| `KB_SITE_IMPORT_TRIAL_PAGES_PER_SITE` | Pages one website import can bring in for a workspace on a trial. Required in a cloud deployment; optional when self-hosting |
+| `KB_SITE_IMPORT_TRIAL_DAILY_PAGES` | Pages a workspace on a trial can import per day. Required in a cloud deployment; optional when self-hosting |
+| `KB_SITE_IMPORT_PLATFORM_DAILY_PAGES` | Pages all workspaces together can import per day. Required in a cloud deployment; optional when self-hosting |
 
 ## Channels
 

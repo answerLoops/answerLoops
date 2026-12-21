@@ -17,6 +17,7 @@ import { canarySummaryLine } from '@/lib/kb/canary'
 import { NoAIProviderConfiguredError } from '@/lib/ai/models'
 import { aiUnavailableMessage } from '@/lib/ai/errors'
 import { isPlatformBotRequest } from '@/lib/http/bearer-auth'
+import { runSiteSlice } from '@/lib/ingest/site/run-slice'
 import { logger } from '@/lib/logger'
 
 export const dynamic = 'force-dynamic'
@@ -54,11 +55,14 @@ export async function POST(request: Request) {
 
   const job = await getKbSyncJob(parsed.data.jobId)
   if (!job) return Response.json({ ok: true, ran: false, reason: 'not found' })
-  if (job.kind === 'url_site') return Response.json({ ok: true, ran: false, reason: 'different lane' })
   if (job.status !== 'running') {
     // Reclaimed, already finished, or claimed by another worker — nothing to do.
     return Response.json({ ok: true, ran: false, reason: job.status })
   }
+
+  // Website imports run in their own lane and report their own progress; they
+  // never go through the sync loop below.
+  if (job.kind === 'url_site') return runSiteJob(job.id, job.attempts, request.signal)
 
   // The attempt number identifies this worker's claim. Every write below is
   // conditional on it, so a worker whose job was reclaimed cannot overwrite
@@ -177,6 +181,22 @@ export async function POST(request: Request) {
     return Response.json({ ok: true, ran: true, failed: true })
   } finally {
     clearInterval(heartbeat)
+  }
+}
+
+async function runSiteJob(jobId: number, attempt: number, signal: AbortSignal): Promise<Response> {
+  try {
+    const result = await runSiteSlice(jobId, { signal })
+    return Response.json({ ok: true, ran: true, done: result.done, cancelled: result.cancelled, syncedCount: result.created })
+  } catch (err) {
+    if (err instanceof KbSyncLeaseLostError) {
+      logger.warn('site import stopped — job no longer owned', { module: MOD, jobId })
+      return Response.json({ ok: true, ran: true, superseded: true })
+    }
+    // The real error stays in the server log; the job row only holds text written for the workspace owner.
+    await finishKbSyncJob(jobId, attempt, { status: 'failed', detail: userFacingFailure(err) })
+    logger.error('site import failed', { module: MOD, jobId, error: err })
+    return Response.json({ ok: true, ran: true, failed: true })
   }
 }
 

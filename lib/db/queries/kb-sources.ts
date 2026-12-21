@@ -48,6 +48,31 @@ export async function createKBSource(input: {
 }
 
 /**
+ * Create the source row for a page address, or find the one that already
+ * exists. Two imports of the same address at once end up with one source: the
+ * unique index decides, and the loser reads the winner's id with `created`
+ * false so it can skip writing articles.
+ */
+export async function insertUrlSource(
+  tx: Tx,
+  input: { orgId: number; filename: string; sizeBytes: number },
+): Promise<{ id: number; created: boolean }> {
+  const inserted = await tx.execute<{ id: number }>(sql`
+    INSERT INTO kb_sources (org_id, filename, file_type, size_bytes, chunk_count)
+    VALUES (${input.orgId}, ${input.filename}, 'url', ${input.sizeBytes}, 0)
+    ON CONFLICT (org_id, filename) WHERE file_type = 'url' DO NOTHING
+    RETURNING id
+  `)
+  if (inserted[0]) return { id: inserted[0].id, created: true }
+  const [existing] = await tx
+    .select({ id: kbSources.id })
+    .from(kbSources)
+    .where(and(eq(kbSources.orgId, input.orgId), eq(kbSources.filename, input.filename), eq(kbSources.fileType, 'url')))
+    .limit(1)
+  return { id: existing.id, created: false }
+}
+
+/**
  * Flip a source's published state and every one of its chunks in lockstep.
  * `kb_articles.published` is what retrieval filters on; `kb_sources.published`
  * is what the UI shows and toggles. Both writes are org-scoped.
@@ -75,6 +100,11 @@ export async function updateKBSourceChunkCount(id: number, chunkCount: number): 
     .update(kbSources)
     .set({ chunkCount, updatedAt: new Date().toISOString() })
     .where(eq(kbSources.id, id))
+}
+
+/** Set a source's chunk count inside the transaction that wrote its articles. */
+export async function setSourceChunkCount(tx: Tx, sourceId: number, chunkCount: number): Promise<void> {
+  await tx.update(kbSources).set({ chunkCount, updatedAt: new Date().toISOString() }).where(eq(kbSources.id, sourceId))
 }
 
 export async function getKBSourceByFilename(orgId: number, filename: string): Promise<KBSource | null> {

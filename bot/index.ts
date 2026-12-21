@@ -36,6 +36,7 @@ import { getUnconfirmedAccounts, removeUnconfirmedAccount } from '../lib/db/quer
 import { failExhaustedAIDraftRetries, getStuckPendingTickets, STUCK_DRAFT_THRESHOLD_MINUTES } from '../lib/db/queries/tickets'
 import { notifyDraftFailed } from '../lib/ai/draft-failure'
 import { startKbSiteLane, type KbSiteSliceProcessor } from './kb-site-lane'
+import { setUpSiteLane } from './kb-site-lane-config'
 import { claimNextKbSyncJob, nextDueKbSyncJobAt, reclaimStuckKbSyncJobs } from '../lib/db/queries/kb-sync-jobs'
 import { purgeExpiredReviewText } from '../lib/db/queries/kb-review'
 import { purgeExpiredFlagText } from '../lib/db/queries/widget-answer-flags'
@@ -1248,7 +1249,17 @@ async function main(runSite?: KbSiteSliceProcessor) {
   if (initial.dbLookupFailed) scheduleConfigRetry()
 }
 
-main().catch((err) => {
+const siteLane = setUpSiteLane(process.env)
+if (!siteLane.start) {
+  logger.error(
+    siteLane.reason === 'budget_settings_missing'
+      ? 'site import lane not started: budget settings missing'
+      : 'site import lane not started: bot secret missing',
+    { module: MOD, ...(siteLane.reason === 'budget_settings_missing' && { missing: siteLane.missing }) },
+  )
+}
+
+main(siteLane.start ? siteLane.run : undefined).catch((err) => {
   logger.error('bot failed to start', { module: MOD, error: err })
   process.exit(1)
 })

@@ -89,3 +89,21 @@ describe('app/api/kb/sync-jobs/route.ts — status poll', () => {
     expect(src).toContain('currentItem: job.current_item')
   })
 })
+
+describe('website imports in app/api/kb/sync-jobs/run/route.ts', () => {
+  const src = read('app/api/kb/sync-jobs/run/route.ts')
+
+  it('hands website imports to the slice runner before the sync loop starts', () => {
+    expect(src).toContain("job.kind === 'url_site'")
+    expect(src).toContain('runSiteSlice(jobId')
+    expect(src.indexOf("job.kind === 'url_site'")).toBeLessThan(src.indexOf('throttleProgress('))
+    expect(src).not.toContain('different lane')
+  })
+
+  it('records a failed site slice with text written for the owner, and stops quietly on a lost lease', () => {
+    const branch = src.slice(src.indexOf('async function runSiteJob'), src.indexOf('function userFacingFailure'))
+    expect(branch).toContain('KbSyncLeaseLostError')
+    expect(branch).toContain('userFacingFailure(err)')
+    expect(branch).not.toContain('detail: err')
+  })
+})
