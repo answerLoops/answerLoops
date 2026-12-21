@@ -246,13 +246,25 @@ async function importAsSource(opts: {
   sizeBytes: number
   chunks: Chunk[]
   budget: ImportBudget
-}): Promise<{ created: number; duplicates: number }> {
-  const source = await createKBSource({
-    orgId: opts.orgId,
-    filename: opts.filename,
-    fileType: 'url',
-    sizeBytes: opts.sizeBytes,
-  })
+}): Promise<{ created: number; duplicates: number; skipped?: boolean }> {
+  let source: Awaited<ReturnType<typeof createKBSource>>
+  try {
+    source = await createKBSource({
+      orgId: opts.orgId,
+      filename: opts.filename,
+      fileType: 'url',
+      sizeBytes: opts.sizeBytes,
+    })
+  } catch (error) {
+    // A concurrent import may have inserted this source while we read the page.
+    const cause = error instanceof Error && error.cause ? error.cause : error
+    if (typeof cause === 'object' && cause !== null &&
+      'code' in cause && cause.code === '23505' &&
+      'constraint_name' in cause && cause.constraint_name === 'kb_sources_url_unique') {
+      return { created: 0, duplicates: 0, skipped: true }
+    }
+    throw error
+  }
   const progress = { created: 0, duplicates: 0 }
   try {
     await saveChunks(opts.chunks, opts.orgId, source.id, opts.budget, progress)
@@ -300,8 +312,7 @@ export async function ingestValidatedUrl(
     const mockMd = `## Mock Page\n\nThis is mock content for ${url}. It contains enough text to be chunked into a KB article for testing purposes.`
     if (await sourceExists(orgId, url, rawUrl)) return { created: 0, skipped: true }
     const chunks = chunkMarkdown(mockMd, 'Mock Page')
-    const { created, duplicates } = await importAsSource({ orgId, filename: url, sizeBytes: mockMd.length, chunks, budget: newBudget() })
-    return { created, duplicates }
+    return importAsSource({ orgId, filename: url, sizeBytes: mockMd.length, chunks, budget: newBudget() })
   }
 
   // Skip if already ingested
@@ -326,14 +337,13 @@ export async function ingestValidatedUrl(
   // failure never leaves a source behind that blocks a retry.
   const title = (result as { metadata?: { title?: string } }).metadata?.title ?? url
   const chunks = chunkMarkdown(result.markdown, title)
-  const { created, duplicates } = await importAsSource({
+  return importAsSource({
     orgId,
     filename: url,
     sizeBytes: result.markdown.length,
     chunks,
     budget: newBudget(),
   })
-  return { created, duplicates }
 }
 
 /**
@@ -382,8 +392,8 @@ export async function ingestValidatedSite(
     const mockMd = `## Mock Site Page\n\nThis is mock site content for ${url}. It contains enough text to be chunked into a KB article for testing purposes. The site crawl returns multiple pages.`
     if (await sourceExists(orgId, url, rawUrl)) return { created: 0, pages: 1, pagesFound: 1, skipped: 1, duplicates: 0, remaining: 0, incomplete: false }
     const chunks = chunkMarkdown(mockMd, 'Mock Site Page')
-    const { created, duplicates } = await importAsSource({ orgId, filename: url, sizeBytes: mockMd.length, chunks, budget: newBudget() })
-    return { created, pages: 1, pagesFound: 1, skipped: 0, duplicates, remaining: 0, incomplete: false }
+    const { created, duplicates, skipped } = await importAsSource({ orgId, filename: url, sizeBytes: mockMd.length, chunks, budget: newBudget() })
+    return { created, pages: 1, pagesFound: 1, skipped: skipped ? 1 : 0, duplicates, remaining: 0, incomplete: false }
   }
 
   const app = makeClient()
@@ -508,6 +518,7 @@ export async function ingestValidatedSite(
         chunks,
         budget,
       })
+      if (imported.skipped) skipped++
       created += imported.created
       duplicates += imported.duplicates
     }

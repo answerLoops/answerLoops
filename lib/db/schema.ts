@@ -7,6 +7,8 @@ import {
   text,
   doublePrecision,
   primaryKey,
+  foreignKey,
+  check,
   uniqueIndex,
   index,
   jsonb,
@@ -557,6 +559,7 @@ export const kbSources = pgTable(
   },
   (t) => [
     index('idx_kb_sources_org').on(t.orgId),
+    uniqueIndex('kb_sources_url_unique').on(t.orgId, t.filename).where(sql`${t.fileType} = 'url'`),
     // URL sources still waiting for the re-title pass (migration 0086).
     index('idx_kb_sources_retitle_pending').on(t.orgId).where(sql`${t.fileType} = 'url' AND ${t.titlesVersion} = 0`),
     index('idx_kb_sources_published').on(t.published),
@@ -585,6 +588,90 @@ export const kbSourceFiles = pgTable(
   ]
 )
 
+export const kbUrlSites = pgTable(
+  'kb_url_sites',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    rootUrl: text('root_url').notNull(),
+    host: text('host').notNull(),
+    pathPrefix: text('path_prefix').notNull(),
+    excludePatterns: text('exclude_patterns').array().notNull().default(sql`'{}'::text[]`),
+    pageCap: integer('page_cap').notNull(),
+    pagesFound: integer('pages_found').notNull().default(0),
+    status: text('status').notNull().default('active'),
+    batchSeq: integer('batch_seq').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    lastMappedAt: timestamp('last_mapped_at', { withTimezone: true, mode: 'string' }),
+    lastSyncedAt: timestamp('last_synced_at', { withTimezone: true, mode: 'string' }),
+    lastCrawlFallbackAt: timestamp('last_crawl_fallback_at', { withTimezone: true, mode: 'string' }),
+  },
+  (t) => [
+    unique('kb_url_sites_org_id_host_path_prefix_key').on(t.orgId, t.host, t.pathPrefix),
+    unique('kb_url_sites_id_org_id_key').on(t.id, t.orgId),
+    unique('kb_url_sites_id_org_id_host_key').on(t.id, t.orgId, t.host),
+    index('idx_kb_url_sites_host').on(t.host),
+    check('kb_url_sites_host_check', sql`${t.host} <> '' AND ${t.host} = lower(${t.host}) AND right(${t.host}, 1) <> '.' AND ${t.host} !~ '[[:space:]]'`),
+    check('kb_url_sites_page_cap_check', sql`${t.pageCap} >= 0`),
+    check('kb_url_sites_status_check', sql`${t.status} IN ('active', 'deleting')`),
+  ]
+)
+
+export const kbUrlBatches = pgTable(
+  'kb_url_batches',
+  {
+    siteId: integer('site_id').notNull().references(() => kbUrlSites.id, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull(),
+    remoteId: text('remote_id'),
+    startedAt: timestamp('started_at', { withTimezone: true, mode: 'string' }),
+    lastProgressAt: timestamp('last_progress_at', { withTimezone: true, mode: 'string' }),
+    completed: integer('completed').notNull().default(0),
+    status: text('status').notNull().default('reserved'),
+  },
+  (t) => [
+    primaryKey({ name: 'kb_url_batches_pkey', columns: [t.siteId, t.seq] }),
+    check('kb_url_batches_status_check', sql`${t.status} IN ('reserved', 'running', 'done', 'abandoned')`),
+  ]
+)
+
+export const kbUrlPages = pgTable(
+  'kb_url_pages',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull(),
+    siteId: integer('site_id').notNull(),
+    url: text('url').notNull(),
+    status: text('status').notNull().default('pending'),
+    sourceId: integer('source_id').references(() => kbSources.id, { onDelete: 'set null' }),
+    title: text('title'),
+    markdown: text('markdown'),
+    contentHash: text('content_hash'),
+    simhash: bigint('simhash', { mode: 'bigint' }),
+    chunkCount: integer('chunk_count').notNull().default(0),
+    scrapeAttempts: integer('scrape_attempts').notNull().default(0),
+    lifetimeScrapeAttempts: integer('lifetime_scrape_attempts').notNull().default(0),
+    ingestAttempts: integer('ingest_attempts').notNull().default(0),
+    lastError: text('last_error'),
+    batchSeq: integer('batch_seq'),
+    discoveredAt: timestamp('discovered_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    scrapedAt: timestamp('scraped_at', { withTimezone: true, mode: 'string' }),
+    ingestedAt: timestamp('ingested_at', { withTimezone: true, mode: 'string' }),
+  },
+  (t) => [
+    foreignKey({
+      name: 'kb_url_pages_site_id_org_id_fkey',
+      columns: [t.siteId, t.orgId],
+      foreignColumns: [kbUrlSites.id, kbUrlSites.orgId],
+    }).onDelete('cascade'),
+    unique('kb_url_pages_site_id_url_key').on(t.siteId, t.url),
+    index('idx_kb_url_pages_site_status').on(t.siteId, t.status),
+    index('idx_kb_url_pages_source').on(t.sourceId).where(sql`${t.sourceId} IS NOT NULL`),
+    check('kb_url_pages_status_check', sql`${t.status} IN ('pending', 'scraping', 'scraped', 'ingested', 'failed', 'skipped', 'over_cap')`),
+  ]
+)
+
 // Background queue for KB syncs (Notion workspace, GitHub repo). The enqueue
 // points ("Sync now", GitHub push webhook) insert a row and return; the bot
 // process sweeps `queued` rows and drives each via POST /api/kb/sync-jobs/run.
@@ -595,9 +682,15 @@ export const kbSyncJobs = pgTable(
   {
     id: serial('id').primaryKey(),
     orgId: integer('org_id').notNull().references(() => orgs.id),
-    kind: text('kind').notNull(), // 'notion' | 'github_repo'
+    kind: text('kind').notNull(), // 'notion' | 'github_repo' | 'url_site'
     repoId: integer('repo_id'), // github_repos.id when kind = 'github_repo'
-    status: text('status').notNull().default('queued'), // queued | running | succeeded | failed
+    siteId: integer('site_id'),
+    siteHost: text('site_host'),
+    cancelRequested: boolean('cancel_requested').notNull().default(false),
+    stalls: integer('stalls').notNull().default(0),
+    idleSlices: integer('idle_slices').notNull().default(0),
+    queuedAt: timestamp('queued_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    status: text('status').notNull().default('queued'), // queued | running | succeeded | failed | cancelled
     detail: text('detail'),
     syncedCount: integer('synced_count').notNull().default(0),
     progress: integer('progress').notNull().default(0),
@@ -623,8 +716,22 @@ export const kbSyncJobs = pgTable(
   (t) => [
     index('idx_kb_sync_jobs_status').on(t.status, t.createdAt),
     uniqueIndex('kb_sync_jobs_one_active')
-      .on(t.orgId, t.kind, sql`COALESCE(${t.repoId}, 0)`)
+      .on(t.orgId, t.kind, sql`COALESCE(${t.repoId}, 0)`, sql`COALESCE(${t.siteId}, 0)`)
       .where(sql`status IN ('queued', 'running')`),
+    foreignKey({
+      name: 'kb_sync_jobs_url_site_fk',
+      columns: [t.siteId, t.orgId, t.siteHost],
+      foreignColumns: [kbUrlSites.id, kbUrlSites.orgId, kbUrlSites.host],
+    }).onDelete('cascade'),
+    check('kb_sync_jobs_site_identity', sql`
+      (${t.kind} = 'url_site' AND ${t.siteId} IS NOT NULL AND ${t.siteHost} IS NOT NULL AND ${t.repoId} IS NULL)
+      OR (${t.kind} <> 'url_site' AND ${t.siteId} IS NULL AND ${t.siteHost} IS NULL)
+    `),
+    uniqueIndex('kb_sync_jobs_one_running_site_per_org').on(t.orgId)
+      .where(sql`${t.kind} = 'url_site' AND ${t.status} = 'running'`),
+    uniqueIndex('kb_sync_jobs_one_running_site_per_host').on(t.siteHost)
+      .where(sql`${t.kind} = 'url_site' AND ${t.status} = 'running'`),
+    index('idx_kb_sync_jobs_site').on(t.siteId).where(sql`${t.siteId} IS NOT NULL`),
   ]
 )
 

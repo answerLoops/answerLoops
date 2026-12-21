@@ -122,6 +122,7 @@ vi.mock('../../lib/db/queries/kb-sync-jobs', () => ({
 vi.mock('../../lib/db/queries/kb-review', () => ({ purgeExpiredReviewText: vi.fn(async () => 0) }))
 vi.mock('../../lib/db/queries/widget-answer-flags', () => ({ purgeExpiredFlagText: vi.fn(async () => 0) }))
 vi.mock('../../lib/db/queries/kb-usage', () => ({ pruneArticleUsage: vi.fn(async () => 0) }))
+vi.mock('../../lib/db/queries/kb-archive-retention', () => ({ retireUrlDedupeArchives: vi.fn(async () => false) }))
 vi.mock('../../lib/db/queries/kb-answers', () => ({ pruneAnswerReferences: vi.fn(async () => 0) }))
 vi.mock('../../lib/db/queries/kb-support', () => ({
   sweepSupportAssessments: vi.fn(async () => ({ excerptsCleared: 0, assessmentsDeleted: 0 })),
