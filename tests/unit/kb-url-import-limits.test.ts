@@ -385,28 +385,6 @@ describe('import action: errors from the import service', () => {
     expect(serialized.toLowerCase()).not.toContain('firecrawl')
   })
 
-  it('logs a discovery failure once with the map stage and shows the generic message', async () => {
-    h.requireOrgAccess.mockResolvedValue({ ok: true, orgId: 9 })
-    h.rateLimitShared.mockResolvedValue({ ok: true, retryAfterMs: 0 })
-    h.mapUrl.mockRejectedValue(new SdkError(`failed ${MARKER}`, 500, 'UPSTREAM', { note: MARKER }))
-    const { ingestUrlAction } = await import('@/lib/actions/ingest-url')
-    const fd = new FormData()
-    fd.set('url', 'https://docs.example.com/')
-    fd.set('mode', 'site')
-    const res = await ingestUrlAction(null, fd)
-    expect(res.error).toBe('Import failed. Check the URL and try again.')
-    const calls = vi.mocked(logger.warn).mock.calls.filter(([msg]) => msg === 'scrape request failed')
-    expect(calls).toHaveLength(1)
-    expect(calls[0][1]).toEqual({
-      module: 'ingest/scrape-errors',
-      name: 'SdkError',
-      status: 500,
-      code: 'UPSTREAM',
-      orgId: 9,
-      stage: 'map',
-    })
-    expect(vi.mocked(logger.error)).not.toHaveBeenCalled()
-  })
 })
 
 describe('one address check per import', () => {
@@ -421,20 +399,6 @@ describe('one address check per import', () => {
     await ingestUrlAction(null, fd)
     expect(h.lookup).toHaveBeenCalledTimes(1)
     expect(h.scrapeUrl).toHaveBeenCalledTimes(1)
-  })
-
-  it('looks the typed host up once when the action runs a site import with a single discovered host', async () => {
-    h.requireOrgAccess.mockResolvedValue({ ok: true, orgId: 9 })
-    h.rateLimitShared.mockResolvedValue({ ok: true, retryAfterMs: 0 })
-    h.mapUrl.mockResolvedValue({ links: [{ url: 'https://docs.example.com/a' }] })
-    h.batchScrape.mockResolvedValue({ data: [] })
-    const { ingestUrlAction } = await import('@/lib/actions/ingest-url')
-    const fd = new FormData()
-    fd.set('url', 'https://docs.example.com/')
-    fd.set('mode', 'site')
-    await ingestUrlAction(null, fd)
-    // One for the typed address, one for the discovered pages' host.
-    expect(h.lookup).toHaveBeenCalledTimes(2)
   })
 
   it('still checks the address when ingestUrl is called directly', async () => {

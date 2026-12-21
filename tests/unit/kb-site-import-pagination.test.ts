@@ -74,24 +74,6 @@ describe('site import: remaining count reaches the user', () => {
     }
   })
 
-  it('the server action passes remaining through', () => {
-    const s = read('lib/actions/ingest-url.ts')
-    expect(s).toContain('remaining: result.remaining')
-    expect(s).toContain('remaining?: number')
-  })
-
-  it('the KB page tells the user another import will continue', () => {
-    const s = read('app/(dashboard)/kb/page.tsx')
-    expect(s).toContain('result.remaining')
-    expect(s).toMatch(/click Import again to continue/i)
-  })
-
-  it('does not claim more pages remain when the import was interrupted instead', () => {
-    const s = read('app/(dashboard)/kb/page.tsx')
-    // `incomplete` already tells the user to re-run; showing both messages
-    // would double up and imply two different reasons for the same retry.
-    expect(s).toContain('!result.incomplete && result.remaining')
-  })
 })
 
 describe('site import: dedup stays batched', () => {

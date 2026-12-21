@@ -883,11 +883,13 @@ export function SeedStep({ onDone }: { onDone: () => void }) {
             {urlResult.created != null && !urlResult.error && (
               <div className="flex items-center gap-2.5 rounded-lg border border-green-100 bg-green-50 px-4 py-3">
                 <CheckIcon className="h-4 w-4 text-green-600 shrink-0" />
-                <p className="text-xs font-medium text-green-700">
-                  {urlResult.pages != null
-                    ? `${urlResult.created} articles from ${urlResult.pages} pages added.`
-                    : `${urlResult.created} articles added.`}
-                </p>
+                <p className="text-xs font-medium text-green-700">{urlResult.created} articles added.</p>
+              </div>
+            )}
+            {urlResult.queued && !urlResult.error && (
+              <div className="flex items-center gap-2.5 rounded-lg border border-green-100 bg-green-50 px-4 py-3">
+                <CheckIcon className="h-4 w-4 text-green-600 shrink-0" />
+                <p className="text-xs font-medium text-green-700">Importing in the background. You can keep going.</p>
               </div>
             )}
             <PrimaryButton pending={urlPending} label="Import URL" pendingLabel="Importing…" />

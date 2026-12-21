@@ -686,17 +686,14 @@ function UrlIngestSection({ onImported }: { onImported: () => void }) {
         {result.error && (
           <p className="break-words text-xs text-red-500">{result.error}</p>
         )}
+        {result.queued && !result.error && (
+          <p className="break-words text-xs text-green-600">
+            Importing in the background. You can leave this page; the site appears under Websites as it is read.
+          </p>
+        )}
         {result.created != null && !result.error && (
-          <p className={`break-words text-xs ${
-            result.created === 0 && !result.duplicates ? 'text-red-600' : result.incomplete ? 'text-amber-600' : 'text-green-600'
-          }`}>
-            {result.pages != null
-              ? result.pages === 0 && !result.skipped
-                ? `No pages found at this URL — check that the site is publicly reachable (not behind a login/waitlist, and not blocked by robots.txt).`
-                : `Imported ${result.created} articles from ${result.pages}${result.pagesFound ? ` of ${result.pagesFound}` : ''} pages${result.skipped ? ` (${result.skipped} already in KB, skipped)` : ''}.${duplicatesNote(result.duplicates)}`
-              : `Imported ${result.created} articles${result.skipped ? ` (${result.skipped} already in KB, skipped)` : ''}.${duplicatesNote(result.duplicates)}`}
-            {result.incomplete && ' Import was interrupted partway through — click Import again to pick up the remaining pages.'}
-            {!result.incomplete && result.remaining ? ` ${result.remaining} more page${result.remaining !== 1 ? 's' : ''} found — click Import again to continue.` : ''}
+          <p className={`break-words text-xs ${result.created === 0 && !result.duplicates ? 'text-red-600' : 'text-green-600'}`}>
+            {`Imported ${result.created} articles${result.skipped ? ` (${result.skipped} already in KB, skipped)` : ''}.${duplicatesNote(result.duplicates)}`}
           </p>
         )}
       </form>

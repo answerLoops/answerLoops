@@ -125,13 +125,14 @@ describe('URL import result', () => {
     expect(line.className).toContain('text-green-600')
   })
 
-  it('appends the plural note to a site import', async () => {
-    h.ingestUrlAction.mockResolvedValue({ created: 5, pages: 6, duplicates: 4 })
+  it('tells the person a website import runs in the background', async () => {
+    h.ingestUrlAction.mockResolvedValue({ queued: true, jobId: 3, siteId: 2 })
     route(() => json({}))
     await renderPage()
     await importUrl()
-    const line = await screen.findByText(/Imported 5 articles from 6 pages/)
-    expect(line.textContent).toContain('4 sections were already in your knowledge base, so they were not added again.')
+    const line = await screen.findByText(/Importing in the background/)
+    expect(line.className).toContain('text-green-600')
+    expect(screen.queryByText(/Imported 0 articles/)).toBeNull()
   })
 
   it('does not style an import as a failure when nothing was created only because everything was a duplicate', async () => {
@@ -143,15 +144,6 @@ describe('URL import result', () => {
     expect(line.className).not.toContain('text-red-600')
     expect(line.className).toContain('text-green-600')
     expect(line.textContent).toContain('2 sections were already in your knowledge base')
-  })
-
-  it('shows an interrupted duplicate-only import as amber, not red', async () => {
-    h.ingestUrlAction.mockResolvedValue({ created: 0, duplicates: 2, incomplete: true })
-    route(() => json({}))
-    await renderPage()
-    await importUrl()
-    const line = await screen.findByText(/Imported 0 articles/)
-    expect(line.className).toContain('text-amber-600')
   })
 
   it('still styles an import that created nothing and skipped no duplicates as a failure', async () => {

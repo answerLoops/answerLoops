@@ -269,6 +269,17 @@ export async function requeueKbSyncJob(
   return rows.length > 0
 }
 
+/** The queued or running import for a site, if any. */
+export async function findActiveSiteJob(orgId: number, siteId: number): Promise<{ id: number; status: KbSyncJobStatus } | null> {
+  const [row] = await getDb().execute<{ id: number; status: KbSyncJobStatus }>(sql`
+    SELECT id, status FROM kb_sync_jobs
+    WHERE org_id = ${orgId} AND site_id = ${siteId} AND kind = 'url_site' AND status IN ('queued', 'running')
+    ORDER BY created_at DESC
+    LIMIT 1
+  `)
+  return row ?? null
+}
+
 export async function requestCancelKbSyncJob(
   orgId: number,
   siteId: number,

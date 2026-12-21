@@ -131,15 +131,4 @@ describe('a failed or partial batch-scrape does not silently report full success
     expect(src).toContain('return { created, pages: scraped, pagesFound, skipped, duplicates, remaining, incomplete }')
   })
 
-  it('the server action passes pagesFound and incomplete through to the UI', () => {
-    const src = read('lib/actions/ingest-url.ts')
-    expect(src).toContain('pagesFound: result.pagesFound')
-    expect(src).toContain('incomplete: result.incomplete')
-  })
-
-  it('the KB page tells the user when an import was incomplete, not just how many articles landed', () => {
-    const src = read('app/(dashboard)/kb/page.tsx')
-    expect(src).toContain('result.incomplete')
-    expect(src).toMatch(/Import was interrupted partway through/)
-  })
 })

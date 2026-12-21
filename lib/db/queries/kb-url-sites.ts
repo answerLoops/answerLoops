@@ -76,6 +76,16 @@ export async function createOrGetSite(orgId: number, rootUrl: ValidatedImportUrl
   }, { isolationLevel: 'read committed' })
 }
 
+/** Remove a site that was just added and has no pages, for example when its first import was refused. */
+export async function discardEmptySite(orgId: number, siteId: number): Promise<void> {
+  await getDb().execute(sql`
+    DELETE FROM kb_url_sites s
+    WHERE s.id = ${siteId} AND s.org_id = ${orgId}
+      AND NOT EXISTS (SELECT 1 FROM kb_url_pages p WHERE p.site_id = s.id AND p.org_id = s.org_id)
+      AND NOT EXISTS (SELECT 1 FROM kb_sync_jobs j WHERE j.site_id = s.id AND j.org_id = s.org_id AND j.status IN ('queued', 'running'))
+  `)
+}
+
 type WebsiteSourceSummary = {
   id: number
   rootUrl: string
