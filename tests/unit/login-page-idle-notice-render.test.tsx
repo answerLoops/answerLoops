@@ -25,7 +25,7 @@ import { RETURNING_VISITOR_COOKIE, RETURNING_VISITOR_MAX_AGE, signReturningVisit
 
 const SECRET = '<test-signing-secret-of-sufficient-length>'
 const WELCOME_BACK = /welcome back/i
-const TRIAL_PITCH = /power up your community/i
+const TRIAL_PITCH = /give your community the answers they need/i
 
 const IDLE_NOTICE = /you were signed out after a period of inactivity/i
 

@@ -84,7 +84,8 @@ describe('the header CTA matches what the visitor can actually do', () => {
     // missing, or the trial button pointing somewhere that cannot start one.
     render(<Nav state="anonymous" />)
 
-    const trial = screen.getByRole('link', { name: /start trial/i })
+    const trial = screen.getByRole('link', { name: /^start trial$/i })
+    expect(trial).toHaveTextContent(/^Start trial$/)
     expect(
       trial.getAttribute('href'),
       'trial buttons use the shared campaign entry point',

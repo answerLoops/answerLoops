@@ -1,11 +1,11 @@
 import { publicPageMetadata } from '@/lib/marketing/metadata'
+import { COMPARISON_BUYER_CONTENT } from '@/lib/marketing/comparison-buyer-content'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
-import { TRIAL_DAYS } from '@/lib/billing/plans'
 import { formatPrice } from '@/lib/marketing/pricing'
-import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
+import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What respond.io lists on respond.io/pricing, read December 3, 2026. Monthly
 // prices are for monthly billing; respond.io lists lower prices billed yearly.
@@ -13,17 +13,11 @@ const RESPOND_STARTER_CENTS = 9900
 const RESPOND_GROWTH_CENTS = 19900
 const RESPOND_ADVANCED_CENTS = 34900
 const RESPOND_AI_CREDIT_OVERAGE_CENTS_PER_1000 = 1500
-const RESPOND_TRIAL_DAYS = 7
-
-// What Zendesk lists on zendesk.com/pricing, read December 3, 2026. Same
-// figure as /vs/zendesk-ai; keep the two in step.
-const ZENDESK_SUITE_TEAM_CENTS = 5500
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'respond.io Alternatives: answerLoops vs respond.io',
-  description:
-    'respond.io alternative: compare messaging priced per active contact with AI answers for community channels from your docs, plus respond.io vs Zendesk.',
+  title: COMPARISON_BUYER_CONTENT['respond-io'].title,
+  description: COMPARISON_BUYER_CONTENT['respond-io'].description,
   path: '/vs/respond-io',
 })
 export default function Page() {
@@ -38,7 +32,7 @@ export default function Page() {
       source="https://respond.io/pricing"
       reviewedOn="December 3, 2026"
       competitorSummary="respond.io is a business messaging inbox for B2C sales and support teams, with AI agents across WhatsApp, social, email, and calls."
-      intro="respond.io and answerLoops both answer customers with AI and hand the rest to people. Compare where your customers write to you, how each product is priced, and whether you want to operate the application yourself."
+      intro={COMPARISON_BUYER_CONTENT['respond-io'].directAnswer}
       rows={[
         {
           feature: 'Channels',
@@ -57,7 +51,7 @@ export default function Page() {
         },
         {
           feature: 'Answer workflow',
-          us: 'An answer agent drafts from workspace knowledge, a review agent checks it, and automatic replies go out when enabled and above the configured threshold.',
+          us: 'A drafting agent prepares a reply from your guides, a separate review agent checks it, and your team approves by default. Automatic community replies are off by default.',
           them: 'AI Agents reply, qualify leads, and hand conversations to people, learning from your website, PDFs, Google Docs, and CSV tables.',
         },
         {
@@ -76,25 +70,6 @@ export default function Page() {
         them: 'You sell and support consumers over WhatsApp, Instagram, Messenger, and TikTok and want one inbox with AI agents for sales and support.',
       }}
       featuredAlternatives={['zendesk-ai', 'chatbase', 'intercom', 'helpcrunch']}
-      faq={[
-        {
-          question: 'How does respond.io compare with Zendesk?',
-          answer: `respond.io is a messaging inbox priced by monthly active contacts, aimed at B2C teams that sell and support customers over WhatsApp and social channels. Zendesk is a broader support suite priced per agent, with Suite Team listed at ${formatPrice(ZENDESK_SUITE_TEAM_CENTS)} per agent a month billed annually, and charges for AI resolutions beyond each plan’s allowance.`,
-        },
-        {
-          question: 'What is a respond.io alternative for community support?',
-          answer:
-            'If your customers ask in Discord, Slack, Discourse, Circle, GitHub, or Telegram, answerLoops answers them from your documentation and sends anything it can’t answer to a shared ticket queue. respond.io centers on consumer messaging apps such as WhatsApp, Instagram, and TikTok.',
-        },
-        {
-          question: 'Does answerLoops charge per contact like respond.io?',
-          answer: `No. answerLoops does not charge per contact. ${OUR_PER_SEAT_ANSWER}`,
-        },
-        {
-          question: 'Can I try respond.io or answerLoops for free?',
-          answer: `respond.io lists a ${RESPOND_TRIAL_DAYS}-day free trial of its Growth plan. answerLoops has a ${TRIAL_DAYS}-day free trial on its hosted plans, and the AGPL-3.0 application is free to run on your own infrastructure.`,
-        },
-      ]}
     />
   )
 }

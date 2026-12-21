@@ -115,14 +115,21 @@ describe('home page copy', () => {
 })
 
 describe('home page structured data facts', () => {
-  it('leads the hero with the trial button beside the 3 AM film, then lists every channel', () => {
+  it('puts the time-savings calculator in the hero, followed by the channel band', () => {
     const { container } = render(<LandingPage />)
     const hero = container.querySelector('.marketing-home-hero')!
     const buttons = [...hero.querySelectorAll('.marketing-actions a')]
-    expect(buttons.map((a) => a.textContent?.trim())).toEqual(['Start your free trial'])
-    const film = hero.querySelector('.home-hero-video video')
-    expect(film?.getAttribute('src')).toBe('https://media.answerloops.com/video/three-am.mp4')
-    expect((film as HTMLVideoElement).loop).toBe(true)
+    expect(buttons.map((a) => a.textContent?.trim())).toEqual([
+      'Calculate your time savings',
+      'Start your free trial',
+    ])
+    expect(buttons[0].getAttribute('href')).toBe('#time-savings')
+    // The calculator is the hero's product experience, so the button's target
+    // sits inside the hero itself.
+    expect(hero.querySelector('#time-savings')).not.toBeNull()
+    expect(hero.querySelector('video')).toBeNull()
+    // The 3 AM film is not on the home page; the docs and blog still use it.
+    expect(container.querySelector('video')).toBeNull()
     // The loop diagram moved to the docs; under the hero is the channel band.
     expect(container.querySelector('.loop-overview')).toBeNull()
     const band = container.querySelector('.home-channels')!
@@ -137,7 +144,7 @@ describe('home page structured data facts', () => {
     const page = nodeOfType(graphNodes(container), 'WebPage')
     expect(page.name).toBe(PRODUCT_HEADLINE)
     expect(container.querySelector('h1')?.textContent).toBe(PRODUCT_HEADLINE)
-    expect(container.querySelector('h1 .home-heading-accent')?.textContent).toBe('More Valuable')
+    expect(container.querySelector('h1 em')?.textContent).toBe('Get your time back.')
   })
 
   it('names the product in the first line under the headline', () => {

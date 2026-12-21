@@ -1,0 +1,42 @@
+.comparison-fit { display: grid; gap: .85rem; min-width: 0; }
+.comparison-fit article { padding: 1.25rem 1.5rem; background: white; border: 1px solid var(--marketing-border, #d5e0e4); border-radius: 14px; }
+.comparison-fit article.comparison-fit-primary { border-color: #a6d4d8; box-shadow: 0 8px 24px #0b30440a; border-left: 4px solid #157e88; }
+.marketing-site .comparison-fit h2 { font-size: 1.2rem; margin: 0 0 .45rem; }
+.comparison-fit p { margin: 0; line-height: 1.5; color: #43586a; }
+.comparison-hero-actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.3rem; }
+.comparison-details { scroll-margin-top: 6rem; }
+.comparison-details h2 { margin-bottom: .75rem; }
+.comparison-details .marketing-table th[scope='row'] { min-width: 9rem; }
+.comparison-outcomes-heading { max-width: 46rem; margin-bottom: 1.6rem; }
+.comparison-outcome-grid, .comparison-faq-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.comparison-faq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.comparison-outcome-grid article { background: white; border: 1px solid #d4e2e4; border-radius: 14px; padding: 1.5rem; display: flex; flex-direction: column; align-items: flex-start; gap: .75rem; }
+.comparison-outcome-grid article > svg { color: #157e88; }
+.marketing-site .comparison-outcome-grid h3 { font-size: 1.25rem; margin: 0; }
+.comparison-outcome-grid p { margin: 0; }
+.comparison-outcome-grid a { display: inline-flex; gap: .35rem; align-items: center; margin-top: auto; }
+.comparison-related-links { display: flex; flex-wrap: wrap; gap: .65rem 1.25rem; list-style: none; padding: 0; margin-top: 1.5rem; }
+@media (max-width: 760px) { .comparison-outcome-grid, .comparison-faq-grid { grid-template-columns: minmax(0, 1fr); } .comparison-hero-actions { flex-direction: column; align-items: stretch; } .comparison-fit article { padding: 1rem; } }
+
+/* Keep the comparison header aligned with the home page palette and the table close to the decision. */
+.marketing-site .marketing-hero:has(.comparison-fit) { background: linear-gradient(115deg, #f3f8f9 0%, #e6f2f3 100%); }
+.marketing-site .comparison-details { padding-block: clamp(2.5rem, 4.5vw, 4.5rem); }
+.marketing-site .comparison-details .marketing-table { table-layout: fixed; }
+.marketing-site .comparison-details .marketing-table thead th:first-child { width: 20%; }
+.marketing-site .comparison-details .marketing-table thead th:nth-child(2), .marketing-site .comparison-details .marketing-table thead th:nth-child(3) { width: 40%; }
+.marketing-site .comparison-details .marketing-table tbody td:nth-child(2) { background: #f4fafb; }
+
+/* Evidence and buyer decisions come before the detailed feature table. */
+.marketing-site .comparison-reasons, .marketing-site .comparison-trust, .marketing-site .comparison-proof { padding-block: clamp(2.5rem, 4vw, 4.5rem); }
+.comparison-fit article a { display: inline-flex; align-items: center; gap: .35rem; margin-top: .7rem; }
+.comparison-proof-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); align-items: center; gap: clamp(1.5rem, 4vw, 3rem); }
+.comparison-proof-actions { display: flex; flex-direction: column; align-items: flex-start; gap: .9rem; margin-top: 1.3rem; }
+.comparison-proof-figure { min-width: 0; margin: 0; overflow: hidden; background: white; border: 1px solid #d5e0e4; border-radius: 14px; box-shadow: 0 12px 36px #0b304411; }
+.comparison-proof-figure img { width: 100%; height: auto; display: block; }
+.comparison-proof-figure figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; padding: .8rem 1rem; border-top: 1px solid #d5e0e4; font-size: .95rem; }
+.comparison-proof-figure figcaption a, .comparison-proof-actions a, .comparison-faq-grid article a { display: inline-flex; align-items: center; gap: .35rem; }
+.comparison-proof-actions a svg, .comparison-outcome-grid a svg, .comparison-faq-grid a svg { flex-shrink: 0; }
+.comparison-trust h2 { margin-bottom: 1.5rem; }
+.comparison-trust .comparison-outcome-grid a { margin-top: 0; }
+.comparison-faq-grid article a { margin-top: .5rem; }
+@media (max-width: 760px) { .comparison-proof-grid { grid-template-columns: minmax(0,1fr); } .comparison-proof-actions { align-items: stretch; } }

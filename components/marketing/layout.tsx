@@ -73,8 +73,8 @@ export function PageHero({
 }
 
 export function TrialCta({
-  title = 'Start with the questions people already ask',
-  description = 'Connect a community channel or add website chat. See how both can use the guides you already maintain.',
+  title = 'Give your team more time for your community',
+  description = 'Start with the guides you already have. Prepare answers faster, stay in control, and spend more time helping your members.',
   showTrialNote = true,
 }: {
   title?: string
@@ -101,7 +101,7 @@ export function TrialCta({
             </p>
           )}
           <Link className="marketing-text-link" href={PRICING_HREF}>
-            View plans and model costs
+            Compare plans
           </Link>
         </div>
       </div>

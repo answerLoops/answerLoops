@@ -1,9 +1,10 @@
 import { publicPageMetadata } from '@/lib/marketing/metadata'
+import { COMPARISON_BUYER_CONTENT } from '@/lib/marketing/comparison-buyer-content'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
-import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
+import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What Pylon lists on usepylon.com/pricing, read December 3, 2026.
 const PYLON_PROFESSIONAL_SEAT_DOLLARS = 89
@@ -11,9 +12,8 @@ const PYLON_ADVANCED_SEAT_DOLLARS = 139
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Pylon Alternatives and Competitors: answerLoops vs Pylon',
-  description:
-    'Looking for a Pylon alternative? Compare answerLoops and Pylon on channels, pricing, AI review, and self-hosting (AGPL-3.0), plus how Pylon compares with Plain.',
+  title: COMPARISON_BUYER_CONTENT['pylon'].title,
+  description: COMPARISON_BUYER_CONTENT['pylon'].description,
   path: '/vs/pylon',
 })
 export default function Page() {
@@ -28,7 +28,7 @@ export default function Page() {
       source="https://www.usepylon.com/pricing"
       reviewedOn="December 3, 2026"
       competitorSummary="Pylon combines B2B support with customer context, AI agents, and account and product intelligence."
-      intro="Pylon supports Discord, Telegram, and MCP as well as Slack and Teams. Compare the customer context and operational controls your team needs with answerLoops’ documentation-based workflow and self-hosting option."
+      intro={COMPARISON_BUYER_CONTENT['pylon'].directAnswer}
       rows={[
         {
           feature: 'Channels',
@@ -47,7 +47,7 @@ export default function Page() {
         },
         {
           feature: 'Answer workflow',
-          us: 'An answer agent drafts from workspace knowledge, a review agent checks it, and automatic replies go out when enabled and above the configured threshold.',
+          us: 'A drafting agent prepares a reply from your guides, a separate review agent checks it, and your team approves by default. Automatic community replies are off by default.',
           them: 'Support agents resolve requests across channels, with people handling questions that need judgment.',
         },
         {
@@ -62,31 +62,10 @@ export default function Page() {
         },
       ]}
       bestFor={{
-        us: 'You want documentation-based answers across community channels, control over automatic replies, and the option to operate the AGPL-3.0 application yourself.',
+        us: 'Your team supports members across community channels and wants to spend less time researching repeat questions, without giving up control of replies.',
         them: 'You want B2B support tied to CRM, product usage, account context, and several kinds of AI agents.',
       }}
       featuredAlternatives={['plain', 'zendesk-ai', 'intercom', 'kapa-ai']}
-      faq={[
-        {
-          question: 'What is the best Pylon alternative for community support?',
-          answer:
-            'If your customers ask questions in Discord, Discourse, Circle, Slack, GitHub, or Telegram, answerLoops answers them from your documentation and sends anything it can’t answer to a shared ticket queue. Pylon is built around B2B account management, so it fits teams whose support lives in shared Slack channels with paying accounts.',
-        },
-        {
-          question: 'How does Pylon compare with Plain?',
-          answer:
-            'Both are B2B support workspaces with AI agents. Pylon adds account and product intelligence, phone, and WhatsApp, and is sold per seat on an annual contract. Plain offers a customer portal and publishes per-user monthly prices with an included AI credit allowance. Neither lists a self-hosted option.',
-        },
-        {
-          question: 'Is answerLoops priced per seat like Pylon?',
-          answer: `No. ${OUR_PER_SEAT_ANSWER}`,
-        },
-        {
-          question: 'Can I self-host a Pylon alternative?',
-          answer:
-            'Yes. answerLoops is open source under AGPL-3.0, so you can run the full application on your own infrastructure with your own AI provider, or use a managed plan instead.',
-        },
-      ]}
     />
   )
 }

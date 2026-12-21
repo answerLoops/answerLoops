@@ -1,11 +1,12 @@
 import { publicPageMetadata } from '@/lib/marketing/metadata'
+import { COMPARISON_BUYER_CONTENT } from '@/lib/marketing/comparison-buyer-content'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
 import { PLANS } from '@/lib/billing/plans'
 import { formatPrice } from '@/lib/marketing/pricing'
-import { OUR_PER_SEAT_ANSWER, OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
+import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // What Fin lists on fin.ai/pricing, read November 17, 2026. Kept as numbers so
 // the example below is arithmetic rather than a retyped total.
@@ -18,9 +19,8 @@ const standard = PLANS.standard
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Intercom Fin Alternatives: answerLoops vs Intercom Fin',
-  description:
-    'Intercom Fin vs answerLoops: compare cost per answered question, channels, the helpdesk you already use, and whether you want to run it yourself (AGPL-3.0).',
+  title: COMPARISON_BUYER_CONTENT['intercom'].title,
+  description: COMPARISON_BUYER_CONTENT['intercom'].description,
   path: '/vs/intercom',
 })
 export default function Page() {
@@ -35,7 +35,7 @@ export default function Page() {
       source="https://fin.ai/"
       reviewedOn="November 17, 2026"
       competitorSummary="Intercom combines a helpdesk with Fin, its AI customer agent. Fin also connects to other helpdesks."
-      intro="Intercom Fin and answerLoops both offer AI answers and human follow-up. Compare the channels you need, the helpdesk you already use, and whether you want to operate the application yourself."
+      intro={COMPARISON_BUYER_CONTENT['intercom'].directAnswer}
       rows={[
         {
           feature: 'Channels',
@@ -54,7 +54,7 @@ export default function Page() {
         },
         {
           feature: 'Answer workflow',
-          us: 'An answer agent drafts from workspace knowledge, a review agent checks it, and automatic replies go out when enabled and above the configured threshold.',
+          us: 'A drafting agent prepares a reply from your guides, a separate review agent checks it, and your team approves by default. Automatic community replies are off by default.',
           them: 'Fin answers customer questions and hands conversations to a human team with context.',
         },
         {
@@ -73,26 +73,6 @@ export default function Page() {
         them: 'You need a helpdesk and AI customer agent together, want to add Fin to an existing helpdesk, or prefer to pay only when Fin resolves a conversation.',
       }}
       featuredAlternatives={['zendesk-ai', 'pylon', 'plain', 'chatbase']}
-      faq={[
-        {
-          question: 'What is the best Intercom Fin alternative for community support?',
-          answer:
-            'If your customers ask questions in Discord, Discourse, Circle, Slack, GitHub, or Telegram, answerLoops answers them there from your documentation, has a second AI check each draft, and sends anything it can’t answer to a shared ticket queue. Fin is built around Intercom’s helpdesk and its chat, email, voice, and social channels.',
-        },
-        {
-          question: 'How does Fin’s per-outcome pricing compare with answerLoops?',
-          answer: `Fin lists ${formatPrice(FIN_CENTS_PER_OUTCOME)} per outcome, so ${EXAMPLE_ANSWERED_QUESTIONS} resolutions a month come to ${formatPrice(EXAMPLE_ANSWERED_QUESTIONS * FIN_CENTS_PER_OUTCOME)} before any helpdesk seats. answerLoops Standard is ${formatPrice(standard.priceMonthly)} a month for an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies. AI replies are not the same as confirmed resolutions, so compare them with your own volumes.`,
-        },
-        {
-          question: 'Is answerLoops priced per seat?',
-          answer: `No. ${OUR_PER_SEAT_ANSWER}`,
-        },
-        {
-          question: 'Can I self-host an Intercom Fin alternative?',
-          answer:
-            'Yes. answerLoops is open source under AGPL-3.0, so you can run the full application on your own infrastructure with your own AI provider, or use a managed plan instead.',
-        },
-      ]}
     />
   )
 }

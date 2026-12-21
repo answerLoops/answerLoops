@@ -2,81 +2,105 @@
 import { createElement } from 'react'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { FeatureShowcase } from '@/components/marketing/feature-showcase'
 import { getShot } from '@/components/docs/shots'
 
-// next/image needs Next's loader config; render a plain <img> with the props
-// the component passes so src/alt can be asserted directly.
+// Assert the actual registry assets rather than a mocked screenshot list.
 vi.mock('next/image', () => ({
   default: ({ src, alt }: { src: string; alt: string }) => createElement('img', { src, alt }),
 }))
 
-// The real registry is used on purpose: a renamed or deleted shot id must fail here.
-const ROWS = [
-  { shot: 'ticket-detail', heading: 'See which questions still need an answer' },
-  { shot: 'dashboard', heading: 'See what’s urgent before it’s late' },
-  { shot: 'knowledge-gaps', heading: 'Find the gaps in your docs' },
-  { shot: 'analytics', heading: 'See where your support is improving' },
+afterEach(cleanup)
+
+const VIEWS = [
+  { shot: 'ticket-detail', tab: 'Review drafts', heading: 'Start with a draft, not a blank page', href: '/docs/product/tickets' },
+  { shot: 'tickets-list', tab: 'Track every question', heading: 'Every question becomes a ticket', href: '/docs/product/tickets' },
+  { shot: 'dashboard', tab: 'Prioritize questions', heading: 'Know which questions need your attention', href: '/docs/product/dashboard' },
+  { shot: 'knowledge-gaps', tab: 'Improve your guides', heading: 'Find the gaps in your existing knowledge', href: '/docs/product/knowledge-gaps' },
+  { shot: 'analytics', tab: 'Track progress', heading: 'See how your support is improving', href: '/docs/product/analytics' },
 ] as const
 
-function renderRows() {
-  const { container } = render(<FeatureShowcase />)
-  const rows = Array.from(container.querySelectorAll<HTMLElement>('article'))
-  return { container, rows }
+function tab(name: string) {
+  return screen.getByRole('tab', { name })
 }
 
-describe('FeatureShowcase', () => {
-  it('renders one row per feature, in order, each with its heading', () => {
-    const { rows } = renderRows()
-    expect(rows).toHaveLength(ROWS.length)
-    rows.forEach((row, i) => {
-      expect(within(row).getByRole('heading', { level: 3 })).toHaveTextContent(ROWS[i].heading)
-    })
+function selectView(view: (typeof VIEWS)[number]) {
+  fireEvent.click(tab(view.tab))
+  return screen.getByRole('tabpanel', { name: view.tab })
+}
+
+describe('FeatureShowcase product tour', () => {
+  it('starts with a complete example answer and only one visible screenshot', () => {
+    render(<FeatureShowcase />)
+    expect(screen.getAllByRole('tab').map((element) => element.textContent)).toEqual(VIEWS.map(({ tab }) => tab))
+    expect(tab(VIEWS[0].tab)).toHaveAttribute('aria-selected', 'true')
+    const panel = screen.getByRole('tabpanel')
+    expect(within(panel).getByRole('heading', { level: 3 })).toHaveTextContent(VIEWS[0].heading)
+    expect(screen.getAllByRole('img')).toHaveLength(1)
+    expect(screen.getByRole('img')).toHaveAttribute('src', getShot(VIEWS[0].shot).src)
+    expect(within(panel).getByText('auto-reply enabled for this example', { exact: false })).toBeVisible()
+    expect(within(panel).getByText('By default, your team approves', { exact: false })).toBeVisible()
   })
 
-  it('states plan availability in the Knowledge gaps description', () => {
-    const { rows } = renderRows()
-    const availability = 'Available on Pro and Enterprise.'
-    expect(within(rows[2]).getByText(availability, { exact: false })).toBeVisible()
-    expect(screen.getAllByText(availability, { exact: false })).toHaveLength(1)
-  })
-
-  it('flips every second row so the image alternates sides', () => {
-    const { rows } = renderRows()
-    expect(rows[0]).not.toHaveAttribute('data-flip')
-    expect(rows[1]).toHaveAttribute('data-flip')
-    expect(rows[2]).not.toHaveAttribute('data-flip')
-    expect(rows[3]).toHaveAttribute('data-flip')
-  })
-
-  it('resolves every row image from the shot registry', () => {
-    for (const { shot } of ROWS) {
-      expect(() => getShot(shot)).not.toThrow()
+  it('switches explanations and real screenshots together without leaving the previous panel visible', () => {
+    render(<FeatureShowcase />)
+    for (const view of VIEWS) {
+      const panel = selectView(view)
+      const expected = getShot(view.shot)
+      expect(tab(view.tab)).toHaveAttribute('aria-selected', 'true')
+      expect(tab(view.tab)).toHaveAttribute('aria-controls', panel.id)
+      expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
+      expect(screen.getAllByRole('img')).toHaveLength(1)
+      expect(within(panel).getByRole('heading')).toHaveTextContent(view.heading)
+      expect(within(panel).getByRole('img')).toHaveAttribute('alt', expected.alt)
+      expect(within(panel).getByRole('img')).toHaveAttribute('src', expected.src)
     }
-    const { rows } = renderRows()
-    rows.forEach((row, i) => {
-      const expected = getShot(ROWS[i].shot)
-      const img = within(row).getByRole('img')
-      expect(img).toHaveAttribute('alt', expected.alt)
-      expect(img).toHaveAttribute('src', expected.src)
-      expect(expected.alt.trim()).not.toBe('')
-    })
   })
 
-  it('links each row to a docs page that exists on disk', () => {
-    const { rows } = renderRows()
+  it('describes the ticket lifecycle and keeps the screenshot matched to the inbox', () => {
+    render(<FeatureShowcase />)
+    const panel = selectView(VIEWS[1])
+    expect(within(panel).getByText('first contact to resolution', { exact: false })).toBeVisible()
+    expect(within(panel).getByText('which platform each question came from', { exact: false })).toBeVisible()
+    expect(within(panel).getByRole('img')).toHaveAttribute('src', getShot('tickets-list').src)
+  })
+
+  it('retains plan qualifications and distinguishes estimated savings', () => {
+    render(<FeatureShowcase />)
+    expect(within(selectView(VIEWS[3])).getByText('Available on Pro and Enterprise.', { exact: false })).toBeVisible()
+    expect(within(selectView(VIEWS[4])).getByText('estimated time savings', { exact: false })).toBeVisible()
+  })
+
+  it('supports keyboard navigation, wraps between views, and keeps focus on the selected tab', () => {
+    render(<FeatureShowcase />)
+    tab(VIEWS[0].tab).focus()
+    fireEvent.keyDown(tab(VIEWS[0].tab), { key: 'ArrowLeft' })
+    expect(tab(VIEWS[4].tab)).toHaveFocus()
+    expect(tab(VIEWS[4].tab)).toHaveAttribute('aria-selected', 'true')
+    expect(tab(VIEWS[0].tab)).toHaveAttribute('tabindex', '-1')
+    fireEvent.keyDown(tab(VIEWS[4].tab), { key: 'ArrowRight' })
+    expect(tab(VIEWS[0].tab)).toHaveFocus()
+    fireEvent.keyDown(tab(VIEWS[0].tab), { key: 'End' })
+    expect(tab(VIEWS[4].tab)).toHaveFocus()
+    fireEvent.keyDown(tab(VIEWS[4].tab), { key: 'Home' })
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName(VIEWS[0].tab)
+    expect(tab(VIEWS[0].tab)).toHaveFocus()
+  })
+
+  it('links each view to its full-size original screenshot and corresponding documentation', () => {
+    render(<FeatureShowcase />)
     const docsRoot = path.resolve(__dirname, '../../content/docs')
-    rows.forEach((row) => {
-      const link = within(row).getByRole('link')
-      const href = link.getAttribute('href')!
-      expect(href).toMatch(/^\/docs\/[a-z0-9/-]+$/)
-      const slug = href.replace(/^\/docs\//, '')
-      const page = path.join(docsRoot, `${slug}.mdx`)
-      const index = path.join(docsRoot, slug, 'index.mdx')
-      expect(existsSync(page) || existsSync(index), `${href} has no docs page`).toBe(true)
-      expect(link.textContent?.trim()).not.toBe('')
-    })
+    for (const view of VIEWS) {
+      const panel = selectView(view)
+      const imageLink = within(panel).getByRole('link', { name: /View full-size screenshot/ })
+      expect(imageLink).toHaveAttribute('href', getShot(view.shot).src)
+      expect(imageLink).toHaveAttribute('target', '_blank')
+      const docsLink = within(panel).getAllByRole('link').find((link) => link.getAttribute('href') === view.href)
+      expect(docsLink).toBeTruthy()
+      const slug = view.href.replace(/^\/docs\//, '')
+      expect(existsSync(path.join(docsRoot, `${slug}.mdx`)) || existsSync(path.join(docsRoot, slug, 'index.mdx'))).toBe(true)
+    }
   })
 })
