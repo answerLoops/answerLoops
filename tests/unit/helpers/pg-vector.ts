@@ -17,3 +17,18 @@ export async function ensureVectorExtension(sql: postgres.Sql): Promise<void> {
     if (!row) throw err
   }
 }
+
+/**
+ * Creates the pg_trgm extension for a Postgres-backed test file, tolerating a
+ * concurrent create the same way ensureVectorExtension does.
+ */
+export async function ensureTrigramExtension(sql: postgres.Sql): Promise<void> {
+  try {
+    await sql`CREATE EXTENSION IF NOT EXISTS pg_trgm`
+  } catch (err) {
+    const code = (err as { code?: string }).code
+    if (code !== '23505' && code !== '42710') throw err
+    const [row] = await sql`SELECT 1 AS ok FROM pg_extension WHERE extname = 'pg_trgm'`
+    if (!row) throw err
+  }
+}

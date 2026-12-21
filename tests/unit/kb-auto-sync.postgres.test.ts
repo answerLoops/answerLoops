@@ -9,8 +9,19 @@ import { enqueueDueAutoSyncs, listDueAutoSyncs, setNotionSyncInterval, setRepoSy
 // checked against real PostgreSQL. The tables are cut down to the columns the
 // queries touch; the migration under test (0108) is applied to them as written.
 
-const state = vi.hoisted(() => ({ getDb: vi.fn() }))
+const state = vi.hoisted(() => ({ getDb: vi.fn(), enqueueFails: false }))
 vi.mock('@/lib/db/drizzle', () => state)
+// The real queue, which a test can make fail.
+vi.mock('@/lib/db/queries/kb-sync-jobs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/db/queries/kb-sync-jobs')>()
+  return {
+    ...actual,
+    enqueueKbSyncJob: async (...args: Parameters<typeof actual.enqueueKbSyncJob>) => {
+      if (state.enqueueFails) throw new Error('connection reset')
+      return actual.enqueueKbSyncJob(...args)
+    },
+  }
+})
 
 const url = process.env.TEST_ACTIVITY_DATABASE_URL
 const schema = `autosync_${randomUUID().replaceAll('-', '')}`
@@ -39,13 +50,16 @@ describe.skipIf(!url)('automatic knowledge base sync on PostgreSQL', () => {
     await client`CREATE TABLE notion_connections (
       id serial primary key, org_id int not null unique, kb_source_id int, kb_last_synced text
     )`
+    await client`CREATE TABLE kb_url_sites (
+      id serial primary key, org_id int not null, host text not null, status text not null
+    )`
     await client`CREATE TABLE kb_sync_jobs (
-      id serial primary key, org_id int not null, kind text not null, repo_id int,
+      id serial primary key, org_id int not null, kind text not null, repo_id int, site_id int, site_host text,
       status text not null default 'queued', created_at text not null default now()::text,
-      finished_at text, not_before timestamptz, reprocess_only boolean not null default false,
+      finished_at text, queued_at timestamptz not null default now(), not_before timestamptz, reprocess_only boolean not null default false,
       rerun_requested boolean not null default false
     )`
-    await client`CREATE UNIQUE INDEX kb_sync_jobs_one_active ON kb_sync_jobs (org_id, kind, COALESCE(repo_id, 0))
+    await client`CREATE UNIQUE INDEX kb_sync_jobs_one_active ON kb_sync_jobs (org_id, kind, COALESCE(repo_id, 0), COALESCE(site_id, 0))
       WHERE status IN ('queued', 'running')`
   })
 
@@ -157,6 +171,43 @@ describe.skipIf(!url)('automatic knowledge base sync on PostgreSQL', () => {
       await client`INSERT INTO notion_connections (org_id, kb_source_id, kb_last_synced, sync_interval_days) VALUES (3, 7, ${ago(9 * DAY)}, 5)`
       await client`INSERT INTO notion_connections (org_id, kb_source_id, kb_last_synced, sync_interval_days) VALUES (4, 7, ${ago(90 * DAY)}, NULL)`
       expect(await listDueAutoSyncs()).toEqual([{ kind: 'notion', orgId: 3, repoId: null }])
+    })
+
+    it('waits out the interval after a notion sync that kept the live articles and left kb_last_synced alone', async () => {
+      // Such a sync succeeds without moving kb_last_synced; it must not be
+      // queued again on the next hourly sweep.
+      await client`INSERT INTO notion_connections (org_id, kb_source_id, kb_last_synced, sync_interval_days) VALUES (1, 7, ${ago(20 * DAY)}, 5)`
+      await client`INSERT INTO kb_sync_jobs (org_id, kind, status, created_at) VALUES (1, 'notion', 'succeeded', ${ago(60 * 60 * 1000)})`
+      expect(await listDueAutoSyncs()).toEqual([])
+      expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async () => 'same' })).toEqual({ queued: 0 })
+
+      // Once the interval has passed since that run, it is due again.
+      await client`UPDATE kb_sync_jobs SET created_at = ${ago(6 * DAY)} WHERE org_id = 1`
+      expect(await listDueAutoSyncs()).toEqual([{ kind: 'notion', orgId: 1, repoId: null }])
+    })
+
+    it('a new commit whose sync could not be queued is still new to the next sweep', async () => {
+      const checkedAt = ago(1 * DAY)
+      const id = await repo({ days: 5, synced: ago(1 * DAY), commit: 'v1', checkedCommit: 'v1', checkedAt })
+      state.enqueueFails = true
+      try {
+        expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async () => 'v2' })).toEqual({ queued: 0 })
+      } finally {
+        state.enqueueFails = false
+      }
+      const [row] = await client<{ last_checked_commit: string | null; last_checked_at: string | null }[]>`
+        SELECT last_checked_commit, last_checked_at FROM github_repos WHERE id = ${id}`
+      // Neither the check time nor the commit moved, so the commit is not taken as handled.
+      expect(row.last_checked_at).toBe(checkedAt)
+      expect(row.last_checked_commit).toBe('v1')
+      expect(await enqueueDueAutoSyncs({ resolveHeadCommit: async () => 'v2' })).toEqual({ queued: 1 })
+      expect((await client`SELECT last_checked_commit FROM github_repos WHERE id = ${id}`)[0].last_checked_commit).toBe('v2')
+    })
+
+    it('keeps the checked commit when the head cannot be read', async () => {
+      const id = await repo({ days: 5, synced: ago(1 * DAY), commit: 'v1', checkedCommit: 'v1' })
+      await enqueueDueAutoSyncs({ resolveHeadCommit: async () => { throw new Error('boom') } })
+      expect((await client`SELECT last_checked_commit FROM github_repos WHERE id = ${id}`)[0].last_checked_commit).toBe('v1')
     })
 
     it('queues a GitHub sync when the branch head moves, on interval fallback, or skips an already-checked head', async () => {

@@ -52,7 +52,8 @@ function routeWithUpload(upload: unknown) {
   h.fetchMock.mockImplementation((url: string) => {
     if (url === '/api/kb/upload') return json(upload)
     if (url === '/api/kb/review?limit=0') return json({ counts: { pending: 0 } })
-    if (url === '/api/kb' || url === '/api/kb/sources') return json([])
+    if (url.startsWith('/api/kb?')) return json({ articles: [], nextCursor: null, counts: { all: 0, needs_review: 0, superseded: 0 } })
+    if (url.startsWith('/api/kb/sources')) return json({ sources: [], nextCursor: null, totals: { sources: 0, chunks: 0 } })
     return json({})
   })
 }
@@ -115,7 +116,7 @@ describe('KB page file upload', () => {
     const { container } = render(<KBPage />)
     await waitFor(() => expect(h.fetchMock).toHaveBeenCalledWith('/api/kb/review?limit=0'))
     await act(async () => {})
-    const listLoadsBefore = h.fetchMock.mock.calls.filter(([u]) => u === '/api/kb').length
+    const listLoadsBefore = h.fetchMock.mock.calls.filter(([u]) => String(u).startsWith('/api/kb?')).length
 
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Upload file' }))
@@ -123,7 +124,7 @@ describe('KB page file upload', () => {
 
     expect(await screen.findByText(PARTIAL.error)).toBeInTheDocument()
     await waitFor(() => {
-      expect(h.fetchMock.mock.calls.filter(([u]) => u === '/api/kb').length).toBeGreaterThan(listLoadsBefore)
+      expect(h.fetchMock.mock.calls.filter(([u]) => String(u).startsWith('/api/kb?')).length).toBeGreaterThan(listLoadsBefore)
     })
   })
 })

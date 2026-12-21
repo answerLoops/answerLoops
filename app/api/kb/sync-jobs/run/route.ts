@@ -7,6 +7,7 @@ import {
   updateKbSyncJobProgress,
 } from '@/lib/db/queries/kb-sync-jobs'
 import { KbSyncUserError, KbSyncLeaseLostError, KB_SYNC_GENERIC_FAILURE } from '@/lib/kb-sync/errors'
+import { ArticleCapReachedError } from '@/lib/db/queries/kb-article-cap'
 import { throttleProgress } from '@/lib/kb-sync/progress'
 import { getRepoById } from '@/lib/db/queries/github'
 import { syncNotionToKB } from '@/lib/notion/kb-sync'
@@ -16,6 +17,7 @@ import { canarySummaryLine } from '@/lib/kb/canary'
 import { NoAIProviderConfiguredError } from '@/lib/ai/models'
 import { aiUnavailableMessage } from '@/lib/ai/errors'
 import { isPlatformBotRequest } from '@/lib/http/bearer-auth'
+import { runSiteSlice } from '@/lib/ingest/site/run-slice'
 import { logger } from '@/lib/logger'
 
 export const dynamic = 'force-dynamic'
@@ -58,6 +60,10 @@ export async function POST(request: Request) {
     return Response.json({ ok: true, ran: false, reason: job.status })
   }
 
+  // Website imports run in their own lane and report their own progress; they
+  // never go through the sync loop below.
+  if (job.kind === 'url_site') return runSiteJob(job.id, job.attempts, request.signal)
+
   // The attempt number identifies this worker's claim. Every write below is
   // conditional on it, so a worker whose job was reclaimed cannot overwrite
   // the newer run.
@@ -97,9 +103,13 @@ export async function POST(request: Request) {
       if (res.truncated) notes.push('the knowledge-base article cap was hit')
       if (res.pagesCapped) notes.push('the page limit was hit')
       if (res.databasesCapped) notes.push('the database limit was hit')
-      detail = notes.length
-        ? `Synced ${res.synced} chunks from Notion — ${notes.join(' and ')}, some content was skipped`
-        : `Synced ${res.synced} chunks from Notion`
+      if (!res.changed && (res.pagesCapped || res.databasesCapped)) {
+        detail = 'Notion lists more pages or databases than one sync can read, so the existing articles were kept and nothing was replaced'
+      } else {
+        detail = notes.length
+          ? `Synced ${res.synced} chunks from Notion — ${notes.join(' and ')}, some content was skipped`
+          : `Synced ${res.synced} chunks from Notion`
+      }
     } else if (job.kind === 'github_repo') {
       if (!job.repo_id) throw new Error('github_repo job has no repo_id')
       const repo = await getRepoById(job.repo_id, job.org_id)
@@ -174,7 +184,24 @@ export async function POST(request: Request) {
   }
 }
 
+async function runSiteJob(jobId: number, attempt: number, signal: AbortSignal): Promise<Response> {
+  try {
+    const result = await runSiteSlice(jobId, { signal })
+    return Response.json({ ok: true, ran: true, done: result.done, cancelled: result.cancelled, syncedCount: result.created })
+  } catch (err) {
+    if (err instanceof KbSyncLeaseLostError) {
+      logger.warn('site import stopped — job no longer owned', { module: MOD, jobId })
+      return Response.json({ ok: true, ran: true, superseded: true })
+    }
+    // The real error stays in the server log; the job row only holds text written for the workspace owner.
+    await finishKbSyncJob(jobId, attempt, { status: 'failed', detail: userFacingFailure(err) })
+    logger.error('site import failed', { module: MOD, jobId, error: err })
+    return Response.json({ ok: true, ran: true, failed: true })
+  }
+}
+
 function userFacingFailure(err: unknown): string {
+  if (err instanceof ArticleCapReachedError) return 'The knowledge base is full. Delete some articles and try syncing again.'
   if (err instanceof NoAIProviderConfiguredError) {
     return aiUnavailableMessage(err, 'No AI provider is set up for this workspace — add one in Settings → AI Model, then sync again.')
   }

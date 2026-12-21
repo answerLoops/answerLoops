@@ -46,6 +46,7 @@ export default defineRailway(() => {
   const app = service("app", {
     source,
     build: dockerfile,
+    preDeploy: "pnpm db:migrate",
     // The Dockerfile CMD (`pnpm start`) is the start command.
     deploy: {
       healthcheckPath: "/api/health",
@@ -64,6 +65,7 @@ export default defineRailway(() => {
   const bot = service("bot", {
     source,
     build: dockerfile,
+    preDeploy: "pnpm db:migrate",
     deploy: {
       startCommand: "pnpm bot:start",
     },

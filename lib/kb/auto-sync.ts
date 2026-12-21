@@ -23,7 +23,7 @@ const RETRY_AFTER_HOURS = 6
 const MAX_PER_SWEEP = 20
 
 export interface DueSource {
-  kind: KbSyncJobKind
+  kind: Exclude<KbSyncJobKind, 'url_site'>
   orgId: number
   repoId: number | null
 }
@@ -114,13 +114,23 @@ async function listDueGithubRepos(limit = MAX_PER_SWEEP): Promise<DueGithubRepo[
   }))
 }
 
+// The interval runs from the later of kb_last_synced and the latest succeeded
+// Notion job: a sync that keeps the live articles succeeds without moving
+// kb_last_synced and would otherwise be queued again every sweep.
 async function listDueNotionSources(limit = MAX_PER_SWEEP): Promise<DueSource[]> {
   const rows = (await getDb().execute(sql`
     SELECT c.org_id
     FROM notion_connections c
+    LEFT JOIN LATERAL (
+      SELECT max(j.created_at::timestamptz) AS created_at
+      FROM kb_sync_jobs j
+      WHERE j.org_id = c.org_id AND j.kind = 'notion' AND j.status = 'succeeded'
+    ) latest ON true
     WHERE c.kb_source_id IS NOT NULL AND c.sync_interval_days IS NOT NULL
-      AND coalesce(c.kb_last_synced::timestamptz, 'epoch'::timestamptz)
-          + make_interval(days => c.sync_interval_days) <= now()
+      AND GREATEST(
+        coalesce(c.kb_last_synced::timestamptz, 'epoch'::timestamptz),
+        coalesce(latest.created_at, 'epoch'::timestamptz)
+      ) + make_interval(days => c.sync_interval_days) <= now()
       AND NOT EXISTS (
         SELECT 1 FROM kb_sync_jobs j
         WHERE j.org_id = c.org_id AND j.kind = 'notion'
@@ -132,7 +142,10 @@ async function listDueNotionSources(limit = MAX_PER_SWEEP): Promise<DueSource[]>
             )
           )
       )
-    ORDER BY coalesce(c.kb_last_synced::timestamptz, 'epoch'::timestamptz) ASC
+    ORDER BY GREATEST(
+      coalesce(c.kb_last_synced::timestamptz, 'epoch'::timestamptz),
+      coalesce(latest.created_at, 'epoch'::timestamptz)
+    ) ASC
     LIMIT ${limit}
   `)) as unknown as { org_id: number }[]
   return rows.map((r) => ({ kind: 'notion' as const, orgId: r.org_id, repoId: null }))
@@ -188,22 +201,18 @@ export async function enqueueDueAutoSyncs(opts: EnqueueDueAutoSyncsOptions = {})
   for (const source of githubReposDue) {
     try {
       const { needsSync, head } = await githubRepoNeedsSync(source, resolveHead)
-      if (head !== null) {
-        await getDb().execute(sql`
-          UPDATE github_repos
-          SET last_checked_at = now()::text, last_checked_commit = ${head}
-          WHERE id = ${source.repoId} AND org_id = ${source.orgId}
-        `)
-      } else {
-        await getDb().execute(sql`
-          UPDATE github_repos
-          SET last_checked_at = now()::text
-          WHERE id = ${source.repoId} AND org_id = ${source.orgId}
-        `)
+      if (needsSync) {
+        const job = await enqueueKbSyncJob({ orgId: source.orgId, kind: 'github_repo', repoId: source.repoId })
+        if (job.created) queued++
       }
-      if (!needsSync) continue
-      const job = await enqueueKbSyncJob({ orgId: source.orgId, kind: 'github_repo', repoId: source.repoId })
-      if (job.created) queued++
+      // Recorded only once a sync is queued (or none is needed): a failed
+      // enqueue leaves the checked commit alone so the next sweep retries.
+      await getDb().execute(sql`
+        UPDATE github_repos
+        SET last_checked_at = now()::text,
+          last_checked_commit = coalesce(${head}, last_checked_commit)
+        WHERE id = ${source.repoId} AND org_id = ${source.orgId}
+      `)
     } catch (err) {
       logger.error('could not queue automatic knowledge base sync', { module: MOD, kind: 'github_repo', orgId: source.orgId, repoId: source.repoId, error: err })
     }

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { waitFor } from './helpers'
+import { waitFor, listAllKbArticles } from './helpers'
 
 interface KBArticle {
   id: number
@@ -33,7 +33,7 @@ test.describe('KB URL ingest', () => {
 
     // Article appears in KB list
     const articles = await waitFor(async () => {
-      const list = (await request.get('/api/kb').then((r) => r.json())) as KBArticle[]
+      const list = await listAllKbArticles<KBArticle>(request)
       return list.length > 0 ? list : false
     })
     expect(articles.length).toBeGreaterThan(0)

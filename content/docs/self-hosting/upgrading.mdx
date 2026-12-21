@@ -7,6 +7,8 @@ icon: CircleArrowUp
 
 To upgrade a self-hosted answerLoops instance, back up the database, pull the new image or code, and restart. Database migrations run automatically when the app starts. This page walks through each step and shows how to roll back if something looks wrong.
 
+If your knowledge base holds tens of thousands of articles, read [Before you upgrade a very large knowledge base](/docs/self-hosting/production#before-you-upgrade-a-very-large-knowledge-base) first.
+
 <Mermaid
   caption="The upgrade flow: back up first, fetch the new version, restart, let migrations run on startup, then confirm the instance is healthy."
   chart={`flowchart LR
@@ -110,7 +112,8 @@ Every time the app starts, it compares the files in its `drizzle/` folder with t
 
 - **Each migration file is all or nothing.** A file's statements and the record that it ran are saved together in one transaction. If any statement fails, or the app stops partway through, none of that file's changes are kept and it is not marked as applied.
 - **Several app instances can start at once.** When you run more than one app container, or a new deploy starts before the old one stops, only one instance applies migrations at a time. The others wait, then see the files are already applied and skip them, so no migration runs twice. This works whether `DATABASE_URL` is a direct connection or goes through a connection pooler.
-- **A new deploy can start while the old one is serving.** The database triggers answerLoops relies on for live updates are installed only when they are missing, disabled, or have changed, so an ordinary restart doesn't lock those tables. If Postgres cancels a migration step to break a deadlock with the running app, the step is run again, up to five attempts.
+- **A new deploy can start while the old one is serving.** The database triggers answerLoops relies on for live updates are installed only when they are missing, disabled, or have changed, so an ordinary restart doesn't lock those tables. If Postgres cancels a migration step to break a deadlock with the running app, the step is run again, up to five attempts. A migration file waits at most 5 seconds for each lock it needs; if the running app is still holding the table, the file is rolled back and tried again with a longer wait each time, up to ten attempts, before the app stops starting.
+- **Long statements have a time limit.** From migration 0111 on, each statement may run for 10 minutes unless its file raises the limit for itself, as the files that build indexes over every article do (two hours). Older migration files run with no limit from the runner, so an install upgrading from a much older version can still apply them.
 - **Changes that already exist are skipped.** A statement that creates a table, column, index, or constraint that is already there is skipped, and the rest of the file still applies.
 
 Because each file runs inside a transaction, a migration cannot contain statements Postgres refuses inside one, such as `CREATE INDEX CONCURRENTLY` or `VACUUM`. If one does, the app stops starting and the log says so.

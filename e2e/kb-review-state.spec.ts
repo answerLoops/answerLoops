@@ -103,7 +103,8 @@ test.describe('article review states', () => {
     await page.goto('/kb')
     const c = card(page, article.id)
     await c.getByRole('button', { name: 'Mark as superseded' }).click()
-    await c.getByLabel('Replacement article').selectOption(String(replacement.id))
+    await c.getByLabel('Search for the replacement article').fill(`New answer ${tag}`)
+    await c.getByRole('list', { name: 'Matching articles' }).getByRole('button', { name: `New answer ${tag}` }).click()
     await c.getByRole('button', { name: 'Mark as superseded' }).click()
 
     await expect(c.getByRole('link', { name: `New answer ${tag}` })).toHaveAttribute('href', `#article-${replacement.id}`)

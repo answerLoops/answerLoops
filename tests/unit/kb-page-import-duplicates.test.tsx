@@ -39,7 +39,8 @@ function route(upload: () => Promise<Response>) {
   h.fetchMock.mockImplementation((url: string) => {
     if (url === '/api/kb/upload') return upload()
     if (url === '/api/kb/review?limit=0') return json({ counts: { pending: 0 } })
-    if (url === '/api/kb' || url === '/api/kb/sources') return json([])
+    if (url.startsWith('/api/kb?')) return json({ articles: [], nextCursor: null, counts: { all: 0, needs_review: 0, superseded: 0 } })
+    if (url.startsWith('/api/kb/sources')) return json({ sources: [], nextCursor: null, totals: { sources: 0, chunks: 0 } })
     return json({})
   })
 }
@@ -124,13 +125,72 @@ describe('URL import result', () => {
     expect(line.className).toContain('text-green-600')
   })
 
-  it('appends the plural note to a site import', async () => {
-    h.ingestUrlAction.mockResolvedValue({ created: 5, pages: 6, duplicates: 4 })
+  it('tells the person a website import runs in the background', async () => {
+    h.ingestUrlAction.mockResolvedValue({ queued: true, jobId: 3, siteId: 2 })
     route(() => json({}))
     await renderPage()
     await importUrl()
-    const line = await screen.findByText(/Imported 5 articles from 6 pages/)
-    expect(line.textContent).toContain('4 sections were already in your knowledge base, so they were not added again.')
+    const line = await screen.findByText(/Importing in the background/)
+    expect(line.className).toContain('text-green-600')
+    expect(screen.queryByText(/Imported 0 articles/)).toBeNull()
+  })
+
+  it('explains Entire site as a background import and no longer mentions a 25-page limit', async () => {
+    route(() => json({}))
+    await renderPage()
+    await userEvent.click(screen.getByRole('button', { name: 'Import URL' }))
+    expect(screen.queryByText(/Imports every page under this address/)).toBeNull()
+    await userEvent.click(screen.getByLabelText('Entire site'))
+    expect(screen.getByText('Imports every page under this address, up to 5,000. It runs in the background, so you can leave this page.')).toBeInTheDocument()
+    expect(screen.queryByText(/up to 25 pages/)).toBeNull()
+  })
+
+  it('reloads the Websites list once a site import is queued', async () => {
+    h.ingestUrlAction.mockResolvedValue({ queued: true, jobId: 3, siteId: 2 })
+    route(() => json({}))
+    await renderPage()
+    const sitesCalls = () => h.fetchMock.mock.calls.filter(([url]) => url === '/api/kb/sites').length
+    const before = sitesCalls()
+    await importUrl()
+    await screen.findByText(/Importing in the background/)
+    await waitFor(() => expect(sitesCalls()).toBe(before + 1))
+  })
+
+  it('shows the single-page progress steps while a single page is being read', async () => {
+    let finish: (value: unknown) => void = () => {}
+    h.ingestUrlAction.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    route(() => json({}))
+    await renderPage()
+    await importUrl()
+    expect(await screen.findByText('Fetching content…')).toBeInTheDocument()
+    expect((h.ingestUrlAction.mock.calls[0][1] as FormData).get('mode')).toBe('page')
+    await act(async () => { finish({ created: 1 }) })
+  })
+
+  it('sends mode=site from the form when Entire site is chosen', async () => {
+    h.ingestUrlAction.mockResolvedValue({ queued: true, jobId: 3, siteId: 2 })
+    route(() => json({}))
+    await renderPage()
+    await userEvent.click(screen.getByRole('button', { name: 'Import URL' }))
+    await userEvent.click(screen.getByLabelText('Entire site'))
+    await userEvent.setup().type(screen.getByPlaceholderText('https://docs.example.com'), 'https://docs.example.com')
+    fireEvent.submit(screen.getByRole('button', { name: 'Import' }).closest('form')!)
+    await screen.findByText(/Importing in the background/)
+    expect((h.ingestUrlAction.mock.calls[0][1] as FormData).get('mode')).toBe('site')
+  })
+
+  it('does not show the single-page progress steps while a website import is being queued', async () => {
+    let finish: (value: unknown) => void = () => {}
+    h.ingestUrlAction.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    route(() => json({}))
+    await renderPage()
+    await userEvent.click(screen.getByRole('button', { name: 'Import URL' }))
+    await userEvent.click(screen.getByLabelText('Entire site'))
+    await userEvent.setup().type(screen.getByPlaceholderText('https://docs.example.com'), 'https://docs.example.com')
+    fireEvent.submit(screen.getByRole('button', { name: 'Import' }).closest('form')!)
+    await screen.findByRole('button', { name: 'Importing…' })
+    expect(screen.queryByText('Fetching content…')).toBeNull()
+    await act(async () => { finish({ queued: true, jobId: 1, siteId: 1 }) })
   })
 
   it('does not style an import as a failure when nothing was created only because everything was a duplicate', async () => {
@@ -142,15 +202,6 @@ describe('URL import result', () => {
     expect(line.className).not.toContain('text-red-600')
     expect(line.className).toContain('text-green-600')
     expect(line.textContent).toContain('2 sections were already in your knowledge base')
-  })
-
-  it('shows an interrupted duplicate-only import as amber, not red', async () => {
-    h.ingestUrlAction.mockResolvedValue({ created: 0, duplicates: 2, incomplete: true })
-    route(() => json({}))
-    await renderPage()
-    await importUrl()
-    const line = await screen.findByText(/Imported 0 articles/)
-    expect(line.className).toContain('text-amber-600')
   })
 
   it('still styles an import that created nothing and skipped no duplicates as a failure', async () => {

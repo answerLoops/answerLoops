@@ -13,7 +13,7 @@ faq:
   - question: How soon can the AI use a new article?
     answer: Straight away. An article you write by hand is published immediately, with no draft step, and can be used for the very next question.
   - question: How many articles can a workspace have?
-    answer: Up to 2,000 articles, shared by every source. Once the limit is reached, further adds, imports, and approvals are declined with a message.
+    answer: Hosted workspaces have 10,000 articles by default, with up to 50,000 available by arrangement. Self-hosted workspaces have 50,000. The limit is shared by every source.
   - question: Do I need to re-upload content after changing the embedding model?
     answer: No. answerLoops re-embeds your content in the background from what you already added, and search keeps working throughout.
   - question: Which knowledge base features need the Pro plan?
@@ -72,14 +72,22 @@ Pick the method that matches where your knowledge already lives. Importing, uplo
         Paste a public `http` or `https` address, such as `https://docs.example.com`.
       </Step>
       <Step>
-        Choose **Single page** to import only that address, or **Entire site** to follow links across the site (up to 25 pages per run).
+        Choose **Single page** to import only that address, or **Entire site** to import every page under that address, up to 5,000 pages. A site import runs in the background, so you can leave the page.
       </Step>
       <Step>
-        Click **Import** and wait. Larger sites take longer, and a progress message tells you what stage it is in.
+        Click **Import**. A single page finishes while you wait. A site is queued and appears under **Websites**, where its progress shows the stage it is in: finding pages, reading pages, then adding them to the knowledge base. Each site lists its page counts and any pages that could not be read. If the day's page allowance is used up, the import waits and carries on the next day.
       </Step>
     </Steps>
 
-    Each page becomes its own entry in the Sources list. When you import a URL again, pages already imported are skipped and only new ones are processed, so you can safely re-run a site import after adding new docs. If a run stops short of the whole site, the result message tells you to click **Import** again to continue.
+    A single page becomes its own entry in the Sources list. The pages of a site are grouped under their site in **Websites** instead. When you import an address again, pages already imported are skipped and only new ones are processed, so you can safely re-run a site import after adding new docs. Importing a site that is still importing joins the import already running.
+
+    Owners and admins manage each site from **Websites**:
+
+    - **Stop** ends an active import. Pages already read are kept.
+    - **Retry failed** reads the pages that could not be read again. A page that keeps failing is eventually left as failed.
+    - **Delete site** removes the site, its pages and its articles. The site leaves the list at once and the rest is removed in the background.
+
+    A workspace can have up to 10 websites and 10,000 website pages in total. Delete a site to make room for another.
 
     A section whose exact text is already in your knowledge base is left out, and the result message says how many were skipped. See [Exact duplicates](#exact-duplicates).
 
@@ -214,7 +222,7 @@ Only owners and admins can promote tickets, and promoting shares the same 30-per
   only={['search', 'article-count', 'article', 'source-ticket']}
   notes={{
     search: 'Searches by meaning, so a question in your own words finds the right article even when the wording differs.',
-    'article-count': 'How many articles are listed. The checkbox beside it selects every article at once.',
+    'article-count': 'How many articles are listed. The checkbox beside it selects every article loaded so far.',
     article: 'Each article shows its title and full text. Tick its box to select it for deletion.',
     'source-ticket': 'Articles made from a ticket link back to it.',
   }}
@@ -226,6 +234,10 @@ If semantic search is unavailable, for example because no AI provider is connect
 
 The **Sources** list shows everything you imported. Each row has a type tag (`url`, `pdf`, `docx`, `md`, `txt`, `csv`, `github`, `github-discussion`, or `notion`), the file name, page address, or repository, and a count of chunks and size. A source marked **Unpublished** is indexed and searchable from the dashboard but held back from customer-facing answers and AI Chat.
 
+Large workspaces load a page at a time. The sources and articles lists show 50 items at first, and **Load more** brings in the next 50. The select-all checkbox selects only the items loaded so far. A link to an article that is not loaded yet opens that article at the top of the list.
+
+To remove content, tick one or more sources or articles, click **Delete selected**, and confirm. A large selection is deleted in batches of 500. If part of it cannot be deleted, the page says how many were removed and keeps the ones still listed selected so you can try again. Deleting a source also deletes the articles imported from it. Only owners and admins can delete.
+
 ### Exact duplicates
 
 An article is an exact duplicate of another when its question and its answer are the same words. Line breaks, extra spaces, and trailing whitespace are ignored, so a re-wrapped copy still counts. Anything else is a different article: a changed word, different capitalisation or punctuation, or the same title over a different answer.
@@ -233,16 +245,15 @@ An article is an exact duplicate of another when its question and its answer are
 - **Uploads, URL imports, and articles written by hand** never add an exact copy of an article already in the workspace. An import leaves that section out and reports how many it skipped. If every section of a file was already there, nothing is added and the message says so. Adding an article by hand shows **This exact question and answer is already in the knowledge base.**
 - **GitHub and Notion syncs** are not checked, because each page keeps its own place in its source. If a sync does bring in text that already exists elsewhere, the assistant is still protected, as described next.
 - **The assistant is never given the same article twice.** When it looks for the closest articles, exact copies count once, so a repeated article cannot push a different, relevant one out of the top results.
+- **The assistant is given at most two articles from any one page, file or discussion.** A single long page cannot fill every slot and push out articles from other pages. An uploaded file or an imported web page counts as one document. Notion articles synced before this limit existed, and repository articles synced before their files were recorded, are not limited until the source syncs again.
 - **Copies that already exist** stay until you delete them. Older imports can have created them. The ticket Sources panel lists an exact source once and notes how many identical copies were supplied, which tells you where a duplicate is hiding.
-
-To remove content, tick one or more sources or articles, click **Delete selected**, and confirm. Deleting a source also deletes the articles imported from it. Only owners and admins can delete.
 
 ## See what the assistant knows
 
 The **Knowledge coverage** tab shows exactly what your chat assistant can answer from, so nobody is surprised by what it does or does not know. It is also linked from the **AI Chat** page.
 
 - **Counts.** **Live articles**, **Sources**, **Unpublished**, and **Not searchable**.
-- **Titles by source.** Every article title, grouped by where it came from: each file or imported page, synced sources, **Promoted from resolved tickets**, and **Added by hand**.
+- **Titles by source.** The titles of your 2,000 most recently updated articles, grouped by where they came from. When a workspace has more, the tab says so, and **Try a customer question** still checks every article. The groups are: each file or imported page, synced sources, **Promoted from resolved tickets**, and **Added by hand**.
 - **Status per article.** An article is live when it is published and searchable. **Unpublished** articles are kept private and the assistant does not use them until you publish them, which suits internal documents. **Not searchable** articles have no search index entry, usually because embedding failed during import, or they were indexed with an embedding model other than the one your workspace uses now. Articles on an older model are re-indexed automatically after you switch models; for a failed import, re-import the source.
 - **Try a customer question.** Type a question and click **Check**. The tab runs the same lookup AI Chat uses and shows which articles the assistant would draw on, each with a match score. **Covered** means at least one article is a strong match. **Close matches** means none is, so the assistant is given the closest articles and uses them only if they answer the question; adding or editing an article turns these into a strong match. **Not covered** means nothing is close. If semantic search is unavailable, it says so instead of guessing.
 - **Supplied as context.** Next to each article, how often it was handed to the assistant (details below).
@@ -504,15 +515,16 @@ Anything short of every target is a no-go, with what is missing listed. Until a 
   <Accordion title="Limits at a glance">
     | Limit | Value |
     |---|---|
-    | Articles per workspace | 2,000, shared by every source. Once full, further adds, imports, and approvals are declined with a message, even if several people add at the same moment. |
-    | URL import, per run | Up to 25 new pages, 150 sections, and about 600,000 characters in total across all pages. Section titles are shortened to 300 characters. |
-    | URL import rate | 10 imports every 10 minutes per workspace |
+    | Articles per workspace | 10,000 by default on hosted workspaces, up to 50,000 by arrangement. Self-hosted workspaces have 50,000. The limit is shared by every source. |
+    | Website import | Up to 5,000 pages per site, 10 websites and 10,000 website pages per workspace. |
+    | Single page import | Up to 150 sections and about 600,000 characters per page. Section titles are shortened to 300 characters. |
+    | Single page import rate | 10 imports every 10 minutes per workspace |
     | File upload | 10 MB per file, 2 MB of extracted text, 300 PDF pages, up to 200 sections per file, 10 uploads every 10 minutes. File names are shortened to 200 characters. |
     | GitHub sync | Every `.md`, `.mdx`, and `.txt` file in the chosen folders (files up to 1 MB each), plus up to 300 answered Discussions. **Sync now** can be used 10 times every 10 minutes per workspace. |
     | Write or promote | 30 every 10 minutes per workspace |
     | Review queue | 500 unreviewed items, of which at most 100 from the Agent API and MCP |
 
-    If a site import reaches its per-run limit, the pages not yet reached stay un-imported and the next run continues from them.
+    If the knowledge base fills up during a site import, the pages not yet added are left out and the import tells you the knowledge base is full. Delete some articles and import the site again to add them.
   </Accordion>
   <Accordion title="Changing your embedding model">
     If the embedding model behind your knowledge base changes, answerLoops re-embeds your content in the background from what you already added. Search keeps working throughout, and you do not need to re-upload anything. An article you edit while the re-index runs is processed again before it goes live. Once the switch is complete, your [canary questions](#canary-questions) are checked against the new embeddings. The re-index stops with a clear message if the chosen embedding model produces vectors of a size the knowledge base cannot store.

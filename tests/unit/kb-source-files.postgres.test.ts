@@ -47,6 +47,8 @@ describe.skipIf(!url)('synced repository files on PostgreSQL', () => {
     await createTable(kbSources, 'kb_sources')
     await createTable(kbArticles, 'kb_articles')
     await createTable(kbArticleEvents, 'kb_article_events')
+    // Every write takes the workspace's article lock, which reads this row's count.
+    await client`CREATE TABLE kb_org_article_counts (org_id integer primary key, n integer not null)`
     // As migration 0088 creates it: the upsert relies on the unique pair.
     await client.unsafe(`CREATE TABLE kb_source_files (
       id serial primary key, org_id integer NOT NULL, source_id integer NOT NULL, path text NOT NULL,

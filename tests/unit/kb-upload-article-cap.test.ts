@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 /**
- * The 2000-article ceiling moved to lib/kb/limits so file upload and
+ * The article ceiling moved to lib/kb/limits so file upload and
  * review-queue approval agree on "full". Pin the value and prove the upload
  * route still refuses at the shared constant.
  */
@@ -48,9 +48,9 @@ beforeEach(() => {
 })
 
 describe('lib/kb/limits', () => {
-  it('keeps the per-org article ceiling at 2000', async () => {
+  it('keeps the per-org article ceiling at 50000', async () => {
     const { MAX_ARTICLES_PER_ORG } = await import('@/lib/kb/limits')
-    expect(MAX_ARTICLES_PER_ORG).toBe(2000)
+    expect(MAX_ARTICLES_PER_ORG).toBe(50_000)
   })
 
   it('is the only definition: the upload route and the review query module do not redeclare it', () => {
@@ -67,7 +67,7 @@ describe('POST /api/kb/upload article ceiling', () => {
     const { POST } = await import('@/app/api/kb/upload/route')
     const res = await POST(uploadRequest() as never)
     expect(res.status).toBe(400)
-    expect((await res.json()).error).toContain(String(MAX_ARTICLES_PER_ORG))
+    expect((await res.json()).error).toContain(MAX_ARTICLES_PER_ORG.toLocaleString('en-US'))
     expect(h.countArticles).toHaveBeenCalledWith(5)
     expect(h.parseFile).not.toHaveBeenCalled()
     expect(h.createKBSource).not.toHaveBeenCalled()

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
+import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
 
 /**
  * app/api/kb/review — the review queue for unseen questions. Both routes are
@@ -192,13 +193,13 @@ describe('PATCH /api/kb/review/[id]', () => {
     expect(await res.json()).toEqual({ ok: true, articleId: 42 })
     expect(h.embedText).toHaveBeenCalledWith(`${approve.question}\n\n${approve.answer}`, 7)
     expect(h.approveReviewItem).toHaveBeenCalledWith(
-      { id: 5, question: approve.question, answer: approve.answer, embedding: [0.1, 0.2], model: 'test-embedding', reviewedBy: 3, cap: 2000 },
+      { id: 5, question: approve.question, answer: approve.answer, embedding: [0.1, 0.2], model: 'test-embedding', reviewedBy: 3, cap: MAX_ARTICLES_PER_ORG },
       7
     )
   })
 
   it('refuses to approve into a full knowledge base', async () => {
-    h.countArticles.mockResolvedValue(2000)
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG)
     const { PATCH } = await import('@/app/api/kb/review/[id]/route')
     const res = await PATCH(patchReq(approve), ctx())
     expect(res.status).toBe(400)
@@ -211,7 +212,7 @@ describe('PATCH /api/kb/review/[id]', () => {
     const { PATCH } = await import('@/app/api/kb/review/[id]/route')
     const res = await PATCH(patchReq(approve), ctx())
     expect(res.status).toBe(400)
-    expect(await res.json()).toEqual({ error: 'Knowledge base is full (2000 articles). Delete some before approving more.' })
+    expect(await res.json()).toEqual({ error: `Knowledge base is full (${MAX_ARTICLES_PER_ORG.toLocaleString('en-US')} articles). Delete some before approving more.` })
   })
 
   it('still answers 500 for any other failure while approving', async () => {
@@ -224,7 +225,7 @@ describe('PATCH /api/kb/review/[id]', () => {
   it('passes the per-org article limit to approveReviewItem', async () => {
     const { PATCH } = await import('@/app/api/kb/review/[id]/route')
     await PATCH(patchReq(approve), ctx())
-    expect(h.approveReviewItem.mock.calls[0][0]).toMatchObject({ cap: 2000 })
+    expect(h.approveReviewItem.mock.calls[0][0]).toMatchObject({ cap: MAX_ARTICLES_PER_ORG })
   })
 
   it('429s when approvals are rate limited, before spending an embedding', async () => {

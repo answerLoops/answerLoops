@@ -120,6 +120,12 @@ Optional, and mainly for self-hosted instances. Each sets one of AI Chat's [rate
 |---|---|
 | `FIRECRAWL_API_KEY` | Optional. Firecrawl API key; needed for URL crawl imports into the knowledge base |
 | `FIRECRAWL_API_URL` | Optional. Point at a self-hosted Firecrawl instance instead of the managed service |
+| `FIRECRAWL_MAX_CONCURRENCY` | Optional. How many pages the scraping service may read at the same time across all running website imports. Each import gets an equal share. Leave it unset to use the service's own default |
+| `KB_SITE_IMPORT_WORKERS` | Optional. How many website imports the bot runs at once. Defaults to 2. An empty value uses the default |
+| `KB_SITE_IMPORT_DAILY_PAGES` | Pages one workspace can import per day. Required in a cloud deployment; optional when self-hosting, where no daily limit applies if it is unset |
+| `KB_SITE_IMPORT_TRIAL_PAGES_PER_SITE` | Pages one website import can bring in for a workspace on a trial. Required in a cloud deployment; optional when self-hosting |
+| `KB_SITE_IMPORT_TRIAL_DAILY_PAGES` | Pages a workspace on a trial can import per day. Required in a cloud deployment; optional when self-hosting |
+| `KB_SITE_IMPORT_PLATFORM_DAILY_PAGES` | Pages all workspaces together can import per day. Required in a cloud deployment; optional when self-hosting |
 
 ## Channels
 
@@ -135,6 +141,13 @@ Optional, and mainly for self-hosted instances. Each sets one of AI Chat's [rate
 | `DISCORD_CHANNEL_IDS` | Optional. Comma-separated channel IDs the bot watches when the workspace has no channels saved in Settings |
 | `BOT_SECRET` | Shared secret between the bot service and the app. Each workspace gets its own in Settings; this is the environment fallback |
 | `BOT_TARGET_URL` | URL of the app as seen from the bot service, e.g. `https://answerloops.com` (no trailing slash). Defaults to `http://localhost:3000` |
+| `KB_SITE_IMPORT_WORKERS` | Number of concurrent website import worker slots in each bot with a registered website processor. Defaults to `2`, also when the variable is set but empty. The per-workspace and per-host limits apply across bot replicas. |
+| `KB_SITE_IMPORT_DAILY_PAGES` | Daily website page allowance per workspace, measured in UTC. |
+| `KB_SITE_IMPORT_TRIAL_PAGES_PER_SITE` | Per-website page limit for workspaces on an application trial. |
+| `KB_SITE_IMPORT_TRIAL_DAILY_PAGES` | Daily website page allowance for a workspace on an application trial. |
+| `KB_SITE_IMPORT_PLATFORM_DAILY_PAGES` | Daily website page allowance shared across the installation. |
+
+Hosted deployments require all four website import allowance settings when running the website import worker. Self-hosted deployments may leave them unset. Each value must be a positive whole number.
 
 ### Slack
 

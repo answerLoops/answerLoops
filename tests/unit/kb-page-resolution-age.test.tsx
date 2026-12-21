@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 /**
@@ -75,6 +75,24 @@ const searchBox = () => screen.getByPlaceholderText('Search the knowledge baseâ€
 // packages loaded here.
 await import('@/app/(dashboard)/kb/page')
 
+
+// Stands in for the list route: filters, sorts and counts on the server side.
+function listResponse(url: string, all: Record<string, unknown>[]) {
+  const q = new URL(url, 'http://localhost').searchParams
+  const review = q.get('review') ?? 'all'
+  const base = q.get('resolutions') === '1' ? all.filter((a) => a.source_ticket_id != null) : all
+  const state = (a: Record<string, unknown>) => (a.review as { state?: string } | undefined)?.state
+  const counts = {
+    all: base.length,
+    needs_review: base.filter((a) => state(a) === 'needs_review').length,
+    superseded: base.filter((a) => state(a) === 'superseded').length,
+  }
+  const filtered = review === 'all' ? base : base.filter((a) => state(a) === review)
+  const time = (a: Record<string, unknown>) => Date.parse(String(a.updated_at))
+  const articles = [...filtered].sort((a, b) => (q.get('sort') === 'oldest' ? time(a) - time(b) : time(b) - time(a)))
+  return { articles, nextCursor: null, counts }
+}
+
 beforeEach(() => {
   cleanup()
   vi.clearAllMocks()
@@ -83,8 +101,8 @@ beforeEach(() => {
   h.articles.current = []
   h.results.current = []
   h.fetchMock.mockImplementation((url: string) => {
-    if (url === '/api/kb') return json(h.articles.current)
-    if (url === '/api/kb/sources') return json([])
+    if (url.startsWith('/api/kb?')) return json(listResponse(url, h.articles.current as Record<string, unknown>[]))
+    if (url.startsWith('/api/kb/sources')) return json({ sources: [], nextCursor: null, totals: { sources: 0, chunks: 0 } })
     if (url.startsWith('/api/kb/search')) return json({ results: h.results.current })
     return json({})
   })
@@ -158,10 +176,10 @@ describe('KB manage tab saved-resolution age', () => {
     await screen.findByRole('heading', { name: 'Oldest' })
 
     await user.selectOptions(sortSelect(), 'Oldest saved first')
-    expect(headings()).toEqual(['Oldest', 'Middle', 'Newest'])
+    await waitFor(() => expect(headings()).toEqual(['Oldest', 'Middle', 'Newest']))
 
     await user.selectOptions(sortSelect(), 'Newest saved first')
-    expect(headings()).toEqual(['Newest', 'Middle', 'Oldest'])
+    await waitFor(() => expect(headings()).toEqual(['Newest', 'Middle', 'Oldest']))
   })
 
   it('moves a refreshed resolution (later updated_at) to the top of newest order', async () => {
@@ -196,10 +214,10 @@ describe('KB manage tab saved-resolution age', () => {
     expect(onlyBox().checked).toBe(false)
 
     await user.click(onlyBox())
-    expect(headings()).toEqual(['Ticket answer'])
+    await waitFor(() => expect(headings()).toEqual(['Ticket answer']))
 
     await user.click(onlyBox())
-    expect(headings()).toEqual(['Typed by hand', 'From a file', 'Ticket answer'])
+    await waitFor(() => expect(headings()).toEqual(['Typed by hand', 'From a file', 'Ticket answer']))
   })
 
   it('combines the filter with the sort order', async () => {
@@ -213,7 +231,7 @@ describe('KB manage tab saved-resolution age', () => {
     await screen.findByRole('heading', { name: 'A file' })
     await user.click(onlyBox())
     await user.selectOptions(sortSelect(), 'Oldest saved first')
-    expect(headings()).toEqual(['Old ticket', 'Recent ticket'])
+    await waitFor(() => expect(headings()).toEqual(['Old ticket', 'Recent ticket']))
   })
 
   it('shows the empty message when the filter leaves no saved resolutions', async () => {
@@ -223,7 +241,7 @@ describe('KB manage tab saved-resolution age', () => {
     await screen.findByRole('heading', { name: 'From a file' })
 
     await user.click(onlyBox())
-    expect(screen.getByText(/^No saved resolutions yet\./)).toBeTruthy()
+    expect(await screen.findByText(/^No saved resolutions yet\./)).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'From a file' })).toBeNull()
     // The controls stay so the filter can be turned off again.
     expect(onlyBox().checked).toBe(true)

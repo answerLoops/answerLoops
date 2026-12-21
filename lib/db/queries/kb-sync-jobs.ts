@@ -3,14 +3,24 @@ import { getDb } from '../drizzle'
 import type { Tx } from './kb-sources'
 import { KbSyncLeaseLostError } from '@/lib/kb-sync/errors'
 
-export type KbSyncJobKind = 'notion' | 'github_repo'
-type KbSyncJobStatus = 'queued' | 'running' | 'succeeded' | 'failed'
+export type KbSyncJobKind = 'notion' | 'github_repo' | 'url_site'
+export type KbSyncLane = 'sync' | 'site'
+type ConnectedSyncKind = Exclude<KbSyncJobKind, 'url_site'>
+type KbSyncJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+const SITE_CLAIM_LOCK = 727_315_604_114
+const SITE_IDLE_SLICE_LIMIT = 10
 
-interface KbSyncJob {
+export interface KbSyncJob {
   id: number
   org_id: number
   kind: KbSyncJobKind
   repo_id: number | null
+  site_id: number | null
+  site_host: string | null
+  cancel_requested: boolean
+  stalls: number
+  idle_slices: number
+  queued_at: string
   status: KbSyncJobStatus
   detail: string | null
   synced_count: number
@@ -27,6 +37,29 @@ interface KbSyncJob {
   started_at: string | null
   finished_at: string | null
 }
+
+type EnqueueOptions = {
+  orgId: number
+  cooldownMs?: number
+  rerunIfRunning?: boolean
+  pullForward?: boolean
+}
+
+type SiteEnqueue = EnqueueOptions & {
+  kind: 'url_site'
+  siteId: number
+  repoId?: never
+  reprocessOnly?: never
+}
+
+type SyncEnqueue = EnqueueOptions & {
+  kind: ConnectedSyncKind
+  repoId?: number | null
+  siteId?: never
+  reprocessOnly?: boolean
+}
+
+type EnqueueResult = { id: number; status: KbSyncJobStatus; created: boolean }
 
 /**
  * Enqueue a sync for a source, or return the job already in flight for it.
@@ -46,18 +79,21 @@ interface KbSyncJob {
  * never creates a second active job and never affects the cooldown applied to
  * webhook-driven enqueues.
  */
-export async function enqueueKbSyncJob(input: {
-  orgId: number
-  kind: KbSyncJobKind
-  repoId?: number | null
-  cooldownMs?: number
-  rerunIfRunning?: boolean
-  pullForward?: boolean
-  /** Background re-processing only; never set by a push or a click. */
-  reprocessOnly?: boolean
-}): Promise<{ id: number; status: KbSyncJobStatus; created: boolean }> {
+export async function enqueueKbSyncJob(input: SiteEnqueue): Promise<EnqueueResult | null>
+export async function enqueueKbSyncJob(input: SyncEnqueue): Promise<EnqueueResult>
+export async function enqueueKbSyncJob(input: SiteEnqueue | SyncEnqueue): Promise<EnqueueResult | null> {
   const repoId = input.repoId ?? null
+  const siteId = input.siteId ?? null
   const db = getDb()
+  let siteHost: string | null = null
+  if (input.kind === 'url_site') {
+    const [site] = await db.execute<{ host: string }>(sql`
+      SELECT host FROM kb_url_sites
+      WHERE id = ${siteId} AND org_id = ${input.orgId} AND status = 'active'
+    `)
+    if (!site) return null
+    siteHost = site.host
+  }
 
   let notBefore: string | null = null
   if (input.cooldownMs && input.cooldownMs > 0) {
@@ -65,6 +101,7 @@ export async function enqueueKbSyncJob(input: {
       SELECT finished_at::timestamptz AS finished_at FROM kb_sync_jobs
       WHERE org_id = ${input.orgId} AND kind = ${input.kind}
         AND COALESCE(repo_id, 0) = COALESCE(${repoId}, 0)
+        AND COALESCE(site_id, 0) = COALESCE(${siteId}, 0)
         AND finished_at IS NOT NULL
       ORDER BY finished_at::timestamptz DESC
       LIMIT 1
@@ -79,12 +116,18 @@ export async function enqueueKbSyncJob(input: {
   // The active job can finish between the INSERT and the lookup (or start
   // between the lookup and a retry), so the pair is attempted a few times.
   for (let attempt = 0; attempt < 3; attempt++) {
-    const inserted = (await db.execute(sql`
-      INSERT INTO kb_sync_jobs (org_id, kind, repo_id, not_before, reprocess_only)
-      VALUES (${input.orgId}, ${input.kind}, ${repoId}, ${notBefore}::timestamptz, ${input.reprocessOnly ?? false})
+    const inserted = await db.execute<{ id: number; status: KbSyncJobStatus }>(sql`
+      INSERT INTO kb_sync_jobs (org_id, kind, repo_id, not_before, reprocess_only, site_id, site_host)
+      SELECT ${input.orgId}::integer, ${input.kind}::text, ${repoId}::integer, ${notBefore}::timestamptz,
+        ${input.reprocessOnly ?? false}::boolean, ${siteId}::integer, ${siteHost}::text
+      WHERE ${siteId}::integer IS NULL OR EXISTS (
+        SELECT 1 FROM kb_url_sites
+        WHERE id = ${siteId} AND org_id = ${input.orgId} AND host = ${siteHost} AND status = 'active'
+        FOR SHARE
+      )
       ON CONFLICT DO NOTHING
       RETURNING id, status
-    `)) as unknown as { id: number; status: KbSyncJobStatus }[]
+    `)
     if (inserted[0]) return { id: inserted[0].id, status: inserted[0].status, created: true }
 
     const existing = (await db.execute(sql`
@@ -92,6 +135,7 @@ export async function enqueueKbSyncJob(input: {
       WHERE org_id = ${input.orgId}
         AND kind = ${input.kind}
         AND COALESCE(repo_id, 0) = COALESCE(${repoId}, 0)
+        AND COALESCE(site_id, 0) = COALESCE(${siteId}, 0)
         AND status IN ('queued', 'running')
       ORDER BY created_at DESC
       LIMIT 1
@@ -133,34 +177,142 @@ export async function enqueueKbSyncJob(input: {
     }
     return { id: active.id, status: active.status, created: false }
   }
+  // Still contended after every attempt. Same answer for every kind, so a site
+  // caller can tell this (`id` 0, try again later) from a null, which only ever
+  // means the site is missing or being deleted.
   return { id: 0, status: 'running', created: false }
 }
 
-/**
- * Atomically claim the oldest queued job that is due: flip it to `running`,
- * bump attempts, stamp started_at and the first heartbeat. `FOR UPDATE SKIP
- * LOCKED` lets several sweep ticks (or a future second worker) run without
- * handing the same job to two of them. The returned `attempts` identifies this
- * claim: every later write for the job is conditional on it.
- */
-export async function claimNextKbSyncJob(): Promise<KbSyncJob | null> {
-  const rows = (await getDb().execute(sql`
-    UPDATE kb_sync_jobs SET
-      status = 'running',
-      started_at = now(),
-      heartbeat_at = now(),
-      attempts = attempts + 1
-    WHERE id = (
-      SELECT id FROM kb_sync_jobs
-      WHERE status = 'queued' AND (not_before IS NULL OR not_before <= now())
-      -- Syncs a person or a push queued go before background re-processing.
-      ORDER BY reprocess_only, created_at
-      LIMIT 1
-      FOR UPDATE SKIP LOCKED
+function siteClaimEligibility() {
+  return sql`queued.kind = 'url_site'
+    AND EXISTS (
+      SELECT 1 FROM kb_url_sites s WHERE s.id = queued.site_id AND s.org_id = queued.org_id
+        AND (s.status = 'active' OR queued.cancel_requested)
     )
-    RETURNING *
-  `)) as unknown as KbSyncJob[]
-  return rows[0] ?? null
+    AND NOT EXISTS (
+      SELECT 1 FROM kb_sync_jobs busy
+      WHERE busy.kind = 'url_site' AND busy.status = 'running'
+        AND (busy.org_id = queued.org_id OR busy.site_host = queued.site_host)
+    )`
+}
+
+/** Claim a due job and advance its lease token. Site claims serialize only
+ * the database decision. The worker runs after the transaction commits.
+ */
+export async function claimNextKbSyncJob(lane: KbSyncLane = 'sync'): Promise<KbSyncJob | null> {
+  const db = getDb()
+  const eligible = lane === 'site' ? siteClaimEligibility() : sql`queued.kind <> 'url_site'`
+  const claim = async (executor: Pick<typeof db, 'execute'>) => {
+    const rows = await executor.execute<KbSyncJob & Record<string, unknown>>(sql`
+      UPDATE kb_sync_jobs SET
+        status = 'running',
+        started_at = now(),
+        heartbeat_at = now(),
+        attempts = attempts + 1,
+        detail = CASE WHEN kind = 'url_site' THEN NULL ELSE detail END
+      WHERE id = (
+        SELECT id FROM kb_sync_jobs queued
+        WHERE status = 'queued' AND (not_before IS NULL OR not_before <= now())
+          AND ${eligible}
+        ORDER BY reprocess_only, queued_at, id
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING *
+    `)
+    return rows[0] ?? null
+  }
+
+  if (lane === 'sync') return claim(db)
+  return db.transaction(async (tx) => {
+    // Read eligibility in a fresh statement after taking the lock, so the
+    // previous claim's committed running row is visible.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${SITE_CLAIM_LOCK}::bigint)`)
+    return claim(tx)
+  }, { isolationLevel: 'read committed' })
+}
+
+/** Earliest eligible work. Jobs held by another running site job wake when
+ * that job releases its slot, via the queue notification.
+ */
+export async function nextDueKbSyncJobAt(lane: KbSyncLane): Promise<Date | null> {
+  const eligible = lane === 'site' ? siteClaimEligibility() : sql`queued.kind <> 'url_site'`
+  const [row] = await getDb().execute<{ due: string | Date | null }>(sql`
+    SELECT min(COALESCE(not_before, now())) AS due FROM kb_sync_jobs queued
+    WHERE status = 'queued' AND ${eligible}
+  `)
+  return row?.due == null ? null : new Date(row.due)
+}
+
+export async function requeueKbSyncJob(
+  id: number,
+  attempt: number,
+  opts: { notBefore?: Date; madeProgress: boolean; waiting?: boolean; detail?: string },
+): Promise<boolean> {
+  const idleSlices = sql`CASE
+    WHEN ${opts.madeProgress} THEN 0
+    WHEN ${opts.waiting ?? false} OR cancel_requested THEN idle_slices
+    ELSE idle_slices + 1 END`
+  const exhausted = sql`NOT cancel_requested AND NOT ${opts.waiting ?? false} AND (${idleSlices}) >= ${SITE_IDLE_SLICE_LIMIT}`
+  const rows = await getDb().execute<{ id: number }>(sql`
+    UPDATE kb_sync_jobs SET
+      status = CASE WHEN ${exhausted} THEN 'failed' ELSE 'queued' END,
+      detail = CASE WHEN ${exhausted} THEN 'Site import did not make progress' ELSE COALESCE(${opts.detail ?? null}::text, detail) END,
+      finished_at = CASE WHEN ${exhausted} THEN now()::text ELSE NULL END,
+      queued_at = now(),
+      not_before = CASE WHEN cancel_requested THEN now() ELSE COALESCE(${opts.notBefore?.toISOString() ?? null}::timestamptz, now()) END,
+      stalls = 0,
+      idle_slices = ${idleSlices}
+    WHERE id = ${id} AND kind = 'url_site' AND status = 'running' AND attempts = ${attempt}
+    RETURNING id
+  `)
+  return rows.length > 0
+}
+
+/** The queued or running import for a site, if any. */
+export async function findActiveSiteJob(orgId: number, siteId: number): Promise<{ id: number; status: KbSyncJobStatus } | null> {
+  const [row] = await getDb().execute<{ id: number; status: KbSyncJobStatus }>(sql`
+    SELECT id, status FROM kb_sync_jobs
+    WHERE org_id = ${orgId} AND site_id = ${siteId} AND kind = 'url_site' AND status IN ('queued', 'running')
+    ORDER BY created_at DESC
+    LIMIT 1
+  `)
+  return row ?? null
+}
+
+export async function requestCancelKbSyncJob(
+  orgId: number,
+  siteId: number,
+): Promise<'cancelled' | 'requested' | 'not_active'> {
+  const [row] = await getDb().execute<{ status: KbSyncJobStatus }>(sql`
+    WITH active AS (
+      SELECT id, status FROM kb_sync_jobs
+      WHERE org_id = ${orgId} AND site_id = ${siteId} AND kind = 'url_site' AND status IN ('queued', 'running')
+      FOR UPDATE
+    ), decision AS (
+      SELECT id, status = 'queued' AND NOT EXISTS (
+        SELECT 1 FROM kb_url_batches WHERE site_id = ${siteId} AND status IN ('reserved', 'running')
+      ) AS stop_now FROM active
+    ), updated AS (
+      UPDATE kb_sync_jobs j SET
+        status = CASE WHEN d.stop_now THEN 'cancelled' ELSE j.status END,
+        cancel_requested = true,
+        not_before = CASE WHEN j.status = 'queued' THEN now() ELSE j.not_before END,
+        detail = CASE WHEN d.stop_now THEN 'Import stopped before it started' ELSE j.detail END,
+        finished_at = CASE WHEN d.stop_now THEN now()::text ELSE j.finished_at END
+      FROM decision d WHERE j.id = d.id
+      RETURNING j.id, j.status
+    )
+    SELECT status, pg_notify('kb_sync_job_queued', id::text) FROM updated
+  `)
+  return row?.status === 'cancelled' ? 'cancelled' : row ? 'requested' : 'not_active'
+}
+
+export async function isKbSyncCancelRequested(id: number): Promise<boolean> {
+  const [row] = await getDb().execute<{ cancel_requested: boolean }>(sql`
+    SELECT cancel_requested FROM kb_sync_jobs WHERE id = ${id} AND kind = 'url_site'
+  `)
+  return row?.cancel_requested ?? false
 }
 
 export async function getKbSyncJob(id: number): Promise<KbSyncJob | null> {
@@ -220,7 +372,7 @@ export async function heartbeatKbSyncJob(id: number, attempt: number): Promise<b
 export async function finishKbSyncJob(
   id: number,
   attempt: number,
-  input: { status: 'succeeded' | 'failed'; detail?: string | null; syncedCount?: number },
+  input: { status: 'succeeded' | 'failed' | 'cancelled'; detail?: string | null; syncedCount?: number },
   followUpDelayMs = 0,
 ): Promise<boolean> {
   return getDb().transaction(async (tx) => {
@@ -231,15 +383,15 @@ export async function finishKbSyncJob(
         synced_count = ${input.syncedCount ?? 0},
         finished_at = now()
       WHERE id = ${id} AND status = 'running' AND attempts = ${attempt}
-      RETURNING org_id, kind, repo_id, rerun_requested
-    `)) as unknown as { org_id: number; kind: KbSyncJobKind; repo_id: number | null; rerun_requested: boolean }[]
+      RETURNING org_id, kind, repo_id, site_id, site_host, rerun_requested
+    `)) as unknown as { org_id: number; kind: KbSyncJobKind; repo_id: number | null; site_id: number | null; site_host: string | null; rerun_requested: boolean }[]
     const row = done[0]
     if (!row) return false
-    if (row.rerun_requested) {
+    if (row.rerun_requested && input.status !== 'cancelled') {
       const notBefore = new Date(Date.now() + Math.max(0, followUpDelayMs)).toISOString()
       await tx.execute(sql`
-        INSERT INTO kb_sync_jobs (org_id, kind, repo_id, not_before)
-        VALUES (${row.org_id}, ${row.kind}, ${row.repo_id}, ${notBefore}::timestamptz)
+        INSERT INTO kb_sync_jobs (org_id, kind, repo_id, not_before, site_id, site_host)
+        VALUES (${row.org_id}, ${row.kind}, ${row.repo_id}, ${notBefore}::timestamptz, ${row.site_id ?? null}, ${row.site_host ?? null})
         ON CONFLICT DO NOTHING
       `)
     }
@@ -253,14 +405,19 @@ export async function finishKbSyncJob(
  * out, the bot was redeployed mid-sync. Back to `queued` for another attempt,
  * or `failed` once it has burned through `maxAttempts`.
  */
-export async function reclaimStuckKbSyncJobs(thresholdMs: number, maxAttempts: number): Promise<number> {
+export async function reclaimStuckKbSyncJobs(thresholdMs: number, maxAttempts: number, lane?: KbSyncLane): Promise<number> {
+  const exhausted = sql`(CASE WHEN kind = 'url_site' THEN stalls + 1 ELSE attempts END) >= ${maxAttempts}`
+  const target = lane === undefined ? sql`true` : lane === 'site' ? sql`kind = 'url_site'` : sql`kind <> 'url_site'`
   const rows = (await getDb().execute(sql`
     UPDATE kb_sync_jobs SET
-      status = CASE WHEN attempts >= ${maxAttempts} THEN 'failed' ELSE 'queued' END,
-      detail = CASE WHEN attempts >= ${maxAttempts}
-                    THEN 'Sync did not finish after repeated attempts' ELSE detail END,
-      finished_at = CASE WHEN attempts >= ${maxAttempts} THEN now()::text ELSE finished_at END
-    WHERE status = 'running'
+      status = CASE WHEN ${exhausted} THEN 'failed' ELSE 'queued' END,
+      detail = CASE WHEN ${exhausted} THEN 'Sync did not finish after repeated attempts' ELSE detail END,
+      finished_at = CASE WHEN ${exhausted} THEN now()::text ELSE finished_at END,
+      -- Only site jobs go to the back of the line when taken back; the other
+      -- lanes keep their place, as they did before queued_at existed.
+      queued_at = CASE WHEN kind = 'url_site' THEN now() ELSE queued_at END,
+      stalls = CASE WHEN kind = 'url_site' THEN stalls + 1 ELSE stalls END
+    WHERE status = 'running' AND ${target}
       AND COALESCE(heartbeat_at, started_at::timestamptz) < now() - (${thresholdMs}::double precision * interval '1 millisecond')
     RETURNING id
   `)) as unknown as { id: number }[]
@@ -272,12 +429,14 @@ export async function getLatestKbSyncJob(
   orgId: number,
   kind: KbSyncJobKind,
   repoId?: number | null,
+  siteId?: number | null,
 ): Promise<KbSyncJob | null> {
   const rows = (await getDb().execute(sql`
     SELECT * FROM kb_sync_jobs
     WHERE org_id = ${orgId} AND kind = ${kind}
       AND COALESCE(repo_id, 0) = COALESCE(${repoId ?? null}, 0)
-    ORDER BY created_at DESC
+      AND ${siteId == null ? sql`site_id IS NULL` : sql`site_id = ${siteId}`}
+    ORDER BY created_at DESC, id DESC
     LIMIT 1
   `)) as unknown as KbSyncJob[]
   return rows[0] ?? null

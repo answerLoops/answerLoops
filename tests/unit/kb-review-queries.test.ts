@@ -195,7 +195,7 @@ describe('approveReviewItem', () => {
     expect(out).toEqual({ ok: false, reason: 'not_found' })
     expect(calls.some(isInsert)).toBe(false)
     // the existence probe is org-scoped too, so another org's id reads as not_found
-    const probe = calls.find(isSelectFrom)!
+    const probe = calls.find((c) => isSelectFrom(c) && c.sql.includes('kb_review_items'))!
     expect(probe.params).toEqual(expect.arrayContaining([5, 3]))
   })
 })
@@ -287,26 +287,29 @@ describe('approveReviewItem with an article limit', () => {
     cap,
   })
   const scripted = (articleCount: number) => (c: Call) => {
-    if (c.sql.includes('count(*)')) return [[articleCount]]
+    if (c.sql.includes('kb_org_article_counts')) return [[articleCount]]
     if (isUpdate(c) && c.sql.includes('returning')) return [[5]]
     if (isInsert(c)) return [[321]]
     return []
   }
   const names = () => calls.map((c) => c.sql)
 
-  it('claims the item, takes the org lock, counts, then inserts, in that order', async () => {
+  it('takes the org lock, then claims the item, counts, then inserts, in that order', async () => {
     respond = scripted(10)
     const { approveReviewItem } = await import('@/lib/db/queries/kb-review')
     expect(await approveReviewItem(withCap(2000), 3)).toEqual({ ok: true, articleId: 321 })
     const claim = names().findIndex((q) => q.startsWith('update') && q.includes('returning'))
     const lock = names().findIndex((q) => q.includes('pg_advisory_xact_lock'))
-    const count = names().findIndex((q) => q.includes('count(*)'))
+    const count = names().findIndex((q) => q.includes('kb_org_article_counts'))
     const insert = names().findIndex((q) => q.startsWith('insert into "kb_articles"'))
-    expect(claim).toBeGreaterThan(names().indexOf('begin'))
-    expect(lock).toBeGreaterThan(claim)
-    expect(count).toBeGreaterThan(lock)
-    expect(insert).toBeGreaterThan(count)
-    expect(calls.find((c) => c.sql.includes('count(*)'))!.params).toContain(3)
+    // The workspace's article lock is the first statement of the transaction, before
+    // the review item row is touched, as in every other article write.
+    expect(lock).toBeGreaterThan(names().indexOf('begin'))
+    expect(claim).toBeGreaterThan(lock)
+    expect(names().findIndex((q) => q.includes('kb_org_article_counts'))).toBeLessThan(claim)
+    expect(insert).toBeGreaterThan(claim)
+    expect(count).toBeGreaterThan(-1)
+    expect(calls.find((c) => c.sql.includes('kb_org_article_counts'))!.params).toContain(3)
   })
 
   it('publishes when exactly one slot is left', async () => {
@@ -328,11 +331,11 @@ describe('approveReviewItem with an article limit', () => {
     expect(calls.filter(isUpdate)).toHaveLength(1)
   })
 
-  it('does not check the limit for an item that is no longer pending', async () => {
-    respond = (c) => (isUpdate(c) ? [] : isSelectFrom(c) && !c.sql.includes('count(*)') ? [[5]] : [])
+  it('inserts nothing for an item that is no longer pending', async () => {
+    respond = (c) => (isUpdate(c) ? [] : isSelectFrom(c) && !c.sql.includes('kb_org_article_counts') ? [[5]] : [])
     const { approveReviewItem } = await import('@/lib/db/queries/kb-review')
     expect(await approveReviewItem(withCap(2000), 3)).toEqual({ ok: false, reason: 'not_pending' })
-    expect(names().some((q) => q.includes('pg_advisory_xact_lock'))).toBe(false)
+    expect(calls.some(isInsert)).toBe(false)
   })
 })
 

@@ -15,8 +15,9 @@ type Call = { sql: string; params: unknown[] }
 let calls: Call[]
 let rows: unknown[][]
 
-const cols = Object.values(getTableColumns(kbArticles))
-// A full kb_articles row as the driver returns it (positional), plus the distance column.
+const EMBEDDING_COLUMNS = ['embedding', 'embedding_vec', 'embedding_next', 'embedding_vec_next']
+const cols = Object.values(getTableColumns(kbArticles)).filter((col) => !EMBEDDING_COLUMNS.includes(col.name))
+// An article row as the search returns it (positional, no embedding columns), plus the distance column.
 const row = (id: number, question: string, answer: string, distance: number): unknown[] => [
   ...cols.map((col) =>
     col.name === 'id'
@@ -42,6 +43,8 @@ beforeEach(() => {
     calls.push(call)
     if (call.sql.includes('pg_extension')) return { rows: [['0.8.0']] }
     if (call.sql.includes('set_config')) return { rows: [] }
+    // A workspace too large for the exact fallback, so only the scripted index rows are used.
+    if (call.sql.includes('kb_org_article_counts')) return { rows: [[1_000_000]] }
     return { rows }
   })
   const db = Object.assign(Object.create(fakeDb), {

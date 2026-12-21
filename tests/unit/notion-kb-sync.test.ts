@@ -18,7 +18,7 @@ import { NOTION_TOKEN_RE, getNotionPageTitle } from '@/lib/notion/client'
 //    in the swap (Notion imports hidden, but a re-sync must not silently
 //    re-hide a workspace the customer had already published)
 //  - every chunk lands published: 0 until the swap
-//  - the article budget is MAX_ARTICLES_PER_ORG minus every non-Notion article
+//  - the article budget is the org's article cap minus every non-Notion article
 //  - every DB query is org-scoped, and the stored token is decrypted, never
 //    used raw
 
@@ -105,13 +105,14 @@ describe('lib/notion/kb-sync.ts — syncNotionToKB', () => {
     expect(src).toContain('if (MOCK_EXTERNALS)')
   })
 
-  it('budgets articles as MAX_ARTICLES_PER_ORG minus every non-Notion article', () => {
+  it('budgets articles as the org article cap minus every non-Notion article', () => {
     // The limit is the shared one every writer uses (lib/kb/limits.ts).
-    expect(src).toContain("import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'")
-    expect(fs.readFileSync(path.join(process.cwd(), 'lib/kb/limits.ts'), 'utf8')).toMatch(/MAX_ARTICLES_PER_ORG\s*=\s*2000/)
+    expect(src).toContain("import { articleCapForOrg } from '@/lib/kb/limits'")
+    expect(src).toContain('await articleCapForOrg(orgId)')
+    expect(fs.readFileSync(path.join(process.cwd(), 'lib/kb/limits.ts'), 'utf8')).toMatch(/MAX_ARTICLES_PER_ORG\s*=\s*50_000/)
     expect(src).toContain('await countArticles(orgId)')
     expect(src).toContain('existingNotionChunks')
-    expect(src).toMatch(/MAX_ARTICLES_PER_ORG - \(\(await countArticles\(orgId\)\) - existingNotionChunks\)/)
+    expect(src).toMatch(/cap - \(\(await countArticles\(orgId\)\) - existingNotionChunks\)/)
   })
 
   it('records the sync state on notion_connections after the rebuild', () => {

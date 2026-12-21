@@ -61,6 +61,8 @@ describe.skipIf(!url)('bulk ticket activity on PostgreSQL', () => {
       await client`CREATE TABLE ${client(table)} (org_id int, ticket_id int references tickets(id))`
     }
     await client`CREATE TABLE orgs (id int primary key)`
+    // The purge takes the workspace's article lock, which reads this row's count.
+    await client`CREATE TABLE kb_org_article_counts (org_id int primary key references orgs(id), n int not null)`
     // The rest of the purge only filters these tables by organization.
     for (const table of Object.values(tables)) {
       if (!is(table, PgTable)) continue

@@ -50,7 +50,7 @@ describe('drizzle/0056_kb_sync_job_lease.sql', () => {
     expect(schema).toContain("heartbeatAt: timestamp('heartbeat_at'")
     expect(schema).toContain("notBefore: timestamp('not_before'")
     expect(schema).toContain("rerunRequested: boolean('rerun_requested')")
-    expect(schema).toMatch(/uniqueIndex\('kb_sync_jobs_one_active'\)\s*\.on\(t\.orgId, t\.kind, sql`COALESCE\(\$\{t\.repoId\}, 0\)`\)/)
+    expect(schema).toMatch(/uniqueIndex\('kb_sync_jobs_one_active'\)\s*\.on\(t\.orgId, t\.kind, sql`COALESCE\(\$\{t\.repoId\}, 0\)`, sql`COALESCE\(\$\{t\.siteId\}, 0\)`\)/)
   })
 })
 

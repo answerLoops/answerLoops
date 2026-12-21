@@ -28,3 +28,10 @@ function getPool(): postgres.Sql {
 export function getDb() {
   return drizzle(getPool(), { schema })
 }
+
+export async function closeDb() {
+  const pool = globalForDb.__communityPg
+  if (!pool) return
+  await pool.end({ timeout: 5 })
+  delete globalForDb.__communityPg
+}

@@ -1,7 +1,8 @@
 import { and, desc, eq, cosineDistance, inArray, isNotNull, lt, or, sql } from 'drizzle-orm'
 import { getDb } from '../drizzle'
+import { forgetArticleReviewStateCounts } from './kb-list-counts-cache'
 import { kbArticles, kbReviewItems } from '../schema'
-import { assertWithinArticleCap } from './kb-article-cap'
+import { assertWithinArticleCap, lockArticleCounter } from './kb-article-cap'
 import { recordArticleEvent } from './kb-events'
 import { contentHash } from '@/lib/kb/revision'
 
@@ -254,7 +255,12 @@ export async function approveReviewItem(
   },
   orgId: number
 ): Promise<ReviewResolution & { articleId?: number }> {
-  return getDb().transaction(async (tx) => {
+  const result = await getDb().transaction(async (tx) => {
+    // The workspace's article lock comes first, before the item is claimed, as
+    // in every other article write (see lockArticleCounter). The cap check
+    // below takes the same lock again; this transaction already holds it, so
+    // that second request returns at once.
+    await lockArticleCounter(tx, orgId)
     const now = new Date().toISOString()
     const [claimed] = await tx
       .update(kbReviewItems)
@@ -307,6 +313,8 @@ export async function approveReviewItem(
     })
     return { ok: true as const, articleId: article.id }
   })
+  if (result.ok) forgetArticleReviewStateCounts(orgId)
+  return result
 }
 
 /** Keeps a reviewer's context on a pending item. Blank text clears it. */

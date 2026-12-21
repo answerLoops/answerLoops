@@ -1,5 +1,6 @@
 'use client'
 
+import { WebsiteSourcesPanel } from '@/components/kb/website-sources-panel'
 import { RepoSyncStatus } from '@/components/kb/repo-sync-status'
 import { AutoSyncSelect } from '@/components/kb/auto-sync-select'
 import { useActionState, useCallback, useEffect, useRef, useState } from 'react'
@@ -8,7 +9,8 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import type { KBArticle, KBSearchResult, KBSource, GitHubRepo } from '@/types'
-import { describeAge, isResolution, sortBySaved, type ArticleSortOrder } from '@/lib/kb/resolution-age'
+import { describeAge, isResolution, type ArticleSortOrder } from '@/lib/kb/resolution-age'
+import type { ReviewFilter } from '@/lib/kb/review-state'
 import { ingestUrlAction } from '@/lib/actions/ingest-url'
 import type { IngestUrlResult } from '@/lib/actions/ingest-url'
 import { runKbSync } from '@/lib/kb/sync-client'
@@ -20,7 +22,7 @@ import { CoverageTab } from './coverage-tab'
 import { ArticleAnswers } from '@/components/dashboard/article-answers'
 import { ArticleHistory } from '@/components/dashboard/article-history'
 import { ArticleVerificationControl } from '@/components/dashboard/article-verification'
-import { ArticleReviewStateControl, type ReplacementOption } from '@/components/dashboard/article-review-state'
+import { ArticleReviewStateControl } from '@/components/dashboard/article-review-state'
 import { ReviewTab } from './review-tab'
 import { FlagsTab } from './flags-tab'
 import { GapsTab } from './gaps-tab'
@@ -59,9 +61,32 @@ function FileTypeIcon({ type }: { type: string }) {
   )
 }
 
-async function fetchKbSources(): Promise<KBSource[] | null> {
-  const res = await fetch('/api/kb/sources')
-  return res.ok ? ((await res.json()) as KBSource[]) : null
+interface SourceTotals { sources: number; chunks: number }
+interface KbSourcesPage { sources: KBSource[]; nextCursor: string | null; totals?: SourceTotals }
+
+/**
+ * One page of sources, narrowed to the given file types when there are any.
+ * An unfiltered first page (no cursor, no types) also carries the totals.
+ */
+async function fetchKbSources(cursor?: string | null, signal?: AbortSignal, types?: string[], limit = 50): Promise<KbSourcesPage | null> {
+  let qs = `?limit=${limit}`
+  if (cursor) qs += `&cursor=${encodeURIComponent(cursor)}`
+  for (const t of types ?? []) qs += `&type=${encodeURIComponent(t)}`
+  const res = await fetch(`/api/kb/sources${qs}`, { signal })
+  if (!res.ok) return null
+  const body = (await res.json()) as Partial<KbSourcesPage> | null
+  if (!body || !Array.isArray(body.sources)) return null
+  return {
+    sources: body.sources,
+    nextCursor: typeof body.nextCursor === 'string' ? body.nextCursor : null,
+    totals: body.totals,
+  }
+}
+
+/** The source and chunk totals, from an unfiltered first page of one row. */
+async function fetchKbSourceTotals(): Promise<SourceTotals | undefined> {
+  const page = await fetchKbSources(undefined, undefined, undefined, 1).catch(() => null)
+  return page?.totals
 }
 
 const DELETE_FORBIDDEN_MESSAGE = 'Only workspace owners and admins can delete knowledge base content.'
@@ -72,23 +97,34 @@ interface BulkDeleteResult {
   forbidden: boolean
 }
 
-/** Deletes each id and reports which ones the server actually removed. */
-async function deleteEach(basePath: string, ids: number[]): Promise<BulkDeleteResult> {
-  const outcomes = await Promise.all(
-    ids.map(async (id) => {
-      try {
-        const res = await fetch(`${basePath}/${id}`, { method: 'DELETE' })
-        return { id, ok: res.ok, status: res.status }
-      } catch {
-        return { id, ok: false, status: 0 }
-      }
-    })
-  )
-  return {
-    deletedIds: outcomes.filter((o) => o.ok).map((o) => o.id),
-    failedIds: outcomes.filter((o) => !o.ok).map((o) => o.id),
-    forbidden: outcomes.some((o) => o.status === 403),
+const BULK_DELETE_MAX_IDS = 500
+
+/**
+ * Deletes the ids with one request per 500, sent one after another. If a
+ * request fails, the later ids are not sent; they come back as failed so they
+ * stay selected, while the ids from earlier requests are reported as deleted.
+ */
+async function bulkDelete(kind: 'article' | 'source', ids: number[]): Promise<BulkDeleteResult> {
+  const deletedIds: number[] = []
+  for (let start = 0; start < ids.length; start += BULK_DELETE_MAX_IDS) {
+    const chunk = ids.slice(start, start + BULK_DELETE_MAX_IDS)
+    let status = 0
+    try {
+      const res = await fetch('/api/kb/bulk-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind, ids: chunk }),
+      })
+      status = res.ok ? 200 : res.status
+    } catch {
+      status = 0
+    }
+    if (status !== 200) {
+      return { deletedIds, failedIds: ids.slice(start), forbidden: status === 403 }
+    }
+    deletedIds.push(...chunk)
   }
+  return { deletedIds, failedIds: [], forbidden: false }
 }
 
 function deleteErrorMessage(result: BulkDeleteResult, noun: string): string {
@@ -164,6 +200,19 @@ const SOURCE_FILTERS = [
 ] as const
 type SourceFilterId = (typeof SOURCE_FILTERS)[number]['id']
 
+// The stored file types behind each chip. A chip asks the server for all of
+// its types, so a match on a page that is not loaded yet is still found.
+const SOURCE_GROUP_TYPES: Record<Exclude<SourceFilterId, 'all'>, string[]> = {
+  files: ['pdf', 'docx', 'md', 'txt', 'csv'],
+  urls: ['url'],
+  github: ['github', 'github-discussion'],
+  notion: ['notion'],
+}
+
+function typesForFilter(filter: SourceFilterId): string[] | undefined {
+  return filter === 'all' ? undefined : SOURCE_GROUP_TYPES[filter]
+}
+
 function sourceGroup(fileType: string): Exclude<SourceFilterId, 'all'> {
   if (fileType === 'url') return 'urls'
   if (fileType === 'notion') return 'notion'
@@ -177,10 +226,16 @@ function SourcesList({
   github,
 }: {
   onDeleted: () => void
-  onLoaded: (sources: KBSource[]) => void
+  onLoaded: (totals: SourceTotals | undefined) => void
   github: GitHubSync
 }) {
   const [sources, setSources] = useState<KBSource[]>([])
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
+  const moreAbort = useRef<AbortController | null>(null)
+  const loadMoreWrap = useRef<HTMLDivElement | null>(null)
+  const loadMoreHadFocus = useRef(false)
   const [filter, setFilter] = useState<SourceFilterId>('all')
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [bulkDeleting, setBulkDeleting] = useState(false)
@@ -188,28 +243,76 @@ function SourcesList({
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const onLoadedRef = useRef(onLoaded)
   useEffect(() => { onLoadedRef.current = onLoaded })
+  // Only the newest first-page request may change the list.
+  const loadSeq = useRef(0)
 
-  async function load() {
-    const data = await fetchKbSources()
-    if (data) {
-      setSources(data)
-      setSelected(new Set())
-      onLoadedRef.current(data)
-    }
+  function applyFirstPage(data: KbSourcesPage) {
+    moreAbort.current?.abort()
+    setSources(data.sources)
+    setNextCursor(data.nextCursor)
+    setLoadMoreError(null)
+    setLoadingMore(false)
+    setSelected(new Set())
+    onLoadedRef.current(data.totals)
+  }
+
+  /**
+   * Loads the first page for a chip and shows it under that chip. A failed load
+   * leaves the list and the chip as they were. A newer load makes an older one
+   * a no-op.
+   */
+  async function load(next: SourceFilterId = filter) {
+    const seq = ++loadSeq.current
+    const data = await fetchKbSources(undefined, undefined, typesForFilter(next)).catch(() => null)
+    if (!data || seq !== loadSeq.current) return data
+    setFilter(next)
+    applyFirstPage(data)
+    return data
   }
 
   useEffect(() => {
-    let cancelled = false
-    fetchKbSources().then((data) => {
-      if (cancelled || !data) return
-      setSources(data)
-      setSelected(new Set())
-      onLoadedRef.current(data)
-    })
-    return () => { cancelled = true }
+    void load('all')
+    // The ref objects themselves: the cleanup must see the latest values.
+    const seq = loadSeq
+    const more = moreAbort
+    return () => { seq.current++; more.current?.abort() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const visible = filter === 'all' ? sources : sources.filter((s) => sourceGroup(s.file_type) === filter)
+  async function loadMore() {
+    if (!nextCursor || loadingMore) return
+    moreAbort.current?.abort()
+    const ctrl = new AbortController()
+    moreAbort.current = ctrl
+    loadMoreHadFocus.current = !!loadMoreWrap.current?.contains(document.activeElement)
+    setLoadingMore(true)
+    setLoadMoreError(null)
+    try {
+      const page = await fetchKbSources(nextCursor, ctrl.signal, typesForFilter(filter))
+      if (ctrl.signal.aborted) return
+      if (!page) throw new Error('page failed')
+      setSources((prev) => {
+        const seen = new Set(prev.map((s) => s.id))
+        return [...prev, ...page.sources.filter((s) => !seen.has(s.id))]
+      })
+      setNextCursor(page.nextCursor)
+    } catch {
+      if (ctrl.signal.aborted) return
+      setLoadMoreError('Could not load more sources.')
+    } finally {
+      if (moreAbort.current === ctrl) setLoadingMore(false)
+    }
+  }
+
+  // Keep keyboard focus on the button after a page is appended.
+  useEffect(() => {
+    if (loadingMore || !loadMoreHadFocus.current) return
+    loadMoreHadFocus.current = false
+    loadMoreWrap.current?.querySelector('button')?.focus({ preventScroll: true })
+  }, [loadingMore])
+
+  // The server already narrowed the list to the chosen chip.
+  const visible = sources
   const allChecked = visible.length > 0 && visible.every((s) => selected.has(s.id))
   const someChecked = selected.size > 0
 
@@ -228,26 +331,37 @@ function SourcesList({
   async function handleDeleteSelected() {
     setBulkDeleting(true)
     setDeleteError(null)
-    const result = await deleteEach('/api/kb/sources', [...selected])
+    const result = await bulkDelete('source', [...selected])
     setBulkDeleting(false)
     setConfirmBulk(false)
     if (result.deletedIds.length > 0) {
       // Reload so the list shows what is really left, then keep only the
       // sources that failed selected so they can be retried.
-      await load()
+      const reloaded = await load()
+      // A filtered first page carries no totals, so ask for them on their own.
+      if (reloaded && !reloaded.totals) onLoadedRef.current(await fetchKbSourceTotals())
       onDeleted()
-    }
-    if (result.failedIds.length > 0) {
+      if (result.failedIds.length > 0) {
+        // The reload starts again at the first page, so keep only the failed
+        // sources that are still listed; the rest are not on screen.
+        const listed = new Set((reloaded?.sources ?? sources).map((s) => s.id))
+        setSelected(new Set(result.failedIds.filter((id) => listed.has(id))))
+        setDeleteError(deleteErrorMessage(result, 'source'))
+      }
+    } else if (result.failedIds.length > 0) {
       setSelected(new Set(result.failedIds))
       setDeleteError(deleteErrorMessage(result, 'source'))
     }
   }
 
-  if (sources.length === 0) return null
+  if (sources.length === 0 && filter === 'all') return null
 
   const selectedChunks = sources.filter(s => selected.has(s.id)).reduce((n, s) => n + s.chunk_count, 0)
   const presentGroups = new Set(sources.map((s) => sourceGroup(s.file_type)))
-  const filters = SOURCE_FILTERS.filter((f) => f.id === 'all' || presentGroups.has(f.id))
+  // While more pages exist, a chip's type may be on a page that is not loaded,
+  // so every chip stays visible.
+  const showAll = nextCursor !== null || filter !== 'all'
+  const filters = SOURCE_FILTERS.filter((f) => f.id === 'all' || showAll || presentGroups.has(f.id))
 
   return (
     <div className="rounded-lg border border-gray-200 bg-white">
@@ -287,7 +401,10 @@ function SourcesList({
                   key={f.id}
                   type="button"
                   aria-pressed={filter === f.id}
-                  onClick={() => setFilter(f.id)}
+                  onClick={() => {
+                    if (f.id === filter) loadSeq.current++
+                    else void load(f.id)
+                  }}
                   className={[
                     'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
                     filter === f.id ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900',
@@ -302,6 +419,7 @@ function SourcesList({
       </div>
       {deleteError && <div className="px-4 pt-3"><DeleteError message={deleteError} /></div>}
       {github.toast && <p role="status" className="px-4 pt-3 text-xs text-green-600">{github.toast}</p>}
+      {visible.length === 0 && <p className="px-4 py-3 text-xs text-gray-500">No sources of this type.</p>}
       <ul className="divide-y divide-gray-100">
         {visible.map((s) => {
           const repo = s.file_type === 'github' ? github.repos.find((r) => `${r.owner}/${r.repo}` === s.filename) : undefined
@@ -352,6 +470,26 @@ function SourcesList({
           )
         })}
       </ul>
+      {(nextCursor || loadMoreError) && (
+        <div ref={loadMoreWrap} className="flex flex-col items-center gap-2 border-t border-gray-100 px-4 py-3">
+          {loadMoreError && (
+            <p role="alert" className="max-w-full break-words text-center text-xs text-red-600">
+              {loadMoreError} Try again.
+            </p>
+          )}
+          {nextCursor && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void loadMore()}
+              disabled={loadingMore}
+              className="w-full sm:w-auto"
+            >
+              {loadingMore ? 'Loading…' : 'Load more'}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -477,12 +615,13 @@ function useIngestProgress(pending: boolean) {
   return { elapsed, phase }
 }
 
-function UrlIngestSection({ onImported }: { onImported: () => void }) {
+function UrlIngestSection({ onImported, onQueued }: { onImported: () => void; onQueued: () => void }) {
   const [result, action, pending] = useActionState<IngestUrlResult, FormData>(
     async (prev, fd) => {
       try {
         const r = await ingestUrlAction(prev, fd)
         if (!r.error) onImported()
+        if (r.queued && !r.error) onQueued()
         return r
       } catch {
         // Network timeout or connection dropped — import may have completed server-side
@@ -505,9 +644,14 @@ function UrlIngestSection({ onImported }: { onImported: () => void }) {
           </label>
           <label className="flex items-center gap-1.5 text-xs text-gray-700 cursor-pointer">
             <input type="radio" name="mode" value="site" checked={mode === 'site'} onChange={() => setMode('site')} />
-            Entire site <span className="text-gray-400">(up to 25 pages)</span>
+            Entire site
           </label>
         </div>
+        {mode === 'site' && (
+          <p className="text-xs text-gray-500">
+            Imports every page under this address, up to 5,000. It runs in the background, so you can leave this page.
+          </p>
+        )}
 
         <div className="flex gap-2">
           <input
@@ -516,7 +660,7 @@ function UrlIngestSection({ onImported }: { onImported: () => void }) {
             required
             disabled={pending}
             placeholder="https://docs.example.com"
-            className="flex-1 rounded-md border border-gray-200 bg-white px-3 py-2 text-sm focus:border-brand-300 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:opacity-50"
+            className="min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-3 py-2 text-sm focus:border-brand-300 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:opacity-50"
           />
           <Button type="submit" size="sm" disabled={pending} className="flex items-center gap-1.5 min-w-[90px] justify-center">
             {pending && (
@@ -529,7 +673,7 @@ function UrlIngestSection({ onImported }: { onImported: () => void }) {
           </Button>
         </div>
 
-        {pending && (
+        {pending && mode === 'page' && (
           <div className="flex items-start gap-2.5 rounded-md border border-brand-100 bg-brand-50 px-3 py-2.5">
             <svg className="h-4 w-4 animate-spin text-brand-500 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none">
               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
@@ -548,17 +692,14 @@ function UrlIngestSection({ onImported }: { onImported: () => void }) {
         {result.error && (
           <p className="break-words text-xs text-red-500">{result.error}</p>
         )}
+        {result.queued && !result.error && (
+          <p className="break-words text-xs text-green-600">
+            Importing in the background. You can leave this page; the site appears under Websites as it is read.
+          </p>
+        )}
         {result.created != null && !result.error && (
-          <p className={`break-words text-xs ${
-            result.created === 0 && !result.duplicates ? 'text-red-600' : result.incomplete ? 'text-amber-600' : 'text-green-600'
-          }`}>
-            {result.pages != null
-              ? result.pages === 0 && !result.skipped
-                ? `No pages found at this URL — check that the site is publicly reachable (not behind a login/waitlist, and not blocked by robots.txt).`
-                : `Imported ${result.created} articles from ${result.pages}${result.pagesFound ? ` of ${result.pagesFound}` : ''} pages${result.skipped ? ` (${result.skipped} already in KB, skipped)` : ''}.${duplicatesNote(result.duplicates)}`
-              : `Imported ${result.created} articles${result.skipped ? ` (${result.skipped} already in KB, skipped)` : ''}.${duplicatesNote(result.duplicates)}`}
-            {result.incomplete && ' Import was interrupted partway through — click Import again to pick up the remaining pages.'}
-            {!result.incomplete && result.remaining ? ` ${result.remaining} more page${result.remaining !== 1 ? 's' : ''} found — click Import again to continue.` : ''}
+          <p className={`break-words text-xs ${result.created === 0 && !result.duplicates ? 'text-red-600' : 'text-green-600'}`}>
+            {`Imported ${result.created} articles${result.skipped ? ` (${result.skipped} already in KB, skipped)` : ''}.${duplicatesNote(result.duplicates)}`}
           </p>
         )}
       </form>
@@ -597,16 +738,16 @@ function RelatedDocsNotice({ change }: { change: { at: string; source: string } 
 
 function ArticlesList({
   articles,
-  replacementPool,
+  total = null,
   onDeleted,
   onVerified,
   canPin = false,
 }: {
+  /** How many articles the workspace has in all; shown when more than the loaded pages. */
+  total?: number | null
   /** Whether the viewer can add canary questions, so each article offers "Pin as canary". */
   canPin?: boolean
   articles: (Article | KBSearchResult)[]
-  /** Every listed article that could replace another: not superseded. */
-  replacementPool: ReplacementOption[]
   onDeleted: () => void
   onVerified: () => void
 }) {
@@ -620,14 +761,32 @@ function ArticlesList({
 
   // A link such as /kb#article-12 (from the sources shown on a ticket) lands on
   // that article. The list loads after the page does, so scroll once it is here.
+  // It happens once per link, so loading further pages does not move the view.
+  const scrolledTo = useRef<string | null>(null)
   useEffect(() => {
     if (articles.length === 0) return
     const match = window.location.hash.match(/^#article-(\d+)$/)
-    if (!match) return
+    if (!match || scrolledTo.current === match[1]) return
     const el = document.getElementById(`article-${match[1]}`)
-    el?.scrollIntoView({ block: 'center' })
-    el?.focus({ preventScroll: true })
+    if (!el) return
+    scrolledTo.current = match[1]
+    el.scrollIntoView({ block: 'center' })
+    el.focus({ preventScroll: true })
   }, [articles])
+
+  // Drop selections for articles that are no longer in the list (a new sort or
+  // filter), so "Delete selected" only touches what is on screen.
+  // Done while rendering, when the list itself changes, rather than in an effect
+  // that sets state after the render.
+  const [listedArticles, setListedArticles] = useState(articles)
+  if (listedArticles !== articles) {
+    setListedArticles(articles)
+    if (selected.size > 0) {
+      const ids = new Set(articles.map((a) => a.id))
+      const next = new Set([...selected].filter((id) => ids.has(id)))
+      if (next.size !== selected.size) setSelected(next)
+    }
+  }
 
   function toggleAll() {
     setSelected(allChecked ? new Set() : new Set(articles.map(a => a.id)))
@@ -644,7 +803,7 @@ function ArticlesList({
   async function handleDeleteSelected() {
     setBulkDeleting(true)
     setDeleteError(null)
-    const result = await deleteEach('/api/kb/articles', [...selected])
+    const result = await bulkDelete('article', [...selected])
     setBulkDeleting(false)
     setConfirmBulk(false)
     // Keep only the articles that failed selected so they can be retried.
@@ -655,7 +814,7 @@ function ArticlesList({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between px-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <label className="flex items-center gap-2 cursor-pointer">
           <input
             type="checkbox"
@@ -665,12 +824,14 @@ function ArticlesList({
             className="h-3.5 w-3.5 rounded border-gray-300 accent-brand-600"
           />
           <span className="text-xs text-gray-500">
-            {someChecked ? `${selected.size} of ${articles.length} selected` : `${articles.length} article${articles.length !== 1 ? 's' : ''}`}
+            {someChecked ? `${selected.size} of ${articles.length} selected` : total !== null && total > articles.length
+              ? `${articles.length} of ${total} articles`
+              : `${articles.length} article${articles.length !== 1 ? 's' : ''}`}
           </span>
         </label>
         {someChecked && (
           confirmBulk ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-red-600">Delete {selected.size} article{selected.size !== 1 ? 's' : ''}?</span>
               <Button size="sm" onClick={handleDeleteSelected} disabled={bulkDeleting} className="bg-red-600 hover:bg-red-700 text-white">
                 {bulkDeleting ? 'Deleting…' : 'Confirm'}
@@ -731,7 +892,6 @@ function ArticlesList({
                   articleId={a.id}
                   review={a.review}
                   canSupersede={'can_supersede' in a && a.can_supersede === true}
-                  replacementOptions={replacementPool.filter((o) => o.id !== a.id)}
                   onChanged={onVerified}
                 />
               )}
@@ -743,23 +903,6 @@ function ArticlesList({
       </ul>
     </div>
   )
-}
-
-type ReviewFilter = 'all' | 'needs_review' | 'superseded'
-
-function matchesReviewFilter(a: Article, filter: ReviewFilter): boolean {
-  if (filter === 'all') return true
-  return 'review' in a && a.review?.state === filter
-}
-
-function countReviewStates(articles: KBArticle[]): { needs_review: number; superseded: number } {
-  let needsReview = 0
-  let superseded = 0
-  for (const a of articles) {
-    if (a.review?.state === 'needs_review') needsReview++
-    else if (a.review?.state === 'superseded') superseded++
-  }
-  return { needs_review: needsReview, superseded }
 }
 
 function emptyListMessage(filter: ReviewFilter, resolutionsOnly: boolean): string {
@@ -779,10 +922,46 @@ const KB_TABS = [
 ] as const
 type KBTabId = (typeof KB_TABS)[number]['id']
 
-async function fetchKbArticles(): Promise<KBArticle[]> {
-  const res = await fetch('/api/kb')
+const KB_PAGE_SIZE = 50
+
+type KbCounts = { all: number; needs_review: number; superseded: number }
+type KbPage = { articles: KBArticle[]; nextCursor: string | null; counts: KbCounts | null }
+
+function kbListUrl(
+  filters: { sortOrder: ArticleSortOrder; reviewFilter: ReviewFilter; resolutionsOnly: boolean },
+  cursor: string | null
+): string {
+  const params = [`limit=${KB_PAGE_SIZE}`, `sort=${filters.sortOrder}`, `review=${filters.reviewFilter}`]
+  if (filters.resolutionsOnly) params.push('resolutions=1')
+  if (cursor) params.push(`cursor=${encodeURIComponent(cursor)}`)
+  return `/api/kb?${params.join('&')}`
+}
+
+async function fetchKbPage(url: string, signal: AbortSignal): Promise<KbPage> {
+  const res = await fetch(url, { signal })
   const data = await res.json()
-  return Array.isArray(data) ? (data as KBArticle[]) : []
+  if (!res.ok || !data || !Array.isArray(data.articles)) throw new Error('Could not load articles')
+  const counts = data.counts
+  return {
+    articles: data.articles as KBArticle[],
+    nextCursor: typeof data.nextCursor === 'string' ? data.nextCursor : null,
+    counts: counts
+      ? { all: counts.all ?? 0, needs_review: counts.needs_review ?? 0, superseded: counts.superseded ?? 0 }
+      : null,
+  }
+}
+
+// Fetches one article by id, for a link to an article that is not on the first
+// page. A miss or a failure returns null; the link then simply has nothing to land on.
+async function fetchKbArticle(id: string, signal: AbortSignal): Promise<KBArticle | null> {
+  try {
+    const res = await fetch(`/api/kb?article=${id}`, { signal })
+    const data = await res.json()
+    if (!res.ok || !data || !Array.isArray(data.articles)) return null
+    return (data.articles[0] as KBArticle | undefined) ?? null
+  } catch {
+    return null
+  }
 }
 
 export default function KBPage() {
@@ -903,61 +1082,168 @@ export default function KBPage() {
   const [searching, setSearching] = useState(false)
   const [loading, setLoading] = useState(true)
   const [sourcesKey, setSourcesKey] = useState(0)
-  const [sourceTotals, setSourceTotals] = useState<{ sources: number; chunks: number } | null>(null)
+  const [sourceTotals, setSourceTotals] = useState<SourceTotals | null>(null)
   const [articleCount, setArticleCount] = useState<number | null>(null)
   const [dialog, setDialog] = useState<'write' | 'file' | 'url' | null>(null)
+  // Bumped when a website import is queued, so the Websites list reloads.
+  const [sitesRefresh, setSitesRefresh] = useState(0)
   const [sortOrder, setSortOrder] = useState<ArticleSortOrder>('newest')
   const [resolutionsOnly, setResolutionsOnly] = useState(false)
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all')
-  // The full list, kept apart from `articles` (which search replaces), so the
-  // replacement picker and the filter counts always see every article.
-  const [allArticles, setAllArticles] = useState<KBArticle[]>([])
+  // Review counts and the article total come from the first page of the list.
+  // Later pages carry no counts, so they never overwrite these.
+  const [counts, setCounts] = useState<KbCounts | null>(null)
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
+  const [listError, setListError] = useState<string | null>(null)
+  // True while a first page is refetched for a new sort or filter, so the
+  // controls stay in place instead of the whole list being replaced.
+  const [refreshing, setRefreshing] = useState(false)
+  const filtersRef = useRef({ sortOrder, reviewFilter, resolutionsOnly })
+  filtersRef.current = { sortOrder, reviewFilter, resolutionsOnly }
+  const queryRef = useRef('')
+  queryRef.current = query
+  // Only the newest list request may change the page; older ones are aborted.
+  const listAbort = useRef<AbortController | null>(null)
+  const loadMoreWrap = useRef<HTMLDivElement | null>(null)
+  const loadMoreHadFocus = useRef(false)
 
-  async function loadAll() {
-    setLoading(true)
+  const articleTotal = counts?.all ?? null
+
+  async function loadAll(opts: { quiet?: boolean } = {}) {
+    listAbort.current?.abort()
+    const ctrl = new AbortController()
+    listAbort.current = ctrl
+    const filters = filtersRef.current
+    setLoadMoreError(null)
+    setListError(null)
+    setLoadingMore(false)
+    if (opts.quiet) setRefreshing(true)
+    else setLoading(true)
     try {
-      const all = await fetchKbArticles()
-      setArticles(all)
-      setAllArticles(all)
-      setArticleCount(all.length)
+      const page = await fetchKbPage(kbListUrl(filters, null), ctrl.signal)
+      if (ctrl.signal.aborted) return
+      setArticles(page.articles)
+      setNextCursor(page.nextCursor)
+      if (page.counts) {
+        const unfiltered = filters.reviewFilter === 'all' && !filters.resolutionsOnly
+        // When the whole list fit on one page, its length is the total, so a
+        // stale larger count cannot show "N of M" for a list that is complete.
+        const counts =
+          unfiltered && page.nextCursor === null ? { ...page.counts, all: page.articles.length } : page.counts
+        setCounts(counts)
+        // With the resolutions-only view on, counts describe resolutions, not
+        // every article, so the page total keeps its last full value.
+        if (!filters.resolutionsOnly) setArticleCount(counts.all)
+      }
+      // A link such as /kb#article-12 may point at an article past the first page.
+      const linked = window.location.hash.match(/^#article-(\d+)$/)?.[1]
+      if (
+        linked &&
+        filters.reviewFilter === 'all' &&
+        !filters.resolutionsOnly &&
+        !queryRef.current.trim() &&
+        !page.articles.some((a) => String(a.id) === linked)
+      ) {
+        const found = await fetchKbArticle(linked, ctrl.signal)
+        if (ctrl.signal.aborted) return
+        if (found) {
+          setArticles((prev) => (prev.some((a) => a.id === found.id) ? prev : [found, ...prev]))
+        }
+      }
+    } catch {
+      // An aborted request was replaced by a newer one.
+      if (!ctrl.signal.aborted) {
+        setListError('Could not load articles. Try again.')
+        // A failed sort or filter change must not leave the old list's rows and
+        // cursor behind, or Load more would page through them under the new filter.
+        if (opts.quiet) {
+          setArticles([])
+          setNextCursor(null)
+        }
+      }
     } finally {
-      setLoading(false)
+      if (listAbort.current === ctrl) {
+        setLoading(false)
+        setRefreshing(false)
+      }
     }
   }
+
+  async function loadMore() {
+    if (!nextCursor || loadingMore || refreshing) return
+    listAbort.current?.abort()
+    const ctrl = new AbortController()
+    listAbort.current = ctrl
+    loadMoreHadFocus.current = !!loadMoreWrap.current?.contains(document.activeElement)
+    setLoadingMore(true)
+    setLoadMoreError(null)
+    try {
+      const page = await fetchKbPage(kbListUrl(filtersRef.current, nextCursor), ctrl.signal)
+      if (ctrl.signal.aborted) return
+      setArticles((prev) => {
+        const seen = new Set(prev.map((a) => a.id))
+        return [...prev, ...page.articles.filter((a) => !seen.has(a.id))]
+      })
+      setNextCursor(page.nextCursor)
+    } catch {
+      if (ctrl.signal.aborted) return
+      setLoadMoreError('Could not load more articles.')
+    } finally {
+      if (listAbort.current === ctrl) setLoadingMore(false)
+    }
+  }
+
+  // Keep keyboard focus on the button after a page is appended.
+  useEffect(() => {
+    if (loadingMore || !loadMoreHadFocus.current) return
+    loadMoreHadFocus.current = false
+    loadMoreWrap.current?.querySelector('button')?.focus({ preventScroll: true })
+  }, [loadingMore])
 
   function refreshSources() {
     setSourcesKey((k) => k + 1)
   }
 
+  // Loads the first page on arrival and again whenever the sort, the review
+  // filter or the resolutions-only setting changes.
+  const firstLoad = useRef(true)
   useEffect(() => {
-    let cancelled = false
-    fetchKbArticles()
-      .then((data) => {
-        if (!cancelled) {
-          setArticles(data)
-          setAllArticles(data)
-          setArticleCount(data.length)
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => { cancelled = true }
+    const isFirst = firstLoad.current
+    firstLoad.current = false
+    void loadAll({ quiet: !isFirst })
+    // loadAll reads the current filters from a ref; only their values trigger a reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sortOrder, reviewFilter, resolutionsOnly])
+
+  useEffect(() => () => listAbort.current?.abort(), [])
+
+  // Following a "Replaced by" link changes only the hash, so the first-load
+  // path does not run. Load the linked article when it is not in the list.
+  useEffect(() => {
+    const ctrl = new AbortController()
+    function onHashChange() {
+      const id = window.location.hash.match(/^#article-(\d+)$/)?.[1]
+      if (!id || document.getElementById(`article-${id}`)) return
+      void fetchKbArticle(id, ctrl.signal)
+        .then((found) => {
+          if (!found || ctrl.signal.aborted) return
+          setArticles((prev) => (prev.some((a) => a.id === found.id) ? prev : [found, ...prev]))
+        })
+        .catch(() => {})
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => {
+      window.removeEventListener('hashchange', onHashChange)
+      ctrl.abort()
+    }
   }, [])
 
-  // Sorting and the filters apply to the plain list only. Search results keep
-  // the order of their match score, and never include superseded articles.
-  const visibleArticles = query.trim()
-    ? articles
-    : sortBySaved(
-        articles.filter((a) => (!resolutionsOnly || isResolution(a)) && matchesReviewFilter(a, reviewFilter)),
-        sortOrder
-      )
-  const reviewCounts = countReviewStates(allArticles)
-  const replacementPool: ReplacementOption[] = allArticles
-    .filter((a) => a.review?.state !== 'superseded')
-    .map((a) => ({ id: a.id, question: a.question }))
+  // Sorting and the filters happen on the server. Search results keep the order
+  // of their match score, and never include superseded articles.
+  const visibleArticles = articles
+  const reviewCounts = counts ?? { all: 0, needs_review: 0, superseded: 0 }
 
   const [searchError, setSearchError] = useState<string | null>(null)
   const [searchDegraded, setSearchDegraded] = useState(false)
@@ -966,6 +1252,12 @@ export default function KBPage() {
     e.preventDefault()
     const q = query.trim()
     if (!q) return loadAll()
+    // A page request still in flight must not replace the search results.
+    listAbort.current?.abort()
+    setNextCursor(null)
+    setLoadingMore(false)
+    setLoadMoreError(null)
+    setListError(null)
     setSearching(true)
     setSearchError(null)
     setSearchDegraded(false)
@@ -995,8 +1287,8 @@ export default function KBPage() {
   }
 
   const github = useGitHubSync(() => { loadAll(); refreshSources() })
-  const handleSourcesLoaded = useCallback((list: KBSource[]) => {
-    setSourceTotals({ sources: list.length, chunks: list.reduce((n, s) => n + s.chunk_count, 0) })
+  const handleSourcesLoaded = useCallback((totals: SourceTotals | undefined) => {
+    if (totals) setSourceTotals(totals)
   }, [])
 
   // The Sources tab reports its own totals when its list loads. On the other
@@ -1006,8 +1298,8 @@ export default function KBPage() {
   useEffect(() => {
     if (activeTab === 'manage' || totalsKnown) return
     let cancelled = false
-    fetchKbSources().then((list) => {
-      if (!cancelled && list) handleSourcesLoaded(list)
+    fetchKbSources().then((page) => {
+      if (!cancelled && page) handleSourcesLoaded(page.totals)
     }).catch(() => {})
     return () => { cancelled = true }
   }, [activeTab, totalsKnown, handleSourcesLoaded])
@@ -1100,7 +1392,7 @@ export default function KBPage() {
         description="Crawl a page or entire site and add the content to the knowledge base."
         onClose={() => setDialog(null)}
       >
-        <UrlIngestSection onImported={() => { loadAll(); refreshSources() }} />
+        <UrlIngestSection onImported={() => { loadAll(); refreshSources() }} onQueued={() => setSitesRefresh((n) => n + 1)} />
       </Modal>
 
       <div className="dashboard-tabs flex min-w-0 gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2" role="tablist">
@@ -1156,9 +1448,12 @@ export default function KBPage() {
           {draftError}
         </p>
       )}
+      <WebsiteSourcesPanel refreshKey={sitesRefresh} onContentChanged={() => { void loadAll({ quiet: true }); refreshSources() }} />
       <SourcesList
         key={sourcesKey}
-        onDeleted={() => { loadAll(); refreshSources() }}
+        // The list reloads itself after a delete. Remounting it here would also
+        // drop the error message and the selection it keeps for a retry.
+        onDeleted={() => loadAll()}
         onLoaded={handleSourcesLoaded}
         github={github}
       />
@@ -1213,7 +1508,7 @@ export default function KBPage() {
 
       {loading ? (
         <p className="text-sm text-gray-500">Loading…</p>
-      ) : articles.length === 0 ? (
+      ) : articles.length === 0 && !refreshing && !listError && (query.trim() || (reviewFilter === 'all' && !resolutionsOnly)) ? (
         <p className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-6 text-center text-sm text-gray-500">
           No articles yet. Upload a file, import from a URL, or promote a resolved ticket from its detail page.
         </p>
@@ -1255,18 +1550,45 @@ export default function KBPage() {
               </label>
             </div>
           )}
+          {listError && (
+            <p role="alert" className="max-w-full break-words px-1 text-center text-xs text-red-600">
+              {listError}
+            </p>
+          )}
           {visibleArticles.length === 0 ? (
-            <p className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-6 text-center text-sm text-gray-500">
-              {emptyListMessage(reviewFilter, resolutionsOnly)}
+            listError ? null : <p className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-6 text-center text-sm text-gray-500">
+              {refreshing ? 'Loading…' : emptyListMessage(reviewFilter, resolutionsOnly)}
             </p>
           ) : (
-            <ArticlesList
-              articles={visibleArticles}
-              replacementPool={replacementPool}
-              onDeleted={loadAll}
-              onVerified={loadAll}
-              canPin={canManageCanaries}
-            />
+            <div className={refreshing ? 'opacity-60 transition-opacity' : undefined} aria-busy={refreshing}>
+              <ArticlesList
+                articles={visibleArticles}
+                total={!query.trim() && reviewFilter === 'all' && !resolutionsOnly ? articleTotal : null}
+                onDeleted={() => loadAll()}
+                onVerified={() => loadAll()}
+                canPin={canManageCanaries}
+              />
+            </div>
+          )}
+          {!query.trim() && (nextCursor || loadMoreError) && (
+            <div ref={loadMoreWrap} className="flex flex-col items-center gap-2 px-1 pt-1">
+              {loadMoreError && (
+                <p role="alert" className="max-w-full break-words text-center text-xs text-red-600">
+                  {loadMoreError} Try again.
+                </p>
+              )}
+              {nextCursor && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void loadMore()}
+                  disabled={loadingMore || refreshing}
+                  className="w-full sm:w-auto"
+                >
+                  {loadingMore ? 'Loading…' : 'Load more'}
+                </Button>
+              )}
+            </div>
           )}
         </>
       )}
