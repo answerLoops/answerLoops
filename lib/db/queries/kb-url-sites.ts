@@ -1,9 +1,9 @@
 import { and, eq, ne, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/drizzle'
-import { kbUrlSites } from '@/lib/db/schema'
+import { kbUrlPages, kbUrlSites } from '@/lib/db/schema'
 import { canonicalHost, MAX_URL_CHARS, normalizePathPrefix } from '@/lib/ingest/site/scope'
 import { parseImportUrl, type ValidatedImportUrl } from '@/lib/ingest/url-validation'
-import { MAX_SITE_PAGES_PER_WORKSPACE, MAX_SITES_PER_WORKSPACE, sitePageCapForOrg } from '@/lib/kb/site-limits'
+import { MAX_LIFETIME_SCRAPE_ATTEMPTS, MAX_SITE_PAGES_PER_WORKSPACE, MAX_SITES_PER_WORKSPACE, sitePageCapForOrg } from '@/lib/kb/site-limits'
 import type { Tx } from './kb-sources'
 import type { KbSyncJob } from './kb-sync-jobs'
 
@@ -163,4 +163,23 @@ export async function listWebsiteSources(orgId: number): Promise<WebsiteSourceSu
     ORDER BY site.created_at DESC, site.id DESC
   `)
   return [...rows]
+}
+
+/**
+ * Put a site's failed pages back in the queue with a fresh attempt count. A page
+ * that has already used all of its lifetime attempts stays failed, so a page that
+ * can never be read is not retried forever. Returns how many pages were reset.
+ */
+export async function retryFailedSitePages(orgId: number, siteId: number): Promise<number> {
+  const rows = await getDb()
+    .update(kbUrlPages)
+    .set({ status: 'pending', scrapeAttempts: 0, lastError: null })
+    .where(and(
+      eq(kbUrlPages.orgId, orgId),
+      eq(kbUrlPages.siteId, siteId),
+      eq(kbUrlPages.status, 'failed'),
+      sql`${kbUrlPages.lifetimeScrapeAttempts} < ${MAX_LIFETIME_SCRAPE_ATTEMPTS}`,
+    ))
+    .returning({ id: kbUrlPages.id })
+  return rows.length
 }
