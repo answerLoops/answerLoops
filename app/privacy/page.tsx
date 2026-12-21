@@ -10,7 +10,7 @@ export const metadata: Metadata = publicPageMetadata({
   path: '/privacy',
 })
 
-const EFFECTIVE_DATE = 'August 12, 2026'
+const EFFECTIVE_DATE = 'December 21, 2026'
 
 function Section({
   id,
@@ -141,6 +141,24 @@ export default function PrivacyPolicyPage() {
             </p>
           </Section>
 
+          <Section id="website-analytics" title="Website analytics">
+            <p>
+              On our public website, documentation, and sign-in pages we record
+              which pages are viewed, how long for, the site or campaign link
+              that led there, and general device, browser, and location
+              information. We use PostHog to do this. It sets no cookies and
+              stores nothing in your browser.
+            </p>
+            <p>
+              PostHog receives your IP address and browser details with each
+              request and derives from them an identifier that changes every
+              day, so visits on different days are not linked. We do not connect
+              these records to your name, email address, or account. If your
+              browser sends a Do Not Track or Global Privacy Control signal, we
+              record nothing.
+            </p>
+          </Section>
+
           <Section id="how-we-use-it" title="How we use it">
             <p>
               To operate the product: route incoming questions, generate and
@@ -187,7 +205,8 @@ export default function PrivacyPolicyPage() {
           <Section id="who-we-share-with" title="Who we share it with">
             <p>
               Sub-processors that support running the service: Stripe
-              (payments), Resend (transactional email), and our cloud hosting
+              (payments), Resend (transactional email), PostHog
+              (website analytics), and our cloud hosting
               and database providers (storage and infrastructure). Each
               processes data only as needed to provide their service to us.
             </p>
