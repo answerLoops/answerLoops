@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { GET as getSites } from '@/app/api/kb/sites/route'
 import { POST as cancelSite } from '@/app/api/kb/sites/[id]/cancel/route'
 import { POST as retrySite } from '@/app/api/kb/sites/[id]/retry/route'
+import { DELETE as deleteSite } from '@/app/api/kb/sites/[id]/route'
 import { GET as getSyncJob } from '@/app/api/kb/sync-jobs/route'
 
 const h = vi.hoisted(() => ({
@@ -17,6 +18,7 @@ const h = vi.hoisted(() => ({
   countSiteImports: vi.fn(),
   recordSiteImport: vi.fn(),
   assertImportableUrl: vi.fn(),
+  requestSiteDeletion: vi.fn(),
   rateLimitShared: vi.fn(),
   logError: vi.fn(),
 }))
@@ -30,6 +32,7 @@ vi.mock('@/lib/db/queries/kb-scrape-usage', () => ({
   countSiteImports: h.countSiteImports,
   recordSiteImport: h.recordSiteImport,
 }))
+vi.mock('@/lib/ingest/site/delete-site', () => ({ requestSiteDeletion: h.requestSiteDeletion }))
 vi.mock('@/lib/ingest/url-validation', () => ({ assertImportableUrl: h.assertImportableUrl }))
 vi.mock('@/lib/db/queries/kb-sync-jobs', () => ({
   getLatestKbSyncJob: h.getLatestKbSyncJob,
@@ -73,6 +76,7 @@ beforeEach(() => {
   h.countSiteImports.mockResolvedValue(0)
   h.retryFailedSitePages.mockResolvedValue(4)
   h.enqueueKbSyncJob.mockResolvedValue({ id: 91 })
+  h.requestSiteDeletion.mockResolvedValue('deleting')
   h.assertImportableUrl.mockImplementation(async (u: string) => u)
   h.getLatestKbSyncJob.mockResolvedValue(job)
   h.requestCancelKbSyncJob.mockResolvedValue('requested')
@@ -345,6 +349,73 @@ describe('POST /api/kb/sites/[id]/retry', () => {
   it('logs and answers 500 when something throws', async () => {
     h.retryFailedSitePages.mockRejectedValue(new Error('boom'))
     expect((await retry()).status).toBe(500)
+    expect(h.logError).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('DELETE /api/kb/sites/[id]', () => {
+  const remove = (id = '9') => deleteSite(new NextRequest(`https://app.example.org/api/kb/sites/${id}`, { method: 'DELETE' }), { params: Promise.resolve({ id }) })
+
+  beforeEach(() => {
+    h.requireOrgAccess.mockResolvedValue({ ok: true, role: 'admin', orgId })
+  })
+
+  it('hides the site and answers 202 while the delete runs in the background', async () => {
+    const response = await remove()
+    expect(response.status).toBe(202)
+    await expect(response.json()).resolves.toEqual({ status: 'deleting' })
+    expect(h.requestSiteDeletion).toHaveBeenCalledExactlyOnceWith(orgId, 9)
+    expect(h.rateLimitShared).toHaveBeenCalledWith(`kb-site-control:${orgId}`, 30, 3_600_000)
+  })
+
+  it.each(['member', 'viewer'])('refuses a %s', async (role) => {
+    h.requireOrgAccess.mockResolvedValue({ ok: true, role, orgId })
+    expect((await remove()).status).toBe(403)
+    expect(h.requestSiteDeletion).not.toHaveBeenCalled()
+  })
+
+  it('refuses a signed-out request', async () => {
+    h.requireOrgAccess.mockResolvedValue({ ok: false, error: 'Unauthorized' })
+    expect((await remove()).status).toBe(401)
+  })
+
+  it.each(['abc', '0', '-1', '99999999999'])('answers 404 for the id %s', async (id) => {
+    expect((await remove(id)).status).toBe(404)
+    expect(h.requestSiteDeletion).not.toHaveBeenCalled()
+  })
+
+  it('answers 404 when the site is not in this workspace', async () => {
+    h.getSiteForOrg.mockResolvedValue(null)
+    expect((await remove()).status).toBe(404)
+    expect(h.requestSiteDeletion).not.toHaveBeenCalled()
+  })
+
+  it('answers 404 when the site disappears before the delete is recorded', async () => {
+    h.requestSiteDeletion.mockResolvedValue('not_found')
+    expect((await remove()).status).toBe(404)
+  })
+
+  it('answers 202 again for a site that is already being deleted', async () => {
+    h.getSiteForOrg.mockResolvedValue({ status: 'deleting' })
+    expect((await remove()).status).toBe(202)
+  })
+
+  it('asks the person to try again when the site is busy', async () => {
+    h.requestSiteDeletion.mockResolvedValue('busy')
+    const response = await remove()
+    expect(response.status).toBe(503)
+    expect(response.headers.get('Retry-After')).toBe('5')
+  })
+
+  it('answers 429 once the hourly limit is used', async () => {
+    h.rateLimitShared.mockResolvedValue({ ok: false, retryAfterMs: 60_000, count: 31, resetAt: new Date() })
+    expect((await remove()).status).toBe(429)
+    expect(h.requestSiteDeletion).not.toHaveBeenCalled()
+  })
+
+  it('logs and answers 500 when something throws', async () => {
+    h.requestSiteDeletion.mockRejectedValue(new Error('boom'))
+    expect((await remove()).status).toBe(500)
     expect(h.logError).toHaveBeenCalledTimes(1)
   })
 })
