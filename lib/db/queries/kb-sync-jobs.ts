@@ -423,8 +423,8 @@ export async function getLatestKbSyncJob(
     SELECT * FROM kb_sync_jobs
     WHERE org_id = ${orgId} AND kind = ${kind}
       AND COALESCE(repo_id, 0) = COALESCE(${repoId ?? null}, 0)
-      AND COALESCE(site_id, 0) = COALESCE(${siteId ?? null}, 0)
-    ORDER BY created_at DESC
+      AND ${siteId == null ? sql`site_id IS NULL` : sql`site_id = ${siteId}`}
+    ORDER BY created_at DESC, id DESC
     LIMIT 1
   `)) as unknown as KbSyncJob[]
   return rows[0] ?? null

@@ -1,5 +1,6 @@
 'use client'
 
+import { WebsiteSourcesPanel } from '@/components/kb/website-sources-panel'
 import { RepoSyncStatus } from '@/components/kb/repo-sync-status'
 import { AutoSyncSelect } from '@/components/kb/auto-sync-select'
 import { useActionState, useCallback, useEffect, useRef, useState } from 'react'
@@ -1442,6 +1443,7 @@ export default function KBPage() {
           {draftError}
         </p>
       )}
+      <WebsiteSourcesPanel onContentChanged={() => { void loadAll({ quiet: true }); refreshSources() }} />
       <SourcesList
         key={sourcesKey}
         // The list reloads itself after a delete. Remounting it here would also

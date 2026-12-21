@@ -1,6 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { requireOrgAccess } from '@/lib/auth/org'
-import { getLatestKbSyncJob, type KbSyncJobKind } from '@/lib/db/queries/kb-sync-jobs'
+import { getLatestKbSyncJob, type KbSyncJob } from '@/lib/db/queries/kb-sync-jobs'
+import { getSiteForOrg } from '@/lib/db/queries/kb-url-sites'
+import { parseWebsiteId } from '@/lib/kb/site-id'
 import { logger } from '@/lib/logger'
 import { getRequestId } from '@/lib/request-id'
 
@@ -16,7 +18,7 @@ export async function GET(req: NextRequest) {
     if (!access.ok) return NextResponse.json({ error: access.error }, { status: 401 })
 
     const kind = req.nextUrl.searchParams.get('kind')
-    if (kind !== 'notion' && kind !== 'github_repo') {
+    if (kind !== 'notion' && kind !== 'github_repo' && kind !== 'url_site') {
       return NextResponse.json({ error: 'Invalid kind' }, { status: 400 })
     }
     const repoIdParam = req.nextUrl.searchParams.get('repo_id')
@@ -25,21 +27,38 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Missing repo_id' }, { status: 400 })
     }
 
-    const job = await getLatestKbSyncJob(access.orgId, kind as KbSyncJobKind, repoId)
+    if (kind === 'url_site') {
+      const siteId = parseWebsiteId(req.nextUrl.searchParams.get('site_id'))
+      if (siteId === null) {
+        return NextResponse.json({ error: 'Invalid site_id' }, { status: 400 })
+      }
+      const site = await getSiteForOrg(access.orgId, siteId)
+      if (site?.status !== 'active') {
+        return NextResponse.json({ error: 'Website not found' }, { status: 404 })
+      }
+      const job = await getLatestKbSyncJob(access.orgId, kind, null, siteId)
+      return NextResponse.json(job ? { ...jobStatus(job), notBefore: job.not_before } : null)
+    }
+
+    const job = await getLatestKbSyncJob(access.orgId, kind, repoId)
     if (!job) return NextResponse.json(null)
 
-    return NextResponse.json({
-      status: job.status,
-      detail: job.detail,
-      syncedCount: job.synced_count,
-      progress: job.progress,
-      total: job.total,
-      currentItem: job.current_item,
-      createdAt: job.created_at,
-      finishedAt: job.finished_at,
-    })
+    return NextResponse.json(jobStatus(job))
   } catch (err) {
     logger.error('failed to load latest KB sync job', { module: MOD, requestId: getRequestId(req), error: err })
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}
+
+function jobStatus(job: KbSyncJob) {
+  return {
+    status: job.status,
+    detail: job.detail,
+    syncedCount: job.synced_count,
+    progress: job.progress,
+    total: job.total,
+    currentItem: job.current_item,
+    createdAt: job.created_at,
+    finishedAt: job.finished_at,
   }
 }
