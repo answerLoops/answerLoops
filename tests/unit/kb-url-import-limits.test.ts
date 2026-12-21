@@ -79,7 +79,7 @@ vi.mock('@/lib/auth/org', () => ({ requireOrgAccess: h.requireOrgAccess }))
 
 import { logger } from '@/lib/logger'
 import { SdkError } from '@mendable/firecrawl-js'
-import { chunkMarkdown, ingestSite, ingestUrl, IngestLimitError } from '@/lib/ingest/url'
+import { chunkMarkdown, ingestUrl, IngestLimitError } from '@/lib/ingest/url'
 
 const PUBLIC = [{ address: '93.184.216.34', family: 4 }]
 const para = (n: number) => 'word '.repeat(n).trim()
@@ -141,10 +141,6 @@ describe('chunkMarkdown: heading and title length', () => {
 })
 
 describe('concurrent imports of the same URL', () => {
-  const collision = new Error('source already exists', {
-    cause: { code: '23505', constraint_name: 'kb_sources_url_unique' },
-  })
-
   it('reports a single page as already imported without adding any articles', async () => {
     const url = 'https://docs.example.com/page'
     h.scrapeUrl.mockResolvedValue(page(1, url))
@@ -155,47 +151,9 @@ describe('concurrent imports of the same URL', () => {
     expect(h.deleteKBSource).not.toHaveBeenCalled()
   })
 
-  it('counts a raced page as skipped and continues processing the rest of the site', async () => {
-    const root = 'https://docs.example.com/'
-    const urls = [`${root}one`, `${root}two`]
-    h.mapUrl.mockResolvedValue({ links: urls.map((url) => ({ url })) })
-    h.batchScrape.mockResolvedValue({ data: urls.map((url) => page(1, url)) })
-    h.createKBSource.mockRejectedValueOnce(collision)
-
-    await expect(ingestSite(root, 1)).resolves.toMatchObject({ created: 1, skipped: 1 })
-    expect(h.deleteKBSource).not.toHaveBeenCalled()
-  })
 })
 
-describe('site import: one shared budget for the whole run', () => {
-  it('stops saving across pages once the run-wide chunk cap (150) is spent', async () => {
-    h.mapUrl.mockResolvedValue({ links: [1, 2, 3, 4].map((i) => ({ url: `https://docs.example.com/p${i}` })) })
-    // 4 pages x 60 sections = 240 chunks; a per-page cap would allow all 240.
-    h.batchScrape.mockResolvedValue({
-      data: [1, 2, 3, 4].map((i) => page(60, `https://docs.example.com/p${i}`)),
-    })
-    const result = await ingestSite('https://docs.example.com/', 1)
-    expect(h.insertWithinCap).toHaveBeenCalledTimes(150)
-    expect(result.created).toBe(150)
-    // The page that found the allowance spent was never created as a source,
-    // so another import can pick it up.
-    expect(result.incomplete).toBe(true)
-    expect(h.createKBSource).toHaveBeenCalledTimes(3)
-  })
-
-  it('shares the character allowance across pages too', async () => {
-    h.mapUrl.mockResolvedValue({ links: [1, 2, 3].map((i) => ({ url: `https://docs.example.com/p${i}` })) })
-    // Each chunk is ~1700 chars; 100 chunks per page is 170k chars per page.
-    const big = (url: string) => ({
-      markdown: Array.from({ length: 100 }, (_, i) => `## S${i}\n\n${'x'.repeat(1700)}`).join('\n\n'),
-      metadata: { sourceURL: url, title: 'T' },
-    })
-    h.batchScrape.mockResolvedValue({ data: [1, 2, 3].map((i) => big(`https://docs.example.com/p${i}`)) })
-    await ingestSite('https://docs.example.com/', 1)
-    const savedChars = h.embed.mock.calls.reduce((n, c) => n + (c[0] as string).length, 0)
-    expect(savedChars).toBeLessThanOrEqual(600_000 + 150 * 4)
-    expect(h.insertWithinCap.mock.calls.length).toBeLessThan(300)
-  })
+describe('one page: repeated sections and its own allowance', () => {
 
   it('embeds a section repeated within one page once and counts the repeat as a duplicate', async () => {
     const section = `## Same\n\n${para(30)}`
@@ -220,9 +178,7 @@ describe('site import: one shared budget for the whole run', () => {
 
 describe('URL validation inside imports', () => {
   it('refuses a typed URL with an IP literal before any request is made', async () => {
-    await expect(ingestSite('http://169.254.169.254/', 1)).rejects.toThrow()
     await expect(ingestUrl('http://127.0.0.1/', 1)).rejects.toThrow()
-    expect(h.mapUrl).not.toHaveBeenCalled()
     expect(h.scrapeUrl).not.toHaveBeenCalled()
   })
 
@@ -232,101 +188,6 @@ describe('URL validation inside imports', () => {
     expect(h.scrapeUrl).not.toHaveBeenCalled()
   })
 
-  it('drops mapped URLs that fail validation before batchScrape', async () => {
-    h.lookup.mockImplementation(async (host: string) =>
-      host === 'intranet.example.com' ? [{ address: '10.1.1.1', family: 4 }] : PUBLIC,
-    )
-    h.mapUrl.mockResolvedValue({
-      links: [
-        { url: 'https://docs.example.com/ok' },
-        { url: 'https://intranet.example.com/hr' },
-        { url: 'http://127.0.0.1/admin' },
-        { url: 'https://docs.example.com:9000/odd' },
-        { url: 'https://u:p@docs.example.com/cred' },
-      ],
-    })
-    h.batchScrape.mockResolvedValue({ data: [] })
-    await ingestSite('https://docs.example.com/', 1)
-    expect(h.batchScrape).toHaveBeenCalledTimes(1)
-    expect(h.batchScrape.mock.calls[0][0]).toEqual(['https://docs.example.com/ok'])
-  })
-
-  it('logs only counts when discovery keeps no pages', async () => {
-    h.lookup.mockImplementation(async (host: string) =>
-      host === 'intranet.example.com' ? [{ address: '10.1.1.1', family: 4 }] : PUBLIC,
-    )
-    const mapped = ['https://intranet.example.com/hr', 'http://127.0.0.1/admin', 'https://u:p@docs.example.com/cred']
-    h.mapUrl.mockResolvedValue({ links: mapped.map((url) => ({ url })), note: 'raw-map-marker' })
-    h.batchScrape.mockResolvedValue({ data: [] })
-    await ingestSite('https://docs.example.com/', 7)
-    const call = vi.mocked(logger.warn).mock.calls.find(([msg]) => String(msg).includes('zero pages'))
-    expect(call).toBeDefined()
-    const payload = call![1] as Record<string, unknown>
-    expect(Object.keys(payload).sort()).toEqual(['discovered', 'module', 'orgId', 'rejected'])
-    expect(payload).toEqual({ module: 'ingest/url', orgId: 7, discovered: 3, rejected: 3 })
-    const serialized = JSON.stringify(payload)
-    for (const u of mapped) expect(serialized).not.toContain(u)
-    expect(serialized).not.toContain('raw-map-marker')
-  })
-
-  it('skips a page whose reported source address fails validation', async () => {
-    h.mapUrl.mockResolvedValue({ links: [{ url: 'https://docs.example.com/a' }] })
-    h.batchScrape.mockResolvedValue({
-      data: [page(2, 'http://127.0.0.1/redirected'), page(2, 'https://docs.example.com/a')],
-    })
-    const result = await ingestSite('https://docs.example.com/', 1)
-    expect(h.createKBSource).toHaveBeenCalledTimes(1)
-    expect(h.createKBSource.mock.calls[0][0].filename).toBe('https://docs.example.com/a')
-    expect(result.skipped).toBe(1)
-  })
-})
-
-describe('site import: a failed batch request', () => {
-  const SITE = 'https://docs.example.com/'
-  const MARKER = 'provider-detail-marker'
-  const allLogged = () =>
-    JSON.stringify([
-      ...vi.mocked(logger.warn).mock.calls,
-      ...vi.mocked(logger.error).mock.calls,
-      ...vi.mocked(logger.info).mock.calls,
-    ])
-
-  beforeEach(() => {
-    h.mapUrl.mockResolvedValue({ links: [{ url: 'https://docs.example.com/a' }] })
-  })
-
-  it('logs only the error name, status, code and ids, and reports an incomplete import', async () => {
-    h.batchScrape.mockRejectedValue(new SdkError(`failed ${MARKER}`, 502, 'UPSTREAM', { note: MARKER }))
-    const result = await ingestSite(SITE, 5)
-    expect(result.incomplete).toBe(true)
-    expect(result.created).toBe(0)
-    const serialized = allLogged()
-    expect(serialized).not.toContain(MARKER)
-    expect(serialized).not.toContain('docs.example.com')
-    const call = vi.mocked(logger.warn).mock.calls.find(([msg]) => msg === 'scrape request failed')
-    expect(call).toBeDefined()
-    expect(call![1]).toEqual({
-      module: 'ingest/scrape-errors',
-      name: 'SdkError',
-      status: 502,
-      code: 'UPSTREAM',
-      orgId: 5,
-      stage: 'batch',
-    })
-    const summary = vi.mocked(logger.warn).mock.calls.find(([msg]) => String(msg).includes('batch scrape failed'))
-    expect(summary![1]).toEqual({ module: 'ingest/url', orgId: 5, candidateCount: 1 })
-  })
-
-  it('logs no message text for a plain error', async () => {
-    h.batchScrape.mockRejectedValue(new Error(`plain ${MARKER}`))
-    const result = await ingestSite(SITE, 5)
-    expect(result.incomplete).toBe(true)
-    const serialized = allLogged()
-    expect(serialized).not.toContain(MARKER)
-    expect(serialized).not.toContain('docs.example.com')
-    const call = vi.mocked(logger.warn).mock.calls.find(([msg]) => msg === 'scrape request failed')
-    expect(call![1]).toEqual({ module: 'ingest/scrape-errors', name: 'Error', orgId: 5, stage: 'batch' })
-  })
 })
 
 describe('import action: errors from the import service', () => {
@@ -410,36 +271,6 @@ describe('one address check per import', () => {
 })
 
 describe('duplicate detection uses the canonical address', () => {
-  it('skips a discovered page whose spelling differs from the stored canonical name', async () => {
-    h.mapUrl.mockResolvedValue({ links: [{ url: 'https://Docs.Example.com' }, { url: 'https://docs.example.com/b' }] })
-    // The first page is stored under its canonical name (trailing slash, lowercase host).
-    h.getExisting.mockImplementation(async (_org: number, names: string[]) =>
-      new Set(names.filter((n) => n === 'https://docs.example.com/')),
-    )
-    h.batchScrape.mockResolvedValue({ data: [page(1, 'https://docs.example.com/b')] })
-    const result = await ingestSite('https://docs.example.com/', 1)
-    expect(h.batchScrape.mock.calls[0][0]).toEqual(['https://docs.example.com/b'])
-    expect(result.skipped).toBe(1)
-  })
-
-  it('skips a page already stored under its older raw spelling', async () => {
-    h.mapUrl.mockResolvedValue({ links: [{ url: 'https://Docs.Example.com/Guide' }, { url: 'https://docs.example.com/b' }] })
-    h.getExisting.mockImplementation(async (_org: number, names: string[]) =>
-      new Set(names.filter((n) => n === 'https://Docs.Example.com/Guide')),
-    )
-    h.batchScrape.mockResolvedValue({ data: [page(1, 'https://docs.example.com/b')] })
-    const result = await ingestSite('https://docs.example.com/', 1)
-    expect(h.batchScrape.mock.calls[0][0]).toEqual(['https://docs.example.com/b'])
-    expect(result.skipped).toBe(1)
-  })
-
-  it('treats two spellings of one page as a single page', async () => {
-    h.mapUrl.mockResolvedValue({ links: [{ url: 'https://docs.example.com' }, { url: 'https://DOCS.example.com/' }] })
-    h.batchScrape.mockResolvedValue({ data: [] })
-    const result = await ingestSite('https://docs.example.com/', 1)
-    expect(result.pagesFound).toBe(1)
-    expect(h.batchScrape.mock.calls[0][0]).toEqual(['https://docs.example.com/'])
-  })
 
   it('stores new sources under the canonical address', async () => {
     h.scrapeUrl.mockResolvedValue(page(1, 'https://docs.example.com/'))
@@ -454,14 +285,6 @@ describe('duplicate detection uses the canonical address', () => {
     expect(h.scrapeUrl).not.toHaveBeenCalled()
   })
 
-  it('skips a scraped page whose reported address matches an older raw-form source', async () => {
-    h.mapUrl.mockResolvedValue({ links: [{ url: 'https://docs.example.com/a' }] })
-    h.batchScrape.mockResolvedValue({ data: [page(1, 'https://Docs.Example.com/A')] })
-    h.getByFilename.mockImplementation(async (_org: number, name: string) => (name === 'https://Docs.Example.com/A' ? { id: 5 } : null))
-    const result = await ingestSite('https://docs.example.com/', 1)
-    expect(h.createKBSource).not.toHaveBeenCalled()
-    expect(result.skipped).toBe(1)
-  })
 })
 
 describe('a page is saved whole or not at all', () => {
@@ -616,23 +439,12 @@ describe('exact duplicates in an import', () => {
     expect(h.embed).not.toHaveBeenCalled()
   })
 
-  it("known duplicates leave the run's allowance for later pages", async () => {
-    h.mapUrl.mockResolvedValue({ links: [1, 2].map((i) => ({ url: `https://docs.example.com/p${i}` })) })
-    h.batchScrape.mockResolvedValue({
-      data: [page(150, 'https://docs.example.com/p1'), page(100, 'https://docs.example.com/p2')],
-    })
-    h.findExactDuplicates
-      .mockImplementationOnce(async (_db: unknown, _org: number, items: unknown[]) => items.map((_, i) => (i < 100 ? 9 : null)))
-      .mockImplementation(async (_db: unknown, _org: number, items: unknown[]) => items.map(() => null))
-    const result = await ingestSite('https://docs.example.com/', 1)
+  it("known duplicates do not use up the page's allowance", async () => {
+    h.scrapeUrl.mockResolvedValue(page(250, 'https://docs.example.com/x'))
+    h.findExactDuplicates.mockImplementationOnce(async (_db: unknown, _org: number, items: unknown[]) => items.map((_, i) => (i < 100 ? 9 : null)))
+    const result = await ingestUrl('https://docs.example.com/x', 1)
     expect(result).toMatchObject({ created: 150, duplicates: 100 })
     expect(h.embed).toHaveBeenCalledTimes(150)
   })
 
-  it('adds up duplicates across the pages of a site import', async () => {
-    h.mapUrl.mockResolvedValue({ links: [1, 2].map((i) => ({ url: `https://docs.example.com/p${i}` })) })
-    h.batchScrape.mockResolvedValue({ data: [1, 2].map((i) => page(2, `https://docs.example.com/p${i}`)) })
-    h.findExactDuplicates.mockImplementation(async (_db: unknown, _org: number, items: unknown[]) => items.map(() => 9))
-    expect(await ingestSite('https://docs.example.com/', 1)).toMatchObject({ created: 0, duplicates: 4 })
-  })
 })
