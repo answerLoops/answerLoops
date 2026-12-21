@@ -135,6 +135,64 @@ describe('URL import result', () => {
     expect(screen.queryByText(/Imported 0 articles/)).toBeNull()
   })
 
+  it('explains Entire site as a background import and no longer mentions a 25-page limit', async () => {
+    route(() => json({}))
+    await renderPage()
+    await userEvent.click(screen.getByRole('button', { name: 'Import URL' }))
+    expect(screen.queryByText(/Imports every page under this address/)).toBeNull()
+    await userEvent.click(screen.getByLabelText('Entire site'))
+    expect(screen.getByText('Imports every page under this address, up to 5,000. It runs in the background, so you can leave this page.')).toBeInTheDocument()
+    expect(screen.queryByText(/up to 25 pages/)).toBeNull()
+  })
+
+  it('reloads the Websites list once a site import is queued', async () => {
+    h.ingestUrlAction.mockResolvedValue({ queued: true, jobId: 3, siteId: 2 })
+    route(() => json({}))
+    await renderPage()
+    const sitesCalls = () => h.fetchMock.mock.calls.filter(([url]) => url === '/api/kb/sites').length
+    const before = sitesCalls()
+    await importUrl()
+    await screen.findByText(/Importing in the background/)
+    await waitFor(() => expect(sitesCalls()).toBe(before + 1))
+  })
+
+  it('shows the single-page progress steps while a single page is being read', async () => {
+    let finish: (value: unknown) => void = () => {}
+    h.ingestUrlAction.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    route(() => json({}))
+    await renderPage()
+    await importUrl()
+    expect(await screen.findByText('Fetching content…')).toBeInTheDocument()
+    expect((h.ingestUrlAction.mock.calls[0][1] as FormData).get('mode')).toBe('page')
+    await act(async () => { finish({ created: 1 }) })
+  })
+
+  it('sends mode=site from the form when Entire site is chosen', async () => {
+    h.ingestUrlAction.mockResolvedValue({ queued: true, jobId: 3, siteId: 2 })
+    route(() => json({}))
+    await renderPage()
+    await userEvent.click(screen.getByRole('button', { name: 'Import URL' }))
+    await userEvent.click(screen.getByLabelText('Entire site'))
+    await userEvent.setup().type(screen.getByPlaceholderText('https://docs.example.com'), 'https://docs.example.com')
+    fireEvent.submit(screen.getByRole('button', { name: 'Import' }).closest('form')!)
+    await screen.findByText(/Importing in the background/)
+    expect((h.ingestUrlAction.mock.calls[0][1] as FormData).get('mode')).toBe('site')
+  })
+
+  it('does not show the single-page progress steps while a website import is being queued', async () => {
+    let finish: (value: unknown) => void = () => {}
+    h.ingestUrlAction.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    route(() => json({}))
+    await renderPage()
+    await userEvent.click(screen.getByRole('button', { name: 'Import URL' }))
+    await userEvent.click(screen.getByLabelText('Entire site'))
+    await userEvent.setup().type(screen.getByPlaceholderText('https://docs.example.com'), 'https://docs.example.com')
+    fireEvent.submit(screen.getByRole('button', { name: 'Import' }).closest('form')!)
+    await screen.findByRole('button', { name: 'Importing…' })
+    expect(screen.queryByText('Fetching content…')).toBeNull()
+    await act(async () => { finish({ queued: true, jobId: 1, siteId: 1 }) })
+  })
+
   it('does not style an import as a failure when nothing was created only because everything was a duplicate', async () => {
     h.ingestUrlAction.mockResolvedValue({ created: 0, duplicates: 2 })
     route(() => json({}))

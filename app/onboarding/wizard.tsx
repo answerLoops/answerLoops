@@ -763,11 +763,13 @@ export function SeedStep({ onDone }: { onDone: () => void }) {
   const [uploading, setUploading] = useState(false)
   const [uploadResult, setUploadResult] = useState<{ error?: string; created?: number; filename?: string } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const [urlMode, setUrlMode] = useState<'page' | 'site'>('site')
 
   const [urlResult, urlAction, urlPending] = useActionState<IngestUrlResult, FormData>(
     async (prev, fd) => {
       const r = await ingestUrlAction(prev, fd)
-      if (!r.error) onDone()
+      // A website import runs in the background: stay long enough to say so, and let the person continue.
+      if (!r.error && !r.queued) onDone()
       return r
     },
     {}
@@ -868,18 +870,31 @@ export function SeedStep({ onDone }: { onDone: () => void }) {
         <div className="space-y-4">
           <BackButton onClick={() => setMode('choose')} />
           <form action={urlAction} className="space-y-4">
-            <input type="hidden" name="mode" value="page" />
-            <Field label="Docs URL" hint="Paste a public docs page or site root. We'll crawl and embed the content.">
+            <div className="flex flex-wrap gap-4">
+              <label className="flex items-center gap-2 py-1.5 text-sm text-ink-700 cursor-pointer">
+                <input type="radio" name="mode" value="site" checked={urlMode === 'site'} onChange={() => setUrlMode('site')} disabled={urlPending} />
+                Entire site
+              </label>
+              <label className="flex items-center gap-2 py-1.5 text-sm text-ink-700 cursor-pointer">
+                <input type="radio" name="mode" value="page" checked={urlMode === 'page'} onChange={() => setUrlMode('page')} disabled={urlPending} />
+                Single page
+              </label>
+            </div>
+            <Field label="Docs URL" hint={urlMode === 'site'
+              ? 'Imports every page under this address. It runs in the background, so you can keep going.'
+              : 'Paste a public docs page. We\'ll read and embed its content.'}>
               <input name="url" type="url" required disabled={urlPending}
                 placeholder="https://docs.yourproduct.com" className={inputCls} />
             </Field>
             {urlPending && (
               <div className="flex items-center gap-2.5 rounded-lg border border-brand-100 bg-brand-50 px-4 py-3">
                 <Spinner className="h-4 w-4 text-brand-500 shrink-0" />
-                <p className="text-xs font-medium text-brand-700">Crawling and embedding — this can take up to 60 s…</p>
+                <p className="text-xs font-medium text-brand-700">
+                  {urlMode === 'site' ? 'Starting the import…' : 'Reading and embedding — this can take up to 60 s…'}
+                </p>
               </div>
             )}
-            {urlResult.error && <p className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{urlResult.error}</p>}
+            {urlResult.error && <p className="break-words text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{urlResult.error}</p>}
             {urlResult.created != null && !urlResult.error && (
               <div className="flex items-center gap-2.5 rounded-lg border border-green-100 bg-green-50 px-4 py-3">
                 <CheckIcon className="h-4 w-4 text-green-600 shrink-0" />
@@ -892,7 +907,9 @@ export function SeedStep({ onDone }: { onDone: () => void }) {
                 <p className="text-xs font-medium text-green-700">Importing in the background. You can keep going.</p>
               </div>
             )}
-            <PrimaryButton pending={urlPending} label="Import URL" pendingLabel="Importing…" />
+            {urlResult.queued && !urlResult.error
+              ? <PrimaryButton type="button" label="Continue →" onClick={onDone} />
+              : <PrimaryButton pending={urlPending} label="Import URL" pendingLabel="Importing…" />}
           </form>
         </div>
       )}

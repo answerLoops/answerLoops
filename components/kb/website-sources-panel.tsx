@@ -18,7 +18,11 @@ function contentChanged(previous: WebsiteSource[], next: WebsiteSource[]) {
   }) || next.some((site) => site.articleCount > 0 && !previous.some(({ id }) => id === site.id))
 }
 
-export function WebsiteSourcesPanel({ onContentChanged }: { onContentChanged: () => void }) {
+/**
+ * The workspace's imported websites. `refreshKey` changes when something outside
+ * the panel has queued an import, so the new site shows up without a reload.
+ */
+export function WebsiteSourcesPanel({ onContentChanged, refreshKey = 0 }: { onContentChanged: () => void; refreshKey?: number }) {
   const [sites, setSites] = useState<WebsiteSource[]>([])
   const [canManage, setCanManage] = useState(false)
   const [error, setError] = useState(false)
@@ -56,6 +60,11 @@ export function WebsiteSourcesPanel({ onContentChanged }: { onContentChanged: ()
     }
   }, [])
 
+  const firstRefreshKey = useRef(refreshKey)
+  useEffect(() => {
+    if (refreshKey !== firstRefreshKey.current) void refresh()
+  }, [refreshKey, refresh])
+
   useEffect(() => {
     let mounted = true
     // Let a mount discarded by Strict Mode clean up before issuing a request.
@@ -75,7 +84,7 @@ export function WebsiteSourcesPanel({ onContentChanged }: { onContentChanged: ()
           <Button type="button" size="sm" variant="secondary" onClick={() => void refresh()}>Try again</Button>
         </div>
       )}
-      <WebsiteSources sites={sites} canManage={canManage} actions={['cancel']} onChanged={refresh} />
+      <WebsiteSources sites={sites} canManage={canManage} onChanged={refresh} />
     </>
   )
 }
