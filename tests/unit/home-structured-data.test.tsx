@@ -99,7 +99,7 @@ describe('home page copy', () => {
     const notes = [...container.querySelectorAll('p')].filter((p) => p.textContent?.includes(TRIAL_CTA_NOTE))
     expect(notes).toHaveLength(1)
     expect(notes[0].closest('.marketing-home-hero')).not.toBeNull()
-    expect(notes[0].textContent).toBe(`Live in under 10 minutes. ${TRIAL_CTA_NOTE}`)
+    expect(notes[0].textContent).toBe(TRIAL_CTA_NOTE)
     const midCta = container.querySelector('.mid-cta')?.textContent ?? ''
     expect(midCta).toContain('review the first drafts before anything is sent')
     expect(container.querySelector('.marketing-cta a[href]')).not.toBeNull()

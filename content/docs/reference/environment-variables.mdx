@@ -265,3 +265,14 @@ npx web-push generate-vapid-keys
   <Card icon="Rocket" title="Quickstart" href="/docs/quickstart-self-host">Get a first workspace answering questions.</Card>
   <Card icon="Plug" title="Integrations" href="/docs/integrations/agent-api">Connect channels and the Agent API.</Card>
 </Cards>
+
+## Optional hosted community preview
+
+The homepage preview is disabled by default. It requires the server-side preview service configuration.
+
+| Variable | Description |
+| --- | --- |
+| `COMMUNITY_DIAGNOSTIC_ENABLED` | Enables the hosted homepage preview when configured. Defaults to false. |
+| `COMMUNITY_DIAGNOSTIC_SERVICE_URL` | Server-side HTTPS service origin. |
+| `COMMUNITY_DIAGNOSTIC_SERVICE_TOKEN` | Server-only service credential, at least 32 characters. Never expose in browser configuration. |
+| `COMMUNITY_DIAGNOSTIC_FOLLOWUP_ENABLED` | Enables visitors to request a personal follow-up. Defaults to false. |
