@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { drizzle } from 'drizzle-orm/pg-proxy'
-import { eq, getTableColumns } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { kbArticles } from '@/lib/db/schema'
+import { articleColumns } from './helpers/kb-article-columns'
 import { contentHash } from '@/lib/kb/revision'
 
 /**
@@ -35,30 +36,23 @@ function install() {
   vi.resetModules()
 }
 
-const cols = Object.values(getTableColumns(kbArticles))
+const cols = articleColumns
 const colIndex = (name: string) => cols.findIndex((c) => c.name === name)
 
-/** A full kb_articles row as the driver returns it: positional, vectors as text. */
+/** An article row as the driver returns it: positional, without the embedding columns. */
 const articleRow = (over: Record<string, unknown> = {}): unknown[] =>
   cols.map((col) =>
     col.name in over
       ? over[col.name]
       : col.name === 'id'
         ? 7
-        : col.columnType === 'PgVector'
-          ? '[0.1,0.2]'
-          : col.dataType === 'number'
-            ? 1
-            : 'x'
+        : col.dataType === 'number'
+          ? 1
+          : 'x'
   )
 
-const EMBEDDING_COLUMNS = ['embedding', 'embedding_vec', 'embedding_next', 'embedding_vec_next']
-
-/** An article row as the list select returns it: every column but the embeddings. */
-const listArticleRow = (over: Record<string, unknown> = {}): unknown[] => {
-  const full = articleRow({ sort_at: null, ...over })
-  return full.filter((_, i) => !EMBEDDING_COLUMNS.includes(cols[i].name))
-}
+/** An article row as the list select returns it. */
+const listArticleRow = (over: Record<string, unknown> = {}): unknown[] => articleRow({ sort_at: null, ...over })
 
 const verbs = () => calls.map((c) => c.sql.split(' ').slice(0, 3).join(' '))
 const eventInserts = () => calls.filter((c) => c.sql.startsWith('insert into "kb_article_events"'))

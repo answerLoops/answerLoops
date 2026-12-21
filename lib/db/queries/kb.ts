@@ -28,9 +28,8 @@ const HNSW_MAX_SCAN_TUPLES = 100000
 const HNSW_SCAN_MEM_MULTIPLIER = 2
 
 /**
- * Every article column except the four that hold embeddings. The article list
- * and text search select these so a page of articles never carries a vector
- * per row.
+ * Article fields returned to readers and mutation callers. Embedding data is
+ * used for retrieval and writes without being returned in the article row.
  */
 export const kbArticleListColumns = {
   id: kbArticles.id,
@@ -148,7 +147,7 @@ export async function createArticle(
             contentHash: hash,
           })
         }
-        const [row] = await tx.select().from(kbArticles).where(eq(kbArticles.id, existing.id)).limit(1)
+        const [row] = await tx.select(kbArticleListColumns).from(kbArticles).where(eq(kbArticles.id, existing.id)).limit(1)
         return toArticle(row)
       }
     }
@@ -174,7 +173,7 @@ export async function createArticle(
         sourceTicketId: input.sourceTicketId ?? null,
         createdBy: input.createdBy ?? null,
       })
-      .returning()
+      .returning(kbArticleListColumns)
 
     // An article written from a ticket (promoted, or added from the Knowledge
     // Gaps page) is a promotion; one written from scratch is created by hand.
@@ -194,15 +193,6 @@ export async function createArticle(
   return article
 }
 
-async function getArticle(id: number): Promise<KBArticle | null> {
-  const [row] = await getDb()
-    .select()
-    .from(kbArticles)
-    .where(eq(kbArticles.id, id))
-    .limit(1)
-  return row ? toArticle(row) : null
-}
-
 export async function countArticles(orgId: number): Promise<number> {
   const [row] = await getDb()
     .select({ n: kbOrgArticleCounts.n })
@@ -213,7 +203,7 @@ export async function countArticles(orgId: number): Promise<number> {
 
 export async function getArticleBySourceTicket(ticketId: number, orgId: number): Promise<KBArticle | null> {
   const [row] = await getDb()
-    .select()
+    .select(kbArticleListColumns)
     .from(kbArticles)
     .where(and(eq(kbArticles.sourceTicketId, ticketId), eq(kbArticles.orgId, orgId)))
     .limit(1)
@@ -753,7 +743,7 @@ export async function createArticleFromSource(
         sourceDocId: input.sourceDocId ?? null,
         ...(input.published !== undefined && { published: input.published }),
       })
-      .returning()
+      .returning(kbArticleListColumns)
     await recordArticleEvent(tx, {
       orgId,
       articleId: row.id,
@@ -777,7 +767,7 @@ export async function countArticlesForSource(sourceId: number, orgId: number): P
 
 export async function getArticleBySourceAndPage(sourceId: number, sourcePage: number, orgId: number): Promise<KBArticle | null> {
   const [row] = await getDb()
-    .select()
+    .select(kbArticleListColumns)
     .from(kbArticles)
     .where(and(eq(kbArticles.sourceId, sourceId), eq(kbArticles.sourcePage, sourcePage), eq(kbArticles.orgId, orgId)))
     .limit(1)
@@ -815,7 +805,7 @@ export async function upsertArticleFromSource(
           updatedAt: new Date().toISOString(),
         })
         .where(eq(kbArticles.id, existing.id))
-        .returning()
+        .returning(kbArticleListColumns)
 
       // A sync rewrites every page it visits, most of them unchanged. Only a
       // change to the words is recorded, as an automated edit with no actor.
