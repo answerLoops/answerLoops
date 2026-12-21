@@ -212,7 +212,10 @@ export async function listKBSourcesPage(
 export async function countKBSourceTotals(orgId: number): Promise<{ sources: number; chunks: number }> {
   const [row] = await getDb()
     .select({
-      sources: sql`count(*)`,
+      // Each website counts once, as a website, not once per page it imported.
+      sources: sql`count(*) FILTER (WHERE NOT EXISTS (
+        SELECT 1 FROM kb_url_pages p WHERE p.source_id = kb_sources.id AND p.org_id = kb_sources.org_id
+      )) + (SELECT count(*) FROM kb_url_sites st WHERE st.org_id = ${orgId} AND st.status = 'active')`,
       chunks: sql`coalesce(sum(${kbSources.chunkCount}), 0)`,
     })
     .from(kbSources)

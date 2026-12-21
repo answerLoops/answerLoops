@@ -195,7 +195,7 @@ describe.skipIf(!url)('ingesting scraped site pages on PostgreSQL', () => {
     expect(result.ingested).toBe(1)
     expect(await articles()).toHaveLength(4)
     expect(await sources()).toHaveLength(1)
-    expect(await page('a')).toMatchObject({ status: 'ingested', source_id: stored.id })
+    expect(await page('a')).toMatchObject({ status: 'ingested', source_id: stored.id, chunk_count: 4 })
   })
 
   it('does not store a footer that is already stored three times', async () => {
