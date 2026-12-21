@@ -75,7 +75,7 @@ async function finishPage(
     UPDATE kb_url_pages SET
       status = ${status}, last_error = ${note}, markdown = NULL,
       scrape_attempts = CASE WHEN ${status} = 'failed' THEN GREATEST(scrape_attempts, ${MAX_SCRAPE_ATTEMPTS}) ELSE scrape_attempts END,
-      source_id = ${extra.sourceId ?? null}, chunk_count = ${extra.chunkCount ?? 0}, simhash = ${extra.simhash === undefined ? null : extra.simhash?.toString() ?? null}::bigint,
+      source_id = COALESCE(${extra.sourceId ?? null}::int, source_id), chunk_count = ${extra.chunkCount ?? 0}, simhash = ${extra.simhash === undefined ? null : extra.simhash?.toString() ?? null}::bigint,
       ingested_at = ${status === 'ingested' ? sql`now()` : sql`ingested_at`}
     WHERE id = ${id} AND org_id = ${site.orgId} AND site_id = ${site.id}
   `)

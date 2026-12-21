@@ -185,6 +185,19 @@ describe.skipIf(!url)('ingesting scraped site pages on PostgreSQL', () => {
     expect(await sources()).toHaveLength(0)
   })
 
+  it('keeps the source of a page that is read again with the same content', async () => {
+    await seed('a', pageOf('a', 4))
+    await ingestScrapedPages(job, await site(), farFuture())
+    const [stored] = await sources()
+    // A retry puts the page back to scraped; every section is already stored under its own source.
+    await sql`UPDATE kb_url_pages SET status = 'scraped', markdown = ${pageOf('a', 4)}, simhash = NULL, ingest_attempts = 0 WHERE site_id = ${siteId}`
+    const result = await ingestScrapedPages(job, await site(), farFuture())
+    expect(result.ingested).toBe(1)
+    expect(await articles()).toHaveLength(4)
+    expect(await sources()).toHaveLength(1)
+    expect(await page('a')).toMatchObject({ status: 'ingested', source_id: stored.id })
+  })
+
   it('does not store a footer that is already stored three times', async () => {
     const footer = `## Contact\n\n${'Reach the support team any weekday through the contact form on this site. '.repeat(3)}`
     for (const name of ['p1', 'p2', 'p3']) await seed(name, `${pageOf(name, 2)}\n\n${footer.replace('Contact', `Contact ${name}`)}`)
