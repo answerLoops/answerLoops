@@ -14,7 +14,8 @@ const h = vi.hoisted(() => ({
   roles: { current: ['owner', 'admin'] as string[] },
   member: { current: { role: 'owner' } as { role: string } | null },
   getArticleAnswerView: vi.fn(),
-  listArticles: vi.fn(),
+  listArticlesPage: vi.fn(),
+  countArticleReviewStates: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/org', () => ({
@@ -26,7 +27,11 @@ vi.mock('@/lib/auth/org', () => ({
   }),
 }))
 vi.mock('@/lib/db/queries/kb-answers', () => ({ getArticleAnswerView: h.getArticleAnswerView }))
-vi.mock('@/lib/db/queries/kb', () => ({ listArticles: h.listArticles }))
+vi.mock('@/lib/db/queries/kb-list', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/db/queries/kb-list')>()),
+  listArticlesPage: h.listArticlesPage,
+  countArticleReviewStates: h.countArticleReviewStates,
+}))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 const call = async (id: string) => {
@@ -38,7 +43,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   h.member.current = { role: 'owner' }
   h.getArticleAnswerView.mockResolvedValue([])
-  h.listArticles.mockResolvedValue([{ id: 1, question: 'q' }, { id: 2, question: 'r' }])
+  h.listArticlesPage.mockResolvedValue({ articles: [{ id: 1, question: 'q' }, { id: 2, question: 'r' }], nextCursor: null })
+  h.countArticleReviewStates.mockResolvedValue({ all: 2, current: 2, needs_review: 0, superseded: 0 })
 })
 
 describe('GET /api/kb/articles/[id]/answers', () => {
@@ -108,7 +114,8 @@ describe('GET /api/kb/articles/[id]/answers', () => {
 describe('GET /api/kb marks which viewers may see answers', () => {
   const list = async () => {
     const { GET } = await import('@/app/api/kb/route')
-    return (await (await GET(new Request('https://app.test/api/kb'))).json()) as Array<{ id: number; can_view_answers: boolean }>
+    const body = (await (await GET(new Request('https://app.test/api/kb'))).json()) as { articles: Array<{ id: number; can_view_answers: boolean }> }
+    return body.articles
   }
 
   it.each(['owner', 'admin'])('sets the flag for an %s', async (role) => {

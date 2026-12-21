@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { randomUUID } from 'crypto'
-import { waitFor } from './helpers'
+import { waitFor, listAllKbArticles } from './helpers'
 
 interface KBArticle {
   id: number
@@ -35,7 +35,7 @@ test.describe('add knowledge by hand', () => {
 
     // Stored as a published, hand-written article: no source file, no ticket.
     const stored = (await waitFor(async () => {
-      const all = (await request.get('/api/kb').then((r) => r.json())) as KBArticle[]
+      const all = await listAllKbArticles<KBArticle>(request)
       return all.find((a) => a.question === question) ?? false
     })) as KBArticle
     expect(stored.answer).toBe(answer)
@@ -68,7 +68,7 @@ test.describe('add knowledge by hand', () => {
     await expect(button).toBeEnabled()
 
     // Nothing was written by merely typing.
-    const all = (await request.get('/api/kb').then((r) => r.json())) as KBArticle[]
+    const all = await listAllKbArticles<KBArticle>(request)
     expect(all.some((a) => a.question === question)).toBe(false)
   })
 
@@ -84,7 +84,7 @@ test.describe('add knowledge by hand', () => {
       await expect(page.locator('#add-knowledge-question')).toHaveValue('')
     }
     await waitFor(async () => {
-      const all = (await request.get('/api/kb').then((r) => r.json())) as KBArticle[]
+      const all = await listAllKbArticles<KBArticle>(request)
       return all.some((a) => a.question === first.question) && all.some((a) => a.question === second.question)
     })
   })

@@ -11,13 +11,22 @@ interface NotionKbState {
   sources: unknown
 }
 
+/** The first page of a typed, one-row request reads as `{ sources: [...] }`. */
+function firstSource(body: unknown): KBSource | null {
+  const list = (body as { sources?: unknown } | null)?.sources
+  return Array.isArray(list) ? ((list[0] as KBSource | undefined) ?? null) : null
+}
+
 async function fetchNotionKbState(): Promise<NotionKbState> {
   const [conn, sources] = await Promise.all([
     fetch('/api/notion').then((r) => (r.ok ? r.json() : { connection: null })).catch(() => ({ connection: null })),
-    fetch('/api/kb/sources').then((r) => (r.ok ? r.json() : [])).catch(() => []),
+    fetch('/api/kb/sources?type=notion&limit=1').then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ])
   return { conn, sources }
 }
+
+// The sync job's result line when the listing limit kept the existing articles.
+const LISTING_CAPPED = /more pages or databases than one sync can read/i
 
 export function NotionKBSection({
   onSynced,
@@ -40,6 +49,9 @@ export function NotionKBSection({
   const confirmPanelRef = useRef<HTMLFieldSetElement>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [truncated, setTruncated] = useState(false)
+  // A sync that hit the listing limit keeps the existing articles; the job's
+  // result line says so.
+  const [listingCapped, setListingCapped] = useState(false)
 
   useEffect(() => {
     if (!syncing) return
@@ -63,7 +75,7 @@ export function NotionKBSection({
     setWorkspace(state.conn.connection?.workspace_name ?? null)
     setLastSynced(state.conn.connection?.kb_last_synced ?? null)
     setChunkCount(state.conn.connection?.kb_chunk_count ?? 0)
-    setSource((state.sources as KBSource[]).find((s) => s.file_type === 'notion') ?? null)
+    setSource(firstSource(state.sources))
   }, [])
 
   const loadState = useCallback(async () => {
@@ -104,7 +116,7 @@ export function NotionKBSection({
         pollKbSyncJob('/api/kb/sync-jobs?kind=notion', setSyncLabel, () => stoppedRef.current).then((result) => {
           if (cancelled) return
           setToast(result.detail)
-          if (result.ok) { loadState(); onSyncedRef.current() }
+          if (result.ok) { setListingCapped(LISTING_CAPPED.test(result.detail)); loadState(); onSyncedRef.current() }
           setSyncing(false)
           setTimeout(() => setToast(null), 5000)
         })
@@ -118,11 +130,13 @@ export function NotionKBSection({
     setSyncing(true)
     setSyncElapsed(0)
     setTruncated(false)
+    setListingCapped(false)
     setSyncLabel('Queued…')
     const result = await runKbSync('/api/notion/sync-kb', '/api/kb/sync-jobs?kind=notion', setSyncLabel, () => stoppedRef.current)
     if (result.ok) {
       setToast(result.detail)
       setTruncated(/cap was hit|wasn.t imported/i.test(result.detail))
+      setListingCapped(LISTING_CAPPED.test(result.detail))
       await loadState()
       onSynced()
     } else {
@@ -191,6 +205,11 @@ export function NotionKBSection({
       {toast && <p className="text-xs text-green-600">{toast}</p>}
       {truncated && (
         <p className="text-xs text-amber-600">Knowledge base is full — some Notion content wasn&apos;t imported.</p>
+      )}
+      {listingCapped && (
+        <p className="text-xs text-amber-600 break-words">
+          Your Notion integration can see more pages or databases than one sync can read, so your existing Notion articles were kept. Share fewer with it, then sync again.
+        </p>
       )}
       {syncing && (
         <div className="flex items-center gap-2.5 rounded-md border border-brand-100 bg-brand-50 px-3 py-2">

@@ -2,14 +2,16 @@ import FirecrawlApp from '@mendable/firecrawl-js'
 import { embedTextWithModel, assertEmbeddingAvailable } from '@/lib/ai/embed'
 import { NoAIProviderConfiguredError } from '@/lib/ai/models'
 import { countArticles } from '@/lib/db/queries/kb'
-import { findExactDuplicate } from '@/lib/db/queries/kb-duplicates'
+import { findExactDuplicates } from '@/lib/db/queries/kb-duplicates'
 import { getDb } from '@/lib/db/drizzle'
 import { createArticleFromSourceWithinCap } from '@/lib/db/queries/kb-article-cap'
 import { createKBSource, deleteKBSource, getKBSourceByFilename, getExistingSourceFilenames, updateKBSourceChunkCount } from '@/lib/db/queries/kb-sources'
-import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
+import { articleCapForOrg } from '@/lib/kb/limits'
+import { contentHash } from '@/lib/kb/revision'
 import { assertImportableUrl, filterImportableUrls, type ValidatedImportUrl } from '@/lib/ingest/url-validation'
 import { MOCK_EXTERNALS } from '@/lib/mock-mode'
 import { logger } from '@/lib/logger'
+import { logScrapeError, ScrapeEmptyError } from '@/lib/ingest/scrape-errors'
 
 const MAX_CHUNK_CHARS = 1800
 const MIN_CHUNK_CHARS = 60
@@ -175,27 +177,42 @@ async function saveChunks(
   budget: ImportBudget,
   progress: { created: number; duplicates: number },
 ): Promise<number> {
+  const cap = await articleCapForOrg(orgId)
   const existing = await countArticles(orgId)
-  if (existing >= MAX_ARTICLES_PER_ORG) throw new IngestLimitError(KB_FULL_MESSAGE)
-  const budgeted = applyImportCaps(chunks, budget).slice(0, MAX_ARTICLES_PER_ORG - existing)
+  if (existing >= cap) throw new IngestLimitError(kbFullMessage(cap))
+  // A section repeated earlier in this same call is not in the workspace yet,
+  // so the lookup below cannot see it. Drop it here, counted as a duplicate.
+  const seen = new Set<string>()
+  const distinct = chunks.filter((c) => {
+    const key = contentHash(c.question, c.answer)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  progress.duplicates += chunks.length - distinct.length
+  // Known duplicates are dropped in one lookup before the run budget is spent,
+  // so they cost neither budget nor an embedding. The insert below still
+  // checks under the workspace lock for an import racing this one.
+  const matches = await findExactDuplicates(
+    getDb(),
+    orgId,
+    distinct.map((c) => ({ question: c.question, answer: c.answer, sectionHeading: c.heading })),
+  )
+  const fresh = distinct.filter((_, i) => matches[i] == null)
+  progress.duplicates += distinct.length - fresh.length
+  const budgeted = applyImportCaps(fresh, budget).slice(0, cap - existing)
 
   let lastError: unknown
   for (const chunk of budgeted) {
     try {
-      // Checked before embedding so a section already in the knowledge base
-      // costs nothing; the insert checks again under the workspace lock.
-      if ((await findExactDuplicate(getDb(), orgId, chunk.question, chunk.answer, { sectionHeading: chunk.heading })) !== null) {
-        progress.duplicates++
-        continue
-      }
       const { embedding, model } = await embedTextWithModel(`${chunk.question}\n\n${chunk.answer}`, orgId)
       const row = await createArticleFromSourceWithinCap(
         { question: chunk.question, answer: chunk.answer, sectionHeading: chunk.heading, embedding, model, sourceId },
         orgId,
-        MAX_ARTICLES_PER_ORG,
+        cap,
       )
       if (!row) {
-        if (progress.created === 0) throw new IngestLimitError(KB_FULL_MESSAGE)
+        if (progress.created === 0) throw new IngestLimitError(kbFullMessage(cap))
         break
       }
       if ('duplicateOf' in row) {
@@ -215,7 +232,8 @@ async function saveChunks(
   return progress.created
 }
 
-const KB_FULL_MESSAGE = `Knowledge base is full (${MAX_ARTICLES_PER_ORG} articles). Delete some before importing more.`
+const kbFullMessage = (cap: number) =>
+  `Knowledge base is full (${cap.toLocaleString('en-US')} articles). Delete some before importing more.`
 
 /**
  * Create the source row, save its chunks, and record the count. When saving
@@ -241,7 +259,7 @@ async function importAsSource(opts: {
   } catch (err) {
     if (progress.created === 0) {
       await deleteKBSource(source.id, opts.orgId).catch((cleanupErr) =>
-        logger.warn('could not remove empty import source', { module: 'ingest/url', sourceId: source.id, error: cleanupErr }),
+        logger.warn('could not remove empty import source', { module: 'ingest/url', sourceId: source.id, errorName: cleanupErr instanceof Error ? cleanupErr.name : typeof cleanupErr }),
       )
     } else {
       await updateKBSourceChunkCount(source.id, progress.created).catch(() => {})
@@ -291,9 +309,17 @@ export async function ingestValidatedUrl(
 
   const app = makeClient()
 
-  const result = await app.scrapeUrl(url, { formats: ['markdown'] })
+  // Service errors are logged here, once, with their stage; callers map them
+  // to a user message without logging them again.
+  let result
+  try {
+    result = await app.scrapeUrl(url, { formats: ['markdown'] })
+  } catch (err) {
+    logScrapeError(err, { orgId, stage: 'scrape' })
+    throw err
+  }
   if (!('markdown' in result) || !result.markdown) {
-    throw new Error(`Firecrawl scrape failed for ${url}`)
+    throw new ScrapeEmptyError()
   }
 
   // Chunk first, then create the source row only as part of saving, so a
@@ -365,7 +391,13 @@ export async function ingestValidatedSite(
 
   // Discover page URLs first (cheap — no scraping yet), then drop pages
   // already ingested before spending scrape requests on them.
-  const mapResult = await app.mapUrl(url, { limit: MAX_DISCOVERY })
+  let mapResult
+  try {
+    mapResult = await app.mapUrl(url, { limit: MAX_DISCOVERY })
+  } catch (err) {
+    logScrapeError(err, { orgId, stage: 'map' })
+    throw err
+  }
   const discovered = (mapResult.links ?? [])
     .map((l) => l.url)
     .filter(Boolean)
@@ -383,11 +415,12 @@ export async function ingestValidatedSite(
   }
 
   if (pagesFound === 0) {
-    logger.warn('site import found zero pages — raw mapUrl response follows', {
+    // Logs counts only.
+    logger.warn('site import found zero pages', {
       module: 'ingest/url',
       orgId,
-      url,
-      mapResult,
+      discovered: discovered.length,
+      rejected: rejectedUrls,
     })
   }
 
@@ -429,12 +462,11 @@ export async function ingestValidatedSite(
         maxConcurrency: SCRAPE_CONCURRENCY,
       })
     } catch (err) {
-      logger.warn('site import batch scrape failed — nothing scraped this run, safe to retry', {
+      logScrapeError(err, { orgId, stage: 'batch' })
+      logger.warn('site import batch scrape failed; nothing scraped this run, safe to retry', {
         module: 'ingest/url',
         orgId,
-        url,
         candidateCount: candidateUrls.length,
-        error: err,
       })
       batchResult = undefined
       incomplete = true

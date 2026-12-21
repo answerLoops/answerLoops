@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, useId, useState } from 'react'
+import { useActionState, useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   clearReviewFlagAction,
@@ -9,7 +9,7 @@ import {
   supersedeArticleAction,
   type ReviewStateActionState,
 } from '@/lib/actions/kb'
-import { REPLACEMENT_URL_MAX, REVIEW_EFFECT, REVIEW_NOTE_MAX } from '@/lib/kb/review-state'
+import { REPLACEMENT_URL_MAX, REVIEW_EFFECT, REVIEW_NOTE_MAX, TITLE_SEARCH_MAX } from '@/lib/kb/review-state'
 import type { ArticleReview } from '@/types'
 
 type Mode = 'flag' | 'clear' | 'supersede' | 'restore'
@@ -18,6 +18,151 @@ type Mode = 'flag' | 'clear' | 'supersede' | 'restore'
 export interface ReplacementOption {
   id: number
   question: string
+}
+
+const SEARCH_MIN_CHARS = 2
+const SEARCH_DEBOUNCE_MS = 300
+
+type SearchStatus = 'idle' | 'loading' | 'done' | 'error'
+
+/**
+ * Finds the article that replaces another by searching titles. It asks the
+ * server only once at least two characters are typed and typing has paused,
+ * and ignores any answer that a newer search has made out of date. The chosen
+ * article travels in a hidden `replacementArticleId` field.
+ */
+function ReplacementSearch({
+  articleId,
+  inputId,
+  selected,
+  onSelect,
+}: {
+  articleId: number
+  inputId: string
+  selected: ReplacementOption | null
+  onSelect: (option: ReplacementOption | null) => void
+}) {
+  const [query, setQuery] = useState('')
+  // The results and status belong to the text they answered (`answered`), so
+  // text that has changed since never shows an earlier search's list.
+  const [answered, setAnswered] = useState('')
+  const [results, setResults] = useState<ReplacementOption[]>([])
+  const [searchStatus, setStatus] = useState<SearchStatus>('idle')
+  const inputRef = useRef<HTMLInputElement>(null)
+  const changeRowRef = useRef<HTMLDivElement>(null)
+  const previousSelected = useRef(selected)
+
+  // Keep keyboard focus in place when the view swaps: choosing a result lands on
+  // "Change article", and changing the article lands back on the search box.
+  // Opening the step does not move focus, because nothing has changed yet.
+  useEffect(() => {
+    const before = previousSelected.current
+    previousSelected.current = selected
+    if (!before && selected) changeRowRef.current?.querySelector('button')?.focus()
+    else if (before && !selected) inputRef.current?.focus()
+  }, [selected])
+
+  useEffect(() => {
+    const q = query.trim()
+    // Text too short to search shows nothing (see `searching` below), so there
+    // is no state to reset here.
+    if (q.length < SEARCH_MIN_CHARS) return
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      setStatus('loading')
+      try {
+        const res = await fetch(`/api/kb/titles?q=${encodeURIComponent(q)}`, { signal: controller.signal })
+        if (!res.ok) throw new Error('search failed')
+        const body = (await res.json()) as { titles?: ReplacementOption[] }
+        if (controller.signal.aborted) return
+        setResults(Array.isArray(body.titles) ? body.titles : [])
+        setAnswered(q)
+        setStatus('done')
+      } catch {
+        if (controller.signal.aborted) return
+        setResults([])
+        setAnswered(q)
+        setStatus('error')
+      }
+    }, SEARCH_DEBOUNCE_MS)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [query])
+
+  // Below the minimum length nothing is searched and nothing from an earlier
+  // search is shown.
+  const searching = query.trim().length >= SEARCH_MIN_CHARS
+  const current = searching && answered === query.trim()
+  const status: SearchStatus = !searching ? 'idle' : current ? searchStatus : searchStatus === 'loading' ? 'loading' : 'idle'
+  const shown = current ? results.filter((r) => r.id !== articleId) : []
+
+  if (selected) {
+    return (
+      <div ref={changeRowRef} className="flex min-w-0 flex-wrap items-center gap-2">
+        <input type="hidden" name="replacementArticleId" value={selected.id} />
+        <p className="min-w-0 flex-1 basis-full break-words text-sm text-slate-800 sm:basis-0">{selected.question}</p>
+        <Button type="button" size="sm" variant="secondary" onClick={() => onSelect(null)}>
+          Change article
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={inputId} className="sr-only">
+        Search for the replacement article
+      </label>
+      <input
+        ref={inputRef}
+        id={inputId}
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        autoComplete="off"
+        maxLength={TITLE_SEARCH_MAX}
+        placeholder="Search articles by title"
+        className="w-full min-w-0 rounded-md border border-gray-200 px-3 py-2 text-sm"
+      />
+      {status === 'loading' && (
+        <p role="status" className="text-xs text-slate-600">
+          Searching…
+        </p>
+      )}
+      {status === 'error' && (
+        <p role="status" className="text-xs text-red-600">
+          Couldn&apos;t search articles. Try again.
+        </p>
+      )}
+      {status === 'done' && shown.length === 0 && (
+        <p role="status" className="text-xs text-slate-600">
+          No matching articles.
+        </p>
+      )}
+      {status === 'done' && shown.length > 0 && (
+        <p role="status" className="sr-only">
+          {shown.length === 1 ? '1 matching article' : `${shown.length} matching articles`}
+        </p>
+      )}
+      {shown.length > 0 && (
+        <ul aria-label="Matching articles" className="max-h-56 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200">
+          {shown.map((r) => (
+            <li key={r.id}>
+              <button
+                type="button"
+                onClick={() => onSelect(r)}
+                className="w-full break-words px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-50 focus-visible:bg-slate-50"
+              >
+                {r.question}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
 }
 
 function formatDate(iso: string): string {
@@ -93,6 +238,7 @@ function ConfirmStep({
   articleId,
   onDone,
   onCancel,
+  submitDisabled = false,
   children,
 }: {
   action: (prev: ReviewStateActionState, formData: FormData) => Promise<ReviewStateActionState>
@@ -102,6 +248,8 @@ function ConfirmStep({
   articleId: number
   onDone: () => void
   onCancel: () => void
+  /** Holds the submit button back until the step has what it needs. */
+  submitDisabled?: boolean
   children?: React.ReactNode
 }) {
   const [state, formAction, pending] = useActionState(
@@ -119,7 +267,7 @@ function ConfirmStep({
       {children}
       <p className="break-words rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-700">{effect}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" disabled={pending}>
+        <Button type="submit" size="sm" disabled={pending || submitDisabled}>
           {pending ? pendingLabel : submitLabel}
         </Button>
         <Button type="button" size="sm" variant="secondary" onClick={onCancel} disabled={pending}>
@@ -145,36 +293,31 @@ export function ArticleReviewStateControl({
   articleId,
   review,
   canSupersede,
-  replacementOptions,
   onChanged,
 }: {
   articleId: number
   review: ArticleReview
   canSupersede: boolean
-  /** Articles this one could be replaced by: published, not superseded, not this one. */
-  replacementOptions: ReplacementOption[]
   onChanged?: () => void
 }) {
   const [mode, setMode] = useState<Mode | null>(null)
   // Controlled, because React resets an uncontrolled form after every action,
   // including a failed one, which would throw away what the person just typed.
   const [note, setNote] = useState('')
-  const [kind, setKind] = useState<'article' | 'url'>(replacementOptions.length > 0 ? 'article' : 'url')
-  const [replacementId, setReplacementId] = useState('')
+  const [kind, setKind] = useState<'article' | 'url'>('article')
+  const [replacement, setReplacement] = useState<ReplacementOption | null>(null)
   const [url, setUrl] = useState('')
   const ids = useId()
 
   function open(next: Mode) {
-    // The options can change after a reload, so pick the default replacement
-    // kind each time the step opens rather than once on first render.
-    if (next === 'supersede') setKind(replacementOptions.length > 0 ? 'article' : 'url')
+    if (next === 'supersede') setKind('article')
     setMode(next)
   }
 
   function close() {
     setMode(null)
     setNote('')
-    setReplacementId('')
+    setReplacement(null)
     setUrl('')
   }
 
@@ -257,6 +400,7 @@ export function ArticleReviewStateControl({
           articleId={articleId}
           onDone={done}
           onCancel={close}
+          submitDisabled={kind === 'article' && replacement === null}
         >
           <fieldset className="space-y-2">
             <legend className="text-xs font-medium text-slate-700">Replaced by</legend>
@@ -268,7 +412,6 @@ export function ArticleReviewStateControl({
                   value="article"
                   checked={kind === 'article'}
                   onChange={() => setKind('article')}
-                  disabled={replacementOptions.length === 0}
                   className="h-4 w-4 accent-brand-600"
                 />
                 Another article
@@ -287,26 +430,12 @@ export function ArticleReviewStateControl({
             </div>
             {kind === 'article' ? (
               <>
-                <label htmlFor={`${ids}-article`} className="sr-only">
-                  Replacement article
-                </label>
-                <select
-                  id={`${ids}-article`}
-                  name="replacementArticleId"
-                  value={replacementId}
-                  onChange={(e) => setReplacementId(e.target.value)}
-                  required
-                  className="w-full min-w-0 rounded-md border border-gray-200 bg-white px-2 py-2 text-sm"
-                >
-                  <option value="" disabled>
-                    Choose an article
-                  </option>
-                  {replacementOptions.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.question.length > 120 ? `${o.question.slice(0, 117)}…` : o.question}
-                    </option>
-                  ))}
-                </select>
+                <ReplacementSearch
+                  articleId={articleId}
+                  inputId={`${ids}-article`}
+                  selected={replacement}
+                  onSelect={setReplacement}
+                />
               </>
             ) : (
               <>

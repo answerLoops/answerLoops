@@ -26,7 +26,8 @@ import { recordFileFailure } from '@/lib/github/file-failure'
 import { logger } from '@/lib/logger'
 import { selectDocFiles, toTreeEntries, MAX_DOC_FILE_BYTES, ROOT_FOLDER, type TreeEntry } from './doc-folders'
 import { cleanDocsFile } from '@/lib/ingest/docs-file'
-import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
+import { articleCapForOrg } from '@/lib/kb/limits'
+import { ArticleCapReachedError } from '@/lib/db/queries/kb-article-cap'
 import type { KBSource, RepoSyncResult } from '@/types'
 import { listSourceFiles, removeSourceFile, replaceFileSections, type EmbeddedSection, type FlagOptions, type SourceFileRecord, type WriteGuard } from '@/lib/db/queries/kb-source-files'
 import { planRepoSync, type SyncItem } from './sync-plan'
@@ -42,6 +43,15 @@ import { DOCS_PROCESSING_VERSION } from '@/lib/ingest/docs-file'
 async function cleanupStaging(orgId: number, sourceId: number, err: unknown): Promise<void> {
   if (err instanceof KbSyncLeaseLostError) return
   await deleteKBSource(sourceId, orgId)
+}
+
+async function promoteStaging(input: Parameters<typeof swapKBSource>[0]): Promise<void> {
+  try {
+    await swapKBSource(input)
+  } catch (err) {
+    await cleanupStaging(input.orgId, input.newSourceId, err)
+    throw err
+  }
 }
 
 /**
@@ -301,7 +311,8 @@ async function syncChangedFiles(
   const reprocess = reprocessWith ?? (plan.stale.length > 0 ? await reprocessEmbedder(orgId) : null)
   const stale = reprocess ? plan.stale : []
   const normal = normalEmbedder(orgId)
-  let room = MAX_ARTICLES_PER_ORG - (await countArticles(orgId))
+  const articleCap = await articleCapForOrg(orgId)
+  let room = articleCap - (await countArticles(orgId))
 
   const counts = { updated: 0, added: 0, removed: 0, unchanged: plan.unchanged + (reprocess ? 0 : plan.stale.length) }
   const total = plan.removed.length + plan.edited.length + stale.length + plan.added.length
@@ -353,12 +364,19 @@ async function syncChangedFiles(
         sections: await embedSections(file.chunks, embed),
         published,
         flag: marks ? flag : null,
+        articleCap,
         guard: ctx.guard,
       })
       room -= growth
       counts[kind]++
     } catch (err) {
       if (stopsSync(err)) throw err
+      if (err instanceof ArticleCapReachedError) {
+        room = articleCap - (await countArticles(orgId))
+        attempted--
+        result.skippedForRoom++
+        continue
+      }
       logger.warn('github kb sync — file left as it was', { module: MOD, path: item.path, error: err })
       recordFileFailure(result, item.path, err)
     }
@@ -396,7 +414,7 @@ async function rebuildWithRecords(
   await deleteKBSourcesByFilename(orgId, staging)
 
   // The source being replaced does not count against the cap.
-  const budget = Math.max(0, MAX_ARTICLES_PER_ORG - ((await countArticles(orgId)) - existingCount))
+  const budget = Math.max(0, (await articleCapForOrg(orgId)) - ((await countArticles(orgId)) - existingCount))
   if (budget === 0) {
     logger.warn('kb full — skipping github sync', { module: MOD, orgId })
     result.skippedForRoom = mdFiles.length
@@ -476,7 +494,7 @@ async function rebuildWithRecords(
 
   await assertStagingPresent(orgId, staging, source.id)
   await updateKBSourceChunkCount(source.id, created)
-  await swapKBSource({
+  await promoteStaging({
     orgId,
     newSourceId: source.id,
     targetFilename: ctx.sourceFilename,
@@ -642,7 +660,7 @@ export async function syncDiscussionsToKB(
 
   await deleteKBSourcesByFilename(orgId, staging)
 
-  const budget = Math.max(0, MAX_ARTICLES_PER_ORG - ((await countArticles(orgId)) - existingCount))
+  const budget = Math.max(0, (await articleCapForOrg(orgId)) - ((await countArticles(orgId)) - existingCount))
   if (budget === 0) {
     logger.warn('kb full — skipping github discussion sync', { module: MOD, orgId })
     return existingCount
@@ -685,7 +703,7 @@ export async function syncDiscussionsToKB(
 
   await assertStagingPresent(orgId, staging, source.id)
   await updateKBSourceChunkCount(source.id, created)
-  await swapKBSource({
+  await promoteStaging({
     orgId,
     newSourceId: source.id,
     targetFilename: sourceFilename,

@@ -361,7 +361,7 @@ describe('retrieval leaves superseded articles out, and only those', () => {
     const { getKBContext, getWidgetKBContext } = await import('@/lib/db/queries/kb')
     await getKBContext([0.1], 3, 3)
     await getWidgetKBContext([0.1], 3, 3)
-    const searches = calls.filter((c) => c.sql.startsWith('select') && c.sql.includes('"embedding_vec" <=>'))
+    const searches = calls.filter((c) => c.sql.startsWith('select') && c.sql.includes('"embedding_vec"::halfvec(1536) <=>'))
     expect(searches.length).toBeGreaterThanOrEqual(2)
     for (const s of searches) expect(s.params).toContain('superseded')
   })

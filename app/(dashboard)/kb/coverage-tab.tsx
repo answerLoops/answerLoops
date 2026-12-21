@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
-import { ARTICLE_USAGE_RETENTION_DAYS, ARTICLE_USAGE_WINDOW_DAYS, type Coverage, type CoverageGroup, type CoverageStatus } from '@/lib/kb/coverage'
+import { ARTICLE_USAGE_RETENTION_DAYS, COVERAGE_MAX_ARTICLES, ARTICLE_USAGE_WINDOW_DAYS, type Coverage, type CoverageGroup, type CoverageStatus } from '@/lib/kb/coverage'
 import type { ArticleUsage } from '@/lib/db/queries/kb-usage'
 import type { KBSearchResult } from '@/types'
 import { WIDGET_CONTEXT_ARTICLES } from '@/lib/widget/context-size'
@@ -325,7 +325,7 @@ export function CoverageTab() {
           ))}
           {coverage.truncated && (
             <p className="text-xs text-slate-500">
-              Showing the first {summary.total} articles. Use the test box above to check a specific question.
+              Showing the {COVERAGE_MAX_ARTICLES.toLocaleString('en-US')} most recently updated articles. Use the test box above to check a specific question.
             </p>
           )}
         </div>

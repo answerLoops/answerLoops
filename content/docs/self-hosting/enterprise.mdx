@@ -13,7 +13,7 @@ A self-hosted answerLoops deployment is two services built from one container im
 |---|---|---|
 | **app** | Serves the dashboard, sign-in, the API and every inbound webhook. The only service that needs a public address. | `pnpm start` on port `3000`. The image's health check calls `/api/health`, which returns `{"ok":true}`. |
 | **bot** | Background worker. Holds the Discord gateway connection, polls Slack where configured, and runs knowledge-base syncs and re-indexing. | `pnpm bot:start` from the same image. It serves no HTTP and has no public address. It reaches the app at `BOT_TARGET_URL`. |
-| **Postgres** | Stores all workspace data, including tickets, knowledge-base articles and their embeddings. | Postgres 15 or newer with the `pgvector` extension. Use your own, or the bundled `pgvector/pgvector:pg16` container. |
+| **Postgres** | Stores all workspace data, including tickets, knowledge-base articles and their embeddings. | Postgres 15 or newer with `pgvector` 0.7 or newer. Use your own, or the bundled `pgvector/pgvector:pg16` container. |
 | **Reverse proxy** | Terminates HTTPS in front of the app. | Any proxy or platform edge. See [Add HTTPS with a reverse proxy](/docs/self-hosting/production#add-https-with-a-reverse-proxy). |
 
 The compose files that start these are described in [Docker setup](/docs/self-hosting/docker). The published image is `ghcr.io/answerloops/answerloops`. Pin a version with `ANSWERLOOPS_IMAGE` so upgrades happen when you choose. Database migrations run automatically when the app starts, so upgrades have no separate migration step. See [Upgrading](/docs/self-hosting/upgrading).

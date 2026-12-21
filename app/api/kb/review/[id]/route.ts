@@ -14,7 +14,8 @@ import {
   saveReviewContext,
   type ReviewResolution,
 } from '@/lib/db/queries/kb-review'
-import { MAX_ARTICLES_PER_ORG, MAX_REVIEW_ANSWER_CHARS, MAX_REVIEW_CONTEXT_CHARS } from '@/lib/kb/limits'
+import { articleCapForOrg } from '@/lib/kb/limits'
+import { MAX_REVIEW_ANSWER_CHARS, MAX_REVIEW_CONTEXT_CHARS } from '@/lib/kb/review-state'
 import { draftAnswerFromContext } from '@/lib/kb/draft-from-context'
 import { ArticleCapReachedError } from '@/lib/db/queries/kb-article-cap'
 import { rateLimitShared } from '@/lib/ratelimit'
@@ -131,9 +132,10 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     const limit = await rateLimitShared(`kb-review-approve:${orgId}`, APPROVE_MAX, APPROVE_WINDOW_MS)
     if (!limit.ok) return Response.json({ error: 'Too many approvals — try again in a few minutes.' }, { status: 429 })
 
-    if ((await countArticles(orgId)) >= MAX_ARTICLES_PER_ORG) {
+    const cap = await articleCapForOrg(orgId)
+    if ((await countArticles(orgId)) >= cap) {
       return Response.json(
-        { error: `Knowledge base is full (${MAX_ARTICLES_PER_ORG} articles). Delete some before approving more.` },
+        { error: `Knowledge base is full (${cap.toLocaleString('en-US')} articles). Delete some before approving more.` },
         { status: 400 }
       )
     }
@@ -157,13 +159,13 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     let result: Awaited<ReturnType<typeof approveReviewItem>>
     try {
       result = await approveReviewItem(
-        { id: itemId, question: body.question, answer: body.answer, embedding, model, reviewedBy: userId, context: body.context, cap: MAX_ARTICLES_PER_ORG },
+        { id: itemId, question: body.question, answer: body.answer, embedding, model, reviewedBy: userId, context: body.context, cap },
         orgId
       )
     } catch (err) {
       if (err instanceof ArticleCapReachedError) {
         return Response.json(
-          { error: `Knowledge base is full (${MAX_ARTICLES_PER_ORG} articles). Delete some before approving more.` },
+          { error: `Knowledge base is full (${cap.toLocaleString('en-US')} articles). Delete some before approving more.` },
           { status: 400 }
         )
       }

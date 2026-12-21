@@ -14,7 +14,7 @@ vi.mock('@/lib/ai/models', () => ({ chatModel: h.chatModel, DEFAULT_CHAT_MODEL: 
 const { draftAnswerFromContext, buildDraftPrompt, NOT_ENOUGH_CONTEXT } = await import('@/lib/kb/draft-from-context')
 const { mockLanguageModel } = await import('@/lib/ai/mock')
 const { EmptyAIResponseError } = await import('@/lib/ai/errors')
-const { MAX_REVIEW_ANSWER_CHARS } = await import('@/lib/kb/limits')
+const { MAX_REVIEW_ANSWER_CHARS } = await import('@/lib/kb/review-state')
 
 type Options = Parameters<MockLanguageModelV3['doGenerate']>[0]
 let sent: Options[]

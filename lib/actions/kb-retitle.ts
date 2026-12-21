@@ -4,7 +4,6 @@ import { requireOrgAccess } from '@/lib/auth/org'
 import { rateLimitShared } from '@/lib/ratelimit'
 import { retitleStatus, runRetitlePass } from '@/lib/kb/retitle-imports'
 import { logger } from '@/lib/logger'
-import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
 
 const MOD = 'actions/kb-retitle'
 
@@ -15,9 +14,9 @@ const RETITLE_ROLES = ['owner', 'admin'] as const
 // Pages per call: small enough to return quickly and show progress, while the
 // page keeps calling until every page is done.
 const PAGES_PER_CALL = 10
-// Enough calls for one click to finish a workspace at the article cap; the
+// Enough calls for one click to finish a large workspace; the
 // pass's lease already stops two runs overlapping, so this only bounds abuse.
-const CALLS_PER_WINDOW = Math.ceil(MAX_ARTICLES_PER_ORG / PAGES_PER_CALL)
+const CALLS_PER_WINDOW = 200
 
 export type RetitleRunResult = { ok: true; retitled: number; remainingSources: number } | { ok: false; error: string }
 

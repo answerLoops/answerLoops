@@ -47,6 +47,25 @@ async function notionFetch(
   return fetch(`${NOTION_BASE}${path}`, { ...init, headers, signal: init.signal ?? AbortSignal.timeout(10_000) })
 }
 
+/** A Notion API answer that was not 2xx. `status` lets callers tell a missing page from an outage. */
+export class NotionApiError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'NotionApiError'
+    this.status = status
+  }
+}
+
+/**
+ * True when retrying will not help: the page or database is gone or no longer
+ * shared with the connection (404, 403). Timeouts, rate limits (429), 5xx and
+ * network errors are not permanent.
+ */
+export function isPermanentNotionError(err: unknown): boolean {
+  return err instanceof NotionApiError && (err.status === 404 || err.status === 403)
+}
+
 async function notionJson<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
   const res = await notionFetch(token, path, init)
   if (!res.ok) {
@@ -57,7 +76,7 @@ async function notionJson<T>(token: string, path: string, init: RequestInit = {}
     } catch {
       /* keep the status-only message */
     }
-    throw new Error(message)
+    throw new NotionApiError(res.status, message)
   }
   return (await res.json()) as T
 }
@@ -76,7 +95,7 @@ async function paginate<T>(
   path: string,
   body: Record<string, unknown> | null,
   cap: number
-): Promise<T[]> {
+): Promise<{ results: T[]; leftOut: boolean }> {
   const out: T[] = []
   let cursor: string | undefined
   do {
@@ -90,7 +109,9 @@ async function paginate<T>(
     out.push(...page.results)
     cursor = page.has_more && page.next_cursor ? page.next_cursor : undefined
   } while (cursor && out.length < cap)
-  return out.slice(0, cap)
+  // leftOut is true only when the list really holds more than was returned,
+  // so a list of exactly `cap` items is complete.
+  return { results: out.slice(0, cap), leftOut: cursor !== undefined || out.length > cap }
 }
 
 interface NotionObject {
@@ -103,7 +124,7 @@ interface NotionObject {
 interface NotionSearchResult {
   pages: NotionObject[]
   databases: NotionObject[]
-  /** True when the respective budget was hit and some objects were left out. */
+  /** True when more exist than the budget allows; a listing of exactly the budget is complete. */
   pagesCapped: boolean
   databasesCapped: boolean
 }
@@ -127,19 +148,19 @@ export async function notionSearchAll(token: string): Promise<NotionSearchResult
     MAX_NOTION_DATABASES
   )
   return {
-    pages,
-    databases,
-    pagesCapped: pages.length >= MAX_NOTION_PAGES,
-    databasesCapped: databases.length >= MAX_NOTION_DATABASES,
+    pages: pages.results,
+    databases: databases.results,
+    pagesCapped: pages.leftOut,
+    databasesCapped: databases.leftOut,
   }
 }
 
 export async function notionBlockChildren(token: string, blockId: string): Promise<NotionBlock[]> {
-  return paginate<NotionBlock>(token, `/blocks/${blockId}/children`, null, 500)
+  return (await paginate<NotionBlock>(token, `/blocks/${blockId}/children`, null, 500)).results
 }
 
 export async function queryDatabaseRows(token: string, databaseId: string): Promise<NotionObject[]> {
-  return paginate<NotionObject>(token, `/databases/${databaseId}/query`, {}, 500)
+  return (await paginate<NotionObject>(token, `/databases/${databaseId}/query`, {}, 500)).results
 }
 
 /** Best-effort human title for a page or a database row. */
