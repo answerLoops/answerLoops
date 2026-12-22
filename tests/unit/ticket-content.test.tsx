@@ -147,17 +147,26 @@ describe('TicketContent', () => {
     )
   })
 
-  it('keeps plain-text channels unchanged', () => {
-    render(
-      <TicketContent
-        sourcePlatform="telegram"
-        content="**This should remain literal Markdown**"
-      />
-    )
+  it.each(['telegram', 'email', 'google_chat', 'circle', 'mcp'] as const)(
+    'keeps %s content unchanged as plain text',
+    (sourcePlatform) => {
+      const content = [
+        '**This should remain literal Markdown**',
+        '*single asterisks should remain literal*',
+        'This is the next line.',
+      ].join('\n')
 
-    expect(screen.getByText('**This should remain literal Markdown**')).toBeInTheDocument()
-    expect(screen.queryByText('This should remain literal Markdown')).not.toBeInTheDocument()
-  })
+      const { container } = render(
+        <TicketContent
+          sourcePlatform={sourcePlatform}
+          content={content}
+        />
+      )
+
+      expect(container.textContent).toBe(content)
+      expect(container.querySelector('strong, em')).toBeNull()
+    }
+  )
 
   it('renders Slack links with and without labels, users and channel names', () => {
     render(
