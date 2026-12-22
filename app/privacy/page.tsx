@@ -147,8 +147,11 @@ export default function PrivacyPolicyPage() {
               On our public website, documentation, and sign-in pages we record
               which pages are viewed, how long for, the site or campaign link
               that led there, and general device and browser information. We
-              use PostHog to do this. It sets no cookies and stores nothing in
-              your browser.
+              also record how those pages are used: what is clicked, mouse
+              positions and scrolling (for heatmaps), how fast pages load, and
+              errors in the browser. We do not record what you type, and we do
+              not record your screen. We use PostHog to do this. It sets no
+              cookies and stores nothing in your browser.
             </p>
             <p>
               PostHog receives your IP address and browser details with each
