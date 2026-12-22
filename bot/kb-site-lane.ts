@@ -20,6 +20,12 @@ const RUN_TIMEOUT_MS = 6 * 60_000
 // claims back.
 const SHUTDOWN_GRACE_MS = 10_000
 const STALL_LIMIT = 3
+// A slice that fails or times out (the app is restarting, the network dropped,
+// the scraping service is down) is retried after a wait that doubles with each
+// idle slice in a row. Ten idle slices end the job, so an outage has to last
+// about half an hour before an import gives up.
+const SLICE_RETRY_BASE_MS = 30_000
+const SLICE_RETRY_MAX_MS = 5 * 60_000
 
 const DEFAULT_WORKERS = 2
 
@@ -60,9 +66,10 @@ export function startKbSiteLane({
   // Runs one slice. The job stays heartbeated while it runs, and a heartbeat
   // that finds the lease gone aborts the slice. A slice that throws or runs out
   // of time is handed back as an idle slice instead of sitting `running`, which
-  // would hold the workspace's and the host's site slot until reclaim. Handing
-  // back is fenced on this claim's attempt, so it does nothing when the
-  // processor already requeued or finished the job.
+  // would hold the workspace's and the host's site slot until reclaim. The
+  // hand-back waits before the next try, so a short outage is not burned
+  // through in seconds. Handing back is fenced on this claim's attempt, so it
+  // does nothing when the processor already requeued or finished the job.
   const runJob = async (job: KbSyncJob) => {
     const lease = new AbortController()
     const timeout = new AbortController()
@@ -85,7 +92,8 @@ export function startKbSiteLane({
     }
     if ((failed || timeout.signal.aborted) && !shutdown.signal.aborted && !lease.signal.aborted) {
       try {
-        await requeueKbSyncJob(job.id, job.attempts, { madeProgress: false })
+        const wait = Math.min(SLICE_RETRY_BASE_MS * 2 ** Math.min(job.idle_slices, 10), SLICE_RETRY_MAX_MS)
+        await requeueKbSyncJob(job.id, job.attempts, { madeProgress: false, notBefore: new Date(Date.now() + wait) })
       } catch (error) {
         logger.warn('site lane could not hand back job', { jobId: job.id, error })
       }

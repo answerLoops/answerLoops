@@ -20,3 +20,4 @@ export class KbSyncLeaseLostError extends Error {
 }
 
 export const KB_SYNC_GENERIC_FAILURE = 'Sync failed — check the integration and try again.'
+export const SITE_IMPORT_GENERIC_FAILURE = 'The website import stopped because of an error. Start it again from Websites.'
