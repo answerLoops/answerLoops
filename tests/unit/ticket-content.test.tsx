@@ -150,20 +150,21 @@ describe('TicketContent', () => {
   it.each(['telegram', 'email', 'google_chat', 'circle', 'mcp'] as const)(
     'keeps %s content unchanged as plain text',
     (sourcePlatform) => {
-      render(
+      const content = [
+        '**This should remain literal Markdown**',
+        '*single asterisks should remain literal*',
+        'This is the next line.',
+      ].join('\n')
+
+      const { container } = render(
         <TicketContent
           sourcePlatform={sourcePlatform}
-          content="**This should remain literal Markdown**"
+          content={content}
         />
       )
 
-      expect(
-        screen.getByText('**This should remain literal Markdown**')
-      ).toBeInTheDocument()
-
-      expect(
-        screen.queryByText('This should remain literal Markdown')
-      ).not.toBeInTheDocument()
+      expect(container.textContent).toBe(content)
+      expect(container.querySelector('strong, em')).toBeNull()
     }
   )
 
