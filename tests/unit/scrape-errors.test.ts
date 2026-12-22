@@ -4,7 +4,7 @@ import { SdkError } from '@mendable/firecrawl-js'
 const warn = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/logger', () => ({ logger: { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
 
-import { logScrapeError, isScrapeRateLimit } from '@/lib/ingest/scrape-errors'
+import { logScrapeError, isScrapeRateLimit, isScrapeTemporarilyUnavailable } from '@/lib/ingest/scrape-errors'
 
 beforeEach(() => warn.mockClear())
 
@@ -49,5 +49,20 @@ describe('isScrapeRateLimit', () => {
   })
   it('is false for a plain error', () => {
     expect(isScrapeRateLimit(new Error('x'))).toBe(false)
+  })
+})
+
+describe('isScrapeTemporarilyUnavailable', () => {
+  it('is true when the service did not answer (no status)', () => {
+    expect(isScrapeTemporarilyUnavailable(new SdkError('network'))).toBe(true)
+  })
+  it.each([429, 500, 502, 503])('is true for a %i answer', (status) => {
+    expect(isScrapeTemporarilyUnavailable(new SdkError('x', status))).toBe(true)
+  })
+  it.each([400, 401, 402, 404])('is false for a %i answer, which a retry will not fix', (status) => {
+    expect(isScrapeTemporarilyUnavailable(new SdkError('x', status))).toBe(false)
+  })
+  it('is false for an error that did not come from the scraping client', () => {
+    expect(isScrapeTemporarilyUnavailable(new Error('x'))).toBe(false)
   })
 })

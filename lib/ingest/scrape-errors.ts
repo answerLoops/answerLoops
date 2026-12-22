@@ -40,3 +40,12 @@ export function logScrapeError(err: unknown, ids: ScrapeErrorIds): void {
 export function isScrapeRateLimit(err: unknown): boolean {
   return err instanceof SdkError && err.status === 429
 }
+
+/**
+ * The scraping service did not answer, or answered that it is overloaded or
+ * failing. Trying again later can work; a rejected request (4xx) will not.
+ */
+export function isScrapeTemporarilyUnavailable(err: unknown): boolean {
+  if (!(err instanceof SdkError)) return false
+  return err.status === undefined || err.status === 429 || err.status >= 500
+}

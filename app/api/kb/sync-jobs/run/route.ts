@@ -6,7 +6,8 @@ import {
   heartbeatKbSyncJob,
   updateKbSyncJobProgress,
 } from '@/lib/db/queries/kb-sync-jobs'
-import { KbSyncUserError, KbSyncLeaseLostError, KB_SYNC_GENERIC_FAILURE } from '@/lib/kb-sync/errors'
+import { KbSyncUserError, KbSyncLeaseLostError, KB_SYNC_GENERIC_FAILURE, SITE_IMPORT_GENERIC_FAILURE } from '@/lib/kb-sync/errors'
+import { isScrapeTemporarilyUnavailable } from '@/lib/ingest/scrape-errors'
 import { ArticleCapReachedError } from '@/lib/db/queries/kb-article-cap'
 import { throttleProgress } from '@/lib/kb-sync/progress'
 import { getRepoById } from '@/lib/db/queries/github'
@@ -193,18 +194,25 @@ async function runSiteJob(jobId: number, attempt: number, signal: AbortSignal): 
       logger.warn('site import stopped — job no longer owned', { module: MOD, jobId })
       return Response.json({ ok: true, ran: true, superseded: true })
     }
+    // The scraping service being unavailable is not the workspace's fault and
+    // usually passes: answer with an error so the bot hands the job back and
+    // tries again after a wait, instead of failing the import for good.
+    if (isScrapeTemporarilyUnavailable(err)) {
+      logger.warn('site import paused — scraping service unavailable', { module: MOD, jobId })
+      return Response.json({ ok: false, retry: true }, { status: 503 })
+    }
     // The real error stays in the server log; the job row only holds text written for the workspace owner.
-    await finishKbSyncJob(jobId, attempt, { status: 'failed', detail: userFacingFailure(err) })
+    await finishKbSyncJob(jobId, attempt, { status: 'failed', detail: userFacingFailure(err, SITE_IMPORT_GENERIC_FAILURE) })
     logger.error('site import failed', { module: MOD, jobId, error: err })
     return Response.json({ ok: true, ran: true, failed: true })
   }
 }
 
-function userFacingFailure(err: unknown): string {
+function userFacingFailure(err: unknown, fallback: string = KB_SYNC_GENERIC_FAILURE): string {
   if (err instanceof ArticleCapReachedError) return 'The knowledge base is full. Delete some articles and try syncing again.'
   if (err instanceof NoAIProviderConfiguredError) {
     return aiUnavailableMessage(err, 'No AI provider is set up for this workspace — add one in Settings → AI Model, then sync again.')
   }
   if (err instanceof KbSyncUserError) return err.message
-  return KB_SYNC_GENERIC_FAILURE
+  return fallback
 }

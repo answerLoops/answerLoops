@@ -87,6 +87,8 @@ Pick the method that matches where your knowledge already lives. Importing, uplo
     - **Retry failed** reads the pages that could not be read again. A page that keeps failing is eventually left as failed.
     - **Delete site** removes the site, its pages and its articles. The site leaves the list at once and the rest is removed in the background.
 
+    If answerLoops restarts or the page-reading service is briefly unavailable while a site is importing, the import waits and carries on by itself, so you do not need to start it again. If nothing moves forward for about half an hour, the import stops and shows that it made no progress; start it again and it picks up where it left off.
+
     A workspace can have up to 10 websites and 10,000 website pages in total. Delete a site to make room for another.
 
     A section whose exact text is already in your knowledge base is left out, and the result message says how many were skipped. See [Exact duplicates](#exact-duplicates).

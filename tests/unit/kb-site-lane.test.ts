@@ -163,7 +163,21 @@ describe('site worker scheduler', () => {
     await vi.advanceTimersByTimeAsync(0)
 
     expect(h.requeueKbSyncJob).toHaveBeenCalledTimes(1)
-    expect(h.requeueKbSyncJob).toHaveBeenCalledWith(job.id, job.attempts, { madeProgress: false })
+    expect(h.requeueKbSyncJob).toHaveBeenCalledWith(job.id, job.attempts, { madeProgress: false, notBefore: new Date(now.getTime() + 30_000) })
+  })
+
+  it('waits longer after each idle slice in a row, up to five minutes', async () => {
+    const waits: number[] = []
+    for (const idle of [0, 1, 2, 3, 4, 9]) {
+      h.requeueKbSyncJob.mockClear()
+      h.claimNextKbSyncJob.mockResolvedValueOnce({ ...job, idle_slices: idle })
+      const w = startKbSiteLane({ run: vi.fn(async () => { throw new Error('app unreachable') }), workers: 1 })
+      await vi.advanceTimersByTimeAsync(0)
+      const opts = h.requeueKbSyncJob.mock.calls[0][2] as { notBefore: Date }
+      waits.push(opts.notBefore.getTime() - Date.now())
+      await w.stop()
+    }
+    expect(waits).toEqual([30_000, 60_000, 120_000, 240_000, 300_000, 300_000])
   })
 
   it('hands a job back as an idle slice when a slice runs out of time', async () => {
@@ -173,7 +187,7 @@ describe('site worker scheduler', () => {
     worker = startKbSiteLane({ run, workers: 1 })
     await vi.advanceTimersByTimeAsync(6 * 60_000)
 
-    expect(h.requeueKbSyncJob).toHaveBeenCalledWith(job.id, job.attempts, { madeProgress: false })
+    expect(h.requeueKbSyncJob).toHaveBeenCalledWith(job.id, job.attempts, { madeProgress: false, notBefore: expect.any(Date) })
   })
 
   it('leaves a job alone when its processor finishes normally', async () => {
