@@ -2,6 +2,7 @@ import { publicPageMetadata } from '@/lib/marketing/metadata'
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 import { MarketingPage, PageHero } from '@/components/marketing/layout'
+import { AnalyticsToggle } from '@/components/marketing/analytics-toggle'
 
 export const metadata: Metadata = publicPageMetadata({
   title: 'Privacy Policy — answerLoops',
@@ -145,9 +146,9 @@ export default function PrivacyPolicyPage() {
             <p>
               On our public website, documentation, and sign-in pages we record
               which pages are viewed, how long for, the site or campaign link
-              that led there, and general device, browser, and location
-              information. We use PostHog to do this. It sets no cookies and
-              stores nothing in your browser.
+              that led there, and general device and browser information. We
+              use PostHog to do this. It sets no cookies and stores nothing in
+              your browser.
             </p>
             <p>
               PostHog receives your IP address and browser details with each
@@ -157,6 +158,16 @@ export default function PrivacyPolicyPage() {
               browser sends a Do Not Track or Global Privacy Control signal, we
               record nothing.
             </p>
+            {process.env.NEXT_PUBLIC_POSTHOG_KEY && (
+              <>
+                <p>
+                  You can switch analytics off below. We remember that choice in
+                  one cookie, <code>al_analytics_off</code>, which lasts a year
+                  and is used for nothing else.
+                </p>
+                <AnalyticsToggle />
+              </>
+            )}
           </Section>
 
           <Section id="how-we-use-it" title="How we use it">

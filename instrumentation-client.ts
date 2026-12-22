@@ -1,3 +1,4 @@
+import { browserDeclines, hasOptedOut } from '@/lib/analytics/opt-out'
 import { filterAnalyticsEvent } from '@/lib/analytics/web'
 
 // Website analytics: page views and time on page for public pages, with no
@@ -6,9 +7,9 @@ import { filterAnalyticsEvent } from '@/lib/analytics/web'
 
 const key = process.env.NEXT_PUBLIC_POSTHOG_KEY
 const host = process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com'
-const optedOut = () => (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true
+const declined = () => browserDeclines(navigator) || hasOptedOut(document.cookie)
 
-if (key && !optedOut()) {
+if (key && !declined()) {
   import('posthog-js')
     .then(({ default: posthog }) => {
       posthog.init(key, {
@@ -28,7 +29,8 @@ if (key && !optedOut()) {
         disable_web_experiments: true,
         disable_external_dependency_loading: true,
         advanced_disable_flags: true,
-        before_send: (event) => filterAnalyticsEvent(event, window.location.origin),
+        // Checked on every event, so the switch takes effect without a reload.
+        before_send: (event) => (declined() ? null : filterAnalyticsEvent(event, window.location.origin)),
       })
     })
     .catch(() => {
