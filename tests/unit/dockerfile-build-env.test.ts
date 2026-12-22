@@ -20,7 +20,7 @@ describe('Dockerfile build stage', () => {
 
   it('every build-time flag next.config.ts reads is declared as an ARG', () => {
     const config = fs.readFileSync(path.join(process.cwd(), 'next.config.ts'), 'utf-8')
-    const flags = [...config.matchAll(/process\.env\.(CLOUDFLARE_WEB_ANALYTICS)\b/g)].map((m) => m[1])
+    const flags = [...config.matchAll(/process\.env\.(CLOUDFLARE_WEB_ANALYTICS|NEXT_PUBLIC_POSTHOG_KEY|NEXT_PUBLIC_POSTHOG_HOST)\b/g)].map((m) => m[1])
     for (const f of new Set(flags)) expect(buildStage).toContain(`ARG ${f}`)
   })
 })

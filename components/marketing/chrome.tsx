@@ -251,6 +251,7 @@ export function Footer() {
           <p>© 2026 answerLoops</p>
           <div className="flex flex-wrap items-center gap-5">
             <Link href="/privacy">Privacy Policy</Link>
+            {process.env.NEXT_PUBLIC_POSTHOG_KEY && <Link href="/privacy#website-analytics">Analytics choices</Link>}
             <Link href="/terms">Terms of Service</Link>
             <Link
               href={X_URL}

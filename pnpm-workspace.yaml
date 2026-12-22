@@ -15,6 +15,7 @@ allowBuilds:
   '@scarf/scarf': false # telemetry-only postinstall script, no functional need
   '@sentry/cli': true # downloads the prebuilt sentry-cli binary for source-map upload at build time
   better-sqlite3: true
+  core-js: false # postinstall only prints a funding notice; pulled in by posthog-js
   esbuild: true
   sharp: true
   unrs-resolver: true
