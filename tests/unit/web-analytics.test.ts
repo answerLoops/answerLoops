@@ -20,8 +20,11 @@ describe('website analytics filter', () => {
     },
   )
 
-  it('sends only page views and page leaves', () => {
-    expect(filterAnalyticsEvent({ ...view('/'), event: '$autocapture' }, origin)).toBeNull()
+  it('sends only the listed events', () => {
+    for (const event of ['$autocapture', '$$heatmap', '$web_vitals', 'start_trial_clicked']) {
+      expect(filterAnalyticsEvent({ ...view('/'), event }, origin)).not.toBeNull()
+    }
+    expect(filterAnalyticsEvent({ ...view('/'), event: '$identify' }, origin)).toBeNull()
     expect(filterAnalyticsEvent({ ...view('/'), event: '$pageleave' }, origin)).not.toBeNull()
   })
 
@@ -50,5 +53,26 @@ describe('website analytics filter', () => {
     const out = filterAnalyticsEvent(view('/', { $referrer: '$direct', $session_entry_referrer: 'https://news.example.com/item?id=1' }), origin)
     expect(out?.properties.$referrer).toBe('$direct')
     expect(out?.properties.$session_entry_referrer).toBe('https://news.example.com/item')
+  })
+
+  it('cleans addresses nested in clicks, heatmaps and errors', () => {
+    const out = filterAnalyticsEvent(
+      view('/', {
+        $elements: [{ attr__href: '/invite/abc?token=SECRET', tag_name: 'a' }],
+        $elements_chain: 'a:attr__href="/login?token=SECRET"',
+        $heatmap_data: { [`${origin}/?token=SECRET`]: [{ x: 1 }] },
+        $web_vitals_LCP_event: { $current_url: `${origin}/?token=SECRET`, value: 5 },
+        $exception_list: [{ value: `failed ${origin}/api/x?token=SECRET now` }],
+      }),
+      origin,
+    )
+    expect(JSON.stringify(out)).not.toContain('SECRET')
+    expect(out?.properties.$heatmap_data).toEqual({ [`${origin}/`]: [{ x: 1 }] })
+  })
+
+  it('keeps script file names so errors stay readable', () => {
+    const file = `${origin}/_next/static/chunks/app.js`
+    const out = filterAnalyticsEvent(view('/', { $exception_list: [{ filename: file }] }), origin)
+    expect(out?.properties.$exception_list).toEqual([{ filename: file }])
   })
 })
