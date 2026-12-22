@@ -20,6 +20,12 @@ COPY . .
 # next.config.ts reads this while it builds, so the build stage has to see it.
 ARG CLOUDFLARE_WEB_ANALYTICS
 ENV CLOUDFLARE_WEB_ANALYTICS=$CLOUDFLARE_WEB_ANALYTICS
+# Website analytics. Next inlines NEXT_PUBLIC_ values into the browser bundle
+# and next.config.ts reads them for the CSP, both at build time.
+ARG NEXT_PUBLIC_POSTHOG_KEY
+ENV NEXT_PUBLIC_POSTHOG_KEY=$NEXT_PUBLIC_POSTHOG_KEY
+ARG NEXT_PUBLIC_POSTHOG_HOST
+ENV NEXT_PUBLIC_POSTHOG_HOST=$NEXT_PUBLIC_POSTHOG_HOST
 # Makes next.config.ts emit .next/standalone: a self-contained server.js plus
 # only the node_modules files the app actually loads. Set here rather than in
 # next.config.ts so a local `pnpm build && pnpm start` keeps working as before.

@@ -136,6 +136,31 @@ describe('next.config: content security policy on ordinary routes', () => {
     })
   })
 
+  describe('website analytics', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    })
+
+    async function connectSrc(key: string, host: string) {
+      vi.stubEnv('NODE_ENV', 'production')
+      vi.stubEnv('NEXT_PUBLIC_POSTHOG_KEY', key)
+      vi.stubEnv('NEXT_PUBLIC_POSTHOG_HOST', host)
+      vi.resetModules()
+      const cfg = (await import('@/next.config')).default
+      const rules = (await cfg.headers?.()) as HeaderRule[]
+      return directives(
+        rules.find(catchAll)!.headers.find((h) => h.key.toLowerCase() === 'content-security-policy')!.value
+      ).get('connect-src')
+    }
+
+    it('allows the ingestion origin only when a key is set', async () => {
+      expect(await connectSrc('', '')).not.toContain('posthog')
+      expect(await connectSrc('phc_test', '')).toContain('https://us.i.posthog.com')
+      expect(await connectSrc('phc_test', 'https://eu.i.posthog.com/')).toContain('https://eu.i.posthog.com')
+    })
+  })
+
   it('leaves the embeddable widget route without a CSP so customer sites can frame it', async () => {
     const csp = await cspFor((r) => r.source.startsWith('/widget/'))
     expect(csp).toBeUndefined()
