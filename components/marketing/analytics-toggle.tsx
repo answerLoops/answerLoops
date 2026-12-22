@@ -1,17 +1,28 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { browserDeclines, hasOptedOut, optOutCookie } from '@/lib/analytics/opt-out'
 
 type State = 'loading' | 'on' | 'off' | 'browser'
 
+// The choice lives in the browser (a cookie and the privacy signals), so the
+// component reads it as an outside store. The server renders nothing.
+const listeners = new Set<() => void>()
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+function readState(): State {
+  if (browserDeclines(navigator)) return 'browser'
+  return hasOptedOut(document.cookie) ? 'off' : 'on'
+}
+
+const serverState = (): State => 'loading'
+
 /** The on/off switch for website analytics, shown on the privacy page. */
 export function AnalyticsToggle() {
-  const [state, setState] = useState<State>('loading')
-
-  useEffect(() => {
-    if (browserDeclines(navigator)) setState('browser')
-    else setState(hasOptedOut(document.cookie) ? 'off' : 'on')
-  }, [])
+  const state = useSyncExternalStore(subscribe, readState, serverState)
 
   if (state === 'loading') return null
   if (state === 'browser') {
@@ -21,7 +32,7 @@ export function AnalyticsToggle() {
   const on = state === 'on'
   function toggle() {
     document.cookie = optOutCookie(on, window.location.hostname, window.location.protocol === 'https:')
-    setState(hasOptedOut(document.cookie) ? 'off' : 'on')
+    listeners.forEach((listener) => listener())
   }
 
   return (
