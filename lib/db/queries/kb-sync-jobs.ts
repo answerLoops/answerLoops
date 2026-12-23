@@ -292,6 +292,8 @@ export async function requestCancelKbSyncJob(
     ), decision AS (
       SELECT id, status = 'queued' AND NOT EXISTS (
         SELECT 1 FROM kb_url_batches WHERE site_id = ${siteId} AND status IN ('reserved', 'running')
+      ) AND NOT EXISTS (
+        SELECT 1 FROM kb_url_sites WHERE id = ${siteId} AND status = 'deleting'
       ) AS stop_now FROM active
     ), updated AS (
       UPDATE kb_sync_jobs j SET
