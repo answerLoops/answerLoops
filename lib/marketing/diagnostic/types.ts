@@ -3,7 +3,9 @@ export type DiagnosticInput = { intent?: 'insights' | 'answer' | 'preview'; plat
 export type DiagnosticSourcePlatform = 'github' | 'discourse' | 'nodebb' | 'wordpress' | 'website' | 'x'
 export type DiagnosticSampleSource = { sourceUrl?: string; sourcePlatform?: DiagnosticSourcePlatform }
 export type DiagnosticReview = 'checked' | 'partial' | 'needs-human' | 'no-source' | 'no-question' | 'not-completed'
-export type DiagnosticSource = { url: string; title: string; excerpt: string; quote?: string; quotes?:string[] }
+export type DiagnosticSource = { url: string; title: string; excerpt: string; quote?: string; quotes?:string[];
+  /** Absent for published documentation. */
+  kind?: 'community-reply' }
 export type DiagnosticAnswer = {
   question: string | null
   questionUrl: string | null
