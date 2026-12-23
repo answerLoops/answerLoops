@@ -91,7 +91,7 @@ describe('Integration card deflection badges — always visible, no Edit click r
 
     render(<IntegrationsPage />)
 
-    await waitFor(() => expect(screen.getByText('Automatic Deflections: On')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Automatic replies: On')).toBeTruthy())
     // No "Edit" click happened — the badge showed up in the default view.
     expect(screen.queryByRole('button', { name: /edit/i })).toBeTruthy()
   })
@@ -114,7 +114,7 @@ describe('Integration card deflection badges — always visible, no Edit click r
     render(<IntegrationsPage />)
 
     await waitFor(() => {
-      const badge = screen.getByText('Automatic Deflections: Off')
+      const badge = screen.getByText('Automatic replies: Off')
       expect(badge.className).toContain('bg-red-100')
     })
   })
@@ -134,7 +134,7 @@ describe('Integration card deflection badges — always visible, no Edit click r
     render(<IntegrationsPage />)
 
     await waitFor(() => {
-      const badge = screen.getByText('Automatic Deflections: On')
+      const badge = screen.getByText('Automatic replies: On')
       expect(badge.className).toContain('bg-emerald-100')
     })
   })
@@ -154,7 +154,7 @@ describe('Integration card deflection badges — always visible, no Edit click r
     render(<IntegrationsPage />)
 
     await waitFor(() => {
-      const badge = screen.getByText('Automatic Deflections: Off')
+      const badge = screen.getByText('Automatic replies: Off')
       expect(badge.className).toContain('bg-red-100')
     })
   })
@@ -174,7 +174,7 @@ describe('Integration card deflection badges — always visible, no Edit click r
     render(<IntegrationsPage />)
 
     await waitFor(() => {
-      const badge = screen.getByText('Automatic Deflections: Off')
+      const badge = screen.getByText('Automatic replies: Off')
       expect(badge.className).toContain('bg-red-100')
     })
     expect(screen.getByRole('button', { name: /edit categories/i })).toBeTruthy()
@@ -196,7 +196,7 @@ describe('Integration card deflection badges — always visible, no Edit click r
     render(<IntegrationsPage />)
 
     await waitFor(() => {
-      const badge = screen.getByText('Automatic Deflections: On')
+      const badge = screen.getByText('Automatic replies: On')
       expect(badge.className).toContain('bg-emerald-100')
     })
   })
@@ -217,14 +217,14 @@ describe('Integration card deflection badges — always visible, no Edit click r
     render(<IntegrationsPage />)
 
     await waitFor(() => {
-      const badge = screen.getByText('Automatic Deflections: On')
+      const badge = screen.getByText('Automatic replies: On')
       expect(badge.className).toContain('bg-emerald-100')
     })
     // GitHub's deflection toggle is edit-gated same as every other platform
     // now — a team member can't flip it live-posting behavior with a stray
     // click. The badge is always visible; the switch itself needs "Edit
     // deflections" clicked first.
-    expect(screen.queryByRole('button', { name: /edit deflections/i })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /edit replies/i })).toBeTruthy()
   })
 
   it('GitHub: reflects a disabled state as a red "Off" badge', async () => {
@@ -243,7 +243,7 @@ describe('Integration card deflection badges — always visible, no Edit click r
     render(<IntegrationsPage />)
 
     await waitFor(() => {
-      const badge = screen.getByText('Automatic Deflections: Off')
+      const badge = screen.getByText('Automatic replies: Off')
       expect(badge.className).toContain('bg-red-100')
     })
   })
@@ -263,7 +263,7 @@ describe('Integration card deflection badges — always visible, no Edit click r
     render(<GoogleChatIntegrationCard />)
 
     await waitFor(() => {
-      const badge = screen.getByText('Automatic Deflections: On')
+      const badge = screen.getByText('Automatic replies: On')
       expect(badge.className).toContain('bg-emerald-100')
     })
     expect(screen.getByRole('button', { name: /edit escalation/i })).toBeTruthy()

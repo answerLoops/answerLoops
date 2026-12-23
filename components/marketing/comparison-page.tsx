@@ -76,7 +76,7 @@ export function ComparisonPage({
     { question: `When might ${competitor} be a better fit?`, answer: bestFor.them },
     ...(buyer ? [...buyer.questions, ...commonQuestions.filter((item, index) => {
       const evidence = buyer.questions.map((q) => q.proof?.href)
-      return index === 0 ? !evidence.includes('/docs/product/ai-deflection')
+      return index === 0 ? !evidence.includes('/docs/product/automatic-replies')
         : index === 1 ? !evidence.includes('/docs/product/billing') && !evidence.includes('/pricing')
         : !evidence.includes('/docs/product/simulation') && !evidence.includes('/docs/quickstart-cloud')
     })] : faq),

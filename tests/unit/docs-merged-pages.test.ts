@@ -18,6 +18,7 @@ const MERGED = {
   // point straight at the current page because redirects do not chain.
   'product/widget': 'product/ai-chat',
   'product/chat-widget': 'product/ai-chat',
+  'product/ai-deflection': 'product/automatic-replies',
 } as const
 
 function mdxFiles(dir: string): string[] {

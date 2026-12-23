@@ -31,7 +31,7 @@ export function DeflectionConfirmModal({
             </svg>
           </span>
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-slate-900">Turn on Automatic Deflections for {platformLabel}?</h3>
+            <h3 className="text-sm font-semibold text-slate-900">Turn on Automatic replies for {platformLabel}?</h3>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
               The AI will start posting high-confidence answers directly to <span className="font-medium text-slate-700">{platformLabel}</span> —
               live, with no human reviewing them first. Low-confidence answers still always go to a human, unaffected

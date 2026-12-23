@@ -192,13 +192,13 @@ export const SHOTS: Shot[] = [
     id: 'analytics',
     route: '/analytics',
     viewport: { width: 1440, height: 900 },
-    waitFor: ['h1:has-text("Analytics")', 'text=Deflection trend'],
-    alt: 'The analytics page: staff time saved, deflection rate and questions handled, above a chart of answered questions per day with a 7, 30 or 90 day selector.',
+    waitFor: ['h1:has-text("Analytics")', 'text=Auto-reply trend'],
+    alt: 'The analytics page: staff time saved, auto-reply rate and questions handled, above a chart of answered questions per day with a 7, 30 or 90 day selector.',
     pins: [
       { id: 'time-saved', selector: 'text=STAFF TIME SAVED >> xpath=ancestor::div[1]', label: 'Staff time saved' },
-      { id: 'deflection-rate', selector: 'text=DEFLECTION RATE >> xpath=ancestor::div[1]', label: 'Deflection rate' },
+      { id: 'deflection-rate', selector: 'text=AUTO-REPLY RATE >> xpath=ancestor::div[1]', label: 'Auto-reply rate' },
       { id: 'questions-handled', selector: 'text=QUESTIONS HANDLED >> xpath=ancestor::div[1]', label: 'Questions handled' },
-      { id: 'trend', selector: 'section[aria-labelledby="trend-heading"]', label: 'Daily deflection trend' },
+      { id: 'trend', selector: 'section[aria-labelledby="trend-heading"]', label: 'Daily auto-reply trend' },
     ],
   },
   {
@@ -272,11 +272,11 @@ export const SHOTS: Shot[] = [
     waitFor: ['h1:has-text("Simulation Mode")', 'button:has-text("Run simulation")'],
     // Captured before a run: the in-process stand-in for the model returns the
     // same confidence and zero latency for every ticket, so results would mislead.
-    alt: 'Simulation mode: the replay controls for choosing how many past tickets to test, which model to use and the deflect threshold, with a Run simulation button.',
+    alt: 'Simulation mode: the replay controls for choosing how many past tickets to test, which model to use and the auto-reply threshold, with a Run simulation button.',
     pins: [
       { id: 'tickets-to-replay', selector: 'input[type="number"]', label: 'How many tickets to replay' },
       { id: 'model', selector: 'select', label: 'Which model to test' },
-      { id: 'threshold', selector: 'input[type="range"]', label: 'Deflect threshold' },
+      { id: 'threshold', selector: 'input[type="range"]', label: 'Auto-reply threshold' },
       { id: 'run', selector: 'button:has-text("Run simulation")', label: 'Run the simulation' },
     ],
   },

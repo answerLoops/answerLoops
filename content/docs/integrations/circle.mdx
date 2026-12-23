@@ -32,8 +32,8 @@ The answerLoops Circle integration turns new posts and comments in the Circle sp
     { title: 'Review confidence', text: 'A separate AI reviews the draft and scores how confident it is. Your confidence threshold, 0.8 by default, decides which path the answer takes.' },
   ]}
   outcomes={[
-    { tone: 'post', title: 'Posted on the post', text: 'With Automatic Deflections on and a confident answer, answerLoops comments the answer on the member’s post on its own.' },
-    { tone: 'review', title: 'Held as a draft', text: 'Automatic Deflections is off by default, so even a confident answer waits on your dashboard. Your team approves, edits, or dismisses it, and the post gets no automatic reply until you do.' },
+    { tone: 'post', title: 'Posted on the post', text: 'With Automatic replies on and a confident answer, answerLoops comments the answer on the member’s post on its own.' },
+    { tone: 'review', title: 'Held as a draft', text: 'Automatic replies is off by default, so even a confident answer waits on your dashboard. Your team approves, edits, or dismisses it, and the post gets no automatic reply until you do.' },
     { tone: 'escalate', title: 'Your team is pulled in', text: 'Below the threshold, the draft is flagged as low-confidence on the ticket so a person takes over.' },
   ]}
   replyLabel="Replies appear as comments on the same Circle post"
@@ -46,7 +46,7 @@ answerLoops receives posts and comments from the Circle spaces you select and tu
 Posts and comments reach answerLoops through Circle Workflows that your community administrator sets up.
 
 <Callout type="info">
-  **Automatic Deflections** is off by default, same as every other channel. While it's off, even a high-confidence answer is held as a draft on the dashboard awaiting Approve/Edit/Dismiss, and the post gets no automatic reply. Turn it on in **Integrations → Circle → Edit spaces & deflections → Automatic Deflections → Update** once you've reviewed enough approved drafts to trust answers going out unsupervised.
+  **Automatic replies** is off by default, same as every other channel. While it's off, even a high-confidence answer is held as a draft on the dashboard awaiting Approve/Edit/Dismiss, and the post gets no automatic reply. Turn it on in **Integrations → Circle → Edit spaces & replies → Automatic replies → Update** once you've reviewed enough approved drafts to trust answers going out unsupervised.
 </Callout>
 
 ### What you need in Circle
@@ -75,7 +75,7 @@ Go to **Integrations → Circle** and fill in:
 | Watched space IDs | Numeric space IDs, comma-separated. Leave blank to watch every space. Only posts in these spaces open tickets. A comment on a post that already has a ticket is always added to it. |
 | Post replies as | Optional. The email of the community member replies are posted as. Leave blank to post as the admin who created the API token. See [Replies](#replies). |
 | Team member Circle IDs | Optional. Numeric member IDs of your team, comma-separated. See [Team members](#team-members). |
-| Automatic Deflections | Off by default. When on, confident answers are posted on their own. |
+| Automatic replies | Off by default. When on, confident answers are posted on their own. |
 
 Click **Connect**. The card then shows two Endpoint URLs, one for posts and one for comments, with your secret already in them.
 
@@ -111,7 +111,7 @@ In each Workflow, click **Test webhook** to send a sample event to answerLoops. 
 
 ### 5. Set the confidence threshold
 
-**Confidence threshold** (0–1, default `0.8`) is the score below which an answer is treated as low-confidence: held as a draft and flagged on the ticket, or (with Automatic Deflections on) replaced in Circle by a short note that a team member will follow up.
+**Confidence threshold** (0–1, default `0.8`) is the score below which an answer is treated as low-confidence: held as a draft and flagged on the ticket, or (with Automatic replies on) replaced in Circle by a short note that a team member will follow up.
 
 ## Replies
 
@@ -119,7 +119,7 @@ answerLoops replies by adding a comment to the member's Circle post. A comment o
 
 - your team clicks **Approve** on a draft, or edits it and clicks **Save & post to Circle**,
 - your team types a reply in the ticket's reply box and clicks **Send reply to Circle**, or
-- Automatic Deflections is on and the answer clears your confidence threshold.
+- Automatic replies is on and the answer clears your confidence threshold.
 
 ### Who replies are posted as
 
@@ -146,7 +146,7 @@ The old secret stops working as soon as you confirm. The card then shows both En
 
 ## Disconnecting
 
-Click **Edit spaces & deflections**, then **Disconnect**, and confirm. New posts and comments stop creating tickets right away. If you connect again later, answerLoops generates a new secret, so both Workflow URLs will need updating.
+Click **Edit spaces & replies**, then **Disconnect**, and confirm. New posts and comments stop creating tickets right away. If you connect again later, answerLoops generates a new secret, so both Workflow URLs will need updating.
 
 ---
 
@@ -180,7 +180,7 @@ Circle is configured entirely per-organization in the Settings UI. There is no c
     Circle Workflows have no trigger for edited or deleted posts, so the ticket keeps the text as it was first published. If a member rewrites their question, answer the new version in Circle directly.
   </Accordion>
   <Accordion title="A draft appears but nothing is posted in Circle">
-    Automatic Deflections is off by default, so even a confident answer waits on the ticket. Click **Approve** to post it as a comment, or edit it first and click **Save & post to Circle**. To have confident answers posted on their own, turn on **Automatic Deflections** on the Circle card. A draft flagged as low-confidence is never posted on its own.
+    Automatic replies is off by default, so even a confident answer waits on the ticket. Click **Approve** to post it as a comment, or edit it first and click **Save & post to Circle**. To have confident answers posted on their own, turn on **Automatic replies** on the Circle card. A draft flagged as low-confidence is never posted on its own.
   </Accordion>
   <Accordion title="I approved a draft but no comment appeared in Circle">
     Check the **Admin API token** on the Circle card. It must be a valid **Admin V2** token that hasn't been revoked and belongs to someone who is still an admin of the community. If you set **Post replies as**, that email must belong to a member of the community. On a self-hosted install, search the app logs for `Circle did not accept the reply comment`, which includes the status Circle returned, or `failed to post Circle reply` when Circle couldn't be reached. Your community's monthly Admin API quota also applies to replies.

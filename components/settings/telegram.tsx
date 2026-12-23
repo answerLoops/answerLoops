@@ -106,7 +106,7 @@ export function TelegramIntegrationCard() {
             </span>
             {connected && !editing && (
               <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-                Edit chats &amp; deflections
+                Edit chats &amp; replies
               </Button>
             )}
           </div>
@@ -124,7 +124,7 @@ export function TelegramIntegrationCard() {
             )}
             <ReadOnlyRow label="Confidence threshold" value={String(integration.confidence_threshold ?? 0.8)} />
             <div className="flex flex-col items-start gap-1 py-1 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-              <span className="text-gray-500 shrink-0">Automatic Deflections</span>
+              <span className="text-gray-500 shrink-0">Automatic replies</span>
               <DeflectionStatusBadge enabled={integration.auto_deflect_enabled === 1} />
             </div>
           </div>
@@ -212,7 +212,7 @@ export function TelegramIntegrationCard() {
             <div>
               <ToggleSwitch
                 name="autoDeflectEnabled"
-                label="Automatic Deflections"
+                label="Automatic replies"
                 confirmLabel="Telegram"
                 defaultChecked={integration?.auto_deflect_enabled === 1}
               />

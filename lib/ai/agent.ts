@@ -559,7 +559,7 @@ Guidelines:
       const notificationText = heldByToggleOnly
         ? heldByCanary
           ? `Ready to send (${pct}%) — held while a canary question is failing — ticket #${orgTicketNumber}`
-          : `Ready to send (${pct}%) — Automatic Deflections is off — ticket #${orgTicketNumber}`
+          : `Ready to send (${pct}%) — Automatic replies is off — ticket #${orgTicketNumber}`
         : heldForRepository
           ? `Ready to send (${pct}%) — used repository code, so it waits for review — ticket #${orgTicketNumber}`
           : `Needs human review (${pct}%) — ticket #${orgTicketNumber}`

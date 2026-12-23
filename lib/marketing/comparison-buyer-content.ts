@@ -31,7 +31,7 @@ const proof = {
   example: { label: 'Explore an interactive example', href: '/support-example' },
   workflow: { label: 'See the support workflow', href: '/support-workflow' },
   tickets: { label: 'See how tickets work', href: '/docs/product/tickets' },
-  review: { label: 'Read the reply settings', href: '/docs/product/ai-deflection' },
+  review: { label: 'Read the reply settings', href: '/docs/product/automatic-replies' },
   knowledge: { label: 'See how to import knowledge', href: '/docs/product/knowledge-base' },
   gaps: { label: 'Explore knowledge gaps', href: '/docs/product/knowledge-gaps' },
   team: { label: 'See workspace roles', href: '/docs/product/team' },

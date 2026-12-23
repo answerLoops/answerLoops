@@ -74,14 +74,14 @@ export default async function AnalyticsPage(props: { searchParams: Promise<{ ran
           <p className="relative mt-1 text-xs text-blue-100/80">≈ {money(savings.dollarsSaved)} at {money(savings.hourlyRate)}/hr</p>
         </div>
         <div className="rounded-2xl border border-[#c4dfe2] bg-[#dceff0] p-5">
-          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Deflection rate</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Auto-reply rate</p>
           <p className="mt-1 text-3xl font-bold text-gray-900">{pct(rate)}</p>
           <p className="text-xs text-gray-500 mt-1">{stats.deflected} of {stats.answered} answered auto-resolved</p>
         </div>
         <div className="rounded-2xl border border-gray-200 bg-white p-5">
           <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Questions handled</p>
           <p className="mt-1 text-3xl font-bold text-gray-900">{stats.totalTickets}</p>
-          <p className="text-xs text-gray-500 mt-1">{savings.minutesPerTicket} min saved per deflection</p>
+          <p className="text-xs text-gray-500 mt-1">{savings.minutesPerTicket} min saved per automatic reply</p>
         </div>
       </div>
 
@@ -107,14 +107,14 @@ export default async function AnalyticsPage(props: { searchParams: Promise<{ ran
           <section className="rounded-2xl border border-slate-200/80 bg-white p-5">
             <h2 className="text-sm font-semibold text-gray-700 mb-1">Answer quality by category</h2>
             <p className="text-xs text-gray-400 mb-3">
-              👍/👎 feedback on auto-deflected answers, broken down by topic.
+              👍/👎 feedback on automatic replies, broken down by topic.
             </p>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-gray-100 text-gray-400 text-left">
                     <th className="pb-2 font-medium">Category</th>
-                    <th className="pb-2 font-medium text-right">Deflected</th>
+                    <th className="pb-2 font-medium text-right">Auto-replied</th>
                     <th className="pb-2 font-medium text-right">👍</th>
                     <th className="pb-2 font-medium text-right">👎</th>
                     <th className="pb-2 font-medium text-right">Approval</th>

@@ -14,7 +14,7 @@ Each integration has its own registration, permissions, and event format; there 
 Every channel below feeds the same pipeline, so a question gets the same treatment wherever it was asked.
 
 <Mermaid
-  caption="A platform sends an event to answerLoops, a ticket is created and the AI drafts an answer from your knowledge base. A confident answer is posted back to the original conversation when Automatic Deflections is on; otherwise the draft waits for your team."
+  caption="A platform sends an event to answerLoops, a ticket is created and the AI drafts an answer from your knowledge base. A confident answer is posted back to the original conversation when Automatic replies is on; otherwise the draft waits for your team."
   chart={`sequenceDiagram
   participant P as Connected platform
   participant A as answerLoops
@@ -24,7 +24,7 @@ Every channel below feeds the same pipeline, so a question gets the same treatme
   A->>A: Create a ticket
   A->>K: Triage and search the knowledge base
   K-->>A: Draft answer with a confidence score
-  alt Confident and Automatic Deflections is on
+  alt Confident and Automatic replies is on
     A->>P: Post the reply in the same conversation
   else Otherwise
     A->>T: Draft waits for review

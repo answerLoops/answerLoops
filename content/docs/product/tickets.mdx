@@ -7,7 +7,7 @@ faq:
   - question: What is a ticket in answerLoops?
     answer: A ticket is one record that follows a question from first contact to resolution. Every question posted in a channel you have connected becomes a ticket, with its replies, status changes, and AI decisions kept together.
   - question: Does the AI answer bug reports and feature requests?
-    answer: Not from the knowledge base. It replies that the team is already tracking a matching earlier report, offers a clearly labeled workaround when one exists, or acknowledges the report and routes the ticket to a person. These replies are only posted when Automatic Deflections is on for the channel. Otherwise they wait as drafts.
+    answer: Not from the knowledge base. It replies that the team is already tracking a matching earlier report, offers a clearly labeled workaround when one exists, or acknowledges the report and routes the ticket to a person. These replies are only posted when Automatic replies is on for the channel. Otherwise they wait as drafts.
   - question: How do I know when a customer replies to an old ticket?
     answer: A reply on any ticket shows in the notification bell, in the Activity panel on the dashboard, as a New activity badge on the ticket's row, and as a push notification if browser notifications are on. Opening the ticket marks it seen for your whole team.
   - question: Can I export my tickets?
@@ -177,7 +177,7 @@ Workspace owners also see a **⋯** button at the top right of the ticket. **Del
 
 ## Review an AI draft
 
-For most tickets the AI has already written a draft by the time you open it. What happens next depends on how confident the AI reviewer was. A high-confidence draft can be sent to the customer automatically, when [Automatic Deflections](/docs/product/ai-deflection#automatic-deflections) is on for that channel. Anything else waits for you.
+For most tickets the AI has already written a draft by the time you open it. What happens next depends on how confident the AI reviewer was. A high-confidence draft can be sent to the customer automatically, when [Automatic replies](/docs/product/automatic-replies#automatic-replies) is on for that channel. Anything else waits for you.
 
 <Hotspots
   shot="ticket-detail-review"
@@ -209,7 +209,7 @@ For most tickets the AI has already written a draft by the time you open it. Wha
 </Steps>
 
 <Callout type="info">
-  If Automatic Deflections is off for the channel, nothing is sent to the customer even when the AI is confident. The confidence card says so, and the draft waits for you to approve it or reply by hand.
+  If Automatic replies is off for the channel, nothing is sent to the customer even when the AI is confident. The confidence card says so, and the draft waits for you to approve it or reply by hand.
 </Callout>
 
 ### See which articles the draft was given
@@ -280,14 +280,14 @@ answerLoops classifies each ticket as it arrives. If classification is not possi
 
 Category changes what the AI does next:
 
-- **`how_to`, `documentation`, `general_question`:** answered from your knowledge base. A separate review grades the draft, and it is posted automatically only when confidence is high enough and Automatic Deflections is on. Otherwise it waits for a person.
+- **`how_to`, `documentation`, `general_question`:** answered from your knowledge base. A separate review grades the draft, and it is posted automatically only when confidence is high enough and Automatic replies is on. Otherwise it waits for a person.
 - **`bug`, `feature_request`:** never answered from the knowledge base, because the fix or feature does not exist yet, and never graded for confidence. The AI instead works down this list and stops at the first match:
   1. **The same report already exists.** If a very similar earlier ticket exists, it replies that the team is already tracking it, with that ticket's number.
   2. **A workaround exists.** If a knowledge base answer or an earlier resolved ticket describes a concrete way around this specific problem, it posts that clearly labeled as a workaround, not a fix. A check confirms the match first, and text that merely looks similar is not offered.
   3. **Neither.** It acknowledges the report and routes the ticket straight to a person. No generated answer is posted.
 
 <Callout type="info">
-  These automated replies follow the same Automatic Deflections setting as every other reply. When it is off for a channel, they are saved as drafts for you to approve and nothing is posted.
+  These automated replies follow the same Automatic replies setting as every other reply. When it is off for a channel, they are saved as drafts for you to approve and nothing is posted.
 </Callout>
 
 ## Export your tickets
@@ -297,7 +297,7 @@ Owners and admins can select **Export CSV** in the filter bar to download every 
 ## Where to go next
 
 <Cards>
-  <Card icon="Bot" title="Automatic replies" href="/docs/product/ai-deflection">Control when the AI answers on its own and when it waits for you.</Card>
+  <Card icon="Bot" title="Automatic replies" href="/docs/product/automatic-replies">Control when the AI answers on its own and when it waits for you.</Card>
   <Card icon="UserRoundCheck" title="Human escalation" href="/docs/product/escalation">Decide who is pulled in when a question needs a person.</Card>
   <Card icon="Star" title="Customer satisfaction" href="/docs/product/csat">See how customers rate the answers they receive.</Card>
   <Card icon="BookOpen" title="Knowledge base" href="/docs/product/knowledge-base">Turn resolved tickets into answers the AI can reuse.</Card>

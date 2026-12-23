@@ -633,7 +633,7 @@ export function EmailIntegrationCard() {
             )}
             <ReadOnlyRow label="Confidence threshold" value={String(integration.confidence_threshold ?? 0.8)} />
             <div className="flex flex-col items-start gap-1 py-1 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-              <span className="text-gray-500 shrink-0">Automatic Deflections</span>
+              <span className="text-gray-500 shrink-0">Automatic replies</span>
               <DeflectionStatusBadge enabled={integration.auto_deflect_enabled === 1} />
             </div>
           </div>
@@ -641,7 +641,7 @@ export function EmailIntegrationCard() {
 
         {connected && !editing && (
           <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-            Edit sender filters &amp; deflections
+            Edit sender filters &amp; replies
           </Button>
         )}
 
@@ -656,7 +656,7 @@ export function EmailIntegrationCard() {
           <form action={saveAction} className="space-y-3">
             <p className="text-xs text-gray-500">
               Turn on the email channel, then choose your company domain for inbound tickets or connect Gmail or
-              Outlook for outbound replies. Sender filters and deflection settings come after.
+              Outlook for outbound replies. Sender filters and automatic reply settings come after.
             </p>
             <Button type="submit" disabled={savePending}>
               {savePending ? 'Setting up…' : 'Set up email'}
@@ -713,7 +713,7 @@ export function EmailIntegrationCard() {
             <div>
               <ToggleSwitch
                 name="autoDeflectEnabled"
-                label="Automatic Deflections"
+                label="Automatic replies"
                 confirmLabel="Email"
                 defaultChecked={integration?.auto_deflect_enabled === 1}
               />

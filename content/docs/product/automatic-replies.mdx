@@ -1,26 +1,26 @@
 ---
 title: Automatic replies
 metaTitle: AI auto-replies and the confidence threshold
-description: Control when answerLoops posts an AI answer on its own. Set the confidence threshold and Automatic Deflections per channel, and see how drafts are reviewed.
+description: Control when answerLoops posts an AI answer on its own. Set the confidence threshold and Automatic replies per channel, and see how drafts are reviewed.
 icon: Bot
 faq:
   - question: Does answerLoops post an AI answer without anyone approving it?
-    answer: Only when Automatic Deflections is on for that channel and the reviewer's confidence score clears the channel's threshold, and the draft fully answers the question. Otherwise the draft waits on the ticket for your team to approve, edit, or replace.
+    answer: Only when Automatic replies is on for that channel and the reviewer's confidence score clears the channel's threshold, and the draft fully answers the question. Otherwise the draft waits on the ticket for your team to approve, edit, or replace.
   - question: What is the default confidence threshold?
     answer: The default is 0.8 on a scale from 0 to 1. You can change it per channel in the channel's settings. GitHub repositories always use 0.8.
-  - question: Is Automatic Deflections on by default?
+  - question: Is Automatic replies on by default?
     answer: No. It is off for newly connected channels and GitHub repositories, so nothing is posted automatically until you turn it on.
   - question: Do drafts my team approves count toward the monthly AI reply allowance?
     answer: No. Only answers posted automatically count. Drafts held for your team do not, even if a team member later approves or edits them.
   - question: Why did an answer that used code from GitHub wait for approval?
-    answer: An answer that uses code from your connected GitHub repositories always waits for your team to approve it, even on channels where Automatic Deflections is on. The customer gets a short note that a team member will follow up.
+    answer: An answer that uses code from your connected GitHub repositories always waits for your team to approve it, even on channels where Automatic replies is on. The customer gets a short note that a team member will follow up.
 ---
 
 Automatic replies are answers that answerLoops posts in a connected channel without a person approving them first. answerLoops drafts an answer from your knowledge base, a second AI checks that draft, and the answer is posted only when your channel settings allow it. Otherwise it is held for your team.
 
-An answer that resolves a question without a person stepping in is an **AI reply** when it goes out on its own. Plans include a monthly allowance of them. The same answers are called *deflections* in [Analytics](/docs/product/analytics) and on the dashboard, and **Automatic Deflections** is the setting that lets them post.
+An answer that resolves a question without a person stepping in is an **AI reply** when it goes out on its own. Plans include a monthly allowance of them, [Analytics](/docs/product/analytics) tracks your auto-reply rate, and **Automatic replies** is the setting that lets them post.
 
-You decide how much trust to give the AI. Two settings control it: a **confidence threshold** (how sure the reviewer must be) and **Automatic Deflections** (whether qualifying answers are posted for you at all).
+You decide how much trust to give the AI. Two settings control it: a **confidence threshold** (how sure the reviewer must be) and **Automatic replies** (whether qualifying answers are posted for you at all).
 
 <Hotspots
   shot="ticket-detail"
@@ -47,7 +47,7 @@ You decide how much trust to give the AI. Two settings control it: a **confidenc
     A second AI step receives the question, the draft, and the same knowledge-base answers (and, when GitHub is connected, the code the drafter looked at). It checks the draft's specifics against that material and assigns a **confidence score** from 0 to 1. A claim the material does not support pulls the score down. It also judges whether the draft answers the question fully. The reviewer reads a bounded amount of that material, so very long sources are cut off.
   </Step>
   <Step title="Your settings decide what happens next">
-    A draft that clears your threshold and fully answers the question is posted automatically when Automatic Deflections is on. Everything else waits for your team in the ticket queue.
+    A draft that clears your threshold and fully answers the question is posted automatically when Automatic replies is on. Everything else waits for your team in the ticket queue.
   </Step>
 </Steps>
 
@@ -71,9 +71,9 @@ The default threshold is **0.8** on a scale from 0 to 1. A higher threshold make
 
 You set the threshold per channel in its settings. GitHub repositories always use the default of 0.8.
 
-### Automatic Deflections
+### Automatic replies
 
-**Automatic Deflections** is off by default for newly connected channels and GitHub repositories. While it is off, nothing is posted automatically, even for a high-confidence draft.
+**Automatic replies** is off by default for newly connected channels and GitHub repositories. While it is off, nothing is posted automatically, even for a high-confidence draft.
 
 | Setting | What happens to a draft that clears the threshold |
 |---|---|
@@ -82,9 +82,9 @@ You set the threshold per channel in its settings. GitHub repositories always us
 
 Drafts that do not qualify stay in the ticket queue for your team, and [human escalation routing](/docs/product/escalation) can notify the right person on eligible plans. The setting also governs the automated replies for bug reports and feature requests described in [Tickets](/docs/product/tickets#how-the-ai-handles-each-category).
 
-A workspace can also hold every automatic reply while one of its [canary questions](/docs/product/knowledge-base#holding-automatic-replies-while-a-canary-fails) is failing, even on channels where Automatic Deflections is on. That setting is off by default and lives on **Knowledge Base → Canary questions**.
+A workspace can also hold every automatic reply while one of its [canary questions](/docs/product/knowledge-base#holding-automatic-replies-while-a-canary-fails) is failing, even on channels where Automatic replies is on. That setting is off by default and lives on **Knowledge Base → Canary questions**.
 
-An answer that uses code from your connected GitHub repositories always waits for your team to approve it, even on channels where Automatic Deflections is on. The customer gets a short note that a team member will follow up, and the ticket shows that the draft is ready to send.
+An answer that uses code from your connected GitHub repositories always waits for your team to approve it, even on channels where Automatic replies is on. The customer gets a short note that a team member will follow up, and the ticket shows that the draft is ready to send.
 
 <Callout type="warn">
   Your plan includes a monthly allowance of AI replies. Drafts held for your team do not count toward it. On a plan with a hard limit, once the allowance is used up, qualifying drafts go to your team instead of posting. See [Billing](/docs/product/billing).
@@ -99,8 +99,8 @@ An answer that uses code from your connected GitHub repositories always waits fo
   <Step title="Edit the configuration">
     Open the channel's configuration for editing.
   </Step>
-  <Step title="Set the threshold and Automatic Deflections">
-    Set the confidence threshold and the **Automatic Deflections** option, then save. GitHub repository cards use an inline checkbox for Automatic Deflections.
+  <Step title="Set the threshold and Automatic replies">
+    Set the confidence threshold and the **Automatic replies** option, then save. GitHub repository cards use an inline checkbox for Automatic replies.
   </Step>
   <Step title="Test it">
     Send a representative question and check the ticket and the reply. Test against current documentation before you enable automatic replies, and use different settings for channels with different review needs.
