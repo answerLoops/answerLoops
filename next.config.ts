@@ -10,6 +10,13 @@ const isDev = process.env.NODE_ENV !== 'production'
 // Read when the config loads, so set it where the build runs.
 const cloudflareAnalytics = process.env.CLOUDFLARE_WEB_ANALYTICS === 'true'
 
+// Allows website analytics to report when a PostHog key is set. Read when the
+// config loads, like the flag above. Only the ingestion origin is needed: the
+// client loads no remote scripts.
+const posthogOrigin = process.env.NEXT_PUBLIC_POSTHOG_KEY
+  ? new URL(process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com').origin
+  : ''
+
 // Resource policy for every route except the embeddable widget. Stripe is the
 // only third-party origin the browser talks to (embedded Checkout). Next's
 // inline bootstrap scripts and React inline styles need 'unsafe-inline'
@@ -32,7 +39,7 @@ const resourcePolicy = [
   // not from public/, so large binaries stay out of the repository.
   "media-src 'self' https://media.answerloops.com",
   "font-src 'self' data:",
-  `connect-src 'self' https://api.stripe.com${cloudflareAnalytics ? ' https://cloudflareinsights.com' : ''}${isDev ? ' ws: wss:' : ''}`,
+  `connect-src 'self' https://api.stripe.com${cloudflareAnalytics ? ' https://cloudflareinsights.com' : ''}${posthogOrigin ? ` ${posthogOrigin}` : ''}${isDev ? ' ws: wss:' : ''}`,
   "frame-src 'self' https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://checkout.stripe.com",
   "object-src 'none'",
   "base-uri 'self'",

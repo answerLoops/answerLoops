@@ -1,6 +1,6 @@
 {
   "name": "community-platform",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "private": true,
   "scripts": {
     "prepare": "test -f scripts/install-hooks.sh && sh scripts/install-hooks.sh || true",
@@ -78,6 +78,7 @@
     "next-auth": "5.0.0-beta.32",
     "pdf-parse": "^2.4.5",
     "postgres": "^3.4.9",
+    "posthog-js": "^1.460.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-markdown": "9.0.3",

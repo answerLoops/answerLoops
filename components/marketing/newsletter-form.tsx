@@ -1,5 +1,6 @@
 'use client'
 import { useId, useState } from 'react'
+import { track } from '@/lib/analytics/events'
 
 type Status = 'idle' | 'loading' | 'success' | 'error'
 
@@ -30,6 +31,7 @@ export function NewsletterForm() {
         return
       }
       setStatus('success')
+      track('newsletter_signup')
       setEmail('')
       void data
     } catch {

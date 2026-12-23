@@ -60,6 +60,10 @@ describe('platform-first community preview',()=>{
    expect(Boolean(screen.queryByText(by))).toBe(shown);cleanup()
   }
  })
+ it('keeps the visitor’s question and links out of click analytics',async()=>{
+  mockFetch();render(<CommunityDiagnostic/>);enterPublic();expect(document.querySelector('form input')!.closest('.ph-no-capture')).toBeTruthy()
+  submit();expect((await screen.findByText('View original question')).closest('.ph-no-capture')).toBeTruthy()
+ })
  it('labels current beta channels',()=>{render(<CommunityDiagnostic/>);choose('Circle');expect(screen.getByText('Supported · beta')).toBeTruthy()})
  it('does not promise native postback to an unsupported platform',async()=>{mockFetch();render(<CommunityDiagnostic startHref="/start-trial"/>);enterPrivate('Other');expect(screen.getByText(/Native replies require a supported integration/)).toBeTruthy();submit();await screen.findByText('AI reviewer found support in the source');expect(screen.queryByRole('button',{name:'Approve'})).toBeNull();expect(screen.getByRole('link',{name:'See supported integrations'})).toHaveAttribute('href','/docs/integrations');expect(screen.queryByText(/Connect Other/)).toBeNull()})
  it('does not imply website chat requires approval',async()=>{mockFetch();render(<CommunityDiagnostic startHref="/start-trial"/>);enterPrivate('Website chat');submit();await screen.findByText('AI reviewer found support in the source');expect(screen.queryByRole('button',{name:'Approve'})).toBeNull();expect(screen.getByRole('link',{name:'Try website chat'})).toBeTruthy()})

@@ -190,7 +190,8 @@ export function CommunityDiagnostic({startHref,followupEnabled=false}: {startHre
 
   return <section id="community-diagnostic" className="community-diagnostic scroll-mt-24" aria-labelledby="diagnostic-title" aria-busy={pending}>
     <div className="diagnostic-heading"><div className="diagnostic-heading-icon"><MessageCircle size={22} aria-hidden="true"/></div><div><h2 id="diagnostic-title">{result?'Your community preview':'See what answerLoops could do for your community'}</h2><p>{result&&hasDraft&&view==='proof'?(result.elapsedMs!==undefined?`${selected?.review==='partial'?'Partial draft':'Draft'} checked in ${Math.max(1,Math.round(result.elapsedMs/1000))}s. Ready for your review.`:`A draft from ${selected?draftOrigin(selected):'your guides'}, ready for review.`):inviting?'Try a question your members ask.':result?'A real question and your next step.':'Try it on a real question. No sign-up needed.'}</p></div></div>
-    <div className="diagnostic-body" ref={bodyRef}>
+    {/* Shows visitors' own questions and links, so click analytics skips it. */}
+    <div className="diagnostic-body ph-no-capture" ref={bodyRef}>
       {pending?<div className="diagnostic-progress" role="status" aria-live="polite">
 
         {!!community?.questions?.length&&<div className="diagnostic-live-evidence"><strong>{publicMode?'Recent questions from your community':'Your question'}</strong>{community.questions.slice(0,2).map(q=><div key={q.url??q.text}>{q.url?<a href={q.url} target="_blank" rel="noreferrer">{q.text} <ExternalLink size={12}/></a>:q.text}</div>)}</div>}

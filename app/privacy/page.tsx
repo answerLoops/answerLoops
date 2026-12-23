@@ -2,6 +2,7 @@ import { publicPageMetadata } from '@/lib/marketing/metadata'
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 import { MarketingPage, PageHero } from '@/components/marketing/layout'
+import { AnalyticsToggle } from '@/components/marketing/analytics-toggle'
 
 export const metadata: Metadata = publicPageMetadata({
   title: 'Privacy Policy — answerLoops',
@@ -10,7 +11,7 @@ export const metadata: Metadata = publicPageMetadata({
   path: '/privacy',
 })
 
-const EFFECTIVE_DATE = 'August 12, 2026'
+const EFFECTIVE_DATE = 'December 21, 2026'
 
 function Section({
   id,
@@ -145,6 +146,37 @@ export default function PrivacyPolicyPage() {
             <p>If you explicitly request a personal follow-up after the public community preview, we receive your email, selected platform, public source links, a summary of the preview and any team time estimate you entered. We use this information to acknowledge your request by email and personally follow up. We do not add you to our newsletter or include pasted private question text in the follow-up notification. You can ask us to delete your request by contacting us below.</p>
           </Section>
 
+          <Section id="website-analytics" title="Website analytics">
+            <p>
+              On our public website, documentation, and sign-in pages we record
+              which pages are viewed, how long for, the site or campaign link
+              that led there, and general device and browser information. We
+              also record how those pages are used: what is clicked, mouse
+              positions and scrolling (for heatmaps), how fast pages load, and
+              errors in the browser. We do not record what you type, and we do
+              not record your screen. We use PostHog to do this. It sets no
+              cookies and stores nothing in your browser.
+            </p>
+            <p>
+              PostHog receives your IP address and browser details with each
+              request and derives from them an identifier that changes every
+              day, so visits on different days are not linked. We do not connect
+              these records to your name, email address, or account. If your
+              browser sends a Do Not Track or Global Privacy Control signal, we
+              record nothing.
+            </p>
+            {process.env.NEXT_PUBLIC_POSTHOG_KEY && (
+              <>
+                <p>
+                  You can switch analytics off below. We remember that choice in
+                  one cookie, <code>al_analytics_off</code>, which lasts a year
+                  and is used for nothing else.
+                </p>
+                <AnalyticsToggle />
+              </>
+            )}
+          </Section>
+
           <Section id="how-we-use-it" title="How we use it">
             <p>
               To operate the product: route incoming questions, generate and
@@ -191,7 +223,8 @@ export default function PrivacyPolicyPage() {
           <Section id="who-we-share-with" title="Who we share it with">
             <p>
               Sub-processors that support running the service: Stripe
-              (payments), Resend (transactional email), and our cloud hosting
+              (payments), Resend (transactional email), PostHog
+              (website analytics), and our cloud hosting
               and database providers (storage and infrastructure). Each
               processes data only as needed to provide their service to us.
             </p>

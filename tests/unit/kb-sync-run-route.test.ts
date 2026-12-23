@@ -103,7 +103,15 @@ describe('website imports in app/api/kb/sync-jobs/run/route.ts', () => {
   it('records a failed site slice with text written for the owner, and stops quietly on a lost lease', () => {
     const branch = src.slice(src.indexOf('async function runSiteJob'), src.indexOf('function userFacingFailure'))
     expect(branch).toContain('KbSyncLeaseLostError')
-    expect(branch).toContain('userFacingFailure(err)')
+    expect(branch).toContain('userFacingFailure(err, SITE_IMPORT_GENERIC_FAILURE)')
     expect(branch).not.toContain('detail: err')
+  })
+
+  it('answers 503 instead of failing the job when the scraping service is unavailable, so the bot retries after a wait', () => {
+    const branch = src.slice(src.indexOf('async function runSiteJob'), src.indexOf('function userFacingFailure'))
+    expect(branch).toContain('isScrapeTemporarilyUnavailable(err)')
+    expect(branch).toContain('status: 503')
+    // The retry answer has to come before the call that ends the job.
+    expect(branch.indexOf('isScrapeTemporarilyUnavailable(err)')).toBeLessThan(branch.indexOf('finishKbSyncJob'))
   })
 })
