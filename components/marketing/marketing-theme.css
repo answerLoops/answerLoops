@@ -1024,6 +1024,11 @@
 .diagnostic-question p { margin: .25rem 0; font-weight: 650; }
 .diagnostic-question a, .diagnostic-source-link { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; font-weight: 600; color: #106b7c; text-decoration: underline; }
 .diagnostic-draft { background: #edf8f8; border-color: #c2e0df; }
+.diagnostic-draft-note { clear: both; margin-top: .3rem; font-size: .78rem; color: #785f30; }
+.diagnostic-example { font-size: .84rem; }
+.diagnostic-example p { margin: .2rem 0; line-height: 1.45; }
+.diagnostic-example > strong { display: block; margin-top: .3rem; font-weight: 650; }
+.diagnostic-example .diagnostic-evidence { margin-top: .3rem; }
 .diagnostic-markdown { font-size: .91rem; line-height: 1.5; margin: .45rem 0; }
 .diagnostic-markdown p + p { margin-top: .45rem; }
 .diagnostic-markdown ul, .diagnostic-markdown ol { padding-left: 1.2rem; list-style: revert; }
@@ -1136,6 +1141,7 @@
 .diagnostic-optional-guide summary { cursor:pointer; font-weight:600; }
 .diagnostic-optional-guide label { margin-top:.4rem; }
 .diagnostic-entry-hint { display:flex; justify-content:center; align-items:center; gap:.5rem; color:#537281; background:#f4f8f9; border-radius:9px; padding:.65rem; font-size:.88rem; font-weight:600; }
+.diagnostic-example-link { color:#106b7c; font-weight:650; text-decoration:underline; text-underline-offset:2px; }
 .diagnostic-progress-current { display:flex; align-items:center; gap:.75rem; border:1px solid #c6e2e1; border-radius:10px; background:#edf8f8; padding:.7rem; font-size:.9rem; color:#0e6475; }
 .diagnostic-progress-current strong,.diagnostic-progress-current small { display:block; }
 .diagnostic-progress-current small { font-size:.78rem; color:#537281; }

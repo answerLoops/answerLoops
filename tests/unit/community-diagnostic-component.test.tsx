@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
-import { CommunityDiagnostic } from '@/components/marketing/community-diagnostic'
+import { readFileSync } from 'node:fs'
+import { CommunityDiagnostic, EXAMPLE_ANSWER } from '@/components/marketing/community-diagnostic'
 import type { DiagnosticResult } from '@/lib/marketing/diagnostic/types'
 const questionUrl='https://github.com/example/project/issues/2'
 const quote='The recordings are available under Resources.'
@@ -20,7 +21,45 @@ describe('platform-first community preview',()=>{
  it('makes private connected channels honest and sends no private conversation URL',async()=>{const fetch=mockFetch();render(<CommunityDiagnostic startHref="/start-trial"/>);enterPrivate();expect(screen.getByText(/Discord conversations require a connected workspace/)).toBeTruthy();expect(screen.queryByRole('textbox',{name:/community link/i})).toBeNull();submit();await screen.findByText('AI reviewer found support in the source');expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({intent:'preview',question:'Where are recordings?',docsUrl:'https://example.org/help'});expect(screen.getByRole('link',{name:'Connect Discord in your free trial'})).toBeTruthy();expect(screen.queryByText('What we found')).toBeNull()})
  it('supports a question without a guide and preserves an actionable ticket',async()=>{const fetch=mockFetch({...result,questionUrl:null,answer:null,source:null,review:'no-source',sampled:0,insights:undefined});render(<CommunityDiagnostic/>);choose('Discord');fireEvent.change(screen.getByRole('textbox',{name:/A real question/}),{target:{value:'Where are recordings?'}});submit();await screen.findByText('This question needs your team');expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({intent:'preview',question:'Where are recordings?'});expect(screen.getByRole('button',{name:'Copy ticket'})).toBeTruthy()})
  it('prefers a fully checked draft to an earlier partial draft',async()=>{const partial={...result,question:'Different partial question?',questionUrl:'https://github.com/example/project/issues/8',review:'partial' as const};mockFetch({...result,answers:[partial,result]});render(<CommunityDiagnostic/>);enterPublic();submit();await screen.findByText('AI reviewer found support in the source');expect(screen.getByRole('link',{name:'View original question'})).toHaveAttribute('href',questionUrl);expect(screen.queryByText('Part of this answer is supported')).toBeNull()})
- it('selects the actual oldest question without borrowing another question’s draft',async()=>{const oldest='https://github.com/example/project/issues/9';mockFetch({...result,answer:null,source:null,review:'no-source',insights:{...result.insights!,oldestNoReply:{question:'How do I connect a database?',url:oldest,ageHours:96}}});render(<CommunityDiagnostic/>);enterPublic();submit();await screen.findByText('How do I connect a database?');expect(screen.getByRole('link',{name:'View original question'})).toHaveAttribute('href',oldest);expect(screen.getByText(/No public reply observed · Posted 4 days ago/)).toBeTruthy();expect(screen.getByText(/surfaced from the public sample, not checked against your guides/)).toBeTruthy();const writeText=vi.fn().mockResolvedValue(undefined);vi.spyOn(navigator,'clipboard','get').mockReturnValue({writeText} as unknown as Clipboard);try{fireEvent.click(screen.getByRole('button',{name:'Copy ticket'}));await screen.findByText('Ticket copied');expect(writeText.mock.calls[0][0]).toContain(oldest);expect(writeText.mock.calls[0][0]).toContain('How do I connect a database?')}finally{vi.restoreAllMocks()}})
+ it('shows the open question the service picked, not the oldest one in the sample',async()=>{const open='https://github.com/example/project/issues/9';mockFetch({...result,question:'How do I connect a database?',questionUrl:open,publicReplies:0,ageHours:96,answer:null,source:null,review:'no-source',answers:[],insights:{...result.insights!,oldestNoReply:{question:'Very old question?',url:'https://github.com/example/project/issues/2',ageHours:9000}}});render(<CommunityDiagnostic/>);enterPublic();submit();await screen.findByText('How do I connect a database?');expect(screen.getByRole('link',{name:'View original question'})).toHaveAttribute('href',open);expect(screen.getByText(/No public reply observed · Posted 4 days ago/)).toBeTruthy();expect(screen.queryByText('Very old question?')).toBeNull();const writeText=vi.fn().mockResolvedValue(undefined);vi.spyOn(navigator,'clipboard','get').mockReturnValue({writeText} as unknown as Clipboard);try{fireEvent.click(screen.getByRole('button',{name:'Copy ticket'}));await screen.findByText('Ticket copied');expect(writeText.mock.calls[0][0]).toContain(open);expect(writeText.mock.calls[0][0]).toContain('How do I connect a database?')}finally{vi.restoreAllMocks()}})
+ it('shows the checked example whenever there is no draft from the visitor’s own community',async()=>{
+  const example=()=>screen.queryByRole('complementary',{name:'Example answer'})
+  render(<CommunityDiagnostic/>);expect(example()).toHaveTextContent(EXAMPLE_ANSWER.answer)
+  expect(screen.getByRole('link',{name:EXAMPLE_ANSWER.source.title})).toHaveAttribute('href',EXAMPLE_ANSWER.source.url)
+  // Website chat and unsupported platforms have no approval step to describe.
+  choose('Website chat');expect(example()).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Change'}));choose('Other');expect(example()).toBeNull();cleanup()
+  const nothing={answer:null,source:null,answers:[]}
+  for(const [r,shown] of [[{...result,...nothing,review:'no-source'},true],[{...result,...nothing,review:'no-question',question:null,questionUrl:null},true],[result,false]] as const){
+   mockFetch(r);render(<CommunityDiagnostic/>);enterPublic();submit();await screen.findByText('Your community preview');expect(Boolean(example())).toBe(shown);cleanup()
+  }
+ })
+ it('links to the example from the first screen and from the paste-a-question screen',async()=>{
+  const scrollTo=vi.spyOn(HTMLElement.prototype,'scrollTo').mockImplementation(()=>{}),open=()=>fireEvent.click(screen.getByRole('button',{name:'see an example answer'}))
+  render(<CommunityDiagnostic/>);open();expect(scrollTo).toHaveBeenCalledTimes(1);cleanup()
+  mockFetch({...result,answer:null,source:null,answers:[],review:'no-question',question:null,questionUrl:null});render(<CommunityDiagnostic/>);enterPublic();submit()
+  await screen.findByText('See how we’d handle a real question');scrollTo.mockClear();open();expect(scrollTo).toHaveBeenCalledTimes(1);scrollTo.mockRestore()
+ })
+ it('quotes the example’s documentation page word for word',()=>{
+  const [path,anchor]=EXAMPLE_ANSWER.source.url.split('#'),page=readFileSync(`content${path}.mdx`,'utf8')
+  const section=page.split(/^#{2,3} /m).find(s=>s.split('\n')[0].toLowerCase().replace(/ /g,'-')===anchor)!
+  expect(section).toContain(EXAMPLE_ANSWER.quote);expect(section).toContain('is off by default for newly connected channels')
+  expect(page).toContain(`title: ${EXAMPLE_ANSWER.source.title}\n`)
+ })
+ it('labels community reply drafts for review and a currency check',async()=>{
+  const reply={...result.source!,kind:'community-reply' as const}
+  for(const [source,warned] of [[result.source!,false],[reply,true]] as const){
+   mockFetch({...result,source,sources:[source]});render(<CommunityDiagnostic/>);enterPublic();submit();await screen.findByText('Draft for your team to review.')
+   expect(Boolean(screen.queryByText(/check it’s still current/))).toBe(warned);cleanup()
+  }
+ })
+ it('says a solved question was already answered, but only credits the guides when they were the source',async()=>{
+  const by=/already answered this one/
+  for(const [acceptedAnswer,kind,shown] of [[true,undefined,true],[undefined,undefined,false],[true,'community-reply',false]] as const){
+   const source={...result.source!,...(kind?{kind}:{})}
+   mockFetch({...result,acceptedAnswer,source,sources:[source]});render(<CommunityDiagnostic/>);enterPublic();submit();await screen.findByText('Draft for your team to review.')
+   expect(Boolean(screen.queryByText(by))).toBe(shown);cleanup()
+  }
+ })
  it('labels current beta channels',()=>{render(<CommunityDiagnostic/>);choose('Circle');expect(screen.getByText('Supported · beta')).toBeTruthy()})
  it('does not promise native postback to an unsupported platform',async()=>{mockFetch();render(<CommunityDiagnostic startHref="/start-trial"/>);enterPrivate('Other');expect(screen.getByText(/Native replies require a supported integration/)).toBeTruthy();submit();await screen.findByText('AI reviewer found support in the source');expect(screen.queryByRole('button',{name:'Approve'})).toBeNull();expect(screen.getByRole('link',{name:'See supported integrations'})).toHaveAttribute('href','/docs/integrations');expect(screen.queryByText(/Connect Other/)).toBeNull()})
  it('does not imply website chat requires approval',async()=>{mockFetch();render(<CommunityDiagnostic startHref="/start-trial"/>);enterPrivate('Website chat');submit();await screen.findByText('AI reviewer found support in the source');expect(screen.queryByRole('button',{name:'Approve'})).toBeNull();expect(screen.getByRole('link',{name:'Try website chat'})).toBeTruthy()})

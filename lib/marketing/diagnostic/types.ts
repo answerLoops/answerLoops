@@ -18,6 +18,8 @@ export type DiagnosticAnswer = {
   publicReplies?: number
   ageHours?: number
   firstReplyMinutes?: number
+  /** The community already accepted an answer to this question. */
+  acceptedAnswer?: boolean
 }
 export type DiagnosticInsights = {
   replySampleSize: number
