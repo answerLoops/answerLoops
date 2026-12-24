@@ -67,6 +67,43 @@ export interface FaqResult {
   content?: string;
 }
 
+export type CanaryStatus = "passing" | "failing" | "could_not_check" | "not_checked" | "edited";
+
+export interface CanaryReport {
+  id: number;
+  question: string;
+  must_include: string[];
+  must_not_include: string[];
+  note: string | null;
+  /** "edited" means the canary changed after its last check, so that result may no longer apply. */
+  status: CanaryStatus;
+  last_result: {
+    outcome: "pass" | "fail" | "error";
+    checked_at: string;
+    /** Must-include phrases no retrieved article contains. */
+    missing: string[];
+    /** Must-not-include phrases still present, with the article holding each. */
+    stale: { phrase: string; article_id: number; article_title: string | null }[];
+    article_ids: number[];
+  } | null;
+}
+
+export interface CanariesResponse {
+  summary: { total: number; passing: number; failing: number; could_not_check: number; not_checked: number; edited: number };
+  latest_run: {
+    trigger: "sync" | "embedding_change" | "manual";
+    status: "running" | "completed" | "skipped" | "failed";
+    skip_reason: string | null;
+    total: number;
+    passed: number;
+    failed: number;
+    errored: number;
+    started_at: string;
+    finished_at: string | null;
+  } | null;
+  canaries: CanaryReport[];
+}
+
 export interface GenerateAnswerParams {
   /** Max 2000 characters. */
   question: string;

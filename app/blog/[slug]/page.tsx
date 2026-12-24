@@ -8,9 +8,12 @@ import { NewsletterForm } from '@/components/marketing/newsletter-form'
 import { TALK_TO_US_HREF } from '@/components/marketing/nav-shared'
 import { jsonLdHtml } from '@/lib/marketing/json-ld'
 import { ORGANIZATION_ID, WEBSITE_ID } from '@/lib/site-identity'
+import { BLOG_COVER_SIZE } from '@/lib/blog/cover-art'
 import { getBlogPost, getRelatedPosts, formatPostDate } from '@/lib/blog/posts'
+import { getDocsForPost } from '@/lib/blog/crosslinks'
 import { getMDXComponents } from '@/mdx-components'
 import { marketingSiteEnabled, MARKETING_URL } from '@/lib/site'
+import { demoVideosByName, videoObjectJsonLd } from '@/lib/marketing/media'
 
 
 // Markdown images compile to imports of the files under public/, so `src`
@@ -38,6 +41,10 @@ function BlogImage({ src, alt = '', ...props }: React.ComponentProps<'img'>) {
   )
 }
 
+// Same id the blog index declares for its Blog node, so each post's graph
+// connects to the blog it belongs to.
+const BLOG_ID = `${MARKETING_URL}/blog#blog`
+
 export const dynamic = 'force-dynamic'
 
 export async function generateStaticParams() {
@@ -58,6 +65,13 @@ export async function generateMetadata({
     description: post.data.description,
     path: `/blog/${slug}`,
     canonicalUrl: post.data.canonicalUrl,
+    article: {
+      publishedTime: post.data.datePublished,
+      modifiedTime: post.data.dateModified,
+      authors: [post.data.author],
+      section: post.data.category,
+      tags: post.data.tags,
+    },
   })
 }
 
@@ -74,11 +88,16 @@ export default async function BlogPostPage({
   const post = getBlogPost(slug)
   if (!post) notFound()
 
-  const { title, subtitle, overview, description, author, datePublished, dateModified, category, coverImage, coverImageAlt } = post.data
+  const { title, subtitle, overview, description, author, datePublished, dateModified, category, coverImage, coverImageAlt, faq = [], video: videoName, tags = [] } = post.data
   const relatedPosts = getRelatedPosts(slug)
+  const docsLinks = getDocsForPost(slug)
+  const setupDoc = docsLinks[0]
   const url = `${MARKETING_URL}/blog/${slug}`
-  const imageUrl = coverImage ?? `${MARKETING_URL}/blog/${slug}/opengraph-image`
+  // Structured data needs absolute URLs, and every cover is a site-relative
+  // path (usually the post's generated opengraph-image), so resolve it here.
+  const imageUrl = new URL(coverImage ?? `/blog/${slug}/opengraph-image`, MARKETING_URL).toString()
   const MDXContent = post.data.body
+  const [video] = demoVideosByName(videoName ? [videoName] : [])
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -87,16 +106,60 @@ export default async function BlogPostPage({
         '@type': 'BlogPosting',
         '@id': `${url}#article`,
         headline: title,
+        alternativeHeadline: subtitle,
         description,
-        image: imageUrl,
+        abstract: overview,
+        image: {
+          '@type': 'ImageObject',
+          url: imageUrl,
+          width: BLOG_COVER_SIZE.width,
+          height: BLOG_COVER_SIZE.height,
+          ...(coverImageAlt ? { caption: coverImageAlt } : {}),
+        },
         datePublished,
         dateModified: dateModified ?? datePublished,
         url,
+        inLanguage: 'en',
+        articleSection: category,
+        ...(tags.length > 0 ? { keywords: tags.join(', ') } : {}),
         author: { '@type': 'Person', name: author, url: `${MARKETING_URL}/about` },
         publisher: { '@id': ORGANIZATION_ID },
-        isPartOf: { '@id': WEBSITE_ID },
-        mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+        isPartOf: [{ '@id': BLOG_ID }, { '@id': WEBSITE_ID }],
+        mainEntityOfPage: { '@type': 'WebPage', '@id': url, breadcrumb: { '@id': `${url}#breadcrumb` } },
       },
+      {
+        '@type': 'BreadcrumbList',
+        '@id': `${url}#breadcrumb`,
+        itemListElement: [
+          { name: 'answerLoops', item: MARKETING_URL },
+          { name: 'Blog', item: `${MARKETING_URL}/blog` },
+          { name: title, item: url },
+        ].map((crumb, index) => ({ '@type': 'ListItem', position: index + 1, ...crumb })),
+      },
+      ...(video
+        ? [
+            videoObjectJsonLd(video, {
+              id: `${url}#video`,
+              fallbackName: title,
+              fallbackDate: datePublished,
+              isPartOf: `${url}#article`,
+            }),
+          ]
+        : []),
+      ...(faq.length > 0
+        ? [
+            {
+              '@type': 'FAQPage',
+              '@id': `${url}#faq`,
+              isPartOf: { '@id': `${url}#article` },
+              mainEntity: faq.map((item) => ({
+                '@type': 'Question',
+                name: item.question,
+                acceptedAnswer: { '@type': 'Answer', text: item.answer },
+              })),
+            },
+          ]
+        : []),
     ],
   }
 
@@ -112,6 +175,11 @@ export default async function BlogPostPage({
         <p className="marketing-meta">
           <Link href="/about">{author}</Link>{' '}
           · <time dateTime={datePublished}>{formatPostDate(datePublished)}</time>
+          {dateModified && dateModified !== datePublished && (
+            <>
+              {' '}· Updated <time dateTime={dateModified}>{formatPostDate(dateModified)}</time>
+            </>
+          )}
         </p>
       </PageHero>
       {coverImage && (
@@ -135,9 +203,43 @@ export default async function BlogPostPage({
             into the article prose.
           */}
           <p className="marketing-post-overview">{overview}</p>
+          {/* The docs page that walks through setting this up, above the
+              article so a reader who wants to do it now doesn't have to
+              scroll for the link. */}
+          {setupDoc && (
+            <aside className="marketing-post-setup" aria-label="Set it up in the docs">
+              <span className="marketing-post-setup-label">Set it up</span>
+              <Link href={setupDoc.url}>{setupDoc.title} in the docs →</Link>
+              {setupDoc.description && <p>{setupDoc.description}</p>}
+            </aside>
+          )}
           <article className="space-y-6">
             <MDXContent components={getMDXComponents({ img: BlogImage, table: BlogTable })} />
           </article>
+          {docsLinks.length > 0 && (
+            <section className="marketing-post-docs" aria-labelledby="post-docs-title">
+              <h2 id="post-docs-title">In the docs</h2>
+              <ul>
+                {docsLinks.map((doc) => (
+                  <li key={doc.url}>
+                    <Link href={doc.url}>{doc.title}</Link>
+                    {doc.description && <p>{doc.description}</p>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {faq.length > 0 && (
+            <section className="marketing-post-faq" aria-labelledby="post-faq-title">
+              <h2 id="post-faq-title">Common questions</h2>
+              {faq.map((item) => (
+                <div key={item.question}>
+                  <h3>{item.question}</h3>
+                  <p>{item.answer}</p>
+                </div>
+              ))}
+            </section>
+          )}
         </div>
       </section>
       {relatedPosts.length > 0 && (

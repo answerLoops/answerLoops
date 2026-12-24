@@ -8,17 +8,37 @@ const WHITESPACE = /\s/
  * "Jane Smith <jane@example.com>" → { name: "Jane Smith", email: "jane@example.com" }.
  *
  * The value must end in `<address>`, where the address is at least one
- * character with no `>` in it, and at least one character must come before the
- * `<`. When several `<` could start the address, the first one wins. Anything
- * that does not fit is used whole as both the name and the address. The name is
- * trimmed; the address is trimmed and lower-cased.
+ * character with no `>` in it. When several `<` could start the address, the
+ * first one wins. A value that is only `<address>` uses the address as the
+ * name too. A name in double quotes (`"Smith, Jane" <jane@example.com>`) loses
+ * the quotes. Anything that does not fit is used whole as both the name and
+ * the address. The name is trimmed; the address is trimmed and lower-cased.
  *
  * Work is proportional to the length of the value.
  */
 export function parseSender(from: string): { name: string; email: string } {
+  const bare = bareAddress(from)
+  if (bare) return { name: bare, email: bare.toLowerCase() }
   const split = splitAddress(from)
-  if (split) return { name: split.name.trim(), email: split.email.trim().toLowerCase() }
+  if (split) {
+    const email = split.email.trim().toLowerCase()
+    return { name: unquote(split.name.trim()) || email, email }
+  }
   return { name: from.trim(), email: from.trim().toLowerCase() }
+}
+
+/** The address from a value that is only `<address>` (spaces around it allowed), or null. */
+function bareAddress(from: string): string | null {
+  const trimmed = from.trim()
+  if (trimmed.length < 3 || trimmed[0] !== '<' || trimmed[trimmed.length - 1] !== '>') return null
+  const inner = trimmed.slice(1, -1).trim()
+  if (!inner || inner.includes('<') || inner.includes('>')) return null
+  return inner
+}
+
+/** Drops one pair of double quotes around a display name. */
+function unquote(name: string): string {
+  return name.length >= 2 && name.startsWith('"') && name.endsWith('"') ? name.slice(1, -1).trim() : name
 }
 
 function splitAddress(from: string): { name: string; email: string } | null {

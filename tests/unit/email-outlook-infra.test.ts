@@ -14,6 +14,13 @@ function readSrc(relPath: string): string {
   return fs.readFileSync(absPath, 'utf-8')
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('../../lib/email/outlook')
+await import('../../lib/db/queries/email-oauth')
+
 describe('outlook OAuth + send wrapper (lib/email/outlook.ts)', () => {
   it('exports buildOutlookAuthUrl, exchangeOutlookCode, getValidOutlookAccessToken, sendOutlook, revokeOutlookToken', async () => {
     const mod = await import('../../lib/email/outlook')
@@ -30,23 +37,18 @@ describe('outlook OAuth + send wrapper (lib/email/outlook.ts)', () => {
     expect(src).not.toContain('Mail.Read')
   })
 
-  it('sends via the draft-then-send flow, not the single-call sendMail endpoint', () => {
+  it('sends with the single sendMail call that Mail.Send allows, never the draft flow that needs read/write access', () => {
     const src = readSrc('lib/email/outlook.ts')
-    expect(src).toContain('/me/messages')
-    expect(src).toContain('/send')
-    expect(src).not.toContain('/me/sendMail')
+    expect(src).toContain('/me/sendMail')
+    expect(src).not.toMatch(/['`]\$\{GRAPH_BASE\}\/me\/messages/)
+    expect(src).not.toContain("method: 'PATCH'")
   })
 
-  it('sets In-Reply-To via the singleValueExtendedProperties MAPI property, best-effort', () => {
+  it('carries In-Reply-To and References as MAPI extended properties', () => {
     const src = readSrc('lib/email/outlook.ts')
     expect(src).toContain('singleValueExtendedProperties')
     expect(src).toContain('String 0x1042')
-  })
-
-  it('reads back the real internetMessageId after sending instead of minting one client-side', () => {
-    const src = readSrc('lib/email/outlook.ts')
-    expect(src).toContain('internetMessageId')
-    expect(src).toContain('readBackInternetMessageId')
+    expect(src).toContain('String 0x1039')
   })
 })
 
@@ -72,18 +74,11 @@ describe('send path: lib/email/reply.ts dispatches oauth sends by provider', () 
     expect(src).toContain('sendViaOutlook(connection')
   })
 
-  it('does not set a References header for Outlook sends (Graph cannot carry it)', () => {
-    const src = readSrc('lib/email/reply.ts')
-    const fnStart = src.indexOf('async function sendViaOutlook')
-    const fnBody = src.slice(fnStart, fnStart + 1500)
-    expect(fnBody).toContain('references: null')
-  })
-
   it('notifies admins with the correct provider label on a dead Outlook token', () => {
     const src = readSrc('lib/email/reply.ts')
     const fnStart = src.indexOf('async function sendViaOutlook')
     const fnBody = src.slice(fnStart, fnStart + 800)
-    expect(fnBody).toContain("notifyAdminsOauthDisconnected(orgId, 'outlook')")
+    expect(fnBody).toContain("handleTokenFailure(token, orgId, 'outlook')")
   })
 })
 

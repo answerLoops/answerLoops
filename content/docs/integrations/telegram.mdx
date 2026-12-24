@@ -1,8 +1,20 @@
 ---
 title: Telegram
-description: Connect a Telegram bot to answerLoops so questions in your group chats get AI-drafted answers and show up in your ticket list.
+metaTitle: Telegram AI support bot for groups and chats
+description: Connect a Telegram bot you create with BotFather to answerLoops so questions in your group chats get AI-drafted answers and show up as tickets.
 icon: Send
+faq:
+  - question: Why doesn't my Telegram bot see messages in a group?
+    answer: Telegram bots run in privacy mode in groups by default and only see commands, mentions, and replies to the bot. Message BotFather, send /setprivacy, select your bot, and choose Disable so answerLoops sees every group message.
+  - question: Which Telegram chats does answerLoops monitor?
+    answer: Every chat the bot is a member of, unless you enter specific chat IDs in Chat IDs to monitor. Group chat IDs are negative numbers, which is normal.
+  - question: Why didn't my Telegram message become a ticket?
+    answer: Messages from other bots and messages under 10 characters are skipped, as are chats outside your Chat IDs to monitor list. A reply to a message that already has a ticket is added to that ticket even when it is short.
+  - question: Does the Telegram bot reply automatically?
+    answer: Only when Automatic Deflections is on and the answer's confidence clears your threshold, 0.8 by default. Otherwise the answer waits as a draft on your dashboard and the chat gets no reply.
 ---
+
+The answerLoops Telegram integration connects a bot you create with BotFather, turns questions sent to it in groups and direct chats into tickets, and drafts an answer from your knowledge base. You paste the bot token into answerLoops and the webhook registers itself.
 
 <IntegrationFlow
   platform="telegram"
@@ -58,7 +70,7 @@ Telegram bots are created by talking to Telegram's own bot, [@BotFather](https:/
 1. Open a chat with **@BotFather** on Telegram
 2. Send `/newbot`
 3. Choose a display name, then a username ending in `bot` (e.g. `AcmeSupportBot`)
-4. BotFather replies with a token that looks like `123456789:AAHdqTcv...` — copy it
+4. BotFather replies with a token in the form `<bot-id>:<token-string>`. Copy it.
 
 ![BotFather's reply after creating a bot, showing the HTTP API token to copy](./telegram-botfather.png)
 
@@ -75,7 +87,7 @@ answerLoops validates the token's format and calls Telegram's `getMe` API to con
 
 ### 3. The webhook registers itself
 
-Telegram doesn't push messages to you automatically — it has to be told where to send them. **Connect** does this for you: once the token validates, answerLoops calls Telegram's `setWebhook` API with your app's public URL (`AUTH_URL`) and a per-org secret, and Telegram starts POSTing new messages to `/api/telegram/webhook`. If that call fails (for example `AUTH_URL` isn't a publicly reachable HTTPS URL), the token is still saved and the card shows a **Register webhook** button to retry once the URL is fixed.
+Telegram doesn't push messages to you automatically — it has to be told where to send them. **Connect** does this for you: once the token validates, answerLoops calls Telegram's `setWebhook` API with your app's public URL (`AUTH_URL`), and Telegram starts POSTing new messages to `/api/telegram/webhook`. If that call fails (for example `AUTH_URL` isn't a publicly reachable HTTPS URL), the token is still saved and the card shows a **Register webhook** button to retry once the URL is fixed.
 
 Once registration succeeds, the card confirms it — a green **Webhook registered `<timestamp>`** banner replaces the register prompt, with a **Re-register** button if you need to trigger it again. Saving a new bot token clears this confirmation, since a new token needs its own `setWebhook` call before Telegram will deliver to it.
 
@@ -140,16 +152,12 @@ Telegram is configured per-organization through the Settings UI — there's no b
     Two filters run before a message reaches the AI pipeline: messages from other bots are always dropped, and messages under 10 characters are skipped as too short to be a real question. If you've set specific **Chat IDs to monitor**, messages from any other chat are silently ignored too — leave the field blank to monitor every chat the bot is in.
   </Accordion>
   <Accordion title="Webhook returns 401 Unauthorized">
-    Every Telegram webhook call must include the secret token answerLoops registered with `setWebhook`. A 401 means either the secret has drifted out of sync (re-save the integration to generate a fresh one, then re-register the webhook) or something other than Telegram is calling the endpoint directly.
+    The webhook registration is out of date. Click **Re-register** on the Telegram card so Telegram has your current settings, then send a test message.
   </Accordion>
   <Accordion title="Webhook is registered, message sent, but no ticket appears">
-    Work through this in order: check the app's server logs for a `POST /api/telegram/webhook` call around when you sent the message — no log line means Telegram never reached the endpoint (re-check the webhook is actually registered, and that your tunnel/URL is still live if testing locally). A log line with a 401 means the secret token is out of sync (see below). If the call succeeded (`200`) but no ticket shows, the message was filtered downstream — see **Bot is in the group but never responds** and **Messages are being ignored** above.
+    Work through this in order: check the app's server logs for a `POST /api/telegram/webhook` call around when you sent the message — no log line means Telegram never reached the endpoint (re-check the webhook is actually registered, and that your tunnel/URL is still live if testing locally). A log line with a 401 means the webhook needs registering again (see **Webhook returns 401 Unauthorized** above). If the call succeeded (`200`) but no ticket shows, the message was filtered downstream — see **Bot is in the group but never responds** and **Messages are being ignored** above.
   </Accordion>
   <Accordion title="Escalation username isn't getting mentioned">
     The escalation username only fires when a message's AI confidence score is below **Confidence threshold**. If the AI is answering confidently every time, there's nothing to escalate — lower the threshold if you want more messages routed to a human, or check the ticket's confidence score on the dashboard to see where it's landing.
   </Accordion>
 </AccordionGroup>
-
-## Related
-
-- [Walkthrough: Running support in a Telegram group that never sleeps](/blog/telegram-community-support)

@@ -30,6 +30,7 @@ import {
   readFollowUpsEnabled,
   readSourceLinksEnabled,
   readWindowSize,
+  readBubbleSide,
   readStarterEnabled,
   normalizeWidgetWelcome,
   type WidgetAppearance,
@@ -296,7 +297,7 @@ interface WidgetAppearanceResult {
 }
 
 const CUSTOMIZATION_REQUIRES_PRO =
-  'Customizing the widget is included with Pro and above. Upgrade your plan to change its title, welcome message and color.'
+  'Customizing AI Chat is included with Pro and above. Upgrade your plan to change its title, welcome message and color.'
 
 /**
  * Saves the chat title, welcome message and brand color. Pro and above only:
@@ -334,6 +335,7 @@ export async function saveWidgetAppearanceAction(
     followUpsEnabled: readFollowUpsEnabled(formData.get('followUpsEnabled')),
     sourceLinksEnabled: readSourceLinksEnabled(formData.get('sourceLinksEnabled')),
     windowSize: readWindowSize(formData.get('windowSize')),
+    bubbleSide: readBubbleSide(formData.get('bubbleSide')),
   })
   return { appearance }
 }
@@ -345,7 +347,7 @@ export async function resetWidgetAppearanceAction(): Promise<WidgetAppearanceRes
   if (!(await orgHasFeature(access.orgId, 'white_label_widget'))) {
     return { error: CUSTOMIZATION_REQUIRES_PRO }
   }
-  const appearance = await setWidgetAppearance(access.orgId, { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' })
+  const appearance = await setWidgetAppearance(access.orgId, { title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small', bubbleSide: 'right' })
   // Back to the answerLoops look includes the answerLoops mark.
   await deleteWidgetLogo(access.orgId)
   return { appearance }

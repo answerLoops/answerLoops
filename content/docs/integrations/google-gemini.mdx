@@ -1,8 +1,18 @@
 ---
 title: Google Gemini
-description: Use Google's Gemini models for answer generation. Knowledge-base processing (embeddings) runs on OpenAI.
+metaTitle: Use Google Gemini models for support answers
+description: Add a Google AI Studio key so answerLoops drafts and reviews support answers with Gemini models. Knowledge-base search keeps using OpenAI.
 icon: Cpu
+faq:
+  - question: Where do I get a Gemini API key for answerLoops?
+    answer: Create one in Google AI Studio and paste it into Settings, AI Model with Google Gemini selected as the chat provider. Usage is billed to your Google AI account.
+  - question: Which Gemini model should I start with?
+    answer: gemini-2.5-flash is a balanced default, gemini-2.5-pro gives the best answers, and gemini-2.0-flash-lite is the cheapest. Click Refresh models to see every model your key can use.
+  - question: Does Gemini power knowledge-base search too?
+    answer: No. Knowledge-base search uses OpenAI embeddings. On a hosted plan that runs on included AI usage unless you add an OpenAI key, and a self-hosted install needs an OpenAI key or a custom embedding endpoint.
 ---
+
+The Google Gemini integration lets answerLoops write and review support answers with Gemini models through a Google AI Studio API key. Answer drafting is billed to your Google AI account, and knowledge-base search keeps running on OpenAI embeddings.
 
 <IntegrationFlow
   platform="gemini"
@@ -10,7 +20,7 @@ icon: Cpu
   sourceLabel="Your channels"
   source={{
     title: 'Questions from your channels',
-    text: 'Customers ask in the channels you have connected, such as Slack, Discord, email, or the website widget. Every question goes through the same answering pipeline.',
+    text: 'Customers ask in the channels you have connected, such as Slack, Discord, email, or AI Chat on your website. Every question goes through the same answering pipeline.',
   }}
   trigger={{
     title: 'Your API key',
@@ -30,7 +40,7 @@ icon: Cpu
   replyLabel="Answering is billed to your Google AI account"
 />
 
-Google's Gemini models generate the answers answerLoops drafts. This integration covers **chat only** for now.
+This integration covers **chat only** for now.
 
 **OpenAI is the only provider that can handle knowledge-base processing
 (embeddings) today.** Google Gemini and Mistral are coming soon. On a hosted

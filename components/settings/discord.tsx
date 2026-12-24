@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { DeflectionStatusBadge } from '@/components/ui/badge'
 import { ToggleSwitch } from '@/components/ui/toggle-switch'
 import { useToast, Toast, ReadOnlyRow } from '@/components/settings/shared'
+import { PROVIDER_HOSTS, redirectToProvider } from '@/lib/url/provider-redirect'
 
 interface DiscordIntegration {
   id: number
@@ -171,12 +172,9 @@ export function DiscordIntegrationCard() {
     try {
       const res = await fetch('/api/discord/invite-url')
       const data = await res.json() as { url?: string; error?: string }
-      if (data.url) {
-        window.location.href = data.url
-      } else {
-        setConnectError(data.error ?? 'Could not start the Discord connection. Please try again.')
-        setInviting(false)
-      }
+      if (data.url && redirectToProvider(data.url, PROVIDER_HOSTS.discord)) return
+      setConnectError(data.error ?? 'Could not start the Discord connection. Please try again.')
+      setInviting(false)
     } catch {
       setConnectError('Could not start the Discord connection. Please try again.')
       setInviting(false)

@@ -168,7 +168,9 @@ describe('generate_answer: total attempts are capped, not just billed deflection
     const fnBody = s.slice(fnStart)
     const txIdx = fnBody.indexOf('transaction(')
     const lockIdx = fnBody.indexOf('pg_advisory_xact_lock')
-    const deflectionIdx = fnBody.indexOf('countDeflections(')
+    // The deflection count lives in gateReply, which also reads the owner's
+    // overage settings; both must happen under the lock.
+    const deflectionIdx = fnBody.indexOf('gateReply(')
     const attemptIdx = fnBody.indexOf('countAttempts(')
     // Search from attemptIdx, not function start — self-hosted deployments
     // (no Stripe configured) skip metering entirely via an early-return that
@@ -189,7 +191,7 @@ describe('generate_answer: total attempts are capped, not just billed deflection
     const fnStart = s.indexOf('export async function commitDeflection')
     const fnBody = s.slice(fnStart)
     const lockIdx = fnBody.indexOf('pg_advisory_xact_lock')
-    const countIdx = fnBody.indexOf('countDeflections(')
+    const countIdx = fnBody.indexOf('gateReply(')
     const billIdx = fnBody.indexOf('markApiGenerationBilled(generationId, tx)')
     expect(lockIdx).toBeGreaterThan(-1)
     // Confidence is only known after the model returns, so several reservations
@@ -210,11 +212,15 @@ describe('generate_answer: total attempts are capped, not just billed deflection
     const s = readSrc('lib/billing/usage.ts')
     const fnStart = s.indexOf('export async function reserveGeneration')
     const fnBody = s.slice(fnStart)
-    // Both ceilings sit behind the same null check, so an unlimited plan is
-    // never counted against either one.
-    expect(fnBody).toContain('if (plan.deflectionsPerMonth !== null) {')
-    const guardIdx = fnBody.indexOf('if (plan.deflectionsPerMonth !== null) {')
-    expect(fnBody.indexOf('GENERATION_ATTEMPT_MULTIPLIER')).toBeGreaterThan(guardIdx)
+    // An unmetered org (a paid unlimited plan, not a trial) returns before the
+    // locked path, so it is never counted against either ceiling.
+    const guardIdx = fnBody.indexOf('if (!isMetered(sub, plan)) {')
+    expect(guardIdx).toBeGreaterThan(-1)
+    expect(fnBody.indexOf('gateReply(')).toBeGreaterThan(guardIdx)
+    expect(fnBody.indexOf('countAttempts(')).toBeGreaterThan(guardIdx)
+    const gate = s.slice(s.indexOf('async function gateReply'), s.indexOf('function isMetered'))
+    expect(gate).toContain('if (included === null) {')
+    expect(gate).toContain('attemptLimit: Number.POSITIVE_INFINITY')
   })
 })
 

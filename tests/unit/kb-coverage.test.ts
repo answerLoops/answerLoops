@@ -99,4 +99,12 @@ describe('buildCoverage', () => {
     expect(buildCoverage([row({ id: 1 })], true).truncated).toBe(true)
     expect(COVERAGE_MAX_ARTICLES).toBeGreaterThan(0)
   })
+
+  it('uses the supplied workspace-wide counts instead of the loaded rows', () => {
+    const counts = { total: 9000, live: 7000, unpublished: 1500, notSearchable: 500, sources: 12 }
+    const c = buildCoverage([row({ id: 1 }), row({ id: 2, published: 0 })], true, counts)
+    expect(c.summary).toEqual(counts)
+    expect(c.truncated).toBe(true)
+    expect(c.groups[0].total).toBe(2)
+  })
 })

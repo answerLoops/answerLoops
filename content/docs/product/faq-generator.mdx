@@ -1,10 +1,18 @@
 ---
 title: FAQ Generator
-description: Turn the past week's resolved tickets into a FAQ draft, review it, and publish it.
+metaTitle: Generate a FAQ from resolved support tickets
+description: Generate a FAQ draft from the last 7 days of resolved answerLoops tickets, review and publish it, then read the published FAQ through the Agent API or MCP.
 icon: CircleQuestionMark
+faq:
+  - question: Does the FAQ Generator run on a schedule?
+    answer: No. Nothing runs automatically. An owner or admin generates a draft when they want one, and the FAQ only changes when someone publishes that draft.
+  - question: Which tickets go into the generated FAQ?
+    answer: Every ticket marked resolved or closed in the last 7 days. Open and in-progress tickets are left out, and the AI writes from each ticket's summary and the resolution notes your team wrote.
+  - question: Does answerLoops post the FAQ anywhere for me?
+    answer: No. You copy the published text to wherever you keep docs. Your own tools can also read the published FAQ through the Agent API or the get_faq MCP tool.
 ---
 
-The FAQ Generator turns what your team resolved this week into a structured FAQ, written as clean question and answer pairs and grouped by topic. The result reflects what your community is actually asking, not what you assumed they would ask when you wrote your original docs. Each new FAQ starts as a draft. An owner or admin reads it and publishes it, and only then does it replace the FAQ your workspace serves. Open **FAQ** from the **Improve** group in the sidebar. It is available on every plan.
+The answerLoops FAQ Generator turns what your team resolved this week into a structured FAQ, written as clean question and answer pairs and grouped by topic. The result reflects what your community is actually asking, not what you assumed they would ask when you wrote your original docs. Each new FAQ starts as a draft. An owner or admin reads it and publishes it, and only then does it replace the FAQ your workspace serves. Open **Knowledge Base** from the **Improve** group in the sidebar, then choose **FAQ**. It is available on every plan.
 
 <Hotspots
   shot="faq-generator"
@@ -47,7 +55,7 @@ Generating and publishing are for owners and admins. Members can read both the p
 
 Generating is always something you start yourself, and nothing is served until someone publishes it. answerLoops does not post the FAQ anywhere, so you stay in control of where it goes.
 
-## What goes into it
+## What goes into the FAQ?
 
 The generator looks at every ticket marked **resolved** or **closed** in the last 7 days. Open and in-progress tickets are left out. It groups those tickets by category, then asks the AI to write a clean FAQ with a heading for each category and clear, self-contained answers.
 

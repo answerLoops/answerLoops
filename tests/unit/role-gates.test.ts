@@ -79,10 +79,9 @@ vi.mock('@/lib/crypto/tokens', () => ({ encryptToken: (t: string) => t }))
 vi.mock('@/lib/mock-mode', () => ({ MOCK_EXTERNALS: true }))
 vi.mock('@/lib/ingest/url', () => ({
   ingestUrl: h.ingestUrl,
-  ingestSite: vi.fn(),
   IngestLimitError: class extends Error {},
 }))
-vi.mock('@/lib/ratelimit', () => ({ rateLimit: () => ({ ok: true }) }))
+vi.mock('@/lib/ratelimit', () => ({ rateLimit: () => ({ ok: true }), rateLimitShared: async () => ({ ok: true, retryAfterMs: 0 }) }))
 vi.mock('@/lib/db/queries/integrations', () => ({
   listIntegrations: h.listIntegrations,
   parseChannelIds: () => [],
@@ -105,6 +104,23 @@ const form = (o: Record<string, string>) => {
   for (const [k, v] of Object.entries(o)) f.set(k, v)
   return f
 }
+
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/actions/invitations')
+await import('@/lib/actions/sla')
+await import('@/lib/actions/roi')
+await import('@/lib/actions/notion')
+await import('@/lib/actions/onboarding')
+await import('@/lib/actions/ingest-url')
+await import('@/lib/actions/feedback')
+await import('@/app/api/integrations/route')
+await import('@/app/api/team/invites/route')
+await import('@/app/api/discord/guilds/route')
+await import('@/app/api/billing/portal/route')
+await import('@/app/api/billing/checkout/route')
 
 beforeEach(() => {
   vi.clearAllMocks()

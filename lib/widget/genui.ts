@@ -19,6 +19,8 @@ export const GENUI_TOOL_NAMES = {
   timeline: 'show_timeline',
   comparison: 'show_comparison',
   codeSnippet: 'show_code_snippet',
+  table: 'show_table',
+  diagram: 'show_diagram',
   choices: 'show_choices',
   callout: 'show_callout',
   linkCard: 'show_link_card',
@@ -141,6 +143,118 @@ export const codeSnippetSchema = z.object({
 })
 
 /**
+ * Rows of short facts under two to four column headings, such as integrations
+ * by category or limits by plan. Each row has exactly one cell per column. The
+ * widget draws it as a stack of small row cards rather than a wide grid, so it
+ * reads on a phone without sideways scrolling. Plain text only; the server
+ * checks every figure against the knowledge base and refuses links.
+ */
+export const TABLE_MIN_COLUMNS = 2
+export const TABLE_MAX_COLUMNS = 4
+export const TABLE_MAX_ROWS = 10
+export const TABLE_HEADING_MAX_CHARS = 30
+export const TABLE_CELL_MAX_CHARS = 100
+export const tableSchema = z
+  .object({
+    title: z.string().trim().min(1).max(80).optional(),
+    columns: z.array(z.string().trim().min(1).max(TABLE_HEADING_MAX_CHARS)).min(TABLE_MIN_COLUMNS).max(TABLE_MAX_COLUMNS),
+    rows: z
+      .array(z.array(z.string().trim().min(1).max(TABLE_CELL_MAX_CHARS)).min(TABLE_MIN_COLUMNS).max(TABLE_MAX_COLUMNS))
+      .min(1)
+      .max(TABLE_MAX_ROWS),
+  })
+  .refine((t) => t.rows.every((row) => row.length === t.columns.length), { path: ['rows'] })
+
+/**
+ * A small flowchart: boxes joined by arrows, such as how a question moves
+ * through the product or how parts of a setup connect. The assistant gives the
+ * boxes and arrows as data; it never writes diagram code. The widget builds the
+ * drawing from these fields itself, with ids of its own, so a label is only
+ * ever text inside a box.
+ *
+ * Labels are plain words. Each one is drawn inside a quoted string, so the
+ * only characters that could escape it or be read as markup (double quotes,
+ * backticks, angle brackets, `#`, backslashes and line breaks) are refused
+ * outright. Every arrow must join
+ * two different boxes that exist, and every box must have at least one arrow,
+ * so the drawing is one picture rather than loose boxes.
+ */
+export const DIAGRAM_MIN_NODES = 2
+export const DIAGRAM_MAX_NODES = 12
+export const DIAGRAM_MAX_EDGES = 16
+/** The most boxes a diagram draws left to right; a longer one reads top to bottom. */
+export const DIAGRAM_MAX_ACROSS = 4
+export const DIAGRAM_NODE_LABEL_MAX_CHARS = 60
+export const DIAGRAM_EDGE_LABEL_MAX_CHARS = 30
+const DIAGRAM_ID = /^[A-Za-z0-9_-]{1,24}$/
+const DIAGRAM_UNSAFE = /["`<>#\\\n\r\t]/
+const diagramLabel = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .refine((s) => !DIAGRAM_UNSAFE.test(s))
+export const diagramSchema = z
+  .object({
+    title: z.string().trim().min(1).max(80),
+    direction: z.enum(['down', 'right']).optional(),
+    nodes: z
+      .array(z.object({ id: z.string().regex(DIAGRAM_ID), label: diagramLabel(DIAGRAM_NODE_LABEL_MAX_CHARS) }))
+      .min(DIAGRAM_MIN_NODES)
+      .max(DIAGRAM_MAX_NODES),
+    edges: z
+      .array(
+        z.object({
+          from: z.string().regex(DIAGRAM_ID),
+          to: z.string().regex(DIAGRAM_ID),
+          label: diagramLabel(DIAGRAM_EDGE_LABEL_MAX_CHARS).optional(),
+        })
+      )
+      .min(1)
+      .max(DIAGRAM_MAX_EDGES),
+  })
+  .refine((d) => new Set(d.nodes.map((n) => n.id)).size === d.nodes.length, { path: ['nodes'] })
+  .refine(
+    (d) => {
+      const ids = new Set(d.nodes.map((n) => n.id))
+      return d.edges.every((e) => ids.has(e.from) && ids.has(e.to) && e.from !== e.to)
+    },
+    { path: ['edges'] }
+  )
+  .refine(
+    (d) => {
+      const joined = new Set(d.edges.flatMap((e) => [e.from, e.to]))
+      return d.nodes.every((n) => joined.has(n.id))
+    },
+    { path: ['nodes'] }
+  )
+
+/**
+ * Mermaid source for a validated diagram. Node ids in the output are the
+ * widget's own (n0, n1, ...), never the model's, and every label goes inside a
+ * quoted string. The schema already refuses any character Mermaid could read
+ * as syntax; the replacement here is a second guard for a payload that
+ * reaches this function some other way.
+ */
+export function diagramToMermaid(data: DiagramData): string {
+  const safe = (s: string) => s.replace(/["`<>#\\\n\r\t]/g, ' ').replace(/\s+/g, ' ').trim()
+  const ids = new Map(data.nodes.map((n, i) => [n.id, `n${i}`]))
+  // Left to right only for a short chain: a wider one would be shrunk to fit
+  // the chat's width until its labels were too small to read on a phone.
+  const across = data.direction === 'right' && data.nodes.length <= DIAGRAM_MAX_ACROSS
+  const lines = [`flowchart ${across ? 'LR' : 'TD'}`]
+  for (const node of data.nodes) lines.push(`  ${ids.get(node.id)}["${safe(node.label)}"]`)
+  for (const edge of data.edges) {
+    const from = ids.get(edge.from)
+    const to = ids.get(edge.to)
+    if (!from || !to) continue
+    lines.push(edge.label ? `  ${from} -->|"${safe(edge.label)}"| ${to}` : `  ${from} --> ${to}`)
+  }
+  return lines.join('\n')
+}
+
+/**
  * The "Sources" row under a completed reply: up to three published knowledge-
  * base pages, each a plain title and the https address it was imported from.
  * Not a card the assistant chooses: the chat route adds it after the reply
@@ -211,6 +325,8 @@ export type KeyFactsData = z.infer<typeof keyFactsSchema>
 export type TimelineData = z.infer<typeof timelineSchema>
 export type ComparisonData = z.infer<typeof comparisonSchema>
 export type CodeSnippetData = z.infer<typeof codeSnippetSchema>
+export type TableData = z.infer<typeof tableSchema>
+export type DiagramData = z.infer<typeof diagramSchema>
 export type ChoicesData = z.infer<typeof choicesSchema>
 export type FollowUpsData = z.infer<typeof followUpsSchema>
 export type CalloutData = z.infer<typeof calloutSchema>

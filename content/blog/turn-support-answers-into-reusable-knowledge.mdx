@@ -1,17 +1,35 @@
 ---
 title: How to turn support answers into a searchable knowledge base
 subtitle: Save the details buried in Discord, Slack, and GitHub threads so the next question gets answered faster
-description: "How answerLoops helps a team save the answers it already gives in support: write an answer by hand, import existing docs, promote resolved tickets, review unanswered questions, and check what the agent can actually find."
-overview: answerLoops is an open-source AI support tool that turns the answers a team gives in Discord, Slack, GitHub, and other channels into knowledge-base articles. Owners and admins can write an answer by hand, import docs, promote a resolved ticket, approve unanswered questions from a review queue, and test whether a customer question finds the article.
+description: "Turn support answers into a searchable knowledge base: write answers by hand, import docs, promote resolved tickets, and test what your AI can find."
+overview: "To turn support answers into a searchable knowledge base, save each answer where your AI can find it. In answerLoops, owners and admins can write an answer by hand, import docs, sync GitHub or Notion, promote a resolved ticket, and approve unanswered questions from a review queue. A coverage check then shows whether a customer's question actually finds the article."
 author: Nathan Tarbert
 datePublished: "2026-10-20"
+dateModified: "2026-12-12"
 category: Thought Leadership
+docs:
+  - /docs/product/knowledge-base
+  - /docs/product/knowledge-gaps
+  - /docs/product/ai-chat
+  - /docs/integrations/notion
+  - /docs/integrations/github
 coverImage: /blog/turn-support-answers-into-reusable-knowledge/opengraph-image
 coverImageAlt: A support reply is saved as a knowledge-base article and then found by a customer's search.
 tags:
   - knowledge-base
   - open-source
   - knowledge-gaps
+faq:
+  - question: "How do I turn Slack and Discord threads into knowledge base articles?"
+    answer: "Questions from connected channels such as Slack and Discord arrive in answerLoops as tickets. Once one is resolved with a good answer, an owner or admin clicks Promote to KB on the ticket, and the question and answer are saved as a new article that lists the ticket it came from. Remove account-specific details first."
+  - question: "How do I add an answer that isn't in my docs to a knowledge base?"
+    answer: "Use Write answer on the Knowledge Base page. Enter a question or title, write the answer the way you'd tell a customer, and click Add to knowledge base. The article is published and indexed as soon as it's saved, with no draft step, so leave out names and account details. Only owners and admins can add articles this way."
+  - question: "How do I find gaps in my knowledge base?"
+    answer: "Look at the questions the AI couldn't answer well. In answerLoops, the Knowledge gaps tab lists tickets with low-confidence answers, tickets that needed a person, and resolved questions with no covering article, most-asked first. The Review queue collects unanswered questions for a person to approve. On hosted plans both need Pro or above; self-hosted installs have every feature."
+  - question: "How do I test whether my knowledge base can answer a customer's question?"
+    answer: "Open the Knowledge coverage tab and type the question into Try a customer question. It runs the same lookup AI Chat uses and shows which articles match, each with a match score, labelled Covered, Close matches or Not covered. It checks retrieval only, so you still need to review the answers the AI writes from those articles."
+  - question: "How do I see which help articles are actually being used?"
+    answer: "The Knowledge coverage tab shows each article's Supplied as context count, in total and for the last 30 days. An article counts when it was given to the AI for an answer actually produced, such as an AI Chat reply or a ticket draft. Searches and simulations don't count, and being counted doesn't mean the reply quoted it."
 ---
 
 Every support team has answers living in the wrong place: a fix buried in a
@@ -58,16 +76,16 @@ saving what the team learns for future questions.
 ![Ticket and website chat workflows in answerLoops](/blog/turn-support-answers-into-reusable-knowledge/chat-workflows.png)
 
 answerLoops is an open-source AI support tool that brings questions from
-Discord, Slack, GitHub, Telegram, and other connected channels into one
-dashboard. It uses your knowledge base to help prepare answers.
+Discord, Slack, GitHub, Telegram, and other connected channels into
+[one dashboard](/blog/managing-every-community-platform-from-one-place). It uses your knowledge base to help prepare answers.
 
 For knowledge-based replies in the ticket pipeline, a Mastra agent generates a
-draft and a separate agent scores its confidence and whether it fully answers
+draft and a [separate agent](/blog/dual-agent-review) scores its confidence and whether it fully answers
 the question. Automatic replies are off by default. When enabled, answers that
 meet the configured criteria can be sent automatically; other drafts remain
 available for human review.
 
-There's also an embeddable website chat widget built with CopilotKit and
+There's also an embeddable [website chat widget](/docs/product/ai-chat) built with CopilotKit and
 connected to a Mastra support agent. Visitors can ask questions directly, with
 published knowledge-base articles supplied as reference material.
 
@@ -84,8 +102,8 @@ agent. That's why much of the recent work has been on the knowledge base.
 Sometimes you don't need to import a documentation site. You just need to
 write down something the agent should know.
 
-An owner or admin can open **Knowledge Base → Manage** and use **Write an
-answer by hand**:
+An owner or admin can open the **Sources** tab on the Knowledge Base page
+and use **+ Write answer**:
 
 1. Enter a question or title.
 2. Write the answer or context.
@@ -116,11 +134,11 @@ You can also populate the knowledge base from existing content:
 
 - **Documentation URLs:** import a page or crawl a documentation site.
 - **Files:** upload PDF, DOCX, Markdown, text, or CSV files.
-- **GitHub:** sync Markdown and MDX files, with optional syncs when changes
+- **[GitHub](/docs/integrations/github):** sync Markdown and MDX files, with optional syncs when changes
   are pushed to the default branch.
-- **Notion:** connect pages and databases your team wants to use.
+- **[Notion](/docs/integrations/notion):** connect pages and databases your team wants to use.
 
-Notion content imports unpublished. Your team can inspect it before making it
+[Notion content imports unpublished](/blog/notion-knowledge-base-sync). Your team can inspect it before making it
 available for customer-facing answers, and that publishing choice is preserved
 across syncs.
 
@@ -174,7 +192,7 @@ work from and a place to review the answer before publishing it.
 
 ![The review queue and Knowledge Gaps provide separate paths to adding published articles](/blog/turn-support-answers-into-reusable-knowledge/review-queue-and-gaps.png)
 
-The **Knowledge Gaps** page provides another view of where support needs
+The [**Knowledge gaps**](/docs/product/knowledge-gaps) tab on the Knowledge Base page provides another view of where support needs
 attention.
 
 It surfaces tickets with low-confidence answers, tickets that need a person,

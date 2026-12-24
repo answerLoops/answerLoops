@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/drizzle'
 import { getSLAConfig } from '@/lib/db/queries/sla'
+import { slaResolveBreachedSql, slaResponseBreachedSql } from '@/lib/sla/breach-sql'
+import { parseSlaDeadline } from '@/lib/sla/deadline'
 import type { Priority } from '@/types'
 
 export async function calculateDeadlines(priority: Priority, orgId: number, createdAt: Date = new Date()) {
@@ -23,6 +25,11 @@ interface SlaBreachedTicket {
   org_ticket_number: number
 }
 
+// Writes the met = 0 flags for undecided targets that have breached, by the
+// same rule the readers use (lib/sla/breach-sql.ts), so a flag never marks a
+// ticket the readers wouldn't already count. It runs when a new ticket
+// arrives, so the flags can lag; the readers decide from the deadline and
+// don't depend on it.
 export async function checkSlaBreaches(orgId: number): Promise<SlaBreachedTicket[]> {
   const db = getDb()
   const now = new Date().toISOString()
@@ -31,20 +38,16 @@ export async function checkSlaBreaches(orgId: number): Promise<SlaBreachedTicket
     UPDATE tickets
     SET sla_response_met = 0, updated_at = ${now}
     WHERE org_id = ${orgId}
-      AND status = 'open'
-      AND sla_response_deadline IS NOT NULL
-      AND sla_response_deadline < ${now}
       AND sla_response_met IS NULL
+      AND ${slaResponseBreachedSql}
   `)
 
   await db.execute(sql`
     UPDATE tickets
     SET sla_resolve_met = 0, updated_at = ${now}
     WHERE org_id = ${orgId}
-      AND status NOT IN ('resolved', 'closed', 'duplicate')
-      AND sla_resolve_deadline IS NOT NULL
-      AND sla_resolve_deadline < ${now}
       AND sla_resolve_met IS NULL
+      AND ${slaResolveBreachedSql}
   `)
 
   const cutoff = new Date(Date.now() - 60_000).toISOString()
@@ -60,6 +63,12 @@ export async function checkSlaBreaches(orgId: number): Promise<SlaBreachedTicket
   }))
 }
 
+/**
+ * Whether a ticket's response and resolve targets are breached, decided from
+ * the deadline as well as the met flags. The SQL readers use the same rule
+ * from lib/sla/breach-sql.ts; the two must stay the same, and
+ * tests/unit/sla-breach-sql.postgres.test.ts checks that they agree.
+ */
 export function getSLAStatus(ticket: {
   sla_response_deadline: string | null
   sla_resolve_deadline: string | null
@@ -68,26 +77,28 @@ export function getSLAStatus(ticket: {
   status: string
 }) {
   const now = new Date()
+  // A deadline that isn't a valid timestamp counts as no deadline, matching
+  // the SQL in lib/sla/breach-sql.ts.
+  const responseDeadline = parseSlaDeadline(ticket.sla_response_deadline)
+  const resolveDeadline = parseSlaDeadline(ticket.sla_resolve_deadline)
 
   const responseBreached =
     ticket.sla_response_met === 0 ||
     (ticket.sla_response_met === null &&
-      ticket.sla_response_deadline !== null &&
-      new Date(ticket.sla_response_deadline) < now &&
+      responseDeadline !== null &&
+      responseDeadline < now &&
       ticket.status === 'open')
 
   const resolveBreached =
     ticket.sla_resolve_met === 0 ||
     (ticket.sla_resolve_met === null &&
-      ticket.sla_resolve_deadline !== null &&
-      new Date(ticket.sla_resolve_deadline) < now &&
+      resolveDeadline !== null &&
+      resolveDeadline < now &&
       !['resolved', 'closed', 'duplicate'].includes(ticket.status))
 
-  const responseDeadlineMs =
-    ticket.sla_response_deadline ? new Date(ticket.sla_response_deadline).getTime() - now.getTime() : null
+  const responseDeadlineMs = responseDeadline ? responseDeadline.getTime() - now.getTime() : null
 
-  const resolveDeadlineMs =
-    ticket.sla_resolve_deadline ? new Date(ticket.sla_resolve_deadline).getTime() - now.getTime() : null
+  const resolveDeadlineMs = resolveDeadline ? resolveDeadline.getTime() - now.getTime() : null
 
   return {
     responseBreached,

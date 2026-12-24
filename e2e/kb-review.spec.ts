@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test'
 import { randomUUID } from 'crypto'
-import { ingest, waitFor } from './helpers'
+import { ingest, waitFor, listAllKbArticles } from './helpers'
 
 interface ReviewItem {
   id: number
   source: 'ticket' | 'widget'
   question: string
   answer: string
+  context: string | null
   occurrences: number
   status: 'pending' | 'approved' | 'rejected'
   article_id: number | null
@@ -56,14 +57,38 @@ test.describe('knowledge base review queue', () => {
     // The edited answer is what reached the knowledge base.
     const approved = await waitFor(async () => (await listItems(request, 'approved')).items.find((i) => i.id === item.id) ?? false)
     expect(approved.article_id).not.toBeNull()
-    const articles = (await request.get('/api/kb').then((r) => r.json())) as { id: number; answer: string }[]
-    expect(articles.find((a) => a.id === approved.article_id)?.answer).toContain(`choose ${topic}`)
+    const article = await waitFor(async () => (await listAllKbArticles(request)).find((a) => a.id === approved.article_id) ?? false)
+    expect(article.answer).toContain(`choose ${topic}`)
 
     // And it is searchable now, so the same question no longer needs review.
     const { results } = (await request
       .get(`/api/kb/search?q=${encodeURIComponent(question)}`)
       .then((r) => r.json())) as { results: { id: number }[] }
     expect(results.some((a) => a.id === approved.article_id)).toBe(true)
+  })
+
+  test('a reviewer adds context, drafts an answer from it, and approving publishes it', async ({ request, page }) => {
+    const { topic, item } = await unseenQuestion(request)
+    // Mock mode echoes the context into the draft, so the article shows it was used.
+    const context = `The ${topic} switch is under Settings, in the Advanced section.`
+
+    await page.goto('/kb?tab=review')
+    const answer = page.locator(`#review-a-${item.id}`)
+    const card = page.getByRole('listitem').filter({ has: answer })
+    await page.locator(`#review-c-${item.id}`).fill(context)
+    await card.getByRole('button', { name: 'Draft answer from context' }).click()
+    await expect(answer).toHaveValue(`Draft from context: ${context}`)
+
+    // Drafting keeps the context on the item and publishes nothing.
+    const drafted = (await listItems(request, 'pending')).items.find((i) => i.id === item.id)
+    expect(drafted?.context).toBe(context)
+    expect(drafted?.article_id).toBeNull()
+
+    await card.getByRole('button', { name: /approve and add to knowledge base/i }).click()
+    const approved = await waitFor(async () => (await listItems(request, 'approved')).items.find((i) => i.id === item.id) ?? false)
+    expect(approved.context).toBe(context)
+    const article = await waitFor(async () => (await listAllKbArticles(request)).find((a) => a.id === approved.article_id) ?? false)
+    expect(article.answer).toContain(context)
   })
 
   test('asking the same unseen question again raises the count instead of adding a row', async ({ request }) => {

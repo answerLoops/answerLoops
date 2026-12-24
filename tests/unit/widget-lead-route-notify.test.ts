@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
- * What /api/widget/lead does about telling the team: one email for a first
- * submission, none for a repeat, run after the response, and never able to fail
- * the visitor's request.
+ * What /api/widget/lead does about telling the team: one bell and push for a
+ * first submission, none for a repeat, run after the response, and never able
+ * to fail the visitor's request.
  */
 
 const h = vi.hoisted(() => ({
@@ -26,7 +26,7 @@ vi.mock('@/lib/ratelimit', () => ({ rateLimitShared: vi.fn(async () => ({ ok: tr
 vi.mock('@/lib/db/queries/widgets', () => ({ getOrgByWidgetToken: h.getOrgByWidgetToken }))
 vi.mock('@/lib/db/queries/widget-leads', () => ({ saveWidgetLead: h.saveWidgetLead }))
 vi.mock('@/lib/widget/render-token', () => ({ verifyRenderToken: h.verifyRenderToken }))
-vi.mock('@/lib/widget/lead-notifications', () => ({ notifyNewWidgetLead: h.notify }))
+vi.mock('@/lib/widget/lead-alerts', () => ({ notifyNewWidgetLead: h.notify }))
 
 const TOKEN = 'a'.repeat(48)
 
@@ -55,7 +55,7 @@ afterEach(() => {
 })
 
 describe('POST /api/widget/lead: telling the team', () => {
-  it('emails once for a new lead, after the response has been built', async () => {
+  it('notifies the team once for a new lead, after the response has been built', async () => {
     const { POST } = await import('@/app/api/widget/lead/route')
     const res = await POST(leadRequest())
     expect(res.status).toBe(200)
@@ -78,7 +78,7 @@ describe('POST /api/widget/lead: telling the team', () => {
     expect(h.notify).not.toHaveBeenCalled()
   })
 
-  it('saves the lead and answers 200 even if emailing the team later fails', async () => {
+  it('saves the lead and answers 200 even if notifying the team later fails', async () => {
     h.notify.mockRejectedValueOnce(new Error('mail provider down'))
     const { POST } = await import('@/app/api/widget/lead/route')
     const res = await POST(leadRequest())
@@ -93,7 +93,7 @@ describe('POST /api/widget/lead: telling the team', () => {
     'a@example.com,b@example.com',
     'visitor@example.com\nbcc:other@example.com',
     'vis..itor@example.com',
-  ])('refuses the odd address %s: nothing is saved and nobody is emailed', async (address) => {
+  ])('refuses the odd address %s: nothing is saved and nobody is notified', async (address) => {
     const { POST } = await import('@/app/api/widget/lead/route')
     const res = await POST(leadRequest(address))
     expect(res.status).toBe(400)
@@ -101,7 +101,7 @@ describe('POST /api/widget/lead: telling the team', () => {
     expect(h.afterCallbacks).toHaveLength(0)
   })
 
-  it('does not email for a request that was refused before anything was saved', async () => {
+  it('does not notify for a request that was refused before anything was saved', async () => {
     const { POST } = await import('@/app/api/widget/lead/route')
     const res = await POST(leadRequest('not-an-email'))
     expect(res.status).toBe(400)
@@ -109,7 +109,7 @@ describe('POST /api/widget/lead: telling the team', () => {
     expect(h.afterCallbacks).toHaveLength(0)
   })
 
-  it('does not email for an unknown widget', async () => {
+  it('does not notify for an unknown widget', async () => {
     h.getOrgByWidgetToken.mockResolvedValue(null)
     const { POST } = await import('@/app/api/widget/lead/route')
     const res = await POST(leadRequest())

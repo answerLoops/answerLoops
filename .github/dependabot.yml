@@ -69,6 +69,7 @@ updates:
     # a manual pnpm-workspace.yaml edit; the rest of the tree updates normally.
     ignore:
       - dependency-name: "ws"
+      - dependency-name: "terser"
       - dependency-name: "shell-quote"
       - dependency-name: "undici"
       - dependency-name: "postcss"
@@ -78,6 +79,7 @@ updates:
       - dependency-name: "nanoid"
       - dependency-name: "esbuild"
       - dependency-name: "hono"
+      - dependency-name: "@hono/node-server"
       - dependency-name: "@ai-sdk/provider-utils"
       - dependency-name: "fast-uri"
       - dependency-name: "image-size"
@@ -92,6 +94,7 @@ updates:
       - dependency-name: "vite"
       - dependency-name: "@graphql-tools/utils"
       - dependency-name: "dompurify"
+      - dependency-name: "cross-spawn"
       - dependency-name: "katex"
       - dependency-name: "ip-address"
       - dependency-name: "@vitest/mocker"
@@ -100,6 +103,7 @@ updates:
       - dependency-name: "happy-dom"
       - dependency-name: "graphql-scalars"
       - dependency-name: "re2js"
+      - dependency-name: "minimatch"
       # zod is also a direct dependency on 4.x, which Dependabot should keep
       # updating; only the 3.x copies pulled in by third-party packages are
       # pinned by the override, so only 3.x is ignored.

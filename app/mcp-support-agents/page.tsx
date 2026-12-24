@@ -63,7 +63,7 @@ export default async function Page() {
         {
           question: 'Which tools are available?',
           answer:
-            'The MCP guide documents search_kb, get_faq, get_tickets, create_ticket, and generate_answer.',
+            'The MCP guide documents search_kb, get_canaries, get_faq, get_tickets, create_ticket, and generate_answer.',
         },
         {
           question: 'Does this use separate knowledge?',

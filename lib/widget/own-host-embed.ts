@@ -12,7 +12,7 @@ import { siteChatWidgetId } from '@/lib/site'
  * - The instance's own site widget (SITE_CHAT_WIDGET_ID), which our docs and
  *   marketing pages embed: yes.
  * - Otherwise, only for someone signed in as a member of that workspace, which
- *   is the Settings → Widget preview link. Other widgets on the hosted service
+ *   is the AI Chat page's preview link. Other widgets on the hosted service
  *   open only on the domains their owner listed.
  */
 export async function mayOpenOnOwnHost(org: { id: number; widget_slug: string | null }, widgetToken: string): Promise<boolean> {

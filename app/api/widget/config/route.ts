@@ -100,6 +100,7 @@ export async function GET(request: Request): Promise<Response> {
         display: resolveWidgetDisplay(
           {
             windowSize: org.widget_appearance.windowSize,
+            bubbleSide: org.widget_appearance.bubbleSide,
             bubbleColor: org.widget_appearance.brandColor,
             logoVersion: logo && org.widget_token ? widgetLogoVersionNumber(logo.etag) : null,
           },

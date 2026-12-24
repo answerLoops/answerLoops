@@ -37,7 +37,11 @@ export async function postReply(
   // has no thread. The reply goes under it (a Slack thread on that message, a
   // Discord reply to it) rather than as a new message in the channel, so the
   // conversation stays in one place.
-  replyToMessageId?: string
+  replyToMessageId?: string,
+  // True when answerLoops sends this by itself (the auto-deflect path), not a
+  // team member sending or approving it. Email records it, so its automated
+  // reply limit counts only these.
+  automated = false
 ): Promise<string | null> {
   if (platform === 'slack') return sendToSlackChannel(slackChannelId ?? channelId, content, orgId, slackThreadTs ?? replyToMessageId)
   if (platform === 'google_chat') {
@@ -60,7 +64,7 @@ export async function postReply(
   // `threadId ?? channelId` and the ingest route sets threadId to the topic
   // id, so a reply is always a new post appended to that topic.
   if (platform === 'discourse') return postToDiscourseTopic(channelId, content, orgId)
-  if (platform === 'email') return sendEmailReply(channelId, content, orgId, ticketId)
+  if (platform === 'email') return sendEmailReply(channelId, content, orgId, ticketId, automated)
   // MCP-created tickets have no live channel to post into — the draft is
   // saved separately and surfaced via the ticket itself (get_tickets tool /
   // dashboard), not pushed anywhere.

@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { drizzle } from 'drizzle-orm/pg-proxy'
-import { getTableColumns } from 'drizzle-orm'
-import { kbArticles } from '@/lib/db/schema'
+import { articleColumns } from './helpers/kb-article-columns'
 import { contentHash, normalizeForHash } from '@/lib/kb/revision'
 import { dropExactDuplicates, isExactDuplicate } from '@/lib/kb/duplicates'
 import { collapseExactSources, type SourceCandidate } from '@/lib/kb/answer-sources'
@@ -119,19 +118,17 @@ type Call = { sql: string; params: unknown[] }
 let calls: Call[]
 let respond: (c: Call) => unknown[][]
 
-const cols = Object.values(getTableColumns(kbArticles))
-/** A full kb_articles row as the driver returns it: positional, vectors as text. */
+const cols = articleColumns
+/** An article row as the driver returns it: positional, without the embedding columns. */
 const articleRow = (over: Record<string, unknown> = {}): unknown[] =>
   cols.map((col) =>
     col.name in over
       ? over[col.name]
       : col.name === 'id'
         ? 7
-        : col.columnType === 'PgVector'
-          ? '[0.1,0.2]'
-          : col.dataType === 'number'
-            ? 1
-            : 'x'
+        : col.dataType === 'number'
+          ? 1
+          : 'x'
   )
 
 beforeEach(() => {
@@ -171,6 +168,18 @@ describe('findExactDuplicate', () => {
     await findExactDuplicate(getDb(), 3, 'q', 'a')
     // A lone `s` here (the backslash eaten by string escaping) would collapse the letter s instead of whitespace.
     expect(calls[0].sql).toContain("regexp_replace(\"kb_articles\".\"question\", '\\s+', ' ', 'g')")
+  })
+
+  it('narrows by the hash of the answer with whitespace collapsed, in the form the index stores', async () => {
+    const { findExactDuplicate } = await import('@/lib/db/queries/kb-duplicates')
+    const { getDb } = await import('@/lib/db/drizzle')
+    await findExactDuplicate(getDb(), 3, 'q', 'The  answer\n')
+    const q = calls[0]
+    expect(q.sql).toContain(
+      "md5(btrim(regexp_replace(\"kb_articles\".\"answer\", '\\s+', ' ', 'g'))) = md5(btrim(regexp_replace($"
+    )
+    expect(q.sql).toContain(", '\\s+', ' ', 'g')))")
+    expect(q.params).toContain('The  answer\n')
   })
 
   it('returns the id of an article with exactly the same text, whatever its spacing', async () => {
@@ -250,9 +259,13 @@ describe('findExactDuplicate for an imported section', () => {
 })
 
 describe('searchArticles with exact copies', () => {
-  const row = (id: number, question: string, answer: string, distance: number) => [...articleRow({ id, question, answer }), distance]
+  // Each row has its own source, so the per-source limit does not affect these cases.
+  const row = (id: number, question: string, answer: string, distance: number) => [
+    ...articleRow({ id, question, answer, source_id: id }),
+    distance,
+  ]
   const searchRows = (rows: unknown[][]) => {
-    respond = (c) => (c.sql.includes('pg_extension') ? [['0.8.0']] : c.sql.includes('set_config') ? [] : rows)
+    respond = (c) => (c.sql.includes('pg_extension') ? [['0.8.0']] : c.sql.includes('set_config') ? [] : c.sql.includes('kb_org_article_counts') ? [[1_000_000]] : rows)
   }
 
   it('asks the database for more than the limit, so copies cannot use up the slots', async () => {
@@ -294,7 +307,7 @@ describe('createArticle with rejectExactDuplicate', () => {
   const input = { question: 'q', answer: 'a', embedding: [0.1, 0.2], model: 'm', createdBy: 12 }
 
   it('refuses a new article whose exact text is already there, naming the existing one, and writes nothing', async () => {
-    respond = (c) => (c.sql.includes('count(*)') ? [[0]] : c.sql.includes('regexp_replace') ? [[9, 'q', 'a ']] : [articleRow()])
+    respond = (c) => (c.sql.includes('kb_org_article_counts') ? [[0]] : c.sql.includes('regexp_replace') ? [[9, 'q', 'a ']] : [articleRow()])
     const { createArticle } = await import('@/lib/db/queries/kb')
     const { DuplicateArticleError } = await import('@/lib/db/queries/kb-duplicates')
     const err = await createArticle(input, 3, 2000, true).catch((e) => e)
@@ -304,20 +317,20 @@ describe('createArticle with rejectExactDuplicate', () => {
   })
 
   it('adds the article when nothing matches', async () => {
-    respond = (c) => (c.sql.includes('count(*)') ? [[0]] : c.sql.includes('regexp_replace') ? [] : [articleRow({ id: 42 })])
+    respond = (c) => (c.sql.includes('kb_org_article_counts') ? [[0]] : c.sql.includes('regexp_replace') ? [] : [articleRow({ id: 42 })])
     const { createArticle } = await import('@/lib/db/queries/kb')
     expect((await createArticle(input, 3, 2000, true)).id).toBe(42)
   })
 
   it('does not look for a duplicate unless asked to', async () => {
-    respond = (c) => (c.sql.includes('count(*)') ? [[0]] : [articleRow({ id: 42 })])
+    respond = (c) => (c.sql.includes('kb_org_article_counts') ? [[0]] : [articleRow({ id: 42 })])
     const { createArticle } = await import('@/lib/db/queries/kb')
     await createArticle(input, 3, 2000)
     expect(calls.some((c) => c.sql.includes('regexp_replace'))).toBe(false)
   })
 
   it('checks after taking the workspace lock, so two adds at once cannot both pass', async () => {
-    respond = (c) => (c.sql.includes('count(*)') ? [[0]] : c.sql.includes('regexp_replace') ? [] : [articleRow({ id: 42 })])
+    respond = (c) => (c.sql.includes('kb_org_article_counts') ? [[0]] : c.sql.includes('regexp_replace') ? [] : [articleRow({ id: 42 })])
     const { createArticle } = await import('@/lib/db/queries/kb')
     await createArticle(input, 3, 2000, true)
     const sqls = calls.map((c) => c.sql)

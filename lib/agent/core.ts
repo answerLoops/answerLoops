@@ -4,8 +4,10 @@ import { chatModel, DEFAULT_CHAT_MODEL, NoAIProviderConfiguredError } from '@/li
 import { aiUnavailableMessage } from '@/lib/ai/errors'
 import { embedText } from '@/lib/ai/embed'
 import { searchArticles, getKBContext } from '@/lib/db/queries/kb'
+import { ANSWER_CONTEXT_ARTICLES } from '@/lib/kb/answer-context'
 import { referenceMessage } from '@/lib/ai/reference-block'
 import { getLatestFAQ } from '@/lib/db/queries/faq'
+import { getCanaryArticleTitles, listCanariesWithResults } from '@/lib/db/queries/kb-canaries'
 import { getTickets, encodeTicketCursor, decodeTicketCursor } from '@/lib/db/queries/tickets'
 import { processCommunityMessage } from '@/lib/ingest/pipeline'
 import { assessAnswer, shouldAutoDeflect } from '@/lib/ai/assess'
@@ -13,6 +15,9 @@ import { reserveGeneration, commitDeflection } from '@/lib/billing/usage'
 import { logger } from '@/lib/logger'
 import { countArticleUsage, newAnswerId, recordAnswerSources } from '@/lib/kb/usage'
 import { scheduleSourceSupport } from '@/lib/kb/support/runner'
+import { classifyQuestion, isNotKBAnswerable, notAnswerableReply } from '@/lib/ai/answerable'
+import { deferAfterResponse } from '@/lib/after-response'
+import { captureUnansweredQuestion } from '@/lib/kb/review-capture'
 import type { PriorAnswer, TicketStatus, Priority, TicketCategory } from '@/types'
 
 /**
@@ -121,6 +126,102 @@ export async function getFaqCore(orgId: number): Promise<CoreResult<FaqResult>> 
     week_end: faq.week_end,
     ticket_count: faq.ticket_count,
     content: faq.content,
+  })
+}
+
+// ── get_canaries ─────────────────────────────────────────────────────────
+
+export interface CanaryReport {
+  id: number
+  question: string
+  must_include: string[]
+  must_not_include: string[]
+  note: string | null
+  /** 'not_checked' until a check has run; 'edited' when the canary changed after its last check. */
+  status: 'passing' | 'failing' | 'could_not_check' | 'not_checked' | 'edited'
+  last_result: {
+    outcome: 'pass' | 'fail' | 'error'
+    checked_at: string
+    missing: string[]
+    stale: { phrase: string; article_id: number; article_title: string | null }[]
+    article_ids: number[]
+  } | null
+}
+
+export interface CanariesResult {
+  summary: { total: number; passing: number; failing: number; could_not_check: number; not_checked: number; edited: number }
+  latest_run: {
+    trigger: 'sync' | 'embedding_change' | 'manual'
+    status: 'running' | 'completed' | 'skipped' | 'failed'
+    skip_reason: string | null
+    total: number
+    passed: number
+    failed: number
+    errored: number
+    started_at: string
+    finished_at: string | null
+  } | null
+  canaries: CanaryReport[]
+}
+
+/**
+ * The workspace's canary questions with each one's latest result, so an agent
+ * can check whether a docs change landed: after a sync, every canary should be
+ * passing. Read-only; checks run after syncs and from the dashboard.
+ */
+export async function getCanariesCore(orgId: number): Promise<CoreResult<CanariesResult>> {
+  const { canaries, latestRun } = await listCanariesWithResults(orgId)
+  const titles = await getCanaryArticleTitles(
+    orgId,
+    canaries.flatMap((c) => c.lastResult?.stale.map((s) => s.articleId) ?? [])
+  )
+  const summary = { total: canaries.length, passing: 0, failing: 0, could_not_check: 0, not_checked: 0, edited: 0 }
+  const reports = canaries.map((c): CanaryReport => {
+    const r = c.lastResult
+    const status: CanaryReport['status'] = !r
+      ? 'not_checked'
+      : r.editedSince
+        ? 'edited'
+        : r.outcome === 'pass'
+          ? 'passing'
+          : r.outcome === 'fail'
+            ? 'failing'
+            : 'could_not_check'
+    summary[status]++
+    return {
+      id: c.id,
+      question: c.question,
+      must_include: c.mustInclude,
+      must_not_include: c.mustNotInclude,
+      note: c.note,
+      status,
+      last_result: r
+        ? {
+            outcome: r.outcome,
+            checked_at: r.checkedAt,
+            missing: r.missing,
+            stale: r.stale.map((s) => ({ phrase: s.phrase, article_id: s.articleId, article_title: titles[s.articleId] ?? null })),
+            article_ids: r.articleIds,
+          }
+        : null,
+    }
+  })
+  return ok({
+    summary,
+    latest_run: latestRun
+      ? {
+          trigger: latestRun.trigger,
+          status: latestRun.status,
+          skip_reason: latestRun.skipReason,
+          total: latestRun.total,
+          passed: latestRun.passed,
+          failed: latestRun.failed,
+          errored: latestRun.errored,
+          started_at: latestRun.startedAt,
+          finished_at: latestRun.finishedAt,
+        }
+      : null,
+    canaries: reports,
   })
 }
 
@@ -252,6 +353,13 @@ interface GenerateAnswerResult {
   confidence: number
   answered_fully: boolean
   high_confidence: boolean
+  /**
+   * What kind of message the question is, from the same triage step tickets
+   * get; null when classification failed. For 'bug' and 'feature_request' no
+   * answer is generated, so a caller can branch on it (for example by opening a
+   * ticket with create_ticket).
+   */
+  category: TicketCategory | null
 }
 
 export async function generateAnswerCore(
@@ -279,6 +387,14 @@ export async function generateAnswerCore(
     return err(`Monthly deflection limit reached (${used}/${limit}). Upgrade the plan or wait for the next billing cycle before calling generate_answer again.`)
   }
 
+  if (!reservation.granted && reservation.reason === 'budget-limit') {
+    return err('Monthly overage budget reached. A workspace owner can raise the budget, turn off the stop or add a card on the Billing page, or wait for the next billing cycle.')
+  }
+
+  if (!reservation.granted && reservation.reason === 'trial-limit') {
+    return err('Trial reply limit reached. Choose a plan on the Billing page to keep answering.')
+  }
+
   if (!reservation.granted) {
     const attempts = { used: reservation.used, limit: reservation.limit }
     // Logged at warn because the multiplier behind this ceiling is a judgement
@@ -294,6 +410,9 @@ export async function generateAnswerCore(
       used: attempts.used,
       limit: attempts.limit,
     })
+    if (reservation.trial) {
+      return err('Monthly generate_answer call limit reached. This counts every call, including low-confidence ones. Choose a plan on the Billing page to keep answering.')
+    }
     return err(`Monthly generate_answer call limit reached (${attempts.used}/${attempts.limit}). This counts every call, including low-confidence ones that aren't billed as deflections. Upgrade the plan or wait for the next billing cycle.`)
   }
 
@@ -304,9 +423,33 @@ export async function generateAnswerCore(
   let gradingSources: { question: string; answer: string }[] = []
   // One id for this generation, so a repeat records the answer once.
   const answerId = newAnswerId()
+  // Classified alongside the knowledge-base search, so it adds no wait of its
+  // own. Never rejects (lib/ai/answerable.ts).
+  const classified = classifyQuestion(question, orgId)
+  let category: TicketCategory | null = null
+  // The question's embedding, kept so an unanswered question can be queued for
+  // review without embedding it a second time. Always set by the time the
+  // answer exists: a failed embedding throws out of the call before then.
+  let questionVector: number[] = []
   try {
     const vector = await embedText(question, orgId)
-    const priorAnswers = await getKBContext(vector, 3, orgId)
+    questionVector = vector
+    const priorAnswers = await getKBContext(vector, ANSWER_CONTEXT_ARTICLES, orgId)
+    category = await classified
+    // Bug reports and feature requests are not answered from the knowledge
+    // base, matching the ticket pipeline: the fix or feature may not exist
+    // yet, so a confident answer would mislead. Nothing is generated, so no
+    // answer is recorded and the call stays an unbilled attempt.
+    if (isNotKBAnswerable(category)) {
+      logger.info('generate_answer declined a bug report or feature request', { module: MOD, orgId, keyId, category })
+      return ok({
+        answer: notAnswerableReply(category, 'agent_api'),
+        confidence: 0,
+        answered_fully: false,
+        high_confidence: false,
+        category,
+      })
+    }
     groundingContext = priorAnswers
     gradingSources = priorAnswers.map((p) => ({ question: p.summary, answer: p.answer }))
     // Knowledge base text goes in a user message ahead of the question, never
@@ -352,6 +495,24 @@ export async function generateAnswerCore(
 
   const highConfidence = shouldAutoDeflect(assessment)
 
+  // No article covered the question, so queue it (never the caller's identity
+  // or key) for a person to turn into an article. The answer rides along only
+  // when the grader judged it a full answer; otherwise the reviewer writes one.
+  // Deferred until the response has gone out, so it cannot delay the caller.
+  if (groundingContext.length === 0) {
+    const embedding = questionVector
+    deferAfterResponse(() =>
+      captureUnansweredQuestion({
+        orgId,
+        source: 'agent_api',
+        question,
+        answer: assessment.answered_fully ? text : '',
+        confidence: assessment.confidence,
+        embedding,
+      })
+    )
+  }
+
   // The row was reserved as an attempt before the model ran. Promote it now
   // that confidence is known — only high-confidence calls bill as deflections,
   // mirroring auto_deflected semantics on tickets. Neither calling surface
@@ -380,5 +541,6 @@ export async function generateAnswerCore(
     confidence: Math.round(assessment.confidence * 100),
     answered_fully: assessment.answered_fully,
     high_confidence: highConfidence,
+    category,
   })
 }

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 
-// The live preview on Settings → Widget → Widget appearance (#350), in a real
+// The live preview on AI Chat → Appearance (#350), in a real
 // browser: it follows the fields as they are typed without saving, sits below
 // the controls on a phone with nothing scrolling sideways, and beside them on a
 // wide screen. Nothing is saved, so the workspace's widget is left as it was.
@@ -8,7 +8,7 @@ import { test, expect, type Page } from '@playwright/test'
 const panel = (page: Page) => page.getByTestId('widget-preview-panel')
 
 async function openWidgetSettings(page: Page) {
-  await page.goto('/settings?tab=widget')
+  await page.goto('/ai-chat')
   await expect(page.getByTestId('widget-appearance')).toBeVisible({ timeout: 20_000 })
   await expect(panel(page)).toBeVisible()
 }
@@ -61,6 +61,13 @@ test.describe('appearance preview on a wide screen', () => {
     expect(Math.round((await panel(page).boundingBox())!.width)).toBe(520)
     await page.locator('label', { has: page.getByRole('radio', { name: /^Small/ }) }).click()
     expect(Math.round((await panel(page).boundingBox())!.width)).toBe(380)
+
+    // Choosing a side moves the preview to it, without saving.
+    await page.locator('label', { has: page.getByRole('radio', { name: /^Bottom left/ }) }).click()
+    await expect(panel(page)).toHaveAttribute('data-bubble-side', 'left')
+    await expect(page.getByTestId('widget-preview-bubble')).toHaveAttribute('data-bubble-side', 'left')
+    await page.locator('label', { has: page.getByRole('radio', { name: /^Bottom right/ }) }).click()
+    await expect(panel(page)).toHaveAttribute('data-bubble-side', 'right')
 
     await page.getByRole('button', { name: 'Conversation' }).click()
     await expect(panel(page).getByText('How do I add the chat to my website?')).toBeVisible()

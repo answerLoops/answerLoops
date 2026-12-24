@@ -14,6 +14,7 @@ interface IngestOpts {
   authorId?: string
   channelId?: string
   threadId?: string
+  platform?: 'discord' | 'slack'
 }
 
 /** POST /api/ingest as the bot would, returning the created ticket id. */
@@ -28,6 +29,7 @@ export async function ingest(request: APIRequestContext, opts: IngestOpts): Prom
       author_name: opts.authorName ?? 'tester',
       channel_id: opts.channelId ?? 'channel-1',
       ...(opts.threadId ? { thread_id: opts.threadId } : {}),
+      ...(opts.platform ? { platform: opts.platform } : {}),
     },
   })
   if (!res.ok()) throw new Error(`ingest failed: ${res.status()} ${await res.text()}`)
@@ -145,9 +147,32 @@ interface KBSourceResponse {
 }
 
 export async function listKBSources(request: APIRequestContext): Promise<KBSourceResponse[]> {
-  const res = await request.get('/api/kb/sources')
-  if (!res.ok()) throw new Error(`listKBSources failed: ${res.status()}`)
-  return (await res.json()) as KBSourceResponse[]
+  const all: KBSourceResponse[] = []
+  let cursor: string | null = null
+  do {
+    const qs: string = cursor ? `?limit=100&cursor=${encodeURIComponent(cursor)}` : '?limit=100'
+    const res = await request.get(`/api/kb/sources${qs}`)
+    if (!res.ok()) throw new Error(`listKBSources failed: ${res.status()}`)
+    const body = (await res.json()) as { sources: KBSourceResponse[]; nextCursor: string | null }
+    all.push(...body.sources)
+    cursor = body.nextCursor
+  } while (cursor)
+  return all
+}
+
+/** Every published article in the workspace, read page by page from GET /api/kb. */
+export async function listAllKbArticles<T = { id: number; question: string; answer: string }>(request: APIRequestContext): Promise<T[]> {
+  const all: T[] = []
+  let cursor: string | null = null
+  do {
+    const qs: string = cursor ? `?limit=100&cursor=${encodeURIComponent(cursor)}` : '?limit=100'
+    const res = await request.get(`/api/kb${qs}`)
+    if (!res.ok()) throw new Error(`listAllKbArticles failed: ${res.status()}`)
+    const body = (await res.json()) as { articles: T[]; nextCursor: string | null }
+    all.push(...body.articles)
+    cursor = body.nextCursor
+  } while (cursor)
+  return all
 }
 
 export async function uploadFile(

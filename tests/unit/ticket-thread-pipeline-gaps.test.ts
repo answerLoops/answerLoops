@@ -34,7 +34,6 @@ vi.mock('@/lib/sla/engine', () => ({
   checkSlaBreaches: vi.fn(async () => []),
 }))
 vi.mock('@/lib/push/notify', () => ({ sendPushToAll: h.sendPushToAll }))
-vi.mock('@/lib/email/send', () => ({ sendNewTicketEmail: vi.fn(), sendSlaBreachEmails: vi.fn() }))
 vi.mock('@/lib/ai/embed', () => ({ embedText: vi.fn(), EMBEDDING_MODEL: 'test-model' }))
 vi.mock('@/lib/ai/related', () => ({ findRelated: vi.fn(() => []), isDuplicate: vi.fn(() => false) }))
 vi.mock('@/lib/db/queries/embeddings', () => ({
@@ -57,6 +56,13 @@ const payload = {
   threadId: 'root-1',
   platform: 'slack' as const,
 }
+
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/ingest/pipeline')
+await import('@/lib/ingest/limits')
 
 beforeEach(() => {
   vi.clearAllMocks()

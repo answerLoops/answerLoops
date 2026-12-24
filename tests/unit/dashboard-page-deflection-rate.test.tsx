@@ -5,8 +5,10 @@ import { render } from '@testing-library/react'
 const h = vi.hoisted(() => ({
   statsCards: vi.fn(),
   getDeflectionStats: vi.fn(),
+  getTickets: vi.fn(async () => []),
   getUnseenActivityTickets: vi.fn(async (): Promise<{ tickets: never[]; total: number; snapshot?: string }> => ({ tickets: [], total: 0 })),
   activityDisclosure: vi.fn(),
+  milestonePrompt: vi.fn(),
   user: { name: 'Sam Lee' } as { id?: string; name: string },
 }))
 
@@ -16,7 +18,7 @@ vi.mock('@/lib/db/queries/tickets', () => ({
     total: 100, open: 12, inProgress: 8, resolved: 30,
     slaBreaches: 2, pendingDrafts: 3, needsReview: 4, autoDeflected: 50,
   }),
-  getTickets: async () => [],
+  getTickets: h.getTickets,
   getUnseenActivityTickets: h.getUnseenActivityTickets,
 }))
 vi.mock('@/lib/db/queries/analytics', () => ({ getDeflectionStats: h.getDeflectionStats }))
@@ -30,6 +32,13 @@ vi.mock('@/components/dashboard/activity-disclosure', () => ({
   ActivityDisclosure: (props: Record<string, unknown>) => {
     h.activityDisclosure(props)
     return null
+  },
+}))
+
+vi.mock('@/components/dashboard/milestone-prompt', () => ({
+  MilestonePrompt: () => {
+    h.milestonePrompt()
+    return <div data-testid="milestone-prompt" />
   },
 }))
 
@@ -69,6 +78,15 @@ describe('DashboardPage activity preview', () => {
   })
 })
 
+describe('DashboardPage needs attention wiring', () => {
+  it('requests five open tickets ordered oldest first for the current organization', async () => {
+    h.getDeflectionStats.mockResolvedValue({ deflected: 0, answered: 0 })
+    await DashboardPage()
+
+    expect(h.getTickets).toHaveBeenCalledExactlyOnceWith({ status: 'open', sort: 'oldest' }, 7, 5)
+  })
+})
+
 describe('DashboardPage activity proof', () => {
   const snapshot = '2026-10-02T00:00:00.123456Z|10:12:10'
 
@@ -98,5 +116,23 @@ describe('DashboardPage activity proof', () => {
     h.user = { id: '42', name: 'Sam Lee' }
     h.getUnseenActivityTickets.mockResolvedValue({ tickets: [], total: 0 })
     expect((await renderedProps()).proof).toBeUndefined()
+  })
+})
+
+describe('DashboardPage self-hosted prompt', () => {
+  it('renders the milestone prompt slot on a self-hosted install', async () => {
+    vi.stubEnv('DEPLOYMENT_MODE', '')
+    h.getDeflectionStats.mockResolvedValue({ deflected: 0, answered: 0 })
+    const { findByTestId } = render(await DashboardPage())
+    expect(await findByTestId('milestone-prompt')).toBeTruthy()
+    expect(h.milestonePrompt).toHaveBeenCalled()
+  })
+
+  it('never renders it on cloud', async () => {
+    vi.stubEnv('DEPLOYMENT_MODE', 'cloud')
+    h.getDeflectionStats.mockResolvedValue({ deflected: 0, answered: 0 })
+    const { queryByTestId } = render(await DashboardPage())
+    expect(queryByTestId('milestone-prompt')).toBeNull()
+    expect(h.milestonePrompt).not.toHaveBeenCalled()
   })
 })

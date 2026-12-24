@@ -1,0 +1,155 @@
+import { randomUUID } from 'node:crypto'
+import { getTableColumns } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/postgres-js'
+import postgres from 'postgres'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { tickets } from '@/lib/db/schema'
+import { claimAIDraftTransition, restoreAIDraftClaim } from '@/lib/db/queries/tickets'
+
+// The guarantee that two people acting on one AI draft cannot both go through
+// lives in claimAIDraftTransition's row lock, so it is checked against real
+// PostgreSQL with several connections racing, not a mock.
+
+const state = vi.hoisted(() => ({ getDb: vi.fn() }))
+vi.mock('@/lib/db/drizzle', () => state)
+
+const url = process.env.TEST_ACTIVITY_DATABASE_URL
+const schema = `draftclaim_${randomUUID().replaceAll('-', '')}`
+const ACTIONABLE = ['posted', 'needs_human'] as const
+
+describe.skipIf(!url)('claiming an AI draft on PostgreSQL', () => {
+  let admin: postgres.Sql
+  let client: postgres.Sql
+
+  beforeAll(async () => {
+    admin = postgres(url!, { max: 1, onnotice: () => {} })
+    await admin`CREATE SCHEMA ${admin(schema)}`
+    // Several connections, so concurrent claims really do overlap.
+    client = postgres(url!, {
+      max: 8,
+      prepare: false,
+      onnotice: () => {},
+      connection: { search_path: `${schema},pg_catalog`, lock_timeout: 5_000, statement_timeout: 8_000 },
+    })
+    state.getDb.mockReturnValue(drizzle(client))
+    const columns = Object.values(getTableColumns(tickets)).flatMap((column) => {
+      if (column.name === 'id') return 'id serial primary key'
+      if (column.name === 'last_activity_at') return 'last_activity_at timestamptz not null default now()'
+      return `"${column.name}" ${column.getSQLType()}`
+    })
+    await client.unsafe(`CREATE TABLE tickets (${columns.join(', ')})`)
+  })
+
+  afterAll(async () => {
+    await client?.end()
+    if (admin) {
+      await admin`DROP SCHEMA IF EXISTS ${admin(schema)} CASCADE`
+      await admin.end()
+    }
+  })
+
+  beforeEach(async () => {
+    await client`TRUNCATE tickets RESTART IDENTITY CASCADE`
+  })
+
+  async function seed(status: string, org = 1, draft: string | null = 'the draft', skipReason: string | null = null) {
+    const [row] = await client<{ id: number }[]>`
+      INSERT INTO tickets (org_id, org_ticket_number, status, content, ai_draft, ai_draft_status, ai_draft_skip_reason)
+      VALUES (${org}, 1, 'open', 'Question', ${draft}, ${status}, ${skipReason}) RETURNING id
+    `
+    return row.id
+  }
+
+  async function read(id: number) {
+    const [row] = await client<{ status: string; draft: string | null; reason: string | null }[]>`
+      SELECT ai_draft_status AS status, ai_draft AS draft, ai_draft_skip_reason AS reason FROM tickets WHERE id = ${id}
+    `
+    return row
+  }
+
+  it('lets exactly one of many simultaneous approvals win, round after round', async () => {
+    // A race is timing-dependent, so repeat it: without the row lock a single
+    // round can pass by luck.
+    for (let round = 0; round < 25; round++) {
+      const id = await seed('posted')
+      const results = await Promise.all(
+        Array.from({ length: 6 }, () => claimAIDraftTransition(id, 1, ACTIONABLE, 'approved'))
+      )
+      expect(results.filter(Boolean)).toHaveLength(1)
+      expect((await read(id)).status).toBe('approved')
+    }
+  })
+
+  it('lets exactly one of a simultaneous approve and dismiss win', async () => {
+    const id = await seed('posted')
+    const results = await Promise.all([
+      claimAIDraftTransition(id, 1, ACTIONABLE, 'approved'),
+      claimAIDraftTransition(id, 1, ACTIONABLE, 'overridden'),
+    ])
+    expect(results.filter(Boolean)).toHaveLength(1)
+    const winner = results[0] ? 'approved' : 'overridden'
+    expect((await read(id)).status).toBe(winner)
+  })
+
+  it('refuses a draft that was already approved or dismissed', async () => {
+    const approved = await seed('approved')
+    const dismissed = await seed('overridden')
+    expect(await claimAIDraftTransition(approved, 1, ACTIONABLE, 'approved')).toBeNull()
+    expect(await claimAIDraftTransition(dismissed, 1, ACTIONABLE, 'approved')).toBeNull()
+    expect((await read(dismissed)).status).toBe('overridden')
+  })
+
+  it("never claims another org's ticket", async () => {
+    const id = await seed('posted', 2)
+    expect(await claimAIDraftTransition(id, 1, ACTIONABLE, 'approved')).toBeNull()
+    expect((await read(id)).status).toBe('posted')
+  })
+
+  it('returns null for a ticket that does not exist', async () => {
+    expect(await claimAIDraftTransition(999, 1, ACTIONABLE, 'approved')).toBeNull()
+  })
+
+  it('applies an edited draft and reports the one it replaced', async () => {
+    const id = await seed('posted', 1, 'old draft')
+    const claimed = await claimAIDraftTransition(id, 1, ACTIONABLE, 'approved', 'edited draft')
+    expect(claimed?.ticket.ai_draft).toBe('edited draft')
+    expect(claimed?.previous).toEqual({ status: 'posted', draft: 'old draft', skipReason: null })
+    expect(await read(id)).toMatchObject({ status: 'approved', draft: 'edited draft' })
+  })
+
+  it('clears the skip reason when a held draft is approved', async () => {
+    const id = await seed('needs_human', 1, 'held draft', 'low_confidence')
+    const claimed = await claimAIDraftTransition(id, 1, ACTIONABLE, 'approved')
+    expect(claimed?.previous.skipReason).toBe('low_confidence')
+    expect((await read(id)).reason).toBeNull()
+  })
+
+  it('restores the draft exactly as it was, including the skip reason', async () => {
+    const id = await seed('needs_human', 1, 'held draft', 'low_confidence')
+    const claimed = await claimAIDraftTransition(id, 1, ACTIONABLE, 'approved', 'edited draft')
+    expect(await restoreAIDraftClaim(id, 1, 'approved', claimed!.previous)).toBe(true)
+    expect(await read(id)).toEqual({ status: 'needs_human', draft: 'held draft', reason: 'low_confidence' })
+  })
+
+  it('lets a restored draft be claimed again', async () => {
+    const id = await seed('posted')
+    const first = await claimAIDraftTransition(id, 1, ACTIONABLE, 'approved')
+    await restoreAIDraftClaim(id, 1, 'approved', first!.previous)
+    expect(await claimAIDraftTransition(id, 1, ACTIONABLE, 'approved')).not.toBeNull()
+  })
+
+  it('leaves a draft alone when someone has acted on it since the claim', async () => {
+    const id = await seed('posted')
+    const claimed = await claimAIDraftTransition(id, 1, ACTIONABLE, 'approved')
+    await client`UPDATE tickets SET ai_draft_status = 'overridden' WHERE id = ${id}`
+    expect(await restoreAIDraftClaim(id, 1, 'approved', claimed!.previous)).toBe(false)
+    expect((await read(id)).status).toBe('overridden')
+  })
+
+  it("does not restore another org's ticket", async () => {
+    const id = await seed('posted', 2)
+    const claimed = await claimAIDraftTransition(id, 2, ACTIONABLE, 'approved')
+    expect(await restoreAIDraftClaim(id, 1, 'approved', claimed!.previous)).toBe(false)
+    expect((await read(id)).status).toBe('approved')
+  })
+})

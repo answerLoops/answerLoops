@@ -1,10 +1,20 @@
 ---
 title: Billing Plans
-description: Plan tiers, AI reply allowances, and pricing for answerLoops Cloud.
+metaTitle: "Pricing plans and AI reply allowances"
+description: "Compare answerLoops Cloud plans: Standard, Pro, and Enterprise prices, monthly AI reply allowances, what happens at the limit, and the 14-day trial."
+faq:
+  - question: Is there a free plan?
+    answer: No. answerLoops Cloud has no free tier. Every new account gets a 14-day trial with every feature and no card, and after that you choose Standard, Pro, or Enterprise.
+  - question: What happens when I reach my monthly AI reply allowance?
+    answer: On Standard, automatic answers pause until the next calendar month and new questions go to your team. On Pro, answers keep going out and the extra replies are billed at $5 per 100. Enterprise has no limit.
+  - question: Do drafts my team approves count as AI replies?
+    answer: No. Only answers answerLoops posts on its own, plus high-confidence answers generated through MCP or the Agent API, count. Drafts held for review do not count, even after a team member approves them.
+  - question: Does self-hosting answerLoops cost anything?
+    answer: The self-hosted edition is AGPL-3.0 licensed, with every feature unlocked and no AI reply limit. You run the infrastructure and pay your own AI provider.
 icon: Receipt
 ---
 
-answerLoops Cloud has three plans, priced by how many questions the AI answers for you rather than by seat. This page lists what each plan costs, how many AI replies it includes, and what happens when you reach the limit, so you can pick a plan before you start a trial.
+answerLoops Cloud has three plans: Standard at $49 a month with 500 AI replies, Pro at $149 a month with 3,000, and Enterprise with custom pricing and no limit. Plans are priced by how many questions the AI answers for you, not by seat. This page lists what each plan costs, how many AI replies it includes, and what happens when you reach the limit, so you can pick a plan before you start a trial.
 
 An **AI reply** is an answer answerLoops posts on its own, without a person stepping in. (Analytics and the **Automatic Deflections** setting use the word *deflection* for the same thing.) Every plan includes the full AI pipeline; higher tiers add scale, insight and support.
 
@@ -22,7 +32,7 @@ An **AI reply** is an answer answerLoops posts on its own, without a person step
 | Pro | $149 | $119 (20%+ off) | 3,000 | Soft cap — keeps answering, $5 per 100 over |
 | Enterprise | Custom pricing | Custom pricing | Unlimited | — |
 
-There is no free tier. Every plan starts with a 14-day trial, described below.
+There is no free tier. Every plan starts with a 14-day trial, then paid plans start at $39/month billed annually or $49 billed monthly if you choose to continue.
 
 Annual billing saves at least 20%. The annual charges are **$468 Standard** and **$1,428 Pro**, paid once per year. The equivalent monthly amounts in the table are not monthly installments. Enterprise is priced to your volume and requirements, so [talk to us](https://dub.sh/talk-to-us) for a quote. The Billing page in your workspace shows the same prices and feature lists as the pricing page, and links to the same place for Enterprise.
 
@@ -61,7 +71,7 @@ Once an org crosses 80% of its monthly AI reply allowance, an in-app warning ban
     AI auto-answering pauses until the next calendar-month reset once 500 AI replies are used, and new questions route straight to the human queue instead. There is no Standard overage charge.
   </Accordion>
   <Accordion title="Pro (soft cap)">
-    Answers keep going out past 3,000 AI replies. Usage beyond the included amount is billed at $5 per 100 (rounded up to the nearest 100). The Billing page shows how far over the plan the org is.
+    Answers keep going out past 3,000 AI replies. Usage beyond the included amount is billed at $5 per 100 (rounded up to the nearest 100), on a separate invoice after each calendar month (UTC). The Billing page shows how far over the plan the org is. The owner can set a monthly overage budget, with alerts at 75%, 90%, and 100%, and can choose to stop answering when it is reached. See [Overage on Pro](/docs/product/billing#overage-on-pro).
   </Accordion>
   <Accordion title="Enterprise">
     Unlimited; there is no cap to reach.

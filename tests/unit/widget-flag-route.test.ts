@@ -39,7 +39,7 @@ vi.mock('@/lib/db/queries/widget-leads', () => ({
   saveWidgetLead: h.saveWidgetLead,
   getWidgetLeadId: h.getWidgetLeadId,
 }))
-vi.mock('@/lib/widget/lead-notifications', () => ({ notifyNewWidgetLead: h.notifyNewWidgetLead }))
+vi.mock('@/lib/widget/lead-alerts', () => ({ notifyNewWidgetLead: h.notifyNewWidgetLead }))
 vi.mock('@/lib/widget/render-token', () => ({ verifyRenderToken: h.verifyRenderToken }))
 vi.mock('@/lib/ai/embed', () => ({ embedText: vi.fn() }))
 vi.mock('@/lib/db/queries/kb-review', () => ({ recordReviewItem: vi.fn() }))
@@ -57,6 +57,12 @@ function call(method: 'POST' | 'PATCH', body: Record<string, unknown>) {
 
 const answerToken = () =>
   mintAnswerToken(W, { answerId: ANSWER_ID, question: 'how do I export?', answer: 'Use Settings > Export.' })
+
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/api/widget/flag/route')
 
 beforeEach(() => {
   vi.clearAllMocks()

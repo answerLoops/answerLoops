@@ -29,11 +29,11 @@ vi.mock('@/lib/db/queries/tickets', () => ({
 vi.mock('@/lib/db/queries/notifications', () => ({ createNotification: vi.fn() }))
 vi.mock('@/lib/tickets/notify-activity', () => ({ notifyTicketActivity: h.notifyTicketActivity }))
 vi.mock('@/lib/db/queries/email-messages', () => ({
-  recordInboundEmail: vi.fn(async () => ({ id: 1 })),
+  claimInboundEmail: vi.fn(async () => ({ id: 1 })),
   updateEmailMessageStatus: h.updateEmailMessageStatus,
   setEmailMessageTicket: h.setEmailMessageTicket,
   findTicketByMessageIds: h.findTicketByMessageIds,
-  countRecentOutboundToSender: vi.fn(async () => 0),
+  countRecentAutomatedRepliesTo: vi.fn(async () => 0),
   markStatusByProviderMessageId: vi.fn(),
 }))
 vi.mock('@/lib/ratelimit', () => ({ rateLimitShared: vi.fn(async () => ({ ok: true })) }))

@@ -2,6 +2,7 @@ import { publicPageMetadata } from '@/lib/marketing/metadata'
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 import { MarketingPage, PageHero } from '@/components/marketing/layout'
+import { AnalyticsToggle } from '@/components/marketing/analytics-toggle'
 
 export const metadata: Metadata = publicPageMetadata({
   title: 'Privacy Policy — answerLoops',
@@ -114,7 +115,7 @@ export default function PrivacyPolicyPage() {
                 the stored tokens.
               </li>
               <li>
-                <strong>Website widget</strong> &mdash; visitor messages and, if
+                <strong>AI Chat</strong> (the chat on your website) &mdash; visitor messages and, if
                 a visitor provides one, their email address.
               </li>
             </ul>
@@ -145,6 +146,37 @@ export default function PrivacyPolicyPage() {
               embeddings, SLA and CSAT records, analytics events, feature-flag
               assignments, and API usage tied to your organization.
             </p>
+          </Section>
+
+          <Section id="website-analytics" title="Website analytics">
+            <p>
+              On our public website, documentation, and sign-in pages we record
+              which pages are viewed, how long for, the site or campaign link
+              that led there, and general device and browser information. We
+              also record how those pages are used: what is clicked, mouse
+              positions and scrolling (for heatmaps), how fast pages load, and
+              errors in the browser. We do not record what you type, and we do
+              not record your screen. We use PostHog to do this. It sets no
+              cookies and stores nothing in your browser.
+            </p>
+            <p>
+              PostHog receives your IP address and browser details with each
+              request and derives from them an identifier that changes every
+              day, so visits on different days are not linked. We do not connect
+              these records to your name, email address, or account. If your
+              browser sends a Do Not Track or Global Privacy Control signal, we
+              record nothing.
+            </p>
+            {process.env.NEXT_PUBLIC_POSTHOG_KEY && (
+              <>
+                <p>
+                  You can switch analytics off below. We remember that choice in
+                  one cookie, <code>al_analytics_off</code>, which lasts a year
+                  and is used for nothing else.
+                </p>
+                <AnalyticsToggle />
+              </>
+            )}
           </Section>
 
           <Section id="how-we-use-it" title="How we use it">
@@ -193,7 +225,8 @@ export default function PrivacyPolicyPage() {
           <Section id="who-we-share-with" title="Who we share it with">
             <p>
               Sub-processors that support running the service: Stripe
-              (payments), Resend (transactional email), and our cloud hosting
+              (payments), Resend (transactional email), PostHog
+              (website analytics), and our cloud hosting
               and database providers (storage and infrastructure). Each
               processes data only as needed to provide their service to us.
             </p>
@@ -248,7 +281,7 @@ export default function PrivacyPolicyPage() {
               shorter timeline for the data originating from that platform.
             </p>
             <p>
-              Widget leads and email addresses collected through connected
+              AI Chat leads and email addresses collected through connected
               channels are retained as part of your organization&apos;s data and
               deleted on the same schedule.
             </p>

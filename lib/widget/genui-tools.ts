@@ -7,6 +7,8 @@ import {
   timelineSchema,
   comparisonSchema,
   codeSnippetSchema,
+  tableSchema,
+  diagramSchema,
   choicesSchema,
   contactSchema,
   followUpsSchema,
@@ -186,6 +188,32 @@ export function buildGenuiTools(groundedText: string | (() => string), options: 
         if (labels.some((t) => LINK_LIKE.test(t))) return refused
         const grounded = grounding()
         return grounded.code(parsed.code) && grounded.figures(labels) ? ok(parsed) : refused
+      },
+    }),
+
+    [GENUI_TOOL_NAMES.table]: createTool({
+      id: GENUI_TOOL_NAMES.table,
+      description: `Show a table card when the answer is a list of items that each have the same two to four short attributes, such as integrations by category, limits by plan or settings with what they do, and the visitor asks for a table, chart or overview or the list has more than three items. Give two to four short column headings and one to ten rows, each with exactly one short cell per column, all taken from the knowledge base context. Use show_comparison instead when the visitor is weighing two to four options. Never write a table in Markdown; use this card, or a short list, instead. Plain text only, with no links. ${FIGURES} ${USAGE}`,
+      inputSchema: tableSchema,
+      execute: async (input) => {
+        const parsed = tableSchema.parse(input)
+        const text = [parsed.title ?? '', ...parsed.columns, ...parsed.rows.flat()]
+        // Plain text only: a table with a link in it is not drawn at all.
+        if (text.some((t) => LINK_LIKE.test(t))) return refused
+        return grounding().figures(text) ? ok(parsed) : refused
+      },
+    }),
+
+    [GENUI_TOOL_NAMES.diagram]: createTool({
+      id: GENUI_TOOL_NAMES.diagram,
+      description: `Show a diagram card (a small flowchart of boxes joined by arrows) when the visitor asks for a diagram, chart, flowchart or map of how something works or how its parts connect, and the knowledge base context describes those parts and how they relate. Give a short title, two to twelve boxes (each with a short id of letters, digits, - or _, and a short plain-word label), and up to sixteen arrows from one box id to another, each with an optional short label. Every box needs at least one arrow. Set direction to "right" only for a short chain of up to four boxes, otherwise leave it out and the diagram reads top to bottom. Labels are plain words: no double quotes, backticks, angle brackets, # or line breaks, or the card is discarded. Only show parts and connections the knowledge base states; never invent them. Never write diagram code such as Mermaid in your reply; use this card instead. ${FIGURES} ${USAGE}`,
+      inputSchema: diagramSchema,
+      execute: async (input) => {
+        const parsed = diagramSchema.parse(input)
+        const text = [parsed.title, ...parsed.nodes.map((n) => n.label), ...parsed.edges.map((e) => e.label ?? '')]
+        // Plain text only: a diagram with a link in it is not drawn at all.
+        if (text.some((t) => LINK_LIKE.test(t))) return refused
+        return grounding().figures(text) ? ok(parsed) : refused
       },
     }),
 

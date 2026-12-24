@@ -8,6 +8,8 @@ import { saveDiscordIntegrationAction, saveDiscordGuildChannelsAction, saveSlack
 import { ingestUrlAction } from '@/lib/actions/ingest-url'
 import type { IngestUrlResult } from '@/lib/actions/ingest-url'
 import { getWidgetTokenAction } from '@/lib/actions/widget'
+import { PROVIDER_HOSTS, redirectToProvider } from '@/lib/url/provider-redirect'
+import { WORKSPACE_NAME_MAX } from '@/lib/workspace/name'
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
 
@@ -143,7 +145,7 @@ function NameStep({ onDone, initialName }: { onDone: () => void; initialName: st
     <div className="space-y-8">
       <div className="space-y-1.5">
         <h2 className="text-xl font-bold text-ink-900">Name your workspace</h2>
-        <p className="text-sm text-ink-500">This is how your team will identify this workspace.</p>
+        <p className="text-sm text-ink-500">This is how your team will identify this workspace. You can change it later in Settings.</p>
       </div>
       <form action={formAction} className="space-y-6">
         <Field label="Workspace name">
@@ -152,6 +154,7 @@ function NameStep({ onDone, initialName }: { onDone: () => void; initialName: st
             type="text"
             defaultValue={initialName}
             placeholder="Acme Community"
+            maxLength={WORKSPACE_NAME_MAX}
             className={inputCls}
             required
             autoFocus
@@ -453,12 +456,9 @@ export function GitHubFlow({ onDone, onBack, connected }: { onDone: () => void; 
     try {
       const res = await fetch('/api/github/install-url?from=onboarding')
       const data = await res.json() as { url?: string; error?: string }
-      if (data.url) {
-        window.location.href = data.url
-      } else {
-        setError(data.error ?? 'Failed to get GitHub install URL')
-        setConnecting(false)
-      }
+      if (data.url && redirectToProvider(data.url, PROVIDER_HOSTS.github)) return
+      setError(data.error ?? 'Failed to get GitHub install URL')
+      setConnecting(false)
     } catch {
       setError('Failed to connect to GitHub')
       setConnecting(false)
@@ -503,7 +503,7 @@ export function WidgetFlow({ onDone, onBack }: { onDone: () => void; onBack: () 
   useEffect(() => {
     getWidgetTokenAction()
       .then((result) => {
-        if (result.error || !result.token) { setError(result.error ?? 'Failed to load the widget embed code.'); return }
+        if (result.error || !result.token) { setError(result.error ?? 'Failed to load the AI Chat embed code.'); return }
         setToken(result.token)
       })
       .finally(() => setLoading(false))
@@ -524,7 +524,7 @@ export function WidgetFlow({ onDone, onBack }: { onDone: () => void; onBack: () 
     <div className="space-y-5">
       <BackButton onClick={onBack} />
       <div className="space-y-1.5">
-        <p className="text-sm font-semibold text-ink-800">Add the chat widget to your site</p>
+        <p className="text-sm font-semibold text-ink-800">Add AI Chat to your site</p>
         <p className="text-xs text-ink-500">
           Paste this before <code className="text-brand-600">&lt;/body&gt;</code>. You can restrict which domains it loads on later in Integrations.
         </p>
@@ -593,7 +593,7 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected }: 
             />
             <PlatformCard
               icon={<WidgetIcon className="h-7 w-7 text-brand-500" />}
-              label="Website Widget"
+              label="AI Chat"
               bg="hover:bg-brand-50/60 bg-white"
               borderColor="border-border hover:border-brand-400/50"
               onClick={() => setPlatform('widget')}
@@ -658,12 +658,9 @@ function SlackFlow({ onDone, onBack, slackConnected }: { onDone: () => void; onB
     try {
       const res = await fetch('/api/slack/install?from=onboarding')
       const data = await res.json() as { url?: string; error?: string }
-      if (data.url) {
-        window.location.href = data.url
-      } else {
-        setConnectError(data.error ?? 'Failed to get Slack install URL')
-        setConnecting(false)
-      }
+      if (data.url && redirectToProvider(data.url, PROVIDER_HOSTS.slack)) return
+      setConnectError(data.error ?? 'Failed to get Slack install URL')
+      setConnecting(false)
     } catch {
       setConnectError('Failed to connect to Slack')
       setConnecting(false)
@@ -766,11 +763,13 @@ export function SeedStep({ onDone }: { onDone: () => void }) {
   const [uploading, setUploading] = useState(false)
   const [uploadResult, setUploadResult] = useState<{ error?: string; created?: number; filename?: string } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const [urlMode, setUrlMode] = useState<'page' | 'site'>('site')
 
   const [urlResult, urlAction, urlPending] = useActionState<IngestUrlResult, FormData>(
     async (prev, fd) => {
       const r = await ingestUrlAction(prev, fd)
-      if (!r.error) onDone()
+      // A website import runs in the background: stay long enough to say so, and let the person continue.
+      if (!r.error && !r.queued) onDone()
       return r
     },
     {}
@@ -871,29 +870,46 @@ export function SeedStep({ onDone }: { onDone: () => void }) {
         <div className="space-y-4">
           <BackButton onClick={() => setMode('choose')} />
           <form action={urlAction} className="space-y-4">
-            <input type="hidden" name="mode" value="page" />
-            <Field label="Docs URL" hint="Paste a public docs page or site root. We'll crawl and embed the content.">
+            <div className="flex flex-wrap gap-4">
+              <label className="flex items-center gap-2 py-1.5 text-sm text-ink-700 cursor-pointer">
+                <input type="radio" name="mode" value="site" checked={urlMode === 'site'} onChange={() => setUrlMode('site')} disabled={urlPending} />
+                Entire site
+              </label>
+              <label className="flex items-center gap-2 py-1.5 text-sm text-ink-700 cursor-pointer">
+                <input type="radio" name="mode" value="page" checked={urlMode === 'page'} onChange={() => setUrlMode('page')} disabled={urlPending} />
+                Single page
+              </label>
+            </div>
+            <Field label="Docs URL" hint={urlMode === 'site'
+              ? 'Imports every page under this address. It runs in the background, so you can keep going.'
+              : 'Paste a public docs page. We\'ll read and embed its content.'}>
               <input name="url" type="url" required disabled={urlPending}
                 placeholder="https://docs.yourproduct.com" className={inputCls} />
             </Field>
             {urlPending && (
               <div className="flex items-center gap-2.5 rounded-lg border border-brand-100 bg-brand-50 px-4 py-3">
                 <Spinner className="h-4 w-4 text-brand-500 shrink-0" />
-                <p className="text-xs font-medium text-brand-700">Crawling and embedding — this can take up to 60 s…</p>
-              </div>
-            )}
-            {urlResult.error && <p className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{urlResult.error}</p>}
-            {urlResult.created != null && !urlResult.error && (
-              <div className="flex items-center gap-2.5 rounded-lg border border-green-100 bg-green-50 px-4 py-3">
-                <CheckIcon className="h-4 w-4 text-green-600 shrink-0" />
-                <p className="text-xs font-medium text-green-700">
-                  {urlResult.pages != null
-                    ? `${urlResult.created} articles from ${urlResult.pages} pages added.`
-                    : `${urlResult.created} articles added.`}
+                <p className="text-xs font-medium text-brand-700">
+                  {urlMode === 'site' ? 'Starting the import…' : 'Reading and embedding — this can take up to 60 s…'}
                 </p>
               </div>
             )}
-            <PrimaryButton pending={urlPending} label="Import URL" pendingLabel="Importing…" />
+            {urlResult.error && <p className="break-words text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{urlResult.error}</p>}
+            {urlResult.created != null && !urlResult.error && (
+              <div className="flex items-center gap-2.5 rounded-lg border border-green-100 bg-green-50 px-4 py-3">
+                <CheckIcon className="h-4 w-4 text-green-600 shrink-0" />
+                <p className="text-xs font-medium text-green-700">{urlResult.created} articles added.</p>
+              </div>
+            )}
+            {urlResult.queued && !urlResult.error && (
+              <div className="flex items-center gap-2.5 rounded-lg border border-green-100 bg-green-50 px-4 py-3">
+                <CheckIcon className="h-4 w-4 text-green-600 shrink-0" />
+                <p className="text-xs font-medium text-green-700">Importing in the background. You can keep going.</p>
+              </div>
+            )}
+            {urlResult.queued && !urlResult.error
+              ? <PrimaryButton type="button" label="Continue →" onClick={onDone} />
+              : <PrimaryButton pending={urlPending} label="Import URL" pendingLabel="Importing…" />}
           </form>
         </div>
       )}

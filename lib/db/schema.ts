@@ -7,6 +7,8 @@ import {
   text,
   doublePrecision,
   primaryKey,
+  foreignKey,
+  check,
   uniqueIndex,
   index,
   jsonb,
@@ -99,8 +101,12 @@ export const orgs = pgTable('orgs', {
   // The chat window's size (migration 0094): NULL means small (the default);
   // only 'medium' and 'large' are stored.
   widgetWindowSize: text('widget_window_size'),
-  // When this workspace was last emailed about new website chat leads; limits
-  // it to one email per window. See lib/widget/lead-notifications.ts.
+  // Which bottom corner the bubble sits in (migration 0099): NULL means right
+  // (the default); only 'left' is stored.
+  widgetBubbleSide: text('widget_bubble_side'),
+  // When this workspace was last sent the per-lead email (migration 0080).
+  // Nothing writes it since the daily email took over lead reporting; kept so
+  // the column and the schema agree.
   widgetLeadsEmailedAt: timestamp('widget_leads_emailed_at', { withTimezone: true }),
   roiMinutesPerTicket: integer('roi_minutes_per_ticket'),
   roiStaffHourlyRate: integer('roi_staff_hourly_rate'),
@@ -143,6 +149,26 @@ export const orgs = pgTable('orgs', {
   kbRetitleLeaseUntil: timestamp('kb_retitle_lease_until', { withTimezone: true }),
   kbRetitleAttemptedAt: timestamp('kb_retitle_attempted_at', { withTimezone: true }),
   kbRetitleFailures: integer('kb_retitle_failures').notNull().default(0),
+  // The owner's choice to hold every automatic reply for review while any
+  // canary question is failing (migration 0103). Off unless switched on.
+  canaryHoldsAutoReplies: boolean('canary_holds_auto_replies').notNull().default(false),
+  // Daily email days (migration 0104): 'every_day', or 'weekdays' for Monday
+  // to Friday in New York time (CHECK in the migration). The send time is
+  // fixed at 08:45 New York time; see lib/digest/schedule.ts.
+  digestDays: text('digest_days').notNull().default('every_day'),
+  // When the workspace's daily email starts counting; nothing before it is
+  // reported. The migration time for existing workspaces, the creation time
+  // for new ones.
+  digestSince: timestamp('digest_since', { withTimezone: true }).notNull().default(now),
+  // Pro overage spend controls (migration 0109), set by the owner on Billing.
+  // overageBudgetCents: null = no budget. overageStopAtBudget pauses automated
+  // answers once the month's overage would cost more than the budget; the
+  // migration requires a budget when it is on.
+  overageBudgetCents: integer('overage_budget_cents'),
+  overageStopAtBudget: boolean('overage_stop_at_budget').notNull().default(false),
+  // Staff-set allowance for automated replies during the trial; null = the
+  // deployment's configured allowance. See lib/billing/overage.ts.
+  trialReplyAllowance: integer('trial_reply_allowance'),
   createdAt: text('created_at').notNull().default(now),
 })
 
@@ -164,7 +190,11 @@ export const users = pgTable('users', {
   marketingOptInAt: timestamp('marketing_opt_in_at', { withTimezone: true }),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
   createdAt: text('created_at').notNull().default(now),
-})
+}, (t) => [
+  uniqueIndex('users_provider_provider_account_id_unique')
+    .on(t.provider, t.providerAccountId)
+    .where(sql`provider IS NOT NULL AND provider_account_id IS NOT NULL`),
+])
 
 // One row per person who has ever started a trial. Not cascaded from orgs or
 // users on purpose: deleting a workspace or an account must not hand the same
@@ -192,6 +222,12 @@ export const memberships = pgTable(
     userId: integer('user_id').notNull().references(() => users.id),
     orgId: integer('org_id').notNull().references(() => orgs.id),
     role: text('role').notNull().default('owner'),
+    // An admin added this member to the daily email (migration 0104). Owners
+    // and admins get it without this.
+    digestApproved: boolean('digest_approved').notNull().default(false),
+    // This person turned the daily email off for this workspace. Wins over
+    // their role and over digestApproved.
+    digestOptedOut: boolean('digest_opted_out').notNull().default(false),
     createdAt: text('created_at').notNull().default(now),
   },
   (t) => [
@@ -361,6 +397,13 @@ export const githubRepos = pgTable('github_repos', {
   kbPaths: text('kb_paths').array(),
   // Counts from the last files sync, shown on the repo row (migration 0087).
   kbSyncResult: jsonb('kb_sync_result').$type<RepoSyncResult>(),
+  // Days between automatic re-syncs of this repo's docs; NULL is off. Repos
+  // connected before migration 0108 are NULL, new ones default to 5.
+  syncIntervalDays: integer('sync_interval_days').default(5),
+  // When the hourly auto-sync sweep last checked this repo's branch head and
+  // the commit SHA it saw (migration 0110).
+  lastCheckedAt: text('last_checked_at'),
+  lastCheckedCommit: text('last_checked_commit'),
   // Automatic Deflections for this repo — same meaning/default as
   // integrations.autoDeflectEnabled, but GitHub has no integrations row
   // (repos are connected per-repo, not one row per platform), so it lives
@@ -481,8 +524,16 @@ export const aiAssessments = pgTable('ai_assessments', {
   autoDeflected: integer('auto_deflected').notNull().default(0),
   reasoning: text('reasoning'),
   model: text('model'),
+  // Why a confident answer was held for review when the channel's own
+  // Automatic Deflections switch was on (migration 0103). 'canary_failing'
+  // when the workspace holds automatic replies while a canary question fails.
+  // 'repo_grounded' when the draft used the configured repositories, which
+  // always waits for review. NULL otherwise.
+  heldReason: text('held_reason').$type<AssessmentHeldReason>(),
   createdAt: text('created_at').notNull().default(now),
 })
+
+export type AssessmentHeldReason = 'canary_failing' | 'repo_grounded'
 
 export const kbSources = pgTable(
   'kb_sources',
@@ -508,6 +559,7 @@ export const kbSources = pgTable(
   },
   (t) => [
     index('idx_kb_sources_org').on(t.orgId),
+    uniqueIndex('kb_sources_url_unique').on(t.orgId, t.filename).where(sql`${t.fileType} = 'url'`),
     // URL sources still waiting for the re-title pass (migration 0086).
     index('idx_kb_sources_retitle_pending').on(t.orgId).where(sql`${t.fileType} = 'url' AND ${t.titlesVersion} = 0`),
     index('idx_kb_sources_published').on(t.published),
@@ -536,6 +588,128 @@ export const kbSourceFiles = pgTable(
   ]
 )
 
+export const kbScrapeUsage = pgTable(
+  'kb_scrape_usage',
+  {
+    orgId: integer('org_id').notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
+    pages: integer('pages').notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ name: 'kb_scrape_usage_pkey', columns: [t.orgId, t.day] }),
+    check('kb_scrape_usage_org_id_check', sql`${t.orgId} >= 0`),
+    check('kb_scrape_usage_pages_check', sql`${t.pages} >= 0`),
+  ]
+)
+
+export const kbSiteImportLog = pgTable(
+  'kb_site_import_log',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull(),
+    siteKey: text('site_key').notNull(),
+    kind: text('kind').$type<'import' | 'retry'>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_kb_site_import_log_site').on(t.orgId, t.siteKey, t.kind, t.createdAt),
+    check('kb_site_import_log_kind_check', sql`${t.kind} IN ('import', 'retry')`),
+  ]
+)
+
+export const kbInstall = pgTable(
+  'kb_install',
+  {
+    id: integer('id').primaryKey(),
+    installId: uuid('install_id').notNull(),
+  },
+  (t) => [check('kb_install_id_check', sql`${t.id} = 1`)]
+)
+
+export const kbUrlSites = pgTable(
+  'kb_url_sites',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    rootUrl: text('root_url').notNull(),
+    host: text('host').notNull(),
+    pathPrefix: text('path_prefix').notNull(),
+    excludePatterns: text('exclude_patterns').array().notNull().default(sql`'{}'::text[]`),
+    pageCap: integer('page_cap').notNull(),
+    pagesFound: integer('pages_found').notNull().default(0),
+    status: text('status').notNull().default('active'),
+    batchSeq: integer('batch_seq').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    lastMappedAt: timestamp('last_mapped_at', { withTimezone: true, mode: 'string' }),
+    lastSyncedAt: timestamp('last_synced_at', { withTimezone: true, mode: 'string' }),
+    lastCrawlFallbackAt: timestamp('last_crawl_fallback_at', { withTimezone: true, mode: 'string' }),
+  },
+  (t) => [
+    unique('kb_url_sites_org_id_host_path_prefix_key').on(t.orgId, t.host, t.pathPrefix),
+    unique('kb_url_sites_id_org_id_key').on(t.id, t.orgId),
+    unique('kb_url_sites_id_org_id_host_key').on(t.id, t.orgId, t.host),
+    index('idx_kb_url_sites_host').on(t.host),
+    check('kb_url_sites_host_check', sql`${t.host} <> '' AND ${t.host} = lower(${t.host}) AND right(${t.host}, 1) <> '.' AND ${t.host} !~ '[[:space:]]'`),
+    check('kb_url_sites_page_cap_check', sql`${t.pageCap} >= 0`),
+    check('kb_url_sites_status_check', sql`${t.status} IN ('active', 'deleting')`),
+  ]
+)
+
+export const kbUrlBatches = pgTable(
+  'kb_url_batches',
+  {
+    siteId: integer('site_id').notNull().references(() => kbUrlSites.id, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull(),
+    remoteId: text('remote_id'),
+    startedAt: timestamp('started_at', { withTimezone: true, mode: 'string' }),
+    lastProgressAt: timestamp('last_progress_at', { withTimezone: true, mode: 'string' }),
+    completed: integer('completed').notNull().default(0),
+    status: text('status').notNull().default('reserved'),
+  },
+  (t) => [
+    primaryKey({ name: 'kb_url_batches_pkey', columns: [t.siteId, t.seq] }),
+    check('kb_url_batches_status_check', sql`${t.status} IN ('reserved', 'running', 'done', 'abandoned')`),
+  ]
+)
+
+export const kbUrlPages = pgTable(
+  'kb_url_pages',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull(),
+    siteId: integer('site_id').notNull(),
+    url: text('url').notNull(),
+    status: text('status').notNull().default('pending'),
+    sourceId: integer('source_id').references(() => kbSources.id, { onDelete: 'set null' }),
+    title: text('title'),
+    markdown: text('markdown'),
+    contentHash: text('content_hash'),
+    simhash: bigint('simhash', { mode: 'bigint' }),
+    chunkCount: integer('chunk_count').notNull().default(0),
+    scrapeAttempts: integer('scrape_attempts').notNull().default(0),
+    lifetimeScrapeAttempts: integer('lifetime_scrape_attempts').notNull().default(0),
+    ingestAttempts: integer('ingest_attempts').notNull().default(0),
+    lastError: text('last_error'),
+    batchSeq: integer('batch_seq'),
+    discoveredAt: timestamp('discovered_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    scrapedAt: timestamp('scraped_at', { withTimezone: true, mode: 'string' }),
+    ingestedAt: timestamp('ingested_at', { withTimezone: true, mode: 'string' }),
+  },
+  (t) => [
+    foreignKey({
+      name: 'kb_url_pages_site_id_org_id_fkey',
+      columns: [t.siteId, t.orgId],
+      foreignColumns: [kbUrlSites.id, kbUrlSites.orgId],
+    }).onDelete('cascade'),
+    unique('kb_url_pages_site_id_url_key').on(t.siteId, t.url),
+    index('idx_kb_url_pages_site_status').on(t.siteId, t.status),
+    index('idx_kb_url_pages_source').on(t.sourceId).where(sql`${t.sourceId} IS NOT NULL`),
+    check('kb_url_pages_status_check', sql`${t.status} IN ('pending', 'scraping', 'scraped', 'ingested', 'failed', 'skipped', 'over_cap')`),
+  ]
+)
+
 // Background queue for KB syncs (Notion workspace, GitHub repo). The enqueue
 // points ("Sync now", GitHub push webhook) insert a row and return; the bot
 // process sweeps `queued` rows and drives each via POST /api/kb/sync-jobs/run.
@@ -546,9 +720,15 @@ export const kbSyncJobs = pgTable(
   {
     id: serial('id').primaryKey(),
     orgId: integer('org_id').notNull().references(() => orgs.id),
-    kind: text('kind').notNull(), // 'notion' | 'github_repo'
+    kind: text('kind').notNull(), // 'notion' | 'github_repo' | 'url_site'
     repoId: integer('repo_id'), // github_repos.id when kind = 'github_repo'
-    status: text('status').notNull().default('queued'), // queued | running | succeeded | failed
+    siteId: integer('site_id'),
+    siteHost: text('site_host'),
+    cancelRequested: boolean('cancel_requested').notNull().default(false),
+    stalls: integer('stalls').notNull().default(0),
+    idleSlices: integer('idle_slices').notNull().default(0),
+    queuedAt: timestamp('queued_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    status: text('status').notNull().default('queued'), // queued | running | succeeded | failed | cancelled
     detail: text('detail'),
     syncedCount: integer('synced_count').notNull().default(0),
     progress: integer('progress').notNull().default(0),
@@ -574,8 +754,107 @@ export const kbSyncJobs = pgTable(
   (t) => [
     index('idx_kb_sync_jobs_status').on(t.status, t.createdAt),
     uniqueIndex('kb_sync_jobs_one_active')
-      .on(t.orgId, t.kind, sql`COALESCE(${t.repoId}, 0)`)
+      .on(t.orgId, t.kind, sql`COALESCE(${t.repoId}, 0)`, sql`COALESCE(${t.siteId}, 0)`)
       .where(sql`status IN ('queued', 'running')`),
+    foreignKey({
+      name: 'kb_sync_jobs_url_site_fk',
+      columns: [t.siteId, t.orgId, t.siteHost],
+      foreignColumns: [kbUrlSites.id, kbUrlSites.orgId, kbUrlSites.host],
+    }).onDelete('cascade'),
+    check('kb_sync_jobs_site_identity', sql`
+      (${t.kind} = 'url_site' AND ${t.siteId} IS NOT NULL AND ${t.siteHost} IS NOT NULL AND ${t.repoId} IS NULL)
+      OR (${t.kind} <> 'url_site' AND ${t.siteId} IS NULL AND ${t.siteHost} IS NULL)
+    `),
+    uniqueIndex('kb_sync_jobs_one_running_site_per_org').on(t.orgId)
+      .where(sql`${t.kind} = 'url_site' AND ${t.status} = 'running'`),
+    uniqueIndex('kb_sync_jobs_one_running_site_per_host').on(t.siteHost)
+      .where(sql`${t.kind} = 'url_site' AND ${t.status} = 'running'`),
+    index('idx_kb_sync_jobs_site').on(t.siteId).where(sql`${t.siteId} IS NOT NULL`),
+  ]
+)
+
+// Canary questions (#712, drizzle/0102): questions a workspace pins with the
+export type CanaryDriftState = 'new' | 'passing' | 'alerted'
+
+// phrases their answer material must and must not contain, re-checked after
+// every sync, after an embedding change, and on demand (lib/kb/canary-runner.ts).
+export const kbCanaryQuestions = pgTable(
+  'kb_canary_questions',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    question: text('question').notNull(),
+    mustInclude: jsonb('must_include').$type<string[]>().notNull().default([]),
+    mustNotInclude: jsonb('must_not_include').$type<string[]>().notNull().default([]),
+    note: text('note'),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    // Whether a failure may raise an alert (migration 0103): 'new' until it
+    // first passes, 'passing' while armed, 'alerted' once its drift alert went
+    // out. See lib/kb/canary-alerts.ts.
+    driftState: text('drift_state').$type<CanaryDriftState>().notNull().default('new'),
+    // When this canary's current drift was listed in a daily email (migration
+    // 0105); NULL while it has not been. Cleared when the canary passes again.
+    driftReportedAt: timestamp('drift_reported_at', { withTimezone: true, mode: 'string' }),
+    // The daily email run that listed it (0105). A run that reached nobody
+    // hands its canaries back by clearing the markers carrying its id.
+    driftReportedRunId: integer('drift_reported_run_id').references((): AnyPgColumn => digestRuns.id, {
+      onDelete: 'set null',
+    }),
+  },
+  (t) => [
+    index('idx_kb_canary_questions_org').on(t.orgId, t.id),
+    index('idx_kb_canary_questions_drift_run')
+      .on(t.driftReportedRunId)
+      .where(sql`drift_reported_run_id IS NOT NULL`),
+  ]
+)
+
+export const kbCanaryRuns = pgTable(
+  'kb_canary_runs',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    trigger: text('trigger').$type<'sync' | 'embedding_change' | 'manual'>().notNull(),
+    syncJobId: integer('sync_job_id').references(() => kbSyncJobs.id, { onDelete: 'set null' }),
+    status: text('status').$type<'running' | 'completed' | 'skipped' | 'failed'>().notNull().default('running'),
+    skipReason: text('skip_reason'),
+    total: integer('total').notNull().default(0),
+    passed: integer('passed').notNull().default(0),
+    failed: integer('failed').notNull().default(0),
+    errored: integer('errored').notNull().default(0),
+    startedBy: integer('started_by').references(() => users.id, { onDelete: 'set null' }),
+    startedAt: timestamp('started_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true, mode: 'string' }),
+  },
+  (t) => [
+    index('idx_kb_canary_runs_org').on(t.orgId, t.id),
+    uniqueIndex('kb_canary_runs_one_running').on(t.orgId).where(sql`status = 'running'`),
+  ]
+)
+
+export interface CanaryStaleHit {
+  phrase: string
+  articleId: number
+}
+
+export const kbCanaryResults = pgTable(
+  'kb_canary_results',
+  {
+    id: serial('id').primaryKey(),
+    runId: integer('run_id').notNull().references(() => kbCanaryRuns.id, { onDelete: 'cascade' }),
+    canaryId: integer('canary_id').notNull().references(() => kbCanaryQuestions.id, { onDelete: 'cascade' }),
+    orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    outcome: text('outcome').$type<'pass' | 'fail' | 'error'>().notNull(),
+    missing: jsonb('missing').$type<string[]>().notNull().default([]),
+    stale: jsonb('stale').$type<CanaryStaleHit[]>().notNull().default([]),
+    articleIds: jsonb('article_ids').$type<number[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('kb_canary_results_run_id_canary_id_key').on(t.runId, t.canaryId),
+    index('idx_kb_canary_results_canary').on(t.canaryId, t.runId),
   ]
 )
 
@@ -591,8 +870,18 @@ export const notionConnections = pgTable('notion_connections', {
   kbSourceId: integer('kb_source_id'),
   kbLastSynced: text('kb_last_synced'),
   kbChunkCount: integer('kb_chunk_count').notNull().default(0),
+  // Days between automatic re-syncs; NULL is off (migration 0108).
+  syncIntervalDays: integer('sync_interval_days').default(5),
   createdAt: text('created_at').notNull().default(now),
   updatedAt: text('updated_at').notNull().default(now),
+})
+
+// Running article count per workspace, kept by triggers on kb_articles
+// (migration 0116). Application code only reads it; the workspace purge
+// removes the row.
+export const kbOrgArticleCounts = pgTable('kb_org_article_counts', {
+  orgId: integer('org_id').primaryKey().references(() => orgs.id, { onDelete: 'cascade' }),
+  n: integer('n').notNull(),
 })
 
 export const kbArticles = pgTable(
@@ -625,6 +914,13 @@ export const kbArticles = pgTable(
     // The repository file this section came from, for docs synced from GitHub
     // (migration 0088). Removing the file's row removes its sections.
     sourceFileId: integer('source_file_id').references(() => kbSourceFiles.id, { onDelete: 'cascade' }),
+    // The Notion page this article came from, as Notion's page id (migration
+    // 0118). A Notion workspace is one source, so this is what tells its pages
+    // apart, the way source_file_id does for a repository's files. Search uses
+    // it to limit how many results one page gives. Null for every other source,
+    // and for Notion articles written before the column existed, until a sync
+    // replaces the workspace's articles.
+    sourceDocId: text('source_doc_id'),
     published: integer('published').notNull().default(1),
     // The team member who added the article by hand, promoted a ticket or
     // approved a review item. Null means unknown or automated: articles made
@@ -660,6 +956,9 @@ export const kbArticles = pgTable(
     supersededByUrl: text('superseded_by_url'),
     createdAt: text('created_at').notNull().default(now),
     updatedAt: text('updated_at').notNull().default(now),
+    // Timestamp copy of updated_at kept by a trigger (migration 0114) for the
+    // list sort index; null on rows older than the migration.
+    sortAt: timestamp('sort_at', { withTimezone: true, mode: 'string' }),
   },
   (t) => [
     index('idx_kb_articles_published').on(t.published),
@@ -861,7 +1160,9 @@ export const kbReviewItems = pgTable(
   {
     id: serial('id').primaryKey(),
     orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
-    // 'ticket' (community channels, MCP, API) or 'widget'.
+    // 'ticket' (community channels and tickets opened through MCP or the API),
+    // 'widget', 'discord' (the /ask command) or 'agent_api' (the Agent API and
+    // MCP generate_answer tool). See drizzle/0107_review_item_agent_sources.sql.
     source: text('source').notNull(),
     ticketId: integer('ticket_id').references(() => tickets.id, { onDelete: 'set null' }),
     question: text('question').notNull(),
@@ -869,6 +1170,8 @@ export const kbReviewItems = pgTable(
     // The visitor's own words when `question` is the assistant's standalone
     // rewrite of a widget follow-up; null otherwise. Cleared with the text.
     visitorMessage: text('visitor_message'),
+    // A reviewer's notes for writing the answer. Never searched or served.
+    context: text('context'),
     // Same fixed platform-wide dimension as kb_articles.embedding_vec; used
     // only to fold near-duplicate questions together.
     embeddingVec: vector('embedding_vec', { dimensions: 1536 }),
@@ -1098,6 +1401,13 @@ export const emailMessages = pgTable(
     // 'rejected_filter' | 'sent' | 'bounced' | 'delivery_failed'
     status: text('status').notNull().default('received'),
     rawPayload: jsonb('raw_payload'),
+    // Inbound only: when a webhook delivery began processing this message.
+    // NULL once released after a failure; a stale value means the delivery
+    // that claimed it stopped part way. Either lets a retry take it over.
+    claimedAt: text('claimed_at'),
+    // Outbound only: answerLoops sent this by itself (an automatic answer or
+    // acknowledgement) rather than a team member sending or approving it.
+    automated: boolean('automated').notNull().default(false),
     createdAt: text('created_at').notNull().default(now),
   },
   (t) => [
@@ -1163,9 +1473,54 @@ export const subscriptions = pgTable('subscriptions', {
   // lib/billing/trial-reminders.ts.
   trialReminder3dSentAt: timestamp('trial_reminder_3d_sent_at', { withTimezone: true }),
   trialReminder1dSentAt: timestamp('trial_reminder_1d_sent_at', { withTimezone: true }),
+  // When the org started paying (checkout completed). The month a trial
+  // converts counts plan usage from here, not from the 1st (migration 0109).
+  paidStartedAt: timestamp('paid_started_at', { withTimezone: true }),
+  // Whether the Stripe subscription has a card to charge, kept current by the
+  // webhook. Without one, Pro answers stop at the included allowance.
+  hasPaymentMethod: boolean('has_payment_method').notNull().default(false),
   createdAt: text('created_at').notNull().default(now),
   updatedAt: text('updated_at').notNull().default(now),
 })
+
+export type OverageChargeStatus = 'pending' | 'invoiced' | 'paid' | 'payment_failed' | 'void'
+
+// One row per org per closed UTC calendar month with Pro overage (migration
+// 0109). The snapshot columns are written once when the month is closed; only
+// the Stripe ids, status and error change after. See lib/billing/overage-close.ts.
+export const overageCharges = pgTable('overage_charges', {
+  id: serial('id').primaryKey(),
+  orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  period: text('period').notNull(), // 'YYYY-MM', UTC
+  planId: text('plan_id').notNull(),
+  deflections: integer('deflections'),
+  included: integer('included'),
+  overageUnits: integer('overage_units'),
+  blocks: integer('blocks'),
+  rateCents: integer('rate_cents'),
+  amountCents: integer('amount_cents'),
+  status: text('status').$type<OverageChargeStatus>().notNull().default('pending'),
+  stripeInvoiceId: text('stripe_invoice_id'),
+  stripeInvoiceItemId: text('stripe_invoice_item_id'),
+  hostedInvoiceUrl: text('hosted_invoice_url'),
+  lastError: text('last_error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(now),
+}, (t) => [unique('overage_charges_org_period_unique').on(t.orgId, t.period)])
+
+export type BillingAlertKind = 'budget_75' | 'budget_90' | 'budget_100' | 'cap_90'
+
+// Usage alerts already sent (migration 0109), keyed by what they fired against
+// so a changed budget or raised allowance alerts again. See
+// lib/billing/usage-alerts.ts.
+export const billingAlerts = pgTable('billing_alerts', {
+  id: serial('id').primaryKey(),
+  orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  scope: text('scope').notNull(), // 'YYYY-MM' or 'trial'
+  kind: text('kind').$type<BillingAlertKind>().notNull(),
+  basis: integer('basis').notNull(),
+  sentAt: timestamp('sent_at', { withTimezone: true }).notNull().default(now),
+}, (t) => [unique('billing_alerts_unique').on(t.orgId, t.scope, t.kind, t.basis)])
 
 // Included platform AI usage on a paid plan, per workspace per UTC calendar
 // month ('YYYY-MM'), in micro-dollars. One upsert per metered call; see
@@ -1204,6 +1559,10 @@ export const widgetLeads = pgTable(
     question: text('question'),
     // When this lead was included in an email to the team; NULL until then.
     notifiedAt: timestamp('notified_at', { withTimezone: true }),
+    // The daily email run that listed this lead (0105), set with notifiedAt.
+    // NULL for leads the older lead emails marked. A run that reached nobody
+    // hands its leads back by clearing the markers carrying its id.
+    digestRunId: integer('digest_run_id').references((): AnyPgColumn => digestRuns.id, { onDelete: 'set null' }),
     createdAt: text('created_at').notNull().default(now),
   },
   (t) => [
@@ -1216,6 +1575,80 @@ export const widgetLeads = pgTable(
     // public endpoint. Scoped per org, since the same person may legitimately
     // be a lead for two different customers.
     uniqueIndex('widget_leads_org_email').on(t.orgId, t.email),
+    index('idx_widget_leads_digest_run').on(t.digestRunId).where(sql`digest_run_id IS NOT NULL`),
+  ]
+)
+
+// The daily email (#833, drizzle/0105). One run per workspace per local date
+// it was due: the first claim of (org_id, local_date) wins, freezes the
+// checklist counts in `counts`, and writes one delivery row per recipient.
+// Retries resend the frozen counts to the failed recipients only. See
+// lib/digest/.
+export type DigestRunStatus = 'building' | 'built' | 'skipped_empty' | 'no_recipients'
+export type DigestDeliveryStatus = 'pending' | 'sent' | 'failed' | 'skipped'
+
+export const digestRuns = pgTable(
+  'digest_runs',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    // The New York date the run is for, as 'YYYY-MM-DD'.
+    localDate: text('local_date').notNull(),
+    // CHECK in the migration.
+    status: text('status').$type<DigestRunStatus>().notNull().default('building'),
+    // Frozen at build; NULL until then.
+    counts: jsonb('counts').$type<Record<string, number>>(),
+    // Start of the "since the last email" period; NULL until built.
+    windowStart: timestamp('window_start', { withTimezone: true }),
+    // End of that period, a little before builtAt so late commits still land
+    // in a window. The next run's window starts here. NULL until built.
+    windowEnd: timestamp('window_end', { withTimezone: true }),
+    builtAt: timestamp('built_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
+  },
+  (t) => [
+    unique('digest_runs_org_local_date_unique').on(t.orgId, t.localDate),
+    index('idx_digest_runs_org_built').on(t.orgId, t.builtAt),
+  ]
+)
+
+export const digestDeliveries = pgTable(
+  'digest_deliveries',
+  {
+    id: serial('id').primaryKey(),
+    runId: integer('run_id').notNull().references(() => digestRuns.id, { onDelete: 'cascade' }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    // CHECK in the migration. 'skipped' = no longer eligible at send time.
+    status: text('status').$type<DigestDeliveryStatus>().notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+  },
+  (t) => [
+    unique('digest_deliveries_run_user_unique').on(t.runId, t.userId),
+    index('idx_digest_deliveries_open').on(t.runId).where(sql`status IN ('pending', 'failed')`),
+  ]
+)
+
+// Each time a workspace's AI Chat neared or reached its daily limit
+// (drizzle/0105), so the daily email can list it.
+export const widgetDailyLimitEvents = pgTable(
+  'widget_daily_limit_events',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+    // CHECK in the migration.
+    kind: text('kind').$type<'near' | 'reached'>().notNull(),
+    // The limit in force when it happened.
+    dailyLimit: integer('daily_limit').notNull(),
+    // When the daily answer counter's window it happened in resets. Unique
+    // with orgId and kind, so each kind is recorded once per window.
+    windowResetAt: timestamp('window_reset_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(now),
+  },
+  (t) => [
+    index('idx_widget_daily_limit_events_org').on(t.orgId, t.createdAt),
+    unique('widget_daily_limit_events_org_kind_window_unique').on(t.orgId, t.kind, t.windowResetAt),
   ]
 )
 
@@ -1456,6 +1889,39 @@ export const rateLimitBuckets = pgTable('rate_limit_buckets', {
   key: text('key').primaryKey(),
   count: integer('count').notNull().default(1),
   resetAt: timestamp('reset_at', { withTimezone: true }).notNull(),
+})
+
+// The occasional prompts owners and admins see on self-hosted installs: a
+// request to star the repository, and later one to share feedback. One row
+// per person per ask ('star' | 'feedback'), so answering one never silences
+// the other. "Not now" (snoozedAt) hides that ask for 60 days; "Don't ask
+// again" (dismissedAt) and following the link (clickedAt) are permanent.
+// lastMoment is the furthest moment of that ask they have been shown; a
+// moment is never shown twice. See lib/self-host-prompts/ and
+// lib/db/queries/self-host-prompts.ts.
+export const selfHostPromptState = pgTable(
+  'self_host_prompt_state',
+  {
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    // 'star' | 'feedback'
+    ask: text('ask').notNull(),
+    snoozedAt: timestamp('snoozed_at', { withTimezone: true }),
+    dismissedAt: timestamp('dismissed_at', { withTimezone: true }),
+    clickedAt: timestamp('clicked_at', { withTimezone: true }),
+    // 'first_answer' | 'milestone_25' | 'milestone_50'
+    lastMoment: text('last_moment'),
+    lastMomentAt: timestamp('last_moment_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(now),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.ask] })]
+)
+
+// How many times each prompt's link was followed, per moment. No user ids.
+export const selfHostPromptClicks = pgTable('self_host_prompt_clicks', {
+  // 'first_answer' | 'milestone_25' | 'milestone_50'
+  moment: text('moment').primaryKey(),
+  clicks: integer('clicks').notNull().default(0),
+  lastClickedAt: timestamp('last_clicked_at', { withTimezone: true }),
 })
 
 /** The default workspace that owns all data until real auth assigns memberships. */

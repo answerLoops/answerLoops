@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { getDb } from './drizzle'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -35,6 +36,51 @@ export const MIGRATION_LOCK_KEY = 727_315_604_113
 type Db = ReturnType<typeof getDb>
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
+// Postgres breaks a lock cycle by cancelling one of the transactions in it. The
+// advisory lock only serializes migration runners, so a schema change can still
+// form a cycle with queries from an app instance that is serving traffic.
+const DEADLOCK_DETECTED = '40P01'
+const MAX_DEADLOCK_ATTEMPTS = 5
+
+// A statement that waited LOCK_TIMEOUT for a lock and did not get it,
+// typically because the previous deploy is still writing to that table. The
+// file's transaction is rolled back in full, so it is safe to run again.
+const LOCK_NOT_AVAILABLE = '55P03'
+const MAX_LOCK_ATTEMPTS = 10
+const LOCK_TIMEOUT = '5s'
+const STATEMENT_TIMEOUT = '10min'
+
+// The first migration file that gets STATEMENT_TIMEOUT from the runner. Older
+// files were written when the runner set no statement limit, and some of them
+// run for a long time on a large knowledge base (0043 fills in every article's
+// vector and builds a vector index), so an install upgrading from an old
+// version must still be able to apply them. Files are compared by the number
+// their name starts with.
+export const FIRST_TIME_LIMITED_MIGRATION = '0111_kb_answer_hash_index.sql'
+
+function migrationNumber(file: string): number | null {
+  const match = /^(\d+)_/.exec(file)
+  return match ? Number(match[1]) : null
+}
+
+const FIRST_TIME_LIMITED_NUMBER = migrationNumber(FIRST_TIME_LIMITED_MIGRATION) as number
+
+// A file whose name does not start with a number is not one of the older files,
+// so it gets the limit.
+function hasRunnerTimeLimit(file: string): boolean {
+  const number = migrationNumber(file)
+  return number === null || number >= FIRST_TIME_LIMITED_NUMBER
+}
+
+// Wait before retry number `attempt` (1-based) after a lock timeout: 1s, 2s,
+// 4s, 8s, 16s, then 30s, each plus up to 1s of jitter so replicas that started
+// together do not retry in step.
+function lockRetryDelayMs(attempt: number): number {
+  return Math.min(30_000, 1_000 * 2 ** (attempt - 1)) + Math.random() * 1_000
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
 // Runs fn in a transaction that first takes the migration advisory lock.
 //
 // The lock is transaction-scoped (pg_advisory_xact_lock), not session-scoped:
@@ -46,10 +92,80 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 // one connection the pooler pins for the whole transaction and is released by
 // COMMIT or ROLLBACK, including when the process dies mid-transaction, so it
 // behaves the same behind a pooler and on a direct connection.
-async function withMigrationLock<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK_KEY}::bigint)`)
-    return fn(tx)
+//
+// Two failures roll the transaction back in full and leave nothing behind, so
+// it is run again from the start: a deadlock (40P01), up to
+// MAX_DEADLOCK_ATTEMPTS attempts, and a lock that was not granted within
+// LOCK_TIMEOUT (55P03), up to MAX_LOCK_ATTEMPTS attempts with a growing wait.
+// The other process is usually a request that finishes in moments, and failing
+// here would stop the app from starting. `label` names the step in the log and
+// in the error raised when the attempts run out. Any other error, including a
+// statement timeout, is not retried.
+async function withMigrationLock<T>(
+  db: Db,
+  label: string,
+  fn: (tx: Tx) => Promise<T>
+): Promise<T> {
+  let deadlocks = 0
+  let lockTimeouts = 0
+  for (;;) {
+    try {
+      return await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(${MIGRATION_LOCK_KEY}::bigint)`)
+        return fn(tx)
+      })
+    } catch (err) {
+      const code = pgErrorCode(err)
+      if (code === DEADLOCK_DETECTED && ++deadlocks < MAX_DEADLOCK_ATTEMPTS) {
+        console.warn(
+          `[migrate] ${label}: deadlock, retrying (attempt ${deadlocks + 1} of ${MAX_DEADLOCK_ATTEMPTS})`
+        )
+        await sleep(200 * deadlocks + Math.random() * 300)
+        continue
+      }
+      if (code === LOCK_NOT_AVAILABLE && ++lockTimeouts < MAX_LOCK_ATTEMPTS) {
+        console.warn(
+          `[migrate] ${label}: could not get a lock within ${LOCK_TIMEOUT}, ` +
+            `retrying (attempt ${lockTimeouts + 1} of ${MAX_LOCK_ATTEMPTS})`
+        )
+        await sleep(lockRetryDelayMs(lockTimeouts))
+        continue
+      }
+      if (code === LOCK_NOT_AVAILABLE) {
+        throw new Error(
+          `[migrate] ${label}: gave up after ${lockTimeouts} attempts, each waiting more than ` +
+            `${LOCK_TIMEOUT} for a lock another connection held.\n${String(err)}`,
+          { cause: err }
+        )
+      }
+      throw err
+    }
+  }
+}
+
+// Installs a trigger only when it is missing, disabled or defined differently
+// from `ddl`. DROP TRIGGER locks its table against every other query, so doing
+// it on each startup makes a new deploy contend with the one still serving.
+// The hash of the definition that was installed is kept as the trigger's
+// comment, and reading it takes no table lock.
+//
+// Each trigger gets its own transaction, so the runner never holds a lock on one
+// table while it waits for another.
+async function ensureTrigger(db: Db, table: string, name: string, ddl: string) {
+  const fingerprint = `definition:${createHash('sha256').update(ddl.replace(/\s+/g, ' ').trim()).digest('hex')}`
+
+  await withMigrationLock(db, name, async (tx) => {
+    const current = (await tx.execute(sql`
+      SELECT 1 FROM pg_trigger
+      WHERE tgrelid = to_regclass(${table})
+        AND tgname = ${name}
+        AND tgenabled = 'O'
+        AND obj_description(oid, 'pg_trigger') = ${fingerprint}
+    `)) as unknown as unknown[]
+    if (current.length > 0) return
+
+    await tx.execute(sql.raw(ddl))
+    await tx.execute(sql.raw(`COMMENT ON TRIGGER ${name} ON ${table} IS '${fingerprint}'`))
   })
 }
 
@@ -61,6 +177,15 @@ async function applyFile(tx: Tx, file: string, statements: string[]): Promise<bo
     sql`SELECT 1 FROM __custom_migrations WHERE filename = ${file}`
   )) as unknown as unknown[]
   if (recorded.length > 0) return false
+
+  // Bound how long each statement can wait for a lock and, from
+  // FIRST_TIME_LIMITED_MIGRATION on, how long it can run. SET LOCAL lasts until
+  // the file's transaction ends. A lock timeout is retried by withMigrationLock;
+  // a statement timeout is not.
+  await tx.execute(sql.raw(`SET LOCAL lock_timeout = '${LOCK_TIMEOUT}'`))
+  if (hasRunnerTimeLimit(file)) {
+    await tx.execute(sql.raw(`SET LOCAL statement_timeout = '${STATEMENT_TIMEOUT}'`))
+  }
 
   for (const stmt of statements) {
     // Each statement runs under a savepoint. An error aborts the whole
@@ -121,7 +246,7 @@ async function applyFile(tx: Tx, file: string, statements: string[]): Promise<bo
 export async function runMigrations() {
   const db = getDb()
 
-  await withMigrationLock(db, async (tx) => {
+  await withMigrationLock(db, 'setup', async (tx) => {
     await tx.execute(sql`
       CREATE TABLE IF NOT EXISTS __custom_migrations (
         filename TEXT PRIMARY KEY,
@@ -159,15 +284,16 @@ export async function runMigrations() {
       .filter(Boolean)
 
     console.log(`[migrate] applying ${file}`)
-    const didApply = await withMigrationLock(db, (tx) => applyFile(tx, file, statements))
+    const didApply = await withMigrationLock(db, file, (tx) => applyFile(tx, file, statements))
     console.log(didApply ? `[migrate] ${file} done` : `[migrate] ${file} already applied by another process`)
   }
 
   // Everything below is idempotent, but two processes running it at once can
-  // still collide (concurrent CREATE OR REPLACE FUNCTION / DROP + CREATE
-  // TRIGGER on the same objects fail with "tuple concurrently updated" or
-  // deadlock), so it runs as one transaction under the same lock.
-  await withMigrationLock(db, async (tx) => {
+  // still collide (concurrent CREATE OR REPLACE FUNCTION on the same object
+  // fails with "tuple concurrently updated"), so it runs under the same lock.
+  // Row-level security and the trigger functions lock no table that already has
+  // them; the triggers themselves are installed one at a time afterwards.
+  await withMigrationLock(db, 'row-level security and trigger functions', async (tx) => {
     // Enables row-level security on every table in public that doesn't have it
     // yet, run after migrations so newly-created tables are covered too. The
     // app connects as a role that may not own every table (managed Postgres
@@ -193,7 +319,7 @@ export async function runMigrations() {
       END $$;
     `)
 
-    // Idempotent trigger: fires pg_notify('config_changed') whenever the
+    // Trigger function: fires pg_notify('config_changed') whenever the
     // integrations table is written. The bot LISTENs on this channel and
     // hot-swaps its config without polling.
     await tx.execute(sql`
@@ -204,24 +330,9 @@ export async function runMigrations() {
         RETURN COALESCE(NEW, OLD);
       END;
       $$ LANGUAGE plpgsql;
-
-      DROP TRIGGER IF EXISTS trg_config_changed ON integrations;
-      CREATE TRIGGER trg_config_changed
-        AFTER INSERT OR UPDATE OR DELETE ON integrations
-        FOR EACH ROW EXECUTE FUNCTION notify_config_changed();
-
-      -- Per-guild channel picks (Settings → Discord, OAuth-connected servers)
-      -- live in discord_guilds, not integrations — without this trigger, saving
-      -- a channel selection there never notified the running bot, so the
-      -- change only took effect after a manual restart. See discord-bot.mdx's
-      -- Config hot-reload section, which claimed this already worked.
-      DROP TRIGGER IF EXISTS trg_config_changed_discord_guilds ON discord_guilds;
-      CREATE TRIGGER trg_config_changed_discord_guilds
-        AFTER INSERT OR UPDATE OR DELETE ON discord_guilds
-        FOR EACH ROW EXECUTE FUNCTION notify_config_changed();
     `)
 
-    // Idempotent trigger: fires pg_notify('member_joined', org_id) on every new
+    // Trigger function: fires pg_notify('member_joined', org_id) on every new
     // membership INSERT. The SSE endpoint /api/events/stream LISTENs and pushes
     // the event to the owner's settings page so the team list updates in real time.
     await tx.execute(sql`
@@ -232,14 +343,9 @@ export async function runMigrations() {
         RETURN NEW;
       END;
       $$;
-
-      DROP TRIGGER IF EXISTS trg_member_joined ON memberships;
-      CREATE TRIGGER trg_member_joined
-        AFTER INSERT ON memberships
-        FOR EACH ROW EXECUTE FUNCTION notify_member_joined();
     `)
 
-    // Idempotent trigger: fires the same member_joined notification when an
+    // Trigger function: fires the same member_joined notification when an
     // invitation is accepted without inserting a new membership row — the
     // case where the accepting user is already a member of the invited org
     // (a re-clicked link, testing the flow as the org's own owner). That path
@@ -257,14 +363,9 @@ export async function runMigrations() {
         RETURN NEW;
       END;
       $$;
-
-      DROP TRIGGER IF EXISTS trg_invite_accepted ON invitations;
-      CREATE TRIGGER trg_invite_accepted
-        AFTER UPDATE ON invitations
-        FOR EACH ROW EXECUTE FUNCTION notify_invite_accepted();
     `)
 
-    // Idempotent trigger: fires pg_notify('data_changed', org_id) whenever a
+    // Trigger function: fires pg_notify('data_changed', org_id) whenever a
     // ticket or notification row changes. The dashboard SSE stream
     // (/api/events/stream) LISTENs and pushes a single refresh to open
     // dashboard tabs for that org, replacing a fixed 5-second client poll that
@@ -283,22 +384,9 @@ export async function runMigrations() {
         RETURN COALESCE(NEW, OLD);
       END;
       $$;
-
-      DROP TRIGGER IF EXISTS trg_data_changed_tickets ON tickets;
-      CREATE TRIGGER trg_data_changed_tickets
-        AFTER INSERT OR UPDATE OR DELETE ON tickets
-        FOR EACH ROW EXECUTE FUNCTION notify_data_changed();
-
-      -- INSERT OR DELETE only: marking notifications read is a bulk UPDATE
-      -- driven by a user action already on the page, so refreshing off it adds
-      -- load with nothing new to show.
-      DROP TRIGGER IF EXISTS trg_data_changed_notifications ON notifications;
-      CREATE TRIGGER trg_data_changed_notifications
-        AFTER INSERT OR DELETE ON notifications
-        FOR EACH ROW EXECUTE FUNCTION notify_data_changed();
     `)
 
-    // Idempotent trigger: fires pg_notify('kb_sync_job_queued', id) whenever a
+    // Trigger function: fires pg_notify('kb_sync_job_queued', id) whenever a
     // kb_sync_jobs row becomes queued — a fresh enqueue from "Sync now" or the
     // GitHub push webhook, or the bot's stuck-job sweep requeuing a crashed run.
     // The bot LISTENs on this channel (same connection as config_changed/
@@ -315,18 +403,72 @@ export async function runMigrations() {
         RETURN NEW;
       END;
       $$;
-
-      DROP TRIGGER IF EXISTS trg_kb_sync_job_queued_insert ON kb_sync_jobs;
-      CREATE TRIGGER trg_kb_sync_job_queued_insert
-        AFTER INSERT ON kb_sync_jobs
-        FOR EACH ROW WHEN (NEW.status = 'queued')
-        EXECUTE FUNCTION notify_kb_sync_job_queued();
-
-      DROP TRIGGER IF EXISTS trg_kb_sync_job_queued_update ON kb_sync_jobs;
-      CREATE TRIGGER trg_kb_sync_job_queued_update
-        AFTER UPDATE ON kb_sync_jobs
-        FOR EACH ROW WHEN (NEW.status = 'queued' AND OLD.status IS DISTINCT FROM 'queued')
-        EXECUTE FUNCTION notify_kb_sync_job_queued();
     `)
   })
+
+  await ensureTrigger(db, 'integrations', 'trg_config_changed', `
+    DROP TRIGGER IF EXISTS trg_config_changed ON integrations;
+    CREATE TRIGGER trg_config_changed
+      AFTER INSERT OR UPDATE OR DELETE ON integrations
+      FOR EACH ROW EXECUTE FUNCTION notify_config_changed();
+  `)
+
+  // Per-guild channel picks (Settings → Discord, OAuth-connected servers)
+  // live in discord_guilds, not integrations — without this trigger, saving
+  // a channel selection there never notified the running bot, so the
+  // change only took effect after a manual restart. See discord-bot.mdx's
+  // Config hot-reload section, which claimed this already worked.
+  await ensureTrigger(db, 'discord_guilds', 'trg_config_changed_discord_guilds', `
+    DROP TRIGGER IF EXISTS trg_config_changed_discord_guilds ON discord_guilds;
+    CREATE TRIGGER trg_config_changed_discord_guilds
+      AFTER INSERT OR UPDATE OR DELETE ON discord_guilds
+      FOR EACH ROW EXECUTE FUNCTION notify_config_changed();
+  `)
+
+  await ensureTrigger(db, 'memberships', 'trg_member_joined', `
+    DROP TRIGGER IF EXISTS trg_member_joined ON memberships;
+    CREATE TRIGGER trg_member_joined
+      AFTER INSERT ON memberships
+      FOR EACH ROW EXECUTE FUNCTION notify_member_joined();
+  `)
+
+  await ensureTrigger(db, 'invitations', 'trg_invite_accepted', `
+    DROP TRIGGER IF EXISTS trg_invite_accepted ON invitations;
+    CREATE TRIGGER trg_invite_accepted
+      AFTER UPDATE ON invitations
+      FOR EACH ROW EXECUTE FUNCTION notify_invite_accepted();
+  `)
+
+  await ensureTrigger(db, 'tickets', 'trg_data_changed_tickets', `
+    DROP TRIGGER IF EXISTS trg_data_changed_tickets ON tickets;
+    CREATE TRIGGER trg_data_changed_tickets
+      AFTER INSERT OR UPDATE OR DELETE ON tickets
+      FOR EACH ROW EXECUTE FUNCTION notify_data_changed();
+  `)
+
+  // INSERT OR DELETE only: marking notifications read is a bulk UPDATE
+  // driven by a user action already on the page, so refreshing off it adds
+  // load with nothing new to show.
+  await ensureTrigger(db, 'notifications', 'trg_data_changed_notifications', `
+    DROP TRIGGER IF EXISTS trg_data_changed_notifications ON notifications;
+    CREATE TRIGGER trg_data_changed_notifications
+      AFTER INSERT OR DELETE ON notifications
+      FOR EACH ROW EXECUTE FUNCTION notify_data_changed();
+  `)
+
+  await ensureTrigger(db, 'kb_sync_jobs', 'trg_kb_sync_job_queued_insert', `
+    DROP TRIGGER IF EXISTS trg_kb_sync_job_queued_insert ON kb_sync_jobs;
+    CREATE TRIGGER trg_kb_sync_job_queued_insert
+      AFTER INSERT ON kb_sync_jobs
+      FOR EACH ROW WHEN (NEW.status = 'queued')
+      EXECUTE FUNCTION notify_kb_sync_job_queued();
+  `)
+
+  await ensureTrigger(db, 'kb_sync_jobs', 'trg_kb_sync_job_queued_update', `
+    DROP TRIGGER IF EXISTS trg_kb_sync_job_queued_update ON kb_sync_jobs;
+    CREATE TRIGGER trg_kb_sync_job_queued_update
+      AFTER UPDATE ON kb_sync_jobs
+      FOR EACH ROW WHEN (NEW.status = 'queued' AND OLD.status IS DISTINCT FROM 'queued')
+      EXECUTE FUNCTION notify_kb_sync_job_queued();
+  `)
 }

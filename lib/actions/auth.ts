@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { signIn, signOut } from '@/auth'
 import { parsePromoCode } from '@/lib/billing/promo'
 import { parseSignInProvider } from '@/lib/auth/providers'
+import { safeReturnPath } from '@/lib/auth/return-path'
 
 async function getCallbackUrl(): Promise<string> {
   const hdrs = await headers()
@@ -21,9 +22,9 @@ async function getCallbackUrl(): Promise<string> {
     const codeParam = promoCode ? `code=${encodeURIComponent(promoCode)}` : ''
     if (codeParam) return `/checkout?${codeParam}`
 
-    const cb = url.searchParams.get('callbackUrl')
-    // Only allow same-origin relative paths to prevent open-redirect
-    if (cb && cb.startsWith('/') && !cb.startsWith('//')) return cb
+    // A same-origin path on this site only; see lib/auth/return-path.ts.
+    const cb = safeReturnPath(url.searchParams.get('callbackUrl'))
+    if (cb) return cb
   } catch {
     // ignore
   }
@@ -60,9 +61,9 @@ export async function logout(): Promise<void> {
 // switching Google accounts drops the person straight back on the invite
 // they were trying to accept, instead of the generic dashboard login.
 export async function logoutAndReturnTo(callbackUrl: string): Promise<void> {
-  const target = callbackUrl.startsWith('/') && !callbackUrl.startsWith('//')
-    ? `/login?callbackUrl=${encodeURIComponent(callbackUrl)}`
-    : '/login'
+  // A same-origin path on this site only; see lib/auth/return-path.ts.
+  const returnPath = safeReturnPath(callbackUrl)
+  const target = returnPath ? `/login?callbackUrl=${encodeURIComponent(returnPath)}` : '/login'
   await signOut({ redirectTo: target })
 }
 
@@ -71,8 +72,8 @@ export async function logoutAndReturnTo(callbackUrl: string): Promise<void> {
 // page says why, and signing back in returns to the page that was open.
 export async function logoutAfterIdle(returnTo: string): Promise<void> {
   const params = new URLSearchParams({ signedOut: 'idle' })
-  if (returnTo.startsWith('/') && !returnTo.startsWith('//') && !returnTo.startsWith('/\\')) {
-    params.set('callbackUrl', returnTo)
-  }
+  // A same-origin path on this site only; see lib/auth/return-path.ts.
+  const returnPath = safeReturnPath(returnTo)
+  if (returnPath) params.set('callbackUrl', returnPath)
   await signOut({ redirectTo: `/login?${params.toString()}` })
 }

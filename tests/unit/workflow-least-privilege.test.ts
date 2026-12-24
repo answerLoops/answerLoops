@@ -21,6 +21,7 @@ const WRITE_ALLOWLIST: Record<string, Record<string, string[]>> = {
   'publish-image.yml': { build: ['packages'], merge: ['packages'] },
   'publish-agent-sdk.yml': { publish: ['id-token'] },
   'publish-widget.yml': { publish: ['id-token'] },
+  'issue-star-line.yml': { add: ['issues'] },
 }
 
 interface Line {

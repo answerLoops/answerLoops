@@ -54,6 +54,14 @@ async function promote(fields: Record<string, string> = { ticketId: '12' }) {
   return promoteToKBAction(null, form(fields))
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/actions/kb')
+await import('@/lib/kb/limits')
+await import('@/lib/db/queries/kb-article-cap')
+
 beforeEach(() => {
   vi.clearAllMocks()
   h.requireOrgAccess.mockResolvedValue({ ok: true, orgId: 7, userId: 3, role: 'admin' })
@@ -82,12 +90,13 @@ describe('promoteToKBAction', () => {
   })
 
   it('publishes the answer linked to the ticket, looked up in the session org', async () => {
+    const cap = await (await import('@/lib/kb/limits')).articleCapForOrg(7)
     expect(await promote()).toBeNull()
     expect(h.getTicketById).toHaveBeenCalledWith(12, 7)
     expect(h.createArticle).toHaveBeenCalledWith(
       expect.objectContaining({ question: 'Password reset', answer: ticket.resolution_notes, sourceTicketId: 12 }),
       7,
-      2000
+      cap
     )
   })
 
@@ -112,22 +121,25 @@ describe('promoteToKBAction', () => {
   })
 
   it('refuses when the knowledge base is full', async () => {
-    const { MAX_ARTICLES_PER_ORG } = await import('@/lib/kb/limits')
-    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG)
+    const { articleCapForOrg } = await import('@/lib/kb/limits')
+    h.countArticles.mockResolvedValue(await articleCapForOrg(7))
     expect(await promote()).toEqual({ error: expect.stringMatching(/full/i) })
     expect(h.createArticle).not.toHaveBeenCalled()
   })
 
   it('turns a refusal at write time into the full message', async () => {
     const { ArticleCapReachedError } = await import('@/lib/db/queries/kb-article-cap')
+    const { articleCapForOrg } = await import('@/lib/kb/limits')
+    const cap = await articleCapForOrg(7)
     h.createArticle.mockRejectedValue(new ArticleCapReachedError())
-    expect(await promote()).toEqual({ error: 'Your knowledge base is full (2000 articles). Delete some before adding more.' })
+    expect(await promote()).toEqual({ error: `Your knowledge base is full (${cap.toLocaleString('en-US')} articles). Delete some before adding more.` })
     expect(h.refresh).not.toHaveBeenCalled()
   })
 
   it('passes the per-org article limit to createArticle so the write itself enforces it', async () => {
+    const { articleCapForOrg } = await import('@/lib/kb/limits')
     await promote()
-    expect(h.createArticle.mock.calls[0][2]).toBe(2000)
+    expect(h.createArticle.mock.calls[0][2]).toBe(await articleCapForOrg(7))
   })
 
   it('refuses an unresolved ticket and a ticket with no answer', async () => {
@@ -196,7 +208,7 @@ describe('addKnowledgeAction with a source ticket', () => {
   it('links the article to an org-scoped ticket', async () => {
     expect(await add(fields)).toEqual({ ok: true, articleId: 42 })
     expect(h.getTicketById).toHaveBeenCalledWith(12, 7)
-    expect(h.createArticle).toHaveBeenCalledWith(expect.objectContaining({ sourceTicketId: 12 }), 7, 2000, true)
+    expect(h.createArticle).toHaveBeenCalledWith(expect.objectContaining({ sourceTicketId: 12 }), 7, await (await import('@/lib/kb/limits')).articleCapForOrg(7), true)
   })
 
   it('rejects an invalid, foreign or already-covered ticket without writing', async () => {

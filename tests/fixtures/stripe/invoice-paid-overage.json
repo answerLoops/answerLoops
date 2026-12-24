@@ -1,0 +1,22 @@
+{
+  "id": "evt_overage_paid",
+  "object": "event",
+  "api_version": "2026-09-30.endive",
+  "created": 1767312000,
+  "type": "invoice.paid",
+  "data": {
+    "object": {
+      "id": "in_overage_1",
+      "object": "invoice",
+      "customer": "cus_1",
+      "status": "paid",
+      "collection_method": "charge_automatically",
+      "amount_due": 500,
+      "amount_paid": 500,
+      "currency": "usd",
+      "hosted_invoice_url": "https://invoice.stripe.com/i/acct_test/overage-1",
+      "metadata": { "kind": "overage", "org_id": "7", "period": "2026-12" },
+      "parent": null
+    }
+  }
+}

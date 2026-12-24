@@ -8,9 +8,9 @@ import { marketingSiteEnabled } from '@/lib/site'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Set the rules for automated replies | answerLoops',
+  title: 'Track community questions from first reply to resolution | answerLoops',
   description:
-    'Start with drafts your team reviews. Enable automatic replies for a channel after testing your knowledge sources and confidence threshold.',
+    'Track questions in one inbox, review drafts from your own knowledge, and stay in control of what gets posted. Automatic replies are off by default.',
   path: '/support-workflow',
 })
 
@@ -23,8 +23,8 @@ export default async function SupportWorkflowPage() {
     <ProofPage
       navState={await resolveNavState()}
       eyebrow="Support workflow"
-      title="Stay in control of the answers members receive"
-      intro="Start by reviewing answers from your own docs. When you are ready, choose which channels can reply automatically and keep the rest of the drafts in your team’s queue."
+      title="Every question tracked. Your team in control."
+      intro="Keep questions from connected channels in one place, from the first message through resolution. answerLoops prepares and checks drafts from your own docs so your team can decide what gets posted."
       sections={[
         {
           title: '1. Connect a channel',
@@ -45,17 +45,17 @@ export default async function SupportWorkflowPage() {
           ],
         },
         {
-          title: '3. Enable automatic replies',
-          body: 'Turn on automatic replies for the channels you are ready to automate.',
+          title: '3. Decide what gets posted',
+          body: 'Approve, edit, or dismiss the draft. Automatic replies are off by default and can be enabled per channel when your team is ready.',
           details: [
-            'The review agent’s check must meet your confidence threshold.',
+            'If automatic replies are enabled, the review agent’s check must meet your confidence threshold.',
             'A confidence score is a model assessment, not a guarantee of correctness.',
             'Questions that do not qualify remain in the team queue.',
           ],
         },
         {
-          title: '4. Review resolved tickets',
-          body: 'Save answers that will help with future questions.',
+          title: '4. Track the question to resolution',
+          body: 'Track the ticket’s status and save useful answers for the next question.',
           details: [
             'Promote useful resolutions to the knowledge base.',
             'Keep one-off customer details out of general articles.',
@@ -78,9 +78,9 @@ export default async function SupportWorkflowPage() {
         },
       ]}
       schema={{
-        name: 'Set the rules for automated replies',
+        name: 'Track community questions from first reply to resolution',
         description:
-          'Start with drafts your team reviews. Enable automatic replies for a channel after testing your knowledge sources and confidence threshold.',
+          'Track questions in one inbox, review drafts from your own knowledge, and stay in control of what gets posted. Automatic replies are off by default.',
         path: '/support-workflow',
       }}
     >

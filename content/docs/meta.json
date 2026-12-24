@@ -4,11 +4,11 @@
     "---Get started---",
     "introduction",
     "quickstart-cloud",
-    "quickstart-self-host",
     "---Use answerLoops---",
     "product",
     "integrations",
     "---Run it yourself---",
+    "quickstart-self-host",
     "self-hosting",
     "---Look something up---",
     "reference"

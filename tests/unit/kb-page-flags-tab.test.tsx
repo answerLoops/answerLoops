@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   onCountsChange: { current: null as null | ((c: { open: number }) => void) },
 }))
 
+vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => h.params.current,
   useRouter: () => ({ replace: h.replace }),
@@ -43,7 +44,8 @@ function route(flags: () => Promise<Response>) {
   h.fetchMock.mockImplementation((url: string) => {
     if (url === '/api/kb/flags?limit=0') return flags()
     if (url === '/api/kb/review?limit=0') return json({ counts: { pending: 0 } })
-    if (url === '/api/kb' || url === '/api/kb/sources') return json([])
+    if (url.startsWith('/api/kb?')) return json({ articles: [], nextCursor: null, counts: { all: 0, needs_review: 0, superseded: 0 } })
+    if (url.startsWith('/api/kb/sources')) return json({ sources: [], nextCursor: null, totals: { sources: 0, chunks: 0 } })
     return json({})
   })
 }

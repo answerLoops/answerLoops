@@ -47,6 +47,12 @@ function makeRequest(event: Record<string, unknown>): Request {
   })
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/api/slack/events/route')
+
 describe('app/api/slack/events/route.ts — attachment content + short-thread-reply noise filter', () => {
   beforeEach(() => {
     vi.clearAllMocks()

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
 
 // A repo docs sync only touches files that were added, edited, removed, or
 // processed under older cleanup rules. Each file goes in whole or not at all.
@@ -87,6 +88,15 @@ const content = (text: string) => ({ data: { type: 'file', content: Buffer.from(
 
 const LIVE = { id: 100, published: 1, chunk_count: 20 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/github/kb-sync')
+await import('@/lib/kb-sync/errors')
+await import('@/lib/ai/models')
+await import('@/lib/github/sync-summary')
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.resetModules()
@@ -173,7 +183,7 @@ describe('syncRepoToKB — incremental', () => {
   it('edited file that outgrows room keeps old sections', async () => {
     setTree([{ path: 'docs/a.md', sha: 'new' }])
     withRecords([record('docs/a.md', 'old', { chunks: 1 })])
-    h.countArticles.mockResolvedValue(1999) // room for one more section
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG - 1) // room for one more section
     h.getContent.mockResolvedValue(content(sections(3))) // needs two more
     const { result } = await run()
     expect(h.replaceFileSections).not.toHaveBeenCalled()
@@ -183,7 +193,7 @@ describe('syncRepoToKB — incremental', () => {
   it('does not embed a file that will not fit', async () => {
     setTree([{ path: 'docs/a.md', sha: 'new' }, { path: 'docs/b.md' }])
     withRecords([record('docs/a.md', 'old', { chunks: 1 })])
-    h.countArticles.mockResolvedValue(1999) // room for one more section
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG - 1) // room for one more section
     h.getContent.mockResolvedValue(content(sections(3)))
     await run()
     expect(h.normalEmbed).not.toHaveBeenCalled()
@@ -192,7 +202,7 @@ describe('syncRepoToKB — incremental', () => {
   it('applies a shrinking edit even when the workspace is over its limit', async () => {
     setTree([{ path: 'docs/a.md', sha: 'new' }])
     withRecords([record('docs/a.md', 'old', { chunks: 3 })])
-    h.countArticles.mockResolvedValue(2005)
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG + 5)
     h.getContent.mockResolvedValue(content(sections(2)))
     const { result } = await run()
     expect(replaced()).toEqual(['docs/a.md'])
@@ -202,7 +212,7 @@ describe('syncRepoToKB — incremental', () => {
   it('removed files free room for files added in the same sync', async () => {
     setTree([{ path: 'docs/new.md' }])
     withRecords([record('docs/gone.md', 'x', { id: 61 })])
-    h.countArticles.mockResolvedValue(2000)
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG)
     h.removeSourceFile.mockResolvedValue(2)
     const { result } = await run()
     expect(replaced()).toEqual(['docs/new.md'])
@@ -239,7 +249,7 @@ describe('syncRepoToKB — incremental', () => {
 
   it('new file that does not fit is skipped and reported', async () => {
     setTree([{ path: 'docs/a.md' }, { path: 'docs/b.md' }])
-    h.countArticles.mockResolvedValue(1997) // room for 3: a fits (2), b does not
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG - 3) // room for 3: a fits (2), b does not
     const { result } = await run()
     expect(replaced()).toEqual(['docs/a.md'])
     expect(result.skippedForRoom).toBe(1)
@@ -248,7 +258,7 @@ describe('syncRepoToKB — incremental', () => {
 
   it('incremental stops fetching once full', async () => {
     setTree([{ path: 'docs/a.md' }, { path: 'docs/b.md' }, { path: 'docs/c.md' }])
-    h.countArticles.mockResolvedValue(1998) // room for exactly one file
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG - 2) // room for exactly one file
     const { result } = await run()
     expect(fetched()).toEqual(['docs/a.md'])
     expect(result.skippedForRoom).toBe(2)
@@ -326,6 +336,28 @@ describe('syncRepoToKB — incremental', () => {
     const { result } = await run()
     expect(replaced()).toEqual(['docs/b.md'])
     expect(result.failed).toBe(1)
+  })
+
+  it('names each file it could not sync, with a reason', async () => {
+    setTree([{ path: 'docs/a.md' }, { path: 'docs/b.md' }, { path: 'docs/c.md' }])
+    h.getContent
+      .mockResolvedValueOnce({ data: { type: 'symlink' } })
+      .mockRejectedValueOnce(Object.assign(new Error('Not Found'), { status: 404 }))
+      .mockResolvedValueOnce(content(sections(2)))
+    h.replaceFileSections.mockResolvedValue({ fileId: 1, flagged: 0 })
+    const { result } = await run()
+    expect(result.failed).toBe(2)
+    expect(result.failedFiles).toEqual([
+      { path: 'docs/a.md', reason: 'GitHub returned no content for it' },
+      { path: 'docs/b.md', reason: 'GitHub no longer has it at this commit' },
+    ])
+  })
+
+  it('names a file whose save failed, without repeating the error text', async () => {
+    setTree([{ path: 'docs/a.md' }, { path: 'docs/b.md' }])
+    h.replaceFileSections.mockRejectedValueOnce(new Error('prepared statement "zz" does not exist'))
+    const { result } = await run()
+    expect(result.failedFiles).toEqual([{ path: 'docs/a.md', reason: 'The connection dropped while saving it' }])
   })
 
   it('stops the sync when no AI provider is set up, keeping files already done', async () => {
@@ -412,7 +444,7 @@ describe('syncRepoToKB — first sync after files were recorded', () => {
   it('bootstrap counts every file it skipped for room', async () => {
     // Room for 2: a (4 sections) is skipped, b (2) fills it, then c and d can't.
     setTree([{ path: 'docs/a.md' }, { path: 'docs/b.md' }, { path: 'docs/c.md' }, { path: 'docs/d.md' }])
-    h.countArticles.mockResolvedValue(2018) // 20 of them are the live source being replaced
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG + 18) // 20 of them are the live source being replaced
     h.getContent.mockImplementation(async ({ path }: { path: string }) => content(sections(path === 'docs/a.md' ? 4 : 2)))
     const { result } = await run()
     expect(replaced()).toEqual(['docs/b.md'])
@@ -421,7 +453,7 @@ describe('syncRepoToKB — first sync after files were recorded', () => {
 
   it('bootstrap does not embed a file that will not fit', async () => {
     setTree([{ path: 'docs/a.md' }])
-    h.countArticles.mockResolvedValue(2019) // room for 1, the file has 2
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG + 19) // room for 1, the file has 2
     await run()
     expect(h.reprocessEmbed).not.toHaveBeenCalled()
   })

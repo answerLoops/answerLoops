@@ -66,6 +66,7 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
     ? reviewNoticeFor({
         sourcePlatform: ticket.source_platform,
         autoDeflected: assessment.auto_deflected === 1,
+        heldReason: assessment.held_reason,
         sourceIntegration,
       })
     : null

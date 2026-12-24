@@ -1,8 +1,12 @@
 'use client'
 
-import { useEffect, useState, useTransition } from 'react'
+import { useCallback, useEffect, useState, useTransition } from 'react'
 import { ORDERED_PLANS, type Plan, overageUnits } from '@/lib/billing/plans'
+import type { BillingOverage } from '@/lib/billing/overage'
+import { OverageBudgetCard } from '@/components/billing/overage-budget-card'
+import { OverageHistory } from '@/components/billing/overage-history'
 import { useUpgrade } from '@/components/billing/use-upgrade'
+import { redirectToProvider } from '@/lib/url/provider-redirect'
 import { Page, PageHeader } from '@/components/dashboard/page-shell'
 import { TALK_TO_US_HREF } from '@/components/marketing/nav-shared'
 import {
@@ -23,6 +27,10 @@ interface BillingData {
   limit: number | null
   cancelAtPeriodEnd: boolean
   currentPeriodEnd: string | null
+  /** App trials only: the trial's reply allowance has stopped automated replies. */
+  trialRepliesPaused?: boolean
+  /** Plans with overage only (Pro); null otherwise and during the trial. */
+  overage?: BillingOverage | null
 }
 
 function CheckIcon() {
@@ -81,7 +89,7 @@ const NEXT_TIER: Record<string, string | null> = {
   enterprise: null,
 }
 
-function LimitWarningBanner({ planId, onUpgrade, pending }: { planId: string; onUpgrade: (planId: string) => void; pending: boolean }) {
+function LimitWarningBanner({ planId, onUpgrade, pending, hasPaymentMethod }: { planId: string; onUpgrade: (planId: string) => void; pending: boolean; hasPaymentMethod: boolean }) {
   const nextPlan = NEXT_TIER[planId] ?? null
   const nextPlanName = nextPlan ? ORDERED_PLANS.find((p) => p.id === nextPlan)?.name : null
   const nextPlanCustom = !!nextPlan && isCustomPriced(nextPlan as Plan['id'])
@@ -98,7 +106,9 @@ function LimitWarningBanner({ planId, onUpgrade, pending }: { planId: string; on
           </p>
           <p className="mt-0.5 text-xs text-amber-700">
             {softCap
-              ? "You've used over 80% of this month's included AI replies. Answers keep going out past the limit — usage beyond it is billed at $5 per 100."
+              ? hasPaymentMethod
+                ? "You've used over 80% of this month's included AI replies. Answers keep going out past the limit — usage beyond it is billed at $5 per 100."
+                : `You've used over 80% of this month's included AI replies. Automated replies stop at ${(plan?.deflectionsPerMonth ?? 0).toLocaleString('en-US')} until a card is added.`
               : "You've used over 80% of this month's AI replies. Upgrade now to avoid interruption."}
           </p>
         </div>
@@ -148,7 +158,7 @@ function planSummary(
   return parts.join(' · ')
 }
 
-function UsageBar({ used, limit, planId, currentPeriodEnd, cancelAtPeriodEnd, status, isTrialing }: {
+function UsageBar({ used, limit, planId, currentPeriodEnd, cancelAtPeriodEnd, status, isTrialing, isAppTrial, pausedByBudget }: {
   used: number
   limit: number | null
   planId: string
@@ -156,6 +166,8 @@ function UsageBar({ used, limit, planId, currentPeriodEnd, cancelAtPeriodEnd, st
   cancelAtPeriodEnd: boolean
   status: string
   isTrialing: boolean
+  isAppTrial: boolean
+  pausedByBudget: boolean
 }) {
   const pct = limit ? Math.min((used / limit) * 100, 100) : 0
   const over = limit !== null && used >= limit
@@ -168,10 +180,10 @@ function UsageBar({ used, limit, planId, currentPeriodEnd, cancelAtPeriodEnd, st
   const summary = planSummary(plan, currentPeriodEnd, cancelAtPeriodEnd, isTrialing, status)
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-6">
+    <div className="rounded-xl border border-gray-200 bg-white p-6" data-testid="usage-card">
       <div className="flex items-start justify-between mb-4 gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-gray-900">Usage this month</h2>
+          <h2 className="text-sm font-semibold text-gray-900">{isAppTrial ? 'Usage this trial' : 'Usage this month'}</h2>
           {summary && <p className="mt-0.5 text-xs text-gray-500" data-testid="plan-summary">{summary}</p>}
         </div>
         <div className="flex items-center gap-2">
@@ -195,7 +207,12 @@ function UsageBar({ used, limit, planId, currentPeriodEnd, cancelAtPeriodEnd, st
         </p>
       )}
 
-      {limit === null ? (
+      {isAppTrial ? (
+        <div className="flex items-end gap-1.5">
+          <span className="text-3xl font-bold text-gray-900">{used.toLocaleString()}</span>
+          <span className="text-sm text-gray-500 mb-1">AI replies</span>
+        </div>
+      ) : limit === null ? (
         <div className="flex items-end gap-1.5">
           <span className="text-3xl font-bold text-gray-900">{used.toLocaleString()}</span>
           <span className="text-sm text-gray-500 mb-1">AI replies · unlimited plan</span>
@@ -216,7 +233,9 @@ function UsageBar({ used, limit, planId, currentPeriodEnd, cancelAtPeriodEnd, st
             <span className="shrink-0 text-xs text-gray-400">{Math.round(pct)}% used</span>
             {over
               ? softCap
-                ? <span className="text-xs font-medium text-amber-700">{overUnits.toLocaleString()} over your plan · answers keep going out, overage billed at $5 per 100</span>
+                ? pausedByBudget
+                  ? <span className="text-xs font-medium text-red-600">{overUnits.toLocaleString()} over your plan · automated replies paused at your overage budget</span>
+                  : <span className="text-xs font-medium text-amber-700">{overUnits.toLocaleString()} over your plan · answers keep going out, overage billed at $5 per 100</span>
                 : <span className="text-xs font-medium text-red-600">Limit reached — upgrade to resume</span>
               : <span className="text-xs text-gray-400">{(limit - used).toLocaleString()} remaining</span>
             }
@@ -337,12 +356,16 @@ export default function BillingPage() {
   // during render instead of being copied into state from an effect.
   const error = portalError ?? upgradeError
 
-  useEffect(() => {
-    fetch('/api/billing/status')
+  const load = useCallback(() => {
+    return fetch('/api/billing/status')
       .then((r) => r.json())
       .then((d) => { setData(d as BillingData); setLoading(false) })
       .catch(() => setLoading(false))
   }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
 
   function openPortal() {
     startPortal(async () => {
@@ -350,7 +373,7 @@ export default function BillingPage() {
       const r = await fetch('/api/billing/portal', { method: 'POST' })
       const { url, error: err } = await r.json() as { url?: string; error?: string }
       if (err) { setPortalError(err); return }
-      if (url) window.location.href = url
+      if (url && !redirectToProvider(url)) setPortalError('Could not open the billing portal. Please try again.')
     })
   }
 
@@ -381,7 +404,20 @@ export default function BillingPage() {
       {!loading && data && (
         <>
           {isTrialing && data.trialEndsAt && <TrialBanner trialEndsAt={data.trialEndsAt} isAppTrial={isAppTrial} />}
-          {approachingLimit && <LimitWarningBanner planId={data.planId} onUpgrade={upgrade} pending={upgradePending} />}
+          {approachingLimit && (
+            <LimitWarningBanner
+              planId={data.planId}
+              onUpgrade={upgrade}
+              pending={upgradePending}
+              hasPaymentMethod={data.overage?.hasPaymentMethod ?? true}
+            />
+          )}
+          {isAppTrial && data.trialRepliesPaused && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-4">
+              <p className="text-sm font-semibold text-amber-800">Automated replies are paused for the rest of your trial.</p>
+              <p className="mt-0.5 text-xs text-amber-700">Choose a plan below to keep answering, or write to{' '}<a className="font-medium underline" href="mailto:support@answerloops.com">support@answerloops.com</a>{' '}if you need more time to evaluate.</p>
+            </div>
+          )}
           {isCanceled && <TrialExpiredBanner onUpgrade={upgrade} pending={upgradePending} />}
 
           {!isCanceled && hasPlan && (
@@ -393,8 +429,20 @@ export default function BillingPage() {
               cancelAtPeriodEnd={data.cancelAtPeriodEnd}
               status={data.status}
               isTrialing={isTrialing}
+              isAppTrial={isAppTrial}
+              pausedByBudget={data.overage?.blockedBy === 'budget'}
             />
           )}
+
+          {!isCanceled && hasPlan && (
+            <OverageBudgetCard
+              key={`${data.overage?.budgetCents ?? 'none'}:${data.overage?.stopAtBudget ?? false}`}
+              overage={data.overage ?? null}
+              isAppTrial={isAppTrial}
+              onSaved={load}
+            />
+          )}
+          {!isCanceled && hasPlan && <OverageHistory history={data.overage?.history ?? []} />}
 
           {data.planId === 'misconfigured' ? (
             <div className="rounded-xl border border-red-200 bg-red-50 p-5">

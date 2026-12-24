@@ -1,3 +1,4 @@
+import { NotionApiError } from '@/lib/notion/client'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // Behavioural coverage for the Notion KB sync data-loss fix. The old flow
@@ -52,7 +53,11 @@ vi.mock('@/lib/db/queries/kb', () => ({
   createArticleFromSource: h.createArticleFromSource,
   countArticles: h.countArticles,
 }))
-vi.mock('@/lib/notion/client', () => ({
+vi.mock('@/lib/notion/client', async (importActual) => ({
+  ...(await (async () => {
+    const actual = await importActual<typeof import('@/lib/notion/client')>()
+    return { isPermanentNotionError: actual.isPermanentNotionError, NotionApiError: actual.NotionApiError }
+  })()),
   notionSearchAll: h.notionSearchAll,
   notionBlockChildren: h.notionBlockChildren,
   queryDatabaseRows: h.queryDatabaseRows,
@@ -75,6 +80,13 @@ async function run(orgId = 7, opts?: { onProgress?: (d: number, t: number) => vo
   const { syncNotionToKB } = await import('@/lib/notion/kb-sync')
   return syncNotionToKB(orgId, opts)
 }
+
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/notion/kb-sync')
+await import('@/lib/kb-sync/errors')
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -99,6 +111,82 @@ beforeEach(() => {
 })
 
 describe('syncNotionToKB — fetch failure never touches the live source', () => {
+  it.each([
+    { name: 'the only page', pages: [{ id: 'pg1', title: 'Page One' }] },
+    { name: 'one of two pages', pages: [{ id: 'pg1', title: 'Page One' }, { id: 'pg2', title: 'Page Two' }] },
+  ])('keeps live articles when it cannot read $name', async ({ pages }) => {
+    h.notionSearchAll.mockResolvedValue({ pages, databases: [], pagesCapped: false, databasesCapped: false })
+    h.notionBlockChildren.mockImplementation(async (_token, id) => {
+      if (id === 'pg1') throw new Error('page temporarily unavailable')
+      return [{ type: 'paragraph' }]
+    })
+
+    await expect(run()).rejects.toThrow(/could not read/i)
+    expect(h.createKBSource).not.toHaveBeenCalled()
+    expect(h.swapKBSource).not.toHaveBeenCalled()
+    expect(h.updateNotionKbState).not.toHaveBeenCalled()
+  })
+
+  it.each([404, 403])('skips a page Notion answers %i for and still swaps the rest', async (status) => {
+    h.notionSearchAll.mockResolvedValue({
+      pages: [{ id: 'pg1', title: 'Gone' }, { id: 'pg2', title: 'Page Two' }],
+      databases: [],
+      pagesCapped: false,
+      databasesCapped: false,
+    })
+    h.notionBlockChildren.mockImplementation(async (_token, id) => {
+      if (id === 'pg1') throw new NotionApiError(status, 'Could not find page')
+      return [{ type: 'paragraph' }]
+    })
+
+    await run()
+    expect(h.createArticleFromSource).toHaveBeenCalledTimes(1)
+    expect(h.createArticleFromSource.mock.calls[0][0]).toMatchObject({ sourceDocId: 'pg2' })
+    expect(h.swapKBSource).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([429, 500, 503])('still keeps live articles when a page fails with %i', async (status) => {
+    h.notionSearchAll.mockResolvedValue({
+      pages: [{ id: 'pg1', title: 'Page One' }],
+      databases: [],
+      pagesCapped: false,
+      databasesCapped: false,
+    })
+    h.notionBlockChildren.mockRejectedValue(new NotionApiError(status, 'try later'))
+
+    await expect(run()).rejects.toThrow(/could not read/i)
+    expect(h.swapKBSource).not.toHaveBeenCalled()
+  })
+
+  it('skips a database Notion answers 404 for and keeps going', async () => {
+    h.notionSearchAll.mockResolvedValue({
+      pages: [{ id: 'pg1', title: 'Page One' }],
+      databases: [{ id: 'db1' }],
+      pagesCapped: false,
+      databasesCapped: false,
+    })
+    h.queryDatabaseRows.mockRejectedValueOnce(new NotionApiError(404, 'Could not find database'))
+    h.notionBlockChildren.mockResolvedValue([{ type: 'paragraph' }])
+
+    await run()
+    expect(h.swapKBSource).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps live articles when it cannot list rows in a database', async () => {
+    h.notionSearchAll.mockResolvedValue({
+      pages: [{ id: 'pg1', title: 'Page One' }],
+      databases: [{ id: 'db1' }],
+      pagesCapped: false,
+      databasesCapped: false,
+    })
+    h.queryDatabaseRows.mockRejectedValueOnce(new Error('database temporarily unavailable'))
+
+    await expect(run()).rejects.toThrow(/could not read/i)
+    expect(h.createKBSource).not.toHaveBeenCalled()
+    expect(h.swapKBSource).not.toHaveBeenCalled()
+    expect(h.updateNotionKbState).not.toHaveBeenCalled()
+  })
+
   it('aborts before any source write when notionSearchAll throws', async () => {
     h.notionSearchAll.mockRejectedValue(new Error('Notion 503'))
     await expect(run()).rejects.toThrow('Notion 503')
@@ -183,12 +271,12 @@ describe('syncNotionToKB — happy path swaps atomically', () => {
     expect(h.createKBSource).toHaveBeenCalled()
   })
 
-  it('reports per-document progress and returns the search cap flags', async () => {
+  it('reports per-document progress', async () => {
     h.blocksToMarkdown.mockResolvedValue('# P\n\nbody')
     h.notionSearchAll.mockResolvedValue({
       pages: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }],
       databases: [],
-      pagesCapped: true,
+      pagesCapped: false,
       databasesCapped: false,
     })
     const onProgress = vi.fn()
@@ -196,8 +284,7 @@ describe('syncNotionToKB — happy path swaps atomically', () => {
     expect(onProgress).toHaveBeenCalledWith(0, 2, 'A')
     expect(onProgress).toHaveBeenCalledWith(1, 2, 'B')
     expect(onProgress).toHaveBeenLastCalledWith(2, 2)
-    expect(res.pagesCapped).toBe(true)
-    expect(res.databasesCapped).toBe(false)
+    expect(res).toMatchObject({ pagesCapped: false, databasesCapped: false, changed: true })
   })
 })
 
@@ -224,5 +311,37 @@ describe('syncNotionToKB — staging cleanup and lease loss', () => {
     expect(h.swapKBSource).not.toHaveBeenCalled()
     expect(h.updateKBSourceChunkCount).not.toHaveBeenCalled()
     expect(h.updateNotionKbState).not.toHaveBeenCalled()
+  })
+})
+
+describe('syncNotionToKB — page id and listing limit', () => {
+  it('records each Notion page id on its articles', async () => {
+    await run()
+    expect(h.createArticleFromSource).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceDocId: 'pg1', sourceId: 200 }),
+      7,
+    )
+  })
+
+  it.each([
+    { name: 'pages', capped: { pagesCapped: true, databasesCapped: false } },
+    { name: 'databases', capped: { pagesCapped: false, databasesCapped: true } },
+  ])('keeps the live articles when the $name listing was cut off', async ({ capped }) => {
+    h.notionSearchAll.mockResolvedValue({ pages: [{ id: 'pg1', title: 'Page One' }], databases: [], ...capped })
+    const res = await run()
+    expect(res).toMatchObject({ synced: 12, changed: false, ...capped })
+    expect(h.createKBSource).not.toHaveBeenCalled()
+    expect(h.createArticleFromSource).not.toHaveBeenCalled()
+    expect(h.swapKBSource).not.toHaveBeenCalled()
+    expect(h.updateNotionKbState).not.toHaveBeenCalled()
+  })
+
+  it('still builds a first sync from a cut-off listing, as there is nothing live to lose', async () => {
+    h.getKBSourceByFilename.mockImplementation(lookup(null))
+    h.countArticles.mockResolvedValue(0)
+    h.notionSearchAll.mockResolvedValue({ pages: [{ id: 'pg1', title: 'Page One' }], databases: [], pagesCapped: true, databasesCapped: false })
+    const res = await run()
+    expect(res).toMatchObject({ synced: 1, changed: true, pagesCapped: true })
+    expect(h.swapKBSource).toHaveBeenCalledTimes(1)
   })
 })

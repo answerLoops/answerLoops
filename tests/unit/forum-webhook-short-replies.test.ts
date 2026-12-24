@@ -30,6 +30,13 @@ vi.mock('@/lib/db/queries/integrations', () => ({
   parseTeamMemberIds: vi.fn(() => []),
 }))
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/api/discourse/webhook/route')
+await import('@/app/api/circle/webhook/route')
+
 beforeEach(() => {
   vi.clearAllMocks()
   h.getTicketByThreadId.mockResolvedValue(null)

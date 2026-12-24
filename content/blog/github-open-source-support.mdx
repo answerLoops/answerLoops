@@ -1,11 +1,15 @@
 ---
-title: GitHub support for open source maintainers
+title: "GitHub support bot for open source: answer Issues and Discussions"
 subtitle: Turn Issues, Discussions, and your repo's own docs into one answer, instead of writing it again every few weeks
-description: How the GitHub integration ingests Issues and Discussions as tickets and syncs markdown docs and answered Discussions into a knowledge base, so maintainers stop re-answering the same question.
-overview: The answerLoops GitHub integration turns new Issues and Discussions into tickets, drafts AI replies from your repo's docs and past answered Discussions, and posts them back as comments once a maintainer trusts the confidence threshold — while automatically skipping issues filed by anyone with write access to the repo.
+description: "Answer GitHub Issues and Discussions automatically from your repo's markdown docs and answered Discussions, so maintainers stop re-answering questions."
+overview: "To answer GitHub Issues and Discussions automatically, connect a repository to answerLoops. New Issues and Discussions become tickets, and an AI drafts replies from your repo's markdown docs and Discussions with an accepted answer. A reply posts as a comment only when it clears your confidence threshold and Automatic Replies is on for that repo. Issues filed by owners, org members and collaborators are skipped."
 author: Nathan Tarbert
 datePublished: "2026-08-24"
+dateModified: "2026-12-17"
 category: Integrations
+docs:
+  - /docs/integrations/github
+  - /docs/product/ai-deflection
 coverImage: /blog/github-open-source-support/opengraph-image
 coverImageAlt: A repository README informs an answer to a GitHub community question.
 tags:
@@ -13,6 +17,17 @@ tags:
   - knowledge-base
   - confidence-review
   - ticket-queue
+faq:
+  - question: "How do I automatically answer GitHub Discussions?"
+    answer: "Connect the repository to answerLoops through your own GitHub App and include Discussions in its monitored events. Each new Discussion becomes a ticket, and an AI drafts a reply from your knowledge base. With Automatic Replies on for that repo, a reply that clears your confidence threshold posts as a comment. Otherwise it waits as a draft for your team."
+  - question: "Can an AI bot reply to new GitHub issues?"
+    answer: "Yes. Each new issue in a connected repository becomes an answerLoops ticket, and the AI drafts a reply from your docs. It posts as a GitHub comment only when Automatic Replies is on for that repo and the draft clears your confidence threshold. Automatic Replies is off by default, so drafts wait on your dashboard for your team to approve."
+  - question: "How do I keep a support bot from replying to maintainers' own issues?"
+    answer: "answerLoops reads GitHub's author_association field and skips issues and Discussions opened by repository owners, organization members and collaborators, so your own work-tracking issues never become support tickets. Comments from those people are kept as conversation context rather than treated as new questions. Posts from bot accounts are skipped too, so no labels or filters are needed."
+  - question: "Can my repository's markdown docs be a support knowledge base?"
+    answer: "Yes. Turn the repository on as a knowledge base source and choose its docs folders. answerLoops cleans and embeds the .md, .mdx and .txt files in them. Every push to the default branch queues a sync of the files that changed, and Sync now refreshes on demand. Pushes to other branches, tags and pull request refs are ignored."
+  - question: "How do answered GitHub Discussions help with future questions?"
+    answer: "When a maintainer marks a comment as the accepted answer, answerLoops saves that Discussion as a knowledge base article. The title becomes the question and the accepted answer becomes the answer, credited to whoever wrote it. Unmarking the answer removes the article again, and Sync now backfills Discussions that were answered before you connected the repository."
 ---
 
 Most maintainers aren't burned out by hard bugs. They're burned out by
@@ -34,21 +49,21 @@ can turn each one on or off independently per repo:
 
 **New Issues and Discussions become tickets.** Every new one lands
 in your answerLoops queue the way a Discord message or Slack thread
-would. If a reply clears your confidence threshold and **Automatic
-Deflections** is on for that repo, the AI posts it as a GitHub
+would. If a reply clears your [confidence threshold](/docs/product/ai-deflection) and **Automatic
+Replies** is on for that repo, the AI posts it as a GitHub
 comment. If it's off — the default — the reply sits as a draft on
-your dashboard and the issue gets a brief acknowledgment comment
-instead, so nothing looks abandoned while you review.
+your dashboard, and nothing is posted to the issue until your team
+sends a reply.
 
 One detail that matters more than it sounds like it should:
 answerLoops checks GitHub's `author_association` field and skips
 anything filed by an owner, org member, or collaborator. Your own
 work-tracking issues never get treated as support tickets, and they
-never count against your deflection numbers.
+never count against your automatic reply numbers.
 
 **Markdown in the repo becomes knowledge base content.** Every push
-to the default branch queues a re-embed of your `.md` and `.mdx`
-files — pushes to feature branches, tags, or PR refs don't trigger
+to the default branch re-syncs the `.md`, `.mdx` and `.txt` files
+that changed in the docs folders you chose — pushes to feature branches, tags, or PR refs don't trigger
 it. There's also a manual **Sync now** if you want to force it
 without waiting for a push.
 
@@ -92,7 +107,7 @@ Most open source projects are run by one or two people, and the gap
 between issue volume and available maintainer time is the actual
 crisis — not any single hard bug. Every duplicate issue answered
 manually is a few minutes gone that a growing, well-organized
-knowledge base could have absorbed instead. The GitHub integration
+[knowledge base](/blog/turn-support-answers-into-reusable-knowledge) could have absorbed instead. The GitHub integration
 isn't trying to replace maintainer judgment on real bugs and design
 questions. It's trying to make sure the fortieth "how do I configure
 X" issue never needs a maintainer at all.

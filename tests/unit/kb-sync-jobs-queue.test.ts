@@ -39,12 +39,23 @@ describe('lib/db/queries/kb-sync-jobs.ts', () => {
     expect(src).toContain("status = 'running'")
     expect(src).toContain('attempts = attempts + 1')
     expect(src).toContain('FOR UPDATE SKIP LOCKED')
-    expect(src).toMatch(/ORDER BY reprocess_only, created_at\s+LIMIT 1/)
+    expect(src).toMatch(/ORDER BY reprocess_only, queued_at, id\s+LIMIT 1/)
   })
 
   it('reclaim requeues a stuck job, or fails it once attempts are exhausted', () => {
-    expect(src).toMatch(/WHEN attempts >= \$\{maxAttempts\} THEN 'failed' ELSE 'queued'/)
+    expect(src).toMatch(/CASE WHEN kind = 'url_site' THEN stalls \+ 1 ELSE attempts END/)
+    expect(src).toMatch(/WHEN \$\{exhausted\} THEN 'failed' ELSE 'queued'/)
     expect(src).toContain("COALESCE(heartbeat_at, started_at::timestamptz) <")
+  })
+
+  it('taking a job back moves only site jobs to the back of the queue and never clears finished_at', () => {
+    expect(src).toContain("queued_at = CASE WHEN kind = 'url_site' THEN now() ELSE queued_at END")
+    expect(src).toMatch(/finished_at = CASE WHEN \$\{exhausted\} THEN now\(\)::text ELSE finished_at END/)
+  })
+
+  it('answers a site enqueue that stayed contended like every other kind, so null only means no such site', () => {
+    expect(src).not.toMatch(/kind === 'url_site' \? null :/)
+    expect(src).toMatch(/return \{ id: 0, status: 'running', created: false \}\s*\}/)
   })
 
   it('finish stamps a terminal status and finished_at', () => {

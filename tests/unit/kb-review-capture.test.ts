@@ -16,6 +16,12 @@ vi.mock('@/lib/billing/entitlements-server', () => ({ orgHasFeature: h.orgHasFea
 vi.mock('@/lib/ai/embed', () => ({ embedText: h.embedText }))
 vi.mock('@/lib/db/queries/kb-review', () => ({ recordReviewItem: h.recordReviewItem }))
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/kb/review-capture')
+
 beforeEach(() => {
   vi.clearAllMocks()
   h.orgHasFeature.mockResolvedValue(true)

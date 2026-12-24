@@ -38,6 +38,7 @@ describe('TicketsPage card filters', () => {
     ['needsReview', 'Needs Review'],
     ['pendingDraft', 'AI Drafts Pending'],
     ['slaBreached', 'SLA Breaches'],
+    ['pastTarget', 'Past target'],
   ])('passes ?%s=1 to the query and shows a "%s" indicator', async (param, label) => {
     await renderPage({ [param]: '1' })
 
@@ -78,6 +79,23 @@ describe('TicketsPage card filters', () => {
     await renderPage({ autoDeflected: '1' })
 
     expect(screen.getByRole('link', { name: 'Clear card filter' })).toHaveAttribute('href', '/tickets')
+  })
+
+  it('only treats pastTarget=1 as the past target filter', async () => {
+    await renderPage({ pastTarget: 'yes' })
+
+    expect(getTickets).toHaveBeenCalledWith(expect.objectContaining({ pastTarget: undefined }), 7, 51, undefined, true)
+    expect(screen.queryByTestId('card-filter-indicator')).not.toBeInTheDocument()
+  })
+
+  it('carries the past target filter through the Load more link and the status tabs', async () => {
+    getTickets.mockResolvedValue(Array.from({ length: 51 }, (_, i) => ({ id: i + 1, created_at: '2026-01-01' })))
+    await renderPage({ pastTarget: '1' })
+
+    const href = screen.getByRole('link', { name: 'Load more' }).getAttribute('href')!
+    expect(new URLSearchParams(href.split('?')[1]).get('pastTarget')).toBe('1')
+    const tab = screen.getByRole('link', { name: /^Open/ }).getAttribute('href')!
+    expect(new URLSearchParams(tab.split('?')[1]).get('pastTarget')).toBe('1')
   })
 
   it('carries card filters through the Load more link', async () => {

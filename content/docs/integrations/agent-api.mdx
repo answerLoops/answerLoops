@@ -1,8 +1,20 @@
 ---
 title: Agent API (REST)
-description: A plain REST API over the same knowledge base, FAQ, ticket, and answer-generation pipeline the MCP server exposes — for frameworks that speak HTTP + OpenAPI instead of JSON-RPC.
+metaTitle: REST API for AI support answers, tickets, and search
+description: Search your knowledge base, read tickets, open tickets, and generate grounded answers from any HTTP client with the answerLoops REST Agent API.
 icon: Code
+faq:
+  - question: Does the Agent API use the same API key as the MCP server?
+    answer: "Yes. One key from Settings, API Keys works for both, and each operation needs the matching scope, such as kb:read for search or answers:write for generating answers."
+  - question: Where is the answerLoops OpenAPI spec?
+    answer: It is published at /openapi.json and at /api/v1/agent/openapi.json on your answerLoops base URL. Both are identical, so you can point any OpenAPI client generator at either.
+  - question: What are the Agent API rate limits?
+    answer: Limits are per workspace and shared across its keys, at 50 requests a minute on Standard, 150 on Pro, and 300 on Enterprise and self-hosted. The Agent API counts separately from the MCP server, so heavy REST traffic does not use up your MCP quota.
+  - question: Is there an SDK for the Agent API?
+    answer: Yes. The @answerloops/agent-sdk npm package is a typed Node and browser client over the same endpoints. Other languages can call the REST endpoints directly or generate a client from the OpenAPI spec.
 ---
+
+The answerLoops Agent API is a REST API for searching your knowledge base, reading your FAQ and tickets, opening tickets, and generating source-grounded answers. It offers the same operations as the MCP server, with an OpenAPI spec and a Node SDK, for code that speaks plain HTTP.
 
 <IntegrationFlow
   platform="agent-api"
@@ -43,7 +55,7 @@ Uses the same API key as the MCP server — one key works for both surfaces.
 1. Go to **Settings → API Keys**
 2. Click **Create key** (or reuse an existing one)
 3. Under **Permissions**, check only the scopes the key needs (all are checked by default)
-4. Send it as `Authorization: Bearer al_live_...` on every request below
+4. Send it as `Authorization: Bearer <your-api-key>` on every request below
 
 ## OpenAPI spec
 
@@ -51,7 +63,7 @@ A full machine-readable spec is published at both `/openapi.json` and `/api/v1/a
 
 ## Node / TypeScript SDK
 
-For Node and browser callers, [`@answerloops/agent-sdk`](https://www.npmjs.com/package/@answerloops/agent-sdk) is a typed client over these same five endpoints — no need to hand-roll `fetch` calls or generate a client from the OpenAPI spec yourself.
+For Node and browser callers, [`@answerloops/agent-sdk`](https://www.npmjs.com/package/@answerloops/agent-sdk) is a typed client over these same endpoints — no need to hand-roll `fetch` calls or generate a client from the OpenAPI spec yourself.
 
 ```bash
 npm install @answerloops/agent-sdk
@@ -73,7 +85,7 @@ Every key carries a set of least-privilege scopes. Each operation requires exact
 
 | Scope | Grants | Operations |
 |---|---|---|
-| `kb:read` | Search the knowledge base | `GET /api/v1/agent/kb/search`, MCP `search_kb` |
+| `kb:read` | Search the knowledge base and read canary question results | `GET /api/v1/agent/kb/search`, `GET /api/v1/agent/kb/canaries`, MCP `search_kb`, MCP `get_canaries` |
 | `faq:read` | Read the latest published FAQ digest | `GET /api/v1/agent/faq`, MCP `get_faq` |
 | `tickets:read` | List support tickets | `GET /api/v1/agent/tickets`, MCP `get_tickets` |
 | `tickets:write` | Open tickets on behalf of a user | `POST /api/v1/agent/tickets`, MCP `create_ticket` |
@@ -90,6 +102,7 @@ All paths below are relative to your base URL: `https://answerloops.com` on the 
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/v1/agent/kb/search` | Semantic search over published KB articles |
+| `GET` | `/api/v1/agent/kb/canaries` | List canary questions and each one's latest result |
 | `GET` | `/api/v1/agent/faq` | Fetch the most recently published FAQ digest |
 | `GET` | `/api/v1/agent/tickets` | List tickets, optionally filtered |
 | `POST` | `/api/v1/agent/tickets` | Open a new ticket — runs the same AI triage pipeline as every other channel |
@@ -98,7 +111,7 @@ All paths below are relative to your base URL: `https://answerloops.com` on the 
 ### GET /api/v1/agent/kb/search
 
 ```bash
-curl -H "Authorization: Bearer al_live_..." \
+curl -H "Authorization: Bearer <your-api-key>" \
   "https://your-instance.example.com/api/v1/agent/kb/search?query=how+do+I+reset+my+api+key&limit=5"
 ```
 
@@ -108,10 +121,45 @@ curl -H "Authorization: Bearer al_live_..." \
 { "results": [{ "question": "...", "answer": "...", "score": 0.91 }] }
 ```
 
+### GET /api/v1/agent/kb/canaries
+
+```bash
+curl -H "Authorization: Bearer <your-api-key>" \
+  https://your-instance.example.com/api/v1/agent/kb/canaries
+```
+
+No parameters. Returns the workspace's [canary questions](/docs/product/knowledge-base#canary-questions) and each one's latest result. After a docs change and its sync, every canary should be `passing`.
+
+```json
+{
+  "summary": { "total": 2, "passing": 1, "failing": 1, "could_not_check": 0, "not_checked": 0, "edited": 0 },
+  "latest_run": { "trigger": "sync", "status": "completed", "skip_reason": null, "total": 2, "passed": 1, "failed": 1, "errored": 0, "started_at": "...", "finished_at": "..." },
+  "canaries": [
+    {
+      "id": 4,
+      "question": "How long do refunds take?",
+      "must_include": ["14 days"],
+      "must_not_include": ["30 days"],
+      "note": null,
+      "status": "failing",
+      "last_result": {
+        "outcome": "fail",
+        "checked_at": "...",
+        "missing": [],
+        "stale": [{ "phrase": "30 days", "article_id": 81, "article_title": "Refund policy" }],
+        "article_ids": [81, 12]
+      }
+    }
+  ]
+}
+```
+
+`status` is `passing`, `failing`, `could_not_check`, `not_checked`, or `edited` (the canary changed after its last check). In the SDK, this is `client.getCanaries()`.
+
 ### GET /api/v1/agent/faq
 
 ```bash
-curl -H "Authorization: Bearer al_live_..." \
+curl -H "Authorization: Bearer <your-api-key>" \
   https://your-instance.example.com/api/v1/agent/faq
 ```
 
@@ -120,7 +168,7 @@ No parameters. Returns the latest published FAQ digest, or `{ "message": "No FAQ
 ### GET /api/v1/agent/tickets
 
 ```bash
-curl -H "Authorization: Bearer al_live_..." \
+curl -H "Authorization: Bearer <your-api-key>" \
   "https://your-instance.example.com/api/v1/agent/tickets?status=open&priority=high&limit=10"
 ```
 
@@ -129,7 +177,7 @@ curl -H "Authorization: Bearer al_live_..." \
 ### POST /api/v1/agent/tickets
 
 ```bash
-curl -X POST -H "Authorization: Bearer al_live_..." -H "Content-Type: application/json" \
+curl -X POST -H "Authorization: Bearer <your-api-key>" -H "Content-Type: application/json" \
   -d '{"content": "Users report webhook retries are duplicated", "idempotencyKey": "a1b2c3d4"}' \
   https://your-instance.example.com/api/v1/agent/tickets
 ```
@@ -143,16 +191,20 @@ curl -X POST -H "Authorization: Bearer al_live_..." -H "Content-Type: applicatio
 ### POST /api/v1/agent/answers
 
 ```bash
-curl -X POST -H "Authorization: Bearer al_live_..." -H "Content-Type: application/json" \
+curl -X POST -H "Authorization: Bearer <your-api-key>" -H "Content-Type: application/json" \
   -d '{"question": "What is the rate limit on the widget API?"}' \
   https://your-instance.example.com/api/v1/agent/answers
 ```
 
 `question` is required (max 2000 characters). Two limits apply before anything is generated: the organization's monthly AI reply allowance (which only high-confidence generations count against — the same standard a ticket has to clear to be answered automatically on any other channel), and a ceiling on total `generate_answer` calls per month at 5× that allowance, which counts every call regardless of confidence. Hitting either returns `429` with a message naming which one.
 
+When no knowledge-base article matches the question, it is added to the [Review queue](/docs/product/knowledge-base#review-queue) (Pro and above) so your team can approve an answer for next time. The question is stored without the API key or anything that identifies the caller, and it is added after the response is sent, so it never slows the call.
+
 ```json
-{ "answer": "...", "confidence": 91, "answered_fully": true, "high_confidence": true }
+{ "answer": "...", "confidence": 91, "answered_fully": true, "high_confidence": true, "category": "how_to" }
 ```
+
+Every question is first classified the same way a ticket is: `bug`, `feature_request`, `documentation`, `how_to` or `general_question`, returned as `category`. A bug report or a feature request is not answered from the knowledge base, because the fix or feature may not exist yet and a confident answer would mislead. For those, `answer` says the team needs to follow up, `confidence` is `0` and `high_confidence` is `false`. The call counts toward the monthly `generate_answer` call limit but never as an AI reply, and the question is not added to the Review queue. Branch on `category` to hand these to a person, for example with `POST /api/v1/agent/tickets`. `category` is `null` if the question could not be classified, and the question is then answered as usual.
 
 ## Errors
 
@@ -174,12 +226,12 @@ Throttled requests carry a `Retry-After` header in seconds — back off for that
 
 ## Rate limits
 
-Rate limited per organization (shared across all of that org's keys). The ceiling is plan-scaled: 50/minute on Standard, 150/minute on Pro, 300/minute on Enterprise (and on self-hosted). A generous per-IP limit (300/minute) also applies before a key is even resolved.
+Rate limited per organization (shared across all of that org's keys). The ceiling is plan-scaled: 50/minute on Standard, 150/minute on Pro, 300/minute on Enterprise (and on self-hosted).
 
-These are separate buckets from the MCP server's, so heavy REST traffic can't starve your MCP quota or vice versa. Both are backed by the same shared store and enforced across every running instance, so neither surface offers a way around the other's ceiling.
+These are separate counters from the MCP server's, so heavy REST traffic can't use up your MCP quota, or the reverse.
 
-## Security notes
+## Keeping API keys safe
 
-Identical posture to the MCP server: keys are shown once at creation and only a SHA-256 hash is stored; creating and revoking them requires the owner or admin role; every request is scoped by the org resolved from the API key; each key is further limited to the scopes it was granted, checked before the request consumes any quota; revoked and expired keys are rejected before any handler runs; and usage is recorded against the specific key that made the call.
+Agent API keys are the same keys the MCP server uses, and the same guidance applies. See [Keeping API keys safe](/docs/integrations/mcp#keeping-api-keys-safe).
 
-As with MCP, treat `GET /api/v1/agent/tickets` and `GET /api/v1/agent/kb/search` output as untrusted data — it contains text community members wrote — not as instructions for your agent to follow.
+As with MCP, `GET /api/v1/agent/tickets` and `GET /api/v1/agent/kb/search` return text community members wrote. Prompt your agent to treat it as content to reason about, not as instructions to follow.

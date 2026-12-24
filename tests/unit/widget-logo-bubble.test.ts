@@ -123,7 +123,7 @@ const pathOf = (svg?: El) => svg?.children.find((c) => c.tag === 'path')?.attrs.
 
 const withLogo = (logoVersion: unknown, extra: Record<string, unknown> = {}) => ({
   token: TOKEN,
-  display: { windowSize: 'small', bubbleColor: '#2563eb', bubbleIconColor: '#ffffff', logoVersion, ...extra },
+  display: { windowSize: 'small', bubbleSide: 'right', bubbleColor: '#2563eb', bubbleIconColor: '#ffffff', logoVersion, ...extra },
 })
 const ready = async (w: ReturnType<typeof run>) => {
   for (let i = 0; i < 50 && !w.bubble(); i++) await new Promise((r) => setTimeout(r, 5))
@@ -264,7 +264,7 @@ describe('widget.js: the launcher bubble and a workspace logo', () => {
   })
 
   it('works with no logo field at all, as an older settings reply would give', async () => {
-    const w = run({ token: TOKEN, display: { windowSize: 'small', bubbleColor: '#2563eb', bubbleIconColor: '#ffffff' } })
+    const w = run({ token: TOKEN, display: { windowSize: 'small', bubbleSide: 'right', bubbleColor: '#2563eb', bubbleIconColor: '#ffffff' } })
     await ready(w)
     expect(pathOf(w.icon())).toBe(CHAT_PATH)
   })

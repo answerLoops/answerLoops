@@ -11,6 +11,11 @@ function getPool(): postgres.Sql {
     const url = process.env.DATABASE_URL
     if (!url) throw new Error('DATABASE_URL is not set')
     globalForDb.__communityPg = postgres(url, {
+      // A pooler in transaction mode (Supabase's port 6543, PgBouncer) hands
+      // each statement to whichever backend connection is free, so a prepared
+      // statement is often gone by the time it is reused. Plain queries work
+      // behind a pooler and on a direct connection alike.
+      prepare: false,
       max: 10,
       idle_timeout: 20,
       connect_timeout: 10,
@@ -22,4 +27,11 @@ function getPool(): postgres.Sql {
 
 export function getDb() {
   return drizzle(getPool(), { schema })
+}
+
+export async function closeDb() {
+  const pool = globalForDb.__communityPg
+  if (!pool) return
+  await pool.end({ timeout: 5 })
+  delete globalForDb.__communityPg
 }

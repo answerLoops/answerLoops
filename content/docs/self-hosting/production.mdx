@@ -1,19 +1,20 @@
 ---
 title: Production Deployment
-description: Deploy answerLoops to a production server.
+metaTitle: Deploy self-hosted answerLoops to production
+description: Run self-hosted answerLoops on your own domain with HTTPS. Set up the server, work through the production checklist, add a reverse proxy and check health.
 icon: Globe
 ---
 
-This page shows how to run answerLoops on a real domain with HTTPS. When you are done, your team signs in at your own address, the bot runs in the background, and a health check confirms the app can reach its database.
+A production answerLoops deployment is the app behind HTTPS on your own domain, the bot service running in the background, and a Postgres database with `pgvector`. When you finish this page, your team signs in at your own address and a health check confirms the app is up.
 
-It assumes you have already worked through the [self-host quickstart](/docs/quickstart-self-host) locally. Production is the same app with real secrets, a real domain, and a compose file that does not include a database.
+It assumes you have already worked through the [self-host quickstart](/docs/quickstart-self-host) locally. Production is the same app with real secrets, a real domain, and usually a database you manage outside the compose stack.
 
 ## How the pieces fit
 
 <Mermaid
   caption="A production deployment. Browsers and services that send webhooks reach the app through your reverse proxy. The bot has no public address: it talks to the app and the database, and connects out to chat platforms."
   chart={`flowchart LR
-  Users["Your team, widget visitors, and webhook senders"] --> Edge["Reverse proxy or platform edge, with HTTPS"]
+  Users["Your team, AI Chat visitors, and webhook senders"] --> Edge["Reverse proxy or platform edge, with HTTPS"]
   Edge --> App["app on port 3000"]
   Bot["bot, no public port"] -->|"BOT_TARGET_URL"| App
   App --> DB[("Postgres with pgvector")]
@@ -26,7 +27,7 @@ The **app** is the only service that needs to be reachable from the internet. Th
 ## What you need
 
 - A Linux server with Docker (for example Ubuntu 22.04 or newer), or a platform such as Railway.
-- A Postgres database with the `pgvector` extension. The production compose files do not start one, so use a managed Postgres or one you run yourself. See [Prerequisites](/docs/self-hosting/prerequisites).
+- A Postgres database with the `pgvector` extension. The production compose files do not start one on their own, so use a managed Postgres or one you run yourself. See [Prerequisites](/docs/self-hosting/prerequisites). If you ran the installer on the server without a `DATABASE_URL`, it bundled Postgres into the stack instead; that works, but scheduled backups are then yours to set up (see [Upgrading](/docs/self-hosting/upgrading#upgrade) for `pg_dump`).
 - A reverse proxy for HTTPS. Caddy gets certificates automatically; nginx works too. A platform like Railway provides HTTPS for you.
 
 ## Set up the server
@@ -83,8 +84,8 @@ Before going live, confirm these in your production `.env`:
 - [ ] `AUTH_URL` is your public address, for example `https://app.yourdomain.com`
 - [ ] `AUTH_SECRET` is a new random value of at least 32 characters (`openssl rand -hex 32`), not the one from development
 - [ ] `ENCRYPTION_KEY` is a new random value, not the one from development
-- [ ] `DATABASE_URL` points at your production database (plus `DIRECT_DATABASE_URL` if that connection goes through a pooler)
-- [ ] The Google redirect URI is `https://<your-domain>/api/auth/callback/google` (see [OAuth setup](/docs/self-hosting/oauth))
+- [ ] `DATABASE_URL` points at your production database (plus `DIRECT_DATABASE_URL` if that connection goes through a pooler). The app works through a pooler in transaction mode because it doesn't use prepared statements
+- [ ] Each configured sign-in method has the matching callback URL: `https://<your-domain>/api/auth/callback/google` for Google or `https://<your-domain>/api/auth/callback/github` for GitHub (see [OAuth setup](/docs/self-hosting/oauth))
 - [ ] `OPENAI_API_KEY` is set, or every workspace saves its own key in Settings
 - [ ] `BOT_SECRET` is set, and `BOT_TARGET_URL` points at the app as the bot sees it
 - [ ] `TRUST_PROXY_HOPS` matches the number of proxies in front of the app (the default `1` fits a single proxy)
@@ -129,10 +130,16 @@ All of these are described in [Environment variables](/docs/self-hosting/environ
 ## The bot must be running
 
 <Callout type="warn">
-  Keep the **bot** service running. It is the worker that picks up queued knowledge-base syncs (Notion, GitHub), retries AI drafts that didn't finish, and re-indexes content after an embedding model change. Without it those jobs never start.
+  Keep the **bot** service running. It is the worker that picks up queued knowledge-base syncs (Notion, GitHub), retries AI drafts that didn't finish, polls Slack, sends the [daily email](/docs/product/daily-email), and re-indexes content after an embedding model change. Without it those jobs never start. It runs them whether or not Discord is connected: with no Discord token it logs that Discord is not configured and keeps working, and it connects to Discord once a connection is saved (see [Discord Bot](/docs/self-hosting/discord-bot#running-without-discord)).
 </Callout>
 
-Every five minutes the bot looks for tickets whose AI draft is still pending and asks the app to retry them through `POST /api/ingest/retry-stuck`. Each ticket is retried at most three times, waiting 5, 10, then 20 minutes after the previous try, and only within 24 hours of arriving. Each retry is claimed with a single conditional database update, so several bot replicas or overlapping sweeps never retry the same ticket twice at once. When the retries run out, the bot hands the ticket to a person (shown as [a failed draft](/docs/product/tickets#when-drafting-fails)) and notifies the workspace. A retry redrafts the answer only; the new-ticket notification, push and email are sent once per ticket.
+Every five minutes the bot looks for tickets whose AI draft is still pending and asks the app to retry them through `POST /api/ingest/retry-stuck`. Each ticket is retried at most three times, waiting 5, 10, then 20 minutes after the previous try, and only within 24 hours of arriving. Each retry is claimed with a single conditional database update, so several bot replicas or overlapping sweeps never retry the same ticket twice at once. When the retries run out, the bot hands the ticket to a person (shown as [a failed draft](/docs/product/tickets#when-drafting-fails)) and notifies the workspace. A retry redrafts the answer only; the new-ticket notification and push are sent once per ticket.
+
+Every six hours the bot also permanently deletes workspaces whose 30-day deletion grace period has ended. In the same pass it removes accounts that an earlier version created at sign-in but that nobody ever confirmed: no recorded acceptance of the terms, more than 24 hours old, and nothing set up in their starter workspace. An account whose workspace has content or paid billing, or that belongs to anyone else's workspace, is left alone.
+
+The bot also checks knowledge-base sources hourly when **Auto-sync** is on. For a GitHub docs repository it compares the latest commit on the branch with the last synced and last checked commits and queues a sync whenever the head moves, or as a fallback once the saved day interval has passed. For a Notion workspace it queues a sync when the chosen interval has passed. This needs the bot running with `BOT_SECRET` set, like the other background jobs; without it, sources sync only on a push or **Sync now**.
+
+After an upgrade that adds the knowledge-base list sort time, the bot fills it in once for articles that already exist. It works in batches of 5,000 articles until none are left, then stops. If a pass fails, it tries again after a minute. Until it finishes, older articles can appear last in the "newest first" list. This also needs the bot running.
 
 The bot reaches the app at `BOT_TARGET_URL` (default `http://localhost:3000`) and sends `BOT_SECRET` with its requests. Use the same `BOT_SECRET` value on both services. If the two are not on the same Docker network or host, set `BOT_TARGET_URL` to the app's address as the bot sees it. In the bundled compose files, the bot uses `http://app:3000`.
 
@@ -147,6 +154,26 @@ curl https://app.yourdomain.com/api/health
 
 The endpoint runs a trivial query against the database, so a failure can mean the database is unreachable and not just that the app is down. The Docker image checks it every 30 seconds for the app container. The bot has no web port, so its health check is turned off in the compose files. Watch its logs instead.
 
+## Keep the search index in shape
+
+Knowledge-base search runs on an index over every stored article. After you delete a very large part of your knowledge base, rebuild the index so it shrinks and stays fast. Run this against your database:
+
+```sql
+REINDEX INDEX CONCURRENTLY idx_kb_articles_embedding_hv;
+```
+
+`CONCURRENTLY` rebuilds the index without blocking searches or writes while it runs.
+
+### Before you upgrade a very large knowledge base
+
+An upgrade that adds this index builds it over every stored article. Run migrations before starting the app if your platform has a short readiness deadline. Migrations run with a 10-minute limit on each statement, and the files that build indexes over every article raise it to two hours. Schedule the upgrade when the workspace can tolerate delayed article writes during the index builds.
+
+1. Take a database backup (see [Upgrading](/docs/self-hosting/upgrading#upgrade) for `pg_dump`).
+2. Raise `maintenance_work_mem` on the database to 512MB or more, for example with `ALTER SYSTEM SET maintenance_work_mem = '512MB';` followed by `SELECT pg_reload_conf();`, or through your managed provider's parameter settings.
+3. Run `pnpm db:migrate` using the new release and its database connection settings. For an image-based deployment, run that command in a one-off container from the new image. Wait for it to succeed before starting the app and bot.
+
+The vector index builds in one database process, so it can use the configured build memory even in containers with a smaller shared-memory allocation. Once the upgrade finishes, you can return `maintenance_work_mem` to its previous value.
+
 ## Alternative: Railway or another platform
 
 If you would rather not manage a server, reverse proxy, and certificates, deploy to Railway or a similar platform. Both services build from the repository's `Dockerfile`. The repository includes `.railway/railway.ts`, which describes both services in Railway's Infrastructure as Code format. It is the file the project's own hosted deployment uses, so treat it as a reference and adjust the repository, domains and region for your own project:
@@ -154,11 +181,23 @@ If you would rather not manage a server, reverse proxy, and certificates, deploy
 - **App:** starts with `pnpm start` (the Dockerfile default) and uses `/api/health` as its deploy health check.
 - **Bot:** starts with `pnpm bot:start`, the same image started as the bot. It has no web port, so it has no health check.
 
-Inside the image, `pnpm start` runs the Next.js standalone server (`node server.js`) and `pnpm bot:start` runs the bot from a single pre-built file (`node bot.cjs`). The image carries only what those two need at runtime: no source tree, no development dependencies and no build tools. The app listens on every interface at `PORT`, which defaults to `3000`, so a platform that sets its own `PORT` works without changes.
+Both services run `pnpm db:migrate` before starting. This uses the same database migration runner as app startup, with the same lock, so either service can deploy first. The app's health-check window begins after the pre-deploy command completes.
+
+Inside the image, `pnpm start` runs the standalone server and `pnpm bot:start` runs the bundled bot. The image includes the bundled migrator and SQL files. The app listens on every interface at `PORT`, which defaults to `3000`.
 
 Railway does not read this file when it deploys. Settings reach Railway only when you run `railway config apply` (Railway CLI 5.42.1 or newer, logged in and linked to your project), so preview any change with `railway config plan` first. Environment variables stay in Railway and are never written to the file. If a service still has a "Config file path" set in the Railway dashboard, clear it before you apply, because a service cannot be managed by both systems.
 
+On the first upgrade to an image that includes `pnpm db:migrate`, run the command once from the new image before rolling out the services if the pre-deploy settings are not active yet. Then apply the settings for future deployments.
+
 The platform provides HTTPS, so you skip the proxy section above. You still set the same environment variables, and you need a managed Postgres with `pgvector`. Set `BOT_TARGET_URL` on the bot to the app's public address, since the two run as separate services.
+
+### Website import worker lane
+
+The bot supports a dedicated queue for website import processors. A registered processor uses two worker slots by default. Set `KB_SITE_IMPORT_WORKERS` to a positive whole number on the bot service to change that capacity. An empty value uses the default. The queue allocates at most one running site job per workspace and one per target host across bot replicas. The bot wakes when a delayed job becomes due or another job releases its slot.
+
+The lane starts only when the bot has `BOT_SECRET` and the import budget settings are valid. A cloud deployment needs all four `KB_SITE_IMPORT_*` budget variables (see the environment variable reference); if one is missing the bot logs one error, leaves the lane off, and the rest of the bot keeps running. A self-hosted install can leave them unset.
+
+Run the scraping service on a network that can reach the public internet only. It reads pages on behalf of your workspaces, so it should not be able to reach your private network, your database or other internal services.
 
 ## Where to go next
 

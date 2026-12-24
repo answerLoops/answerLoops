@@ -2,6 +2,7 @@ import './dashboard-theme.css'
 import Link from 'next/link'
 import { LogoMark } from '@/components/logo'
 import { getUnreadCount } from '@/lib/db/queries/notifications'
+import { getOrg } from '@/lib/db/queries/orgs'
 import { NotificationBell } from '@/components/notifications/notification-bell'
 import { DashboardLive } from '@/components/dashboard/dashboard-live'
 import { IdleSignOut } from '@/components/auth/idle-sign-out'
@@ -39,6 +40,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const session = await auth()
   const orgId = session?.orgId ?? DEFAULT_ORG_ID
   const unreadCount = await getUnreadCount(orgId)
+  // The workspace name chosen at onboarding (and changeable in Settings,
+  // General) is the organization's name, shown top left.
+  const workspaceName = (await getOrg(orgId))?.name ?? 'Your workspace'
 
   // Hosted workspaces without their own key run on included AI usage; the
   // banner warns at 80% and when it's used up. Null for self-hosted, for a
@@ -101,13 +105,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <MobileDrawer triggerLabel="Open navigation" triggerClassName="md:hidden">
             <div className="dashboard-theme dashboard-sidebar flex h-full flex-col bg-white">{sidebarContent}</div>
           </MobileDrawer>
-          <div className="ml-3 hidden items-center gap-3 md:flex">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600">
+          <div className="ml-3 hidden min-w-0 items-center gap-3 md:flex">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600">
               <span className="h-1.5 w-1.5 rounded-full bg-[#168fa3]" />
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-[0.625rem] font-semibold uppercase tracking-[0.15em] text-slate-400">Workspace</p>
-              <p className="text-xs font-semibold text-slate-700">Support command center</p>
+              <p className="max-w-xs truncate text-xs font-semibold text-slate-700" title={workspaceName} data-testid="workspace-name">
+                {workspaceName}
+              </p>
             </div>
           </div>
           {/* ml-auto (not justify-between) — the drawer trigger is display:none

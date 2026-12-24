@@ -1,20 +1,19 @@
 ---
 title: Security Scanning
-description: What answerLoops does to ship secure releases, and what you should check when self-hosting.
+metaTitle: Security scanning and self-hosted security checklist
+description: Learn what answerLoops scans before each release, the six settings you own on a self-hosted deployment, and how to report a vulnerability privately.
 icon: ShieldCheck
 ---
 
-Every answerLoops release goes through automated dependency, secret, and code-level security scanning before it merges, so the code you deploy has already been checked. This page explains what that means for you as a self-hoster and gives you a short checklist for your own deployment.
+answerLoops scans every change for vulnerable dependencies, leaked credentials and code-level security issues before it merges, and scans the published container image too. This page explains what that covers, the six settings you are responsible for on a self-hosted deployment, and how to report a vulnerability privately.
 
-When you are done, you will know what is already covered and which six settings are yours to get right.
-
-## What is already covered before you deploy
+## What is scanned before each release
 
 Every change to the codebase is scanned for known-vulnerable dependencies, leaked credentials, and common code-level security issues before it is merged. You do not need to run anything yourself to benefit from this. It is already reflected in the code you `git clone` or `docker pull`.
 
-Dependency, secret, and code analysis run through Cycode on every pull request. The published container image is scanned with Trivy and Snyk, and Zizmor audits the GitHub Actions workflows. The tools we run ourselves use pinned versions, and Dependabot opens a PR whenever a newer version is released, so the tooling stays current without silently changing under CI.
+Dependency, secret and code analysis run on every pull request. The published container image is scanned, and the GitHub Actions workflows are audited. The scanning tools run at pinned versions and are updated through regular pull requests, so they stay current without changing silently.
 
-## What you are responsible for
+## What are you responsible for when self-hosting?
 
 <Steps>
   <Step title="Keep your deployment up to date">
@@ -24,10 +23,10 @@ Dependency, secret, and code analysis run through Cycode on every pull request. 
     AI provider API keys and bot tokens are stored encrypted, using `ENCRYPTION_KEY`. A production build (`NODE_ENV=production`) refuses to save a credential without it. Generate one with `openssl rand -hex 32` and never commit it to source control. See [Environment Variables](/docs/self-hosting/environment-variables).
   </Step>
   <Step title="Set a real AUTH_SECRET">
-    Generate a unique `AUTH_SECRET` for each deployment, and never reuse the example value from `.env.local.example`.
+    Generate a unique `AUTH_SECRET` for each deployment with `openssl rand -hex 32`. Never reuse a value from an example file or from another deployment.
   </Step>
   <Step title="Run behind HTTPS">
-    Put TLS in front of answerLoops. Railway, Fly.io, and most PaaS providers do this automatically. If you run raw Docker on your own machine, put a reverse proxy such as Caddy or nginx in front of it. Sign-in callbacks and webhooks expect your deployment to be reachable over HTTPS.
+    Put TLS in front of answerLoops. Most hosting platforms do this automatically. If you run raw Docker on your own machine, put a reverse proxy such as Caddy or nginx in front of it. Sign-in callbacks and webhooks expect your deployment to be reachable over HTTPS.
   </Step>
   <Step title="Keep secrets private">
     Treat `GITHUB_WEBHOOK_SECRET`, `SLACK_SIGNING_SECRET`, `RESEND_WEBHOOK_SECRET`, and `BOT_SECRET` like API keys. Never commit them and never log them.
@@ -37,7 +36,7 @@ Dependency, secret, and code analysis run through Cycode on every pull request. 
   </Step>
 </Steps>
 
-## Reporting a vulnerability
+## How do I report a vulnerability?
 
 If you find a security issue in answerLoops, please report it privately rather than opening a public GitHub issue. Email [security@answerloops.com](mailto:security@answerloops.com) with a description, the steps to reproduce it, and the affected component. The full process is in the repository's [security policy](https://github.com/answerLoops/answerLoops/blob/main/SECURITY.md).
 

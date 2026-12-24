@@ -3,7 +3,7 @@ import {
   DEFAULT_WIDGET_USAGE_LIMITS,
   MAX_WIDGET_LIMIT_VALUE,
   WIDGET_USAGE_LIMIT_ENV,
-  dailyLimitAlert,
+  dailyLimitAlerts,
   effectiveDailyLimit,
   normalizeDailyLimit,
   widgetUsageLimits,
@@ -174,36 +174,33 @@ describe('normalizeDailyLimit', () => {
   })
 })
 
-describe('dailyLimitAlert', () => {
-  it("warns at 80% of the limit and reports when it is reached", () => {
-    expect(dailyLimitAlert(80, 100)).toBe('warning')
-    expect(dailyLimitAlert(100, 100)).toBe('reached')
-    expect(dailyLimitAlert(2_400, 3_000)).toBe('warning')
-    expect(dailyLimitAlert(3_000, 3_000)).toBe('reached')
+describe('dailyLimitAlerts', () => {
+  it('returns nothing below 80% of the limit', () => {
+    for (let count = 0; count < 80; count++) expect(dailyLimitAlerts(count, 100), String(count)).toEqual([])
   })
 
-  it('says nothing on every other count, so each alert happens once a day', () => {
-    for (let count = 0; count <= 120; count++) {
-      if (count === 80 || count === 100) continue
-      expect(dailyLimitAlert(count, 100), String(count)).toBeNull()
-    }
+  it("is 'near' from 80% up to the limit", () => {
+    for (let count = 80; count < 100; count++) expect(dailyLimitAlerts(count, 100), String(count)).toEqual(['near'])
+    expect(dailyLimitAlerts(2_400, 3_000)).toEqual(['near'])
   })
 
-  it('rounds the warning point up', () => {
-    // 80% of 7 is 5.6: the warning goes out at the 6th answer.
-    expect(dailyLimitAlert(5, 7)).toBeNull()
-    expect(dailyLimitAlert(6, 7)).toBe('warning')
-    expect(dailyLimitAlert(7, 7)).toBe('reached')
+  it("is both 'near' and 'reached' at or past the limit, so a jump past both reports both", () => {
+    expect(dailyLimitAlerts(100, 100)).toEqual(['near', 'reached'])
+    expect(dailyLimitAlerts(101, 100)).toEqual(['near', 'reached'])
+    // The limit was lowered from 1,000 to 400 at a count of 600: the next answer is 601.
+    expect(dailyLimitAlerts(601, 400)).toEqual(['near', 'reached'])
   })
 
-  it('sends only the reached alert when 80% rounds up to the limit itself', () => {
-    // A limit of 1: ceil(0.8) is 1. A limit of 4: ceil(3.2) is 4.
-    expect(dailyLimitAlert(1, 1)).toBe('reached')
-    expect(dailyLimitAlert(4, 4)).toBe('reached')
-    expect(dailyLimitAlert(3, 4)).toBeNull()
+  it('rounds the near point up', () => {
+    // 80% of 7 is 5.6: near from the 6th answer.
+    expect(dailyLimitAlerts(5, 7)).toEqual([])
+    expect(dailyLimitAlerts(6, 7)).toEqual(['near'])
+    expect(dailyLimitAlerts(7, 7)).toEqual(['near', 'reached'])
   })
 
-  it('handles a missing count as no alert', () => {
-    expect(dailyLimitAlert(undefined as unknown as number, 100)).toBeNull()
+  it('handles a missing count or a broken limit as no alert', () => {
+    expect(dailyLimitAlerts(undefined as unknown as number, 100)).toEqual([])
+    expect(dailyLimitAlerts(50, 0)).toEqual([])
+    expect(dailyLimitAlerts(50, Number.NaN)).toEqual([])
   })
 })

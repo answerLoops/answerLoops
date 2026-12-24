@@ -139,7 +139,7 @@ describe('bot/index.ts — startKbSyncSweep() running/pending collapse guard', (
     const sigLine = src.slice(sigIdx, sigLineEnd)
     expect(sigLine).toMatch(/:\s*\{\s*trigger:\s*\(\)\s*=>\s*void;\s*stop:\s*\(\)\s*=>\s*void\s*\}/)
     expect(fn).toMatch(/return\s*\{\s*\n?\s*trigger:\s*\(\)\s*=>/)
-    expect(fn).toMatch(/stop:\s*\(\)\s*=>\s*clearInterval\(timer\)/)
+    expect(fn).toMatch(/stop:\s*\(\)\s*=>\s*\{\s*stopped = true\s*clearTimeout\(dueTimer\)\s*clearInterval\(timer\)/)
   })
 
   it('short-circuits with a pending flag before setting running, when a sweep is already in flight', () => {
@@ -158,7 +158,7 @@ describe('bot/index.ts — startKbSyncSweep() running/pending collapse guard', (
     const finallyEnd = fn.indexOf('\n  }', finallyIdx)
     const finallyBody = fn.slice(finallyIdx, finallyEnd === -1 ? undefined : finallyEnd)
     expect(finallyBody).toContain('running = false')
-    expect(finallyBody).toMatch(/if\s*\(pending\)\s*\{/)
+    expect(finallyBody).toMatch(/if\s*\(pending && !stopped\)\s*\{/)
     expect(finallyBody).toContain('pending = false')
     // Re-invokes the same sweep function, not the interval or trigger — a
     // burst of NOTIFYs during a sweep collapses into exactly one extra pass.
@@ -167,8 +167,15 @@ describe('bot/index.ts — startKbSyncSweep() running/pending collapse guard', (
     // burst arriving during that extra pass would be dropped instead of
     // requesting yet another pass.
     const pendingFalseIdx = finallyBody.indexOf('pending = false')
-    const reinvokeIdx = finallyBody.indexOf('sweep().catch(')
+    const reinvokeIdx = finallyBody.indexOf('sweep().catch(', pendingFalseIdx)
     expect(reinvokeIdx).toBeGreaterThan(pendingFalseIdx)
+  })
+
+  it('wakes for the next due sync without claiming site jobs', () => {
+    expect(fn).toContain("claimNextKbSyncJob('sync')")
+    const dueLookup = fn.indexOf("await nextDueKbSyncJobAt('sync')")
+    expect(dueLookup).toBeGreaterThan(-1)
+    expect(fn.slice(dueLookup)).toMatch(/if \(due && !stopped\)[\s\S]*dueTimer = setTimeout/)
   })
 
   it('both the interval tick and the external trigger() call the same sweep function, so they collapse through the same guard', () => {
@@ -196,8 +203,9 @@ describe('bot/index.ts — main() wires both LISTEN channels through watchNotifi
     const closeIdx = src.indexOf('\n  })', callIdx)
     const call = src.slice(callIdx, closeIdx === -1 ? callIdx + 800 : closeIdx)
     const handlerIdx = call.indexOf('kb_sync_job_queued:')
-    const handlerLine = call.slice(handlerIdx, call.indexOf('\n', handlerIdx))
-    expect(handlerLine).toContain('kbSyncSweep.trigger()')
+    const handler = call.slice(handlerIdx, call.indexOf('},', handlerIdx))
+    expect(handler).toContain('kbSyncSweep.trigger()')
+    expect(handler).toContain('kbSiteLane?.trigger()')
   })
 
   it('kbSyncSweep is created before watchNotifications wires the kb_sync_job_queued handler to it', () => {

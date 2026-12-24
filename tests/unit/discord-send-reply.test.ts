@@ -24,7 +24,13 @@ describe('sendToChannel with a reply target', () => {
   it('sends the answer as a reply to the customer’s message, still posting if that message is gone', async () => {
     const { sendToChannel } = await import('@/lib/discord/send')
     await sendToChannel('111', 'Here is the answer.', 3, '999')
-    expect(bodies()).toEqual([{ content: 'Here is the answer.', message_reference: { message_id: '999', fail_if_not_exists: false } }])
+    expect(bodies()).toEqual([
+      {
+        content: 'Here is the answer.',
+        allowed_mentions: { parse: [], replied_user: true },
+        message_reference: { message_id: '999', fail_if_not_exists: false },
+      },
+    ])
   })
 
   it('makes only the first part of a long answer the reply', async () => {
@@ -39,6 +45,16 @@ describe('sendToChannel with a reply target', () => {
   it('sends a plain message without a reply target', async () => {
     const { sendToChannel } = await import('@/lib/discord/send')
     await sendToChannel('222', 'In the thread.', 3)
-    expect(bodies()).toEqual([{ content: 'In the thread.' }])
+    expect(bodies()).toEqual([{ content: 'In the thread.', allowed_mentions: { parse: [], replied_user: true } }])
+  })
+})
+
+describe('sendToChannel mentions', () => {
+  it('lets no mention in the text notify anyone, on every part of a long answer', async () => {
+    const { sendToChannel } = await import('@/lib/discord/send')
+    await sendToChannel('333', `@everyone <@&123456> <@789> ${'x'.repeat(4500)}`, 3, '999')
+    const sent = bodies()
+    expect(sent.length).toBeGreaterThan(1)
+    for (const body of sent) expect(body.allowed_mentions.parse).toEqual([])
   })
 })

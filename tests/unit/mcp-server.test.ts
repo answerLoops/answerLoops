@@ -70,9 +70,9 @@ describe('lib/mcp/protocol: JSON-RPC envelope helpers', () => {
 })
 
 describe('lib/mcp/tools: tool registry', () => {
-  it('registers exactly the 5 roadmap tools with name/description/inputSchema', () => {
+  it('registers exactly the 6 roadmap tools with name/description/inputSchema', () => {
     const names = MCP_TOOLS.map((t) => t.name).sort()
-    expect(names).toEqual(['create_ticket', 'generate_answer', 'get_faq', 'get_tickets', 'search_kb'])
+    expect(names).toEqual(['create_ticket', 'generate_answer', 'get_canaries', 'get_faq', 'get_tickets', 'search_kb'])
     for (const tool of MCP_TOOLS) {
       expect(tool.description.length, tool.name).toBeGreaterThan(10)
       expect(tool.inputSchema.type).toBe('object')

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { getDb } from '../drizzle'
+import { slaResolveBreachedSql, slaResponseBreachedSql } from '@/lib/sla/breach-sql'
 import { clusterGaps, type GapCluster } from '@/lib/ai/gap-clusters'
 
 export interface DeflectionStats {
@@ -109,13 +110,17 @@ export interface SLAStats {
   avgFirstResponseMinutes: number | null
 }
 
+// Met counts the targets flagged as met (= 1). Breached counts the flagged
+// misses plus the targets whose deadline has passed without a decision, the
+// same rule getSLAStatus uses. A target flagged as met is never breached, so
+// met and breached never count the same ticket twice for one target.
 export async function getSLAStats(orgId: number): Promise<SLAStats> {
   const [row] = await getDb().execute(sql`
     SELECT
       SUM(CASE WHEN sla_response_met = 1 THEN 1 ELSE 0 END)::int AS "responseMet",
-      SUM(CASE WHEN sla_response_met = 0 THEN 1 ELSE 0 END)::int AS "responseBreached",
+      SUM(CASE WHEN ${slaResponseBreachedSql} THEN 1 ELSE 0 END)::int AS "responseBreached",
       SUM(CASE WHEN sla_resolve_met = 1 THEN 1 ELSE 0 END)::int AS "resolveMet",
-      SUM(CASE WHEN sla_resolve_met = 0 THEN 1 ELSE 0 END)::int AS "resolveBreached",
+      SUM(CASE WHEN ${slaResolveBreachedSql} THEN 1 ELSE 0 END)::int AS "resolveBreached",
       AVG(
         CASE WHEN first_response_at IS NOT NULL
           THEN EXTRACT(EPOCH FROM (first_response_at::timestamp - created_at::timestamp)) / 60

@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import type { SupportSettings } from '@/lib/db/queries/kb-support'
 
 const SURFACES = [
-  { name: 'widgetEnabled', label: 'Website chat widget' },
+  { name: 'widgetEnabled', label: 'AI Chat' },
   { name: 'ticketEnabled', label: 'Support ticket drafts' },
   { name: 'discordEnabled', label: 'Discord /ask' },
   { name: 'agentApiEnabled', label: 'Agent API and MCP' },

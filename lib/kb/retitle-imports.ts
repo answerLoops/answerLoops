@@ -1,6 +1,7 @@
 import { embedMany } from 'ai'
 import { sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/drizzle'
+import { forgetArticleReviewStateCounts } from '@/lib/db/queries/kb-list-counts-cache'
 import { recordArticleEvent } from '@/lib/db/queries/kb-events'
 import { KB_EMBEDDING_DIMENSIONS } from '@/lib/ai/platform-models'
 import { getBillingTier } from '@/lib/billing/platform-ai-budget'
@@ -215,6 +216,8 @@ export async function runRetitlePass(orgId: number, opts: { mode: RetitleMode; m
         ok = true
         return { retitled, sourcesDone, remainingSources: await countRemaining(orgId), skipped: 'migrating' }
       }
+      // A re-title can flag a verified article for review, which the counts include.
+      if (written > 0) forgetArticleReviewStateCounts(orgId)
       retitled += written
       sourcesDone++
     }

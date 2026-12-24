@@ -120,17 +120,14 @@ export function NavCta({
         {SIGNIN_LABEL}
       </Link>
       <Link href={START_HREF} className={`${CTA_CLASS} group gap-1.5`}>
-        <span
-          className="!text-white"
-          style={{ color: '#fff', WebkitTextFillColor: '#fff' }}
-        >
+        <span className="!text-white" style={{ color: '#fff', WebkitTextFillColor: '#fff' }}>
           {START_LABEL}
         </span>
         <ArrowRight
           size={15}
           strokeWidth={2.25}
           aria-hidden="true"
-          className="text-white transition-transform group-hover:translate-x-0.5"
+          className="hidden text-white transition-transform group-hover:translate-x-0.5 sm:block"
         />
       </Link>
     </>

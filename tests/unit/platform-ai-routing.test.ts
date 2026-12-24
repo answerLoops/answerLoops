@@ -46,6 +46,13 @@ const OWN = { chat_provider: 'openai', chat_model: 'gpt-x', chat_api_key: 'test-
 const NO_KEY_SAVED = { ...OWN, chat_api_key: null, chat_model: 'gpt-5.6-terra', embedding_model: 'text-embedding-ada-002' }
 const id = (m: unknown) => (m as { modelId: string }).modelId
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/ai/errors')
+await import('@/lib/ai/models')
+
 beforeEach(() => vi.resetModules())
 
 describe('chatModel', () => {
@@ -104,7 +111,7 @@ describe('chatModel', () => {
   })
 
   it('self-hosted: the requested model, unmetered', async () => {
-    const t = await load({ deployment: '', tier: null })
+    const t = await load({ deployment: '', tier: null, env: { OPENAI_API_KEY: 'self-hosted-test-key' } })
     expect(id(await t.models.chatModel('gpt-4o-mini', 1))).toBe('gpt-4o-mini')
     expect(t.meterLanguageModel).not.toHaveBeenCalled()
   })

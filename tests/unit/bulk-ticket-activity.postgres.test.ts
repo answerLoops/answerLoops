@@ -61,6 +61,8 @@ describe.skipIf(!url)('bulk ticket activity on PostgreSQL', () => {
       await client`CREATE TABLE ${client(table)} (org_id int, ticket_id int references tickets(id))`
     }
     await client`CREATE TABLE orgs (id int primary key)`
+    // The purge takes the workspace's article lock, which reads this row's count.
+    await client`CREATE TABLE kb_org_article_counts (org_id int primary key references orgs(id), n int not null)`
     // The rest of the purge only filters these tables by organization.
     for (const table of Object.values(tables)) {
       if (!is(table, PgTable)) continue
@@ -494,6 +496,70 @@ describe.skipIf(!url)('bulk ticket activity on PostgreSQL', () => {
       expect(finalSum).toBe(25)
       expect(finalActivity.channels.find((c) => c.platform === 'github')?.count).toBe(6)
       expect(finalActivity.channels.find((c) => c.platform === 'discord')?.count).toBe(4)
+    })
+  })
+
+  describe('oldest-first ticket ordering and pagination', () => {
+    async function insertTicket(orgId: number, num: number, createdAt: string, status = 'open', lastActivityAt = createdAt) {
+      const [row] = await client<{ id: number }[]>`
+        INSERT INTO tickets (org_id, org_ticket_number, created_at, last_activity_at, status, content)
+        VALUES (${orgId}, ${num}, ${createdAt}, ${lastActivityAt}::timestamptz, ${status}, ${`Ticket ${num}`})
+        RETURNING id
+      `
+      return row.id
+    }
+
+    it('returns the five oldest open tickets, excludes non-open and other orgs, and preserves default and activity sorts', async () => {
+      // Non-open tickets in org 1 that are older than the open ones must be excluded
+      await insertTicket(1, 1, '2026-01-01T00:00:00.000Z', 'resolved')
+      await insertTicket(1, 2, '2026-01-02T00:00:00.000Z', 'closed')
+      await insertTicket(1, 3, '2026-01-03T00:00:00.000Z', 'in_progress')
+      // Other org's very old open ticket must be excluded
+      await insertTicket(2, 1, '2025-12-01T00:00:00.000Z', 'open')
+
+      // 7 open tickets in org 1, including two with identical created_at
+      await insertTicket(1, 10, '2026-02-05T00:00:00.000Z', 'open', '2026-02-10T00:00:00.000Z')
+      const tieA = await insertTicket(1, 11, '2026-02-02T00:00:00.000Z', 'open', '2026-02-02T00:00:00.000Z')
+      const tieB = await insertTicket(1, 12, '2026-02-02T00:00:00.000Z', 'open', '2026-02-12T00:00:00.000Z')
+      await insertTicket(1, 13, '2026-02-01T00:00:00.000Z', 'open', '2026-02-01T00:00:00.000Z')
+      await insertTicket(1, 14, '2026-02-03T00:00:00.000Z', 'open', '2026-02-03T00:00:00.000Z')
+      await insertTicket(1, 15, '2026-02-06T00:00:00.000Z', 'open', '2026-02-06T00:00:00.000Z')
+      await insertTicket(1, 16, '2026-02-04T00:00:00.000Z', 'open', '2026-02-04T00:00:00.000Z')
+
+      const oldest5 = await getTickets({ status: 'open', sort: 'oldest' }, 1, 5)
+      expect(oldest5.map((t) => t.org_ticket_number)).toEqual([13, 11, 12, 14, 16])
+      expect(tieA).toBeLessThan(tieB)
+
+      // Default newest-first ordering is unchanged
+      const newest5 = await getTickets({ status: 'open' }, 1, 5)
+      expect(newest5.map((t) => t.org_ticket_number)).toEqual([15, 10, 16, 14, 12])
+
+      // Latest-activity ordering is unchanged
+      const byActivity = await getTickets({ status: 'open', sort: 'activity' }, 1, 3)
+      expect(byActivity.map((t) => t.org_ticket_number)).toEqual([12, 10, 15])
+    })
+
+    it('paginates oldest-first across identical timestamps with no duplicates or missing tickets', async () => {
+      await insertTicket(1, 1, '2026-03-01T00:00:00.000Z')
+      await insertTicket(1, 2, '2026-03-02T00:00:00.000Z')
+      await insertTicket(1, 3, '2026-03-02T00:00:00.000Z')
+      await insertTicket(1, 4, '2026-03-02T00:00:00.000Z')
+      await insertTicket(1, 5, '2026-03-03T00:00:00.000Z')
+
+      const page1 = await getTickets({ status: 'open', sort: 'oldest' }, 1, 2)
+      expect(page1.map((t) => t.org_ticket_number)).toEqual([1, 2])
+
+      const page2 = await getTickets({ status: 'open', sort: 'oldest' }, 1, 2, {
+        createdAt: page1[1].created_at,
+        id: page1[1].id,
+      })
+      expect(page2.map((t) => t.org_ticket_number)).toEqual([3, 4])
+
+      const page3 = await getTickets({ status: 'open', sort: 'oldest' }, 1, 2, {
+        createdAt: page2[1].created_at,
+        id: page2[1].id,
+      })
+      expect(page3.map((t) => t.org_ticket_number)).toEqual([5])
     })
   })
 })

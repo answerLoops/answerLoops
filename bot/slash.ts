@@ -45,6 +45,9 @@ export async function registerSlashCommands(token: string, applicationId: string
   }
 }
 
+/** Replies are posted with no allowed mention types, so mentions in them stay plain text. */
+export const NO_MENTIONS = { parse: [] } as const
+
 export const SLASH_NOT_CONNECTED_MESSAGE =
   'answerLoops is not set up for this server yet. An admin can connect it from Integrations → Discord.'
 
@@ -80,7 +83,7 @@ export async function handleAsk(interaction: ChatInputCommandInteraction, cfg: S
     }
 
     const { answer } = (await res.json()) as { answer: string }
-    await interaction.editReply(answer.slice(0, 2000))
+    await interaction.editReply({ content: answer.slice(0, 2000), allowedMentions: NO_MENTIONS })
   } catch (err) {
     logger.error('handleAsk error', { module: MOD, error: err })
     await interaction.editReply('Something went wrong. Please try again.').catch(() => null)
@@ -117,7 +120,10 @@ export async function handleSummarize(interaction: ChatInputCommandInteraction, 
     }
 
     const { summary } = (await res.json()) as { summary: string }
-    await interaction.editReply(`**Thread summary (last ${messages.length} messages):**\n\n${summary}`.slice(0, 2000))
+    await interaction.editReply({
+      content: `**Thread summary (last ${messages.length} messages):**\n\n${summary}`.slice(0, 2000),
+      allowedMentions: NO_MENTIONS,
+    })
   } catch (err) {
     logger.error('handleSummarize error', { module: MOD, error: err })
     await interaction.editReply('Something went wrong. Please try again.').catch(() => null)

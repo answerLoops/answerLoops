@@ -1,10 +1,20 @@
 ---
 title: Tickets
-description: View, triage, and reply to support tickets from every connected community platform.
+metaTitle: Support ticket inbox for every community channel
+description: Triage questions from Discord, Slack, email, GitHub and other channels in one answerLoops ticket inbox, review AI drafts, reply, and track each ticket's status.
 icon: Ticket
+faq:
+  - question: What is a ticket in answerLoops?
+    answer: A ticket is one record that follows a question from first contact to resolution. Every question posted in a channel you have connected becomes a ticket, with its replies, status changes, and AI decisions kept together.
+  - question: Does the AI answer bug reports and feature requests?
+    answer: Not from the knowledge base. It replies that the team is already tracking a matching earlier report, offers a clearly labeled workaround when one exists, or acknowledges the report and routes the ticket to a person. These replies are only posted when Automatic Deflections is on for the channel. Otherwise they wait as drafts.
+  - question: How do I know when a customer replies to an old ticket?
+    answer: A reply on any ticket shows in the notification bell, in the Activity panel on the dashboard, as a New activity badge on the ticket's row, and as a push notification if browser notifications are on. Opening the ticket marks it seen for your whole team.
+  - question: Can I export my tickets?
+    answer: Yes. Owners and admins can select Export CSV in the filter bar to download every ticket in the workspace. The export does not follow the filters on screen.
 ---
 
-Every question posted in a channel you have connected becomes a **ticket**: one record that follows the question from first contact to resolution. answerLoops reads the question, categorizes it, drafts an answer from your knowledge base, and keeps every reply, status change, and AI decision in one place, so your team never has to hunt through Discord, Slack, email, and GitHub separately.
+A ticket in answerLoops is one record that follows a question from first contact to resolution. Every question posted in a channel you have connected becomes a **ticket**. answerLoops reads the question, categorizes it, drafts an answer from your knowledge base, and keeps every reply, status change, and AI decision in one place, so your team never has to hunt through Discord, Slack, email, and GitHub separately.
 
 <Hotspots
   shot="tickets-list"
@@ -190,6 +200,8 @@ For most tickets the AI has already written a draft by the time you open it. Wha
     - **Edit** opens the draft in a text field. **Save & post** sends your edited version.
     - **Dismiss** hides the draft without posting anything. The ticket's status does not change.
     - **Copy draft** copies the text, useful when you want to paste it somewhere yourself.
+
+    If a teammate has already approved, edited or dismissed the draft, your action does nothing and the panel tells you so, so the customer only ever gets one reply. If a reply can't be delivered, the draft goes back to waiting so you can try again.
   </Step>
   <Step title="Update the ticket">
     Under **Update Status**, pick the new status, add optional resolution notes, and select **Update status**. The change is recorded under your name in the ticket's activity.
@@ -240,6 +252,7 @@ A ticket sent to a person without a draft shows a notice in place of the draft, 
 | We couldn't draft a reply for this ticket | AI was unavailable when the ticket arrived. | Nothing. A team member reviews the ticket. |
 | Bug reports and feature requests aren't answered automatically | The ticket was classified as a bug report or feature request. These are never answered from the knowledge base, because the fix or feature may not exist yet. | Nothing. A team member reviews it. |
 | This email is on hold because we couldn't verify the sender | An inbound email could not be matched to a verified sender, so it waits for a person. | Review it before replying. |
+| This email is on hold because answerLoops already answered this sender automatically several times in the last hour | answerLoops automatically answered 5 emails from this sender in the past hour, so a new email from them waits for a person in case it's an automated mailbox. | Check it isn't an automated sender before replying. |
 | We tried to draft a reply for this ticket but couldn't | Every attempt to write the draft failed, for example because your AI provider was down or rejected the request. | Reply to the customer from the **Reply** form. If this shows up on many tickets, check your AI provider and its key in **Settings → AI Model**. |
 | No AI draft was generated for this ticket | An older ticket, created before the reason was recorded. | Nothing. |
 
@@ -251,7 +264,7 @@ A ticket sent to a person without a draft shows a notice in place of the draft, 
 
 If writing a draft fails for a reason that may clear up on its own, such as your AI provider being briefly unavailable, the ticket shows **AI pending** and answerLoops tries again in the background: up to three more times, waiting 5, then 10, then 20 minutes between tries, and only within 24 hours of the ticket arriving. If every try fails, or the failure is one a retry can't fix (such as a rejected API key), the ticket is handed to your team with the notice above and a notification, so it never stays on **AI pending**.
 
-A retry only redrafts the answer. You get the new-ticket notification, push notification and email once, when the ticket arrives, not again on each try.
+A retry only redrafts the answer. You get the new-ticket notification and push notification once, when the ticket arrives, not again on each try.
 
 ## How the AI handles each category
 

@@ -57,7 +57,7 @@ export function IntegrationIcon({
       </svg>
     )
   }
-  if (name === 'Website widget') {
+  if (name === 'AI Chat') {
     return (
       <svg
         className="h-6 w-6"

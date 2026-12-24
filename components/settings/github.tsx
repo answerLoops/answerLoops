@@ -1,6 +1,8 @@
 'use client'
 
 import { RepoSyncStatus } from '@/components/kb/repo-sync-status'
+import { AutoSyncSelect } from '@/components/kb/auto-sync-select'
+import { CanaryStatusLine } from '@/components/kb/canary-status-line'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import type { GitHubRepo } from '@/types'
@@ -11,10 +13,13 @@ import { useToast } from '@/components/settings/shared'
 import { DocFolderPicker, DOC_FOLDERS_INTRO } from '@/components/settings/doc-folder-picker'
 import { Modal } from '@/components/ui/modal'
 import { runKbSync } from '@/lib/kb/sync-client'
+import { PROVIDER_HOSTS, redirectToProvider } from '@/lib/url/provider-redirect'
 
 export function GitHubIntegrationCard() {
   const [repos, setRepos] = useState<GitHubRepo[]>([])
   const [connecting, setConnecting] = useState(false)
+  // Bumped when a sync finishes, so the canary line shows the check that followed it.
+  const [canaryRefresh, setCanaryRefresh] = useState(0)
   // Per repo, the label of a sync in progress ("Queued…", "Syncing: …").
   const [syncLabels, setSyncLabels] = useState<Record<number, string>>({})
   // The repo whose docs folder picker is open. Switching Knowledge Base on
@@ -70,7 +75,10 @@ export function GitHubIntegrationCard() {
         setConnecting(false)
         return
       }
-      window.location.href = data.url
+      if (!redirectToProvider(data.url, PROVIDER_HOSTS.github)) {
+        showToast('Failed to get GitHub install URL')
+        setConnecting(false)
+      }
     } catch {
       showToast('Failed to get GitHub install URL')
       setConnecting(false)
@@ -106,6 +114,7 @@ export function GitHubIntegrationCard() {
     if (stopped.current) return
     showToast(`${repo.owner}/${repo.repo}: ${result.detail}`, result.ok ? 'success' : 'error')
     reload()
+    setCanaryRefresh((n) => n + 1)
     setLabel(repo.id, null)
   }
 
@@ -274,9 +283,12 @@ export function GitHubIntegrationCard() {
 
                     {repo.kb_enabled === 1 && pickerFor !== repo.id && (
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 bg-gray-50 rounded-md px-3 py-2">
-                        <p className="min-w-0 text-xs text-gray-500">
-                          <RepoSyncStatus repo={repo} />
-                        </p>
+                        <div className="min-w-0">
+                          <p className="text-xs text-gray-500">
+                            <RepoSyncStatus repo={repo} />
+                          </p>
+                          <AutoSyncSelect kind="github_repo" repoId={repo.id} value={repo.kb_sync_interval_days} lastSynced={repo.kb_last_synced} />
+                        </div>
                         <div className="flex min-w-0 flex-wrap gap-2 sm:shrink-0">
                           <Button
                             id={`kb-change-${repo.id}`}
@@ -327,6 +339,8 @@ export function GitHubIntegrationCard() {
               </div>
             ))}
           </div>
+
+          {repos.some((r) => r.kb_enabled === 1) && <CanaryStatusLine refreshKey={canaryRefresh} />}
 
           <Button variant="secondary" size="sm" onClick={connect} disabled={connecting}>
             {connecting ? 'Redirecting…' : '+ Add more repos'}

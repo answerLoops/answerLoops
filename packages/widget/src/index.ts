@@ -1,5 +1,5 @@
 export interface WidgetOptions {
-  /** The embed token from Settings → Widget (the `data-widget-id` value). */
+  /** The embed token from the AI Chat page in your dashboard (the `data-widget-id` value). */
   widgetId: string
   /** The origin of your answerLoops instance, e.g. `https://your-instance.example.com`. */
   baseUrl: string

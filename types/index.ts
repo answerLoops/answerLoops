@@ -20,6 +20,7 @@ export type AIDraftSkipReason =
   | 'ai_unavailable'
   | 'bug_or_feature'
   | 'unverified_sender'
+  | 'reply_limit_reached'
   | 'draft_failed'
 
 export type SourcePlatform = 'discord' | 'slack' | 'telegram' | 'email' | 'github' | 'mcp' | 'google_chat' | 'discourse' | 'circle'
@@ -134,6 +135,8 @@ export interface GitHubRepo {
   kb_paths: string[] | null
   /** Counts from the last files sync; null before the first sync that recorded them. */
   kb_sync_result: RepoSyncResult | null
+  /** Days between automatic re-syncs (5, 10 or 30); null when automatic sync is off. */
+  kb_sync_interval_days: number | null
   auto_deflect_enabled: 0 | 1
   added_at: string
 }
@@ -146,6 +149,11 @@ export interface RepoSyncResult {
   skippedForRoom: number
   /** Files that could not be read or processed; the next sync tries them again. */
   failed: number
+  /**
+   * Which of those files, and why (the first 20; `failed` is the full count).
+   * Absent on results stored before they were named.
+   */
+  failedFiles?: { path: string; reason: string }[]
   /** Files over the size limit, skipped without being downloaded. */
   tooLarge: number
   /** Chosen folders that no longer exist in the repository. */
@@ -164,7 +172,7 @@ export interface RepoSyncResult {
 export interface Notification {
   id: number
   ticket_id: number | null
-  type: 'new_question' | 'sla_breach' | 'ai_draft_ready' | 'ticket_activity'
+  type: 'new_question' | 'sla_breach' | 'ai_draft_ready' | 'ticket_activity' | 'kb_canary_failing' | 'new_lead' | 'billing_alert'
   message: string
   read: 0 | 1
   created_at: string
@@ -185,6 +193,8 @@ export interface AIAssessment {
   auto_deflected: 0 | 1
   reasoning: string | null
   model: string | null
+  /** Why a confident answer was held although the channel would have sent it ('canary_failing' or 'repo_grounded'), or null. */
+  held_reason: 'canary_failing' | 'repo_grounded' | null
   created_at: string
 }
 
@@ -401,6 +411,8 @@ export interface NotionConnection {
   kb_source_id: number | null
   kb_last_synced: string | null
   kb_chunk_count: number
+  /** Days between automatic re-syncs (5, 10 or 30); null when automatic sync is off. */
+  kb_sync_interval_days: number | null
   created_at: string
   updated_at: string
 }
@@ -436,10 +448,12 @@ export interface TicketFilters {
   pendingDraft?: boolean
   /** Tickets with a breached response or resolution SLA, excluding duplicates. */
   slaBreached?: boolean
+  /** Open or in-progress tickets past their response or resolve target. */
+  pastTarget?: boolean
   /** Tickets with customer replies the team hasn't opened yet. */
   newActivity?: boolean
-  /** Order by creation date (default) or by the most recent activity. */
-  sort?: 'created' | 'activity'
+  /** Order by creation date newest-first (default), oldest-first, or by most recent activity. */
+  sort?: 'created' | 'oldest' | 'activity'
 }
 
 export interface CreateTicketInput {

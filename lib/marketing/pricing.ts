@@ -1,5 +1,5 @@
-import type { Plan, PlanId } from '@/lib/billing/plans'
-import { INCLUDED_AI_SUMMARY } from '@/lib/marketing/plan-summary'
+import { annualMonthlyPrice, ORDERED_PLANS, TRIAL_DAYS, type Plan, type PlanId } from '@/lib/billing/plans'
+import { INCLUDED_AI_SUMMARY, TRIAL_PRICE_AFTER, STARTING_MONTHLY_PRICE } from '@/lib/marketing/plan-summary'
 
 export function formatPrice(cents: number): string {
   return new Intl.NumberFormat('en-US', {
@@ -44,59 +44,91 @@ export function replyLimitNote(plan: Plan, nextPlan?: Plan): string {
 
 export const PLAN_COPY: Record<
   PlanId,
-  { description: string; features: string[] }
+  { outcome: string; description: string; features: string[] }
 > = {
   standard: {
-    description:
-      'Give members timely answers in the channels they already use.',
+    outcome: 'Spend less time on repeat questions.',
+    description: 'For teams that want to keep up with community support and focus on their members.',
     features: [
-      'All support channels and website widget',
-      'Knowledge imports and ticket review',
-      'Bring your own AI provider',
-      'MCP and REST API access',
-      'CSV exports',
+      'Bring all your community channels into one inbox',
+      'Track questions through to resolution',
+      'Review and approve answers from your own guides',
+      'Help visitors find answers with AI Chat',
+      'Export tickets and connect your own tools',
       'Email support',
     ],
   },
   pro: {
-    description:
-      'Improve the answers members get and route tougher questions to your team.',
+    outcome: 'Improve support as your community grows.',
+    description: 'For teams that want to spot recurring problems and make the next question easier to answer.',
     features: [
       'Everything in Standard',
-      'Customer satisfaction ratings',
-      'Escalation routing to your team',
-      'Test settings against past tickets',
-      'Knowledge gap reports',
-      'Remove answerLoops branding from the widget',
+      'Learn how satisfied members are with answers',
+      'Route complex questions to your team',
+      'Find and fill gaps in your knowledge base',
+      'Test changes against past questions',
+      'Make AI Chat your own with white-label branding',
       'Priority support',
     ],
   },
   enterprise: {
-    description:
-      'Support more members with help moving your existing support and configuring the models you need.',
+    outcome: 'Support your community on your terms.',
+    description: 'For organizations that need more control over how community support operates at scale.',
     features: [
       'Everything in Pro',
-      'Bring local or custom models, like Ollama or vLLM',
-      'Higher MCP and Agent API rate limits',
-      'Unlimited data retention',
-      'Migration assistance',
-      'SLA tracking and breach alerts',
+      'Keep your support history with unlimited retention',
+      'Track service commitments with SLA alerts',
+      'Get help migrating your existing support workflow',
+      'Connect local or custom AI models',
+      'Raise the rate limits on your MCP server and REST Agent API',
       'Custom invoicing and dedicated contact',
     ],
   },
 }
+/**
+ * The direct answer to "how much does answerLoops cost?", built from the plan
+ * data so it can never disagree with the plan cards above it.
+ */
+function costAnswer(): string {
+  const priced = ORDERED_PLANS.filter((plan) => !isCustomPriced(plan.id))
+  const custom = ORDERED_PLANS.filter((plan) => isCustomPriced(plan.id))
+  const monthly = listSentence(priced.map((plan) => `${plan.name} is ${formatPrice(plan.priceMonthly)} a month`))
+  const annual = listSentence(priced.map((plan) => formatPrice(annualMonthlyPrice(plan))))
+  const customSentence = custom.length
+    ? ` ${listSentence(custom.map((plan) => plan.name))} ${custom.length === 1 ? 'has' : 'have'} custom pricing.`
+    : ''
+  return `${monthly}, or ${annual} a month billed annually.${customSentence} Every hosted plan starts with a free ${TRIAL_DAYS}-day trial, and the self-hosted edition is free under AGPL-3.0.`
+}
+
+function listSentence(items: string[]): string {
+  if (items.length <= 1) return items.join('')
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
+
 export const PRICING_FAQ = [
   {
-    q: 'What counts toward my AI reply allowance?',
-    a: 'An AI reply is an answer answerLoops posts on its own, with confidence above your threshold and no person stepping in. Answers generated through MCP or the REST API count too when they meet the confidence requirement. Drafts held for your team to review do not count, including ones a team member later approves or edits. Your allowance renews each calendar month, including on annual subscriptions.',
+    q: 'How much does answerLoops cost?',
+    a: costAnswer(),
   },
   {
-    q: 'What happens at the monthly limit?',
-    a: 'Standard pauses automatic replies at 500; new questions remain available for your team. Pro includes 3,000 and continues beyond that at $5 per additional block of 100, rounded up. Enterprise has no reply limit.',
+    q: 'Which plan is right for my team?',
+    a: 'Standard helps your team answer questions and track them in one place. Pro adds tools to identify knowledge gaps, measure member satisfaction, and route escalations. Enterprise is for organizations that need a tailored setup and dedicated support.',
+  },
+  {
+    q: 'Can my team approve answers before they go out?',
+    a: 'Yes, on every hosted plan. Community replies are drafted from your knowledge base, checked by a separate reviewing agent, and held for your team by default. Auto-reply is off by default.',
   },
   {
     q: 'What does the trial include?',
-    a: 'Every new hosted account gets one free 14-day trial with every feature included. No card is required and there is no obligation. When it ends you choose a plan and add a card to continue; nothing is charged before then. AI usage is included during the trial, up to a limit, so you can try everything without a provider key.',
+    a: `Every new hosted account gets one free ${TRIAL_DAYS}-day trial with every feature included. ${TRIAL_PRICE_AFTER} Monthly billing starts at ${STARTING_MONTHLY_PRICE}/mo. No card is required and there is no obligation. When it ends you choose a plan and add a card to continue; nothing is charged before then. AI usage is included during the trial, up to a limit, so you can try everything without a provider key.`,
+  },
+  {
+    q: 'What counts toward my AI reply allowance?',
+    a: 'An AI reply is an answer answerLoops posts on its own, with confidence above your threshold and no person stepping in. AI Chat answers and answers generated through MCP or the REST API count too when they meet the confidence requirement. Drafts held for your team to review do not count, including ones a team member later approves or edits. All drafts still use some of your included AI usage. Your allowance renews each calendar month, including on annual subscriptions.',
+  },
+  {
+    q: 'What happens at the monthly limit?',
+    a: 'Standard pauses automatic replies at 500; new questions remain available for your team. Pro includes 3,000 and keeps answering beyond that at $5 per additional block of 100, rounded up. Pro overage is billed on a separate invoice after each calendar month, and you can set a monthly overage budget with alerts and choose to stop answering when it is reached. Enterprise has no reply limit.',
   },
   {
     q: 'Are AI model costs included?',

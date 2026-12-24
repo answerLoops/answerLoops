@@ -51,6 +51,14 @@ describe('next.config: content security policy on ordinary routes', () => {
     expect(csp.get('frame-src')).not.toMatch(/\*(?!\.js\.stripe\.com)|https:(?!\/\/)|\bdata:/)
   })
 
+  it('allows video only from this origin and the marketing media host', async () => {
+    // Marketing videos are served from the media host rather than public/.
+    // Without this directive media falls back to default-src 'self' and the
+    // browser refuses to load the video.
+    const csp = directives((await cspFor(catchAll))!)
+    expect(csp.get('media-src')).toBe("'self' https://media.answerloops.com")
+  })
+
   it('forbids plugins and base-tag injection', async () => {
     const csp = directives((await cspFor(catchAll))!)
     expect(csp.get('object-src')).toBe("'none'")
@@ -125,6 +133,31 @@ describe('next.config: content security policy on ordinary routes', () => {
       const csp = await productionCsp('true')
       expect(csp.get('script-src')).toBe("'self' 'unsafe-inline' https://js.stripe.com https://*.js.stripe.com https://static.cloudflareinsights.com")
       expect(csp.get('connect-src')).toBe("'self' https://api.stripe.com https://cloudflareinsights.com")
+    })
+  })
+
+  describe('website analytics', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    })
+
+    async function connectSrc(key: string, host: string) {
+      vi.stubEnv('NODE_ENV', 'production')
+      vi.stubEnv('NEXT_PUBLIC_POSTHOG_KEY', key)
+      vi.stubEnv('NEXT_PUBLIC_POSTHOG_HOST', host)
+      vi.resetModules()
+      const cfg = (await import('@/next.config')).default
+      const rules = (await cfg.headers?.()) as HeaderRule[]
+      return directives(
+        rules.find(catchAll)!.headers.find((h) => h.key.toLowerCase() === 'content-security-policy')!.value
+      ).get('connect-src')
+    }
+
+    it('allows the ingestion origin only when a key is set', async () => {
+      expect(await connectSrc('', '')).not.toContain('posthog')
+      expect(await connectSrc('phc_test', '')).toContain('https://us.i.posthog.com')
+      expect(await connectSrc('phc_test', 'https://eu.i.posthog.com/')).toContain('https://eu.i.posthog.com')
     })
   })
 

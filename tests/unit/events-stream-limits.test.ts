@@ -14,7 +14,7 @@ const { postgresFactory, auth } = vi.hoisted(() => {
 vi.mock('postgres', () => ({ default: postgresFactory }))
 vi.mock('@/auth', () => ({ auth }))
 vi.mock('@/lib/db/direct-url', () => ({ getDirectDatabaseUrl: () => 'postgres://user@localhost:5432/db' }))
-vi.mock('@/lib/logger', () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
 
 import { GET } from '@/app/api/events/stream/route'
 import { MAX_STREAMS_PER_USER } from '@/lib/live-events-limits'

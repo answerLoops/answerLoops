@@ -1,11 +1,16 @@
 ---
-title: Answering Circle community questions without living in the app
+title: "Circle integration: AI support answers for your Circle community"
 subtitle: Route posts and comments from your Circle spaces into one queue, backed by your own knowledge base
-description: How the Circle integration turns new posts and comments in watched spaces into tickets with reviewed answers posted back as comments, with setup steps for the Workflow-based webhook.
-overview: The Circle integration connects through Circle Workflows. You create a webhook Workflow for published posts and another for new comments, pointed at answerLoops, plus an Admin API token that answerLoops uses to post replies and to fetch the full post when a webhook arrives without it. Answers are drafted from your knowledge base and reviewed by a separate AI check, then posted back as comments on the member's post, once your team approves them or automatically when Automatic Deflections is on.
+description: Answer Circle community questions from your knowledge base. New posts and comments become tickets, a second AI checks each draft, and your team approves.
+overview: To answer Circle community questions without living in the app, connect answerLoops through two Circle Workflows, one for published posts and one for new comments, plus an Admin API token. One AI drafts an answer from your knowledge base and a second checks it. The reply posts as a comment once your team approves it, or automatically when Automatic Replies is on.
 author: Nathan Tarbert
 datePublished: "2026-08-10"
+dateModified: "2026-12-17"
 category: Integrations
+docs:
+  - /docs/integrations/circle
+  - /docs/product/knowledge-base
+  - /docs/product/knowledge-gaps
 coverImage: /blog/circle-community-support/opengraph-image
 coverImageAlt: A member asks a question in Circle and receives an answer grounded in the community's knowledge base.
 tags:
@@ -23,11 +28,11 @@ Circle doesn't have native webhook subscriptions the way some platforms do, so t
 
 You also generate an Admin V2 API token from **Settings → Developers → Tokens**. answerLoops uses it to post replies as comments. Workflow payloads also sometimes arrive thin, with a post ID but not the full text, so answerLoops calls Circle's API with that token to fetch the complete post when it needs to.
 
-From there you pick which spaces to watch (or leave it blank to cover the whole community), and every new post or comment in those spaces runs through triage, retrieval against your knowledge base, and a confidence check before anything gets drafted.
+From there you pick which spaces to watch (or leave it blank to cover the whole community), and every new post or comment in those spaces runs through triage, retrieval against your [knowledge base](/docs/product/knowledge-base), and a confidence check before anything gets drafted.
 
 ## What actually happens to a new post
 
-A member posts a question. answerLoops pulls the full content if the webhook payload didn't include it, checks it against what your community actually has documented, and produces a draft. A separate AI reviews the draft and scores it. The draft then waits on the ticket in your queue. Someone on your team reads it, edits it if needed, and clicks **Approve**. answerLoops posts the answer as a comment on the member's post. If the score falls below your threshold, 0.8 by default, the draft is flagged as low-confidence so your team gives it a closer look first.
+A member posts a question. answerLoops pulls the full content if the webhook payload didn't include it, checks it against what your community actually has documented, and produces a draft. A [separate AI reviews the draft](/blog/dual-agent-review) and scores it. The draft then waits on the ticket in your queue. Someone on your team reads it, edits it if needed, and clicks **Approve**. answerLoops posts the answer as a comment on the member's post. If the score falls below your threshold, 0.8 by default, the draft is flagged as low-confidence so your team gives it a closer look first.
 
 Replies go out as the member you choose, a "Support" account for example, or as the admin who created the API token. Comments from your own team can be kept on the ticket for context, so the conversation reads in full without each one turning into a ticket.
 
@@ -35,12 +40,12 @@ Posts under ten characters get skipped outright — a "thanks!" or a stray comme
 
 ## Why you start with a person approving every answer
 
-A Circle community usually runs on trust in a way a big anonymous Discord doesn't. Members paid for access to this specific person's or team's answers. An AI reply that's confidently wrong in that context costs more than it would in a general chat channel. So Automatic Deflections starts off: every answer waits for someone on your team to read it first. The draft does the research and the writing. You keep the final say.
+A Circle community usually runs on trust in a way a big anonymous Discord doesn't. Members paid for access to this specific person's or team's answers. An AI reply that's confidently wrong in that context costs more than it would in a general chat channel. So Automatic Replies starts off: every answer waits for someone on your team to read it first. The draft does the research and the writing. You keep the final say.
 
-Once the approved drafts have earned that trust, turn Automatic Deflections on, and confident answers are posted on their own. Anything below your threshold still waits for a person.
+Once the approved drafts have earned that trust, turn Automatic Replies on, and confident answers are posted on their own. Anything below your threshold still waits for a person.
 
 ## The actual payoff
 
-The questions that repeat — where's the replay of last week's call, how do I cancel, what's included in this tier — stop needing someone to write them from scratch every time they come up. Those arrive with the answer already drafted, and what needs real thought is the smaller set of things your knowledge base doesn't cover yet, which is a much better use of a creator's or a community manager's actual time than typing the same three answers on a loop.
+The questions that repeat — where's the replay of last week's call, how do I cancel, what's included in this tier — stop needing someone to write them from scratch every time they come up. Those arrive with the answer already drafted, and what needs real thought is the smaller set of [things your knowledge base doesn't cover yet](/docs/product/knowledge-gaps), which is a much better use of a creator's or a community manager's actual time than typing the same three answers on a loop.
 
 [See the Circle integration setup](/docs/integrations/circle)

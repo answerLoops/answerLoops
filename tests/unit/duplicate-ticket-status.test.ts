@@ -36,7 +36,7 @@ describe('getTicketStats', () => {
     expect(total).toBeDefined()
     expect(excludesDuplicate(total!)).toBe(true)
 
-    const breach = calls.find((c) => /sla_response_met"? = 0/.test(c.sql))
+    const breach = calls.find((c) => /sla_response_met"? IS NOT DISTINCT FROM 0/.test(c.sql))
     expect(breach).toBeDefined()
     expect(excludesDuplicate(breach!)).toBe(true)
 

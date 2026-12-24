@@ -22,10 +22,12 @@ import {
 } from '@/lib/db/queries/kb-sources'
 import { updateRepoSettings } from '@/lib/db/queries/github'
 import { KbSyncUserError, KbSyncLeaseLostError } from '@/lib/kb-sync/errors'
+import { recordFileFailure } from '@/lib/github/file-failure'
 import { logger } from '@/lib/logger'
 import { selectDocFiles, toTreeEntries, MAX_DOC_FILE_BYTES, ROOT_FOLDER, type TreeEntry } from './doc-folders'
 import { cleanDocsFile } from '@/lib/ingest/docs-file'
-import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
+import { articleCapForOrg } from '@/lib/kb/limits'
+import { ArticleCapReachedError } from '@/lib/db/queries/kb-article-cap'
 import type { KBSource, RepoSyncResult } from '@/types'
 import { listSourceFiles, removeSourceFile, replaceFileSections, type EmbeddedSection, type FlagOptions, type SourceFileRecord, type WriteGuard } from '@/lib/db/queries/kb-source-files'
 import { planRepoSync, type SyncItem } from './sync-plan'
@@ -41,6 +43,15 @@ import { DOCS_PROCESSING_VERSION } from '@/lib/ingest/docs-file'
 async function cleanupStaging(orgId: number, sourceId: number, err: unknown): Promise<void> {
   if (err instanceof KbSyncLeaseLostError) return
   await deleteKBSource(sourceId, orgId)
+}
+
+async function promoteStaging(input: Parameters<typeof swapKBSource>[0]): Promise<void> {
+  try {
+    await swapKBSource(input)
+  } catch (err) {
+    await cleanupStaging(input.orgId, input.newSourceId, err)
+    throw err
+  }
 }
 
 /**
@@ -69,7 +80,7 @@ function stagingFilename(filename: string): string {
 const NOTHING_IMPORTED_MESSAGE =
   'Nothing could be imported from the repository this time, so the existing knowledge base content was kept. Try again shortly.'
 
-export { describeRepoSync } from './sync-summary'
+export { describeRepoSync, repoSyncChanged } from './sync-summary'
 
 /** One file read from the repository: cleaned and split into sections, not yet embedded. */
 interface ReadFile {
@@ -300,7 +311,8 @@ async function syncChangedFiles(
   const reprocess = reprocessWith ?? (plan.stale.length > 0 ? await reprocessEmbedder(orgId) : null)
   const stale = reprocess ? plan.stale : []
   const normal = normalEmbedder(orgId)
-  let room = MAX_ARTICLES_PER_ORG - (await countArticles(orgId))
+  const articleCap = await articleCapForOrg(orgId)
+  let room = articleCap - (await countArticles(orgId))
 
   const counts = { updated: 0, added: 0, removed: 0, unchanged: plan.unchanged + (reprocess ? 0 : plan.stale.length) }
   const total = plan.removed.length + plan.edited.length + stale.length + plan.added.length
@@ -331,7 +343,7 @@ async function syncChangedFiles(
     try {
       const file = await readFile(ctx.octokit, ctx.owner, ctx.repo, ctx.commitSha, item.path)
       if (!file) {
-        result.failed++
+        recordFileFailure(result, item.path, null)
         continue
       }
       const growth = file.chunks.length - (item.record?.chunkCount ?? 0)
@@ -352,14 +364,21 @@ async function syncChangedFiles(
         sections: await embedSections(file.chunks, embed),
         published,
         flag: marks ? flag : null,
+        articleCap,
         guard: ctx.guard,
       })
       room -= growth
       counts[kind]++
     } catch (err) {
       if (stopsSync(err)) throw err
+      if (err instanceof ArticleCapReachedError) {
+        room = articleCap - (await countArticles(orgId))
+        attempted--
+        result.skippedForRoom++
+        continue
+      }
       logger.warn('github kb sync — file left as it was', { module: MOD, path: item.path, error: err })
-      result.failed++
+      recordFileFailure(result, item.path, err)
     }
   }
   ctx.opts.onProgress?.(total, total)
@@ -395,7 +414,7 @@ async function rebuildWithRecords(
   await deleteKBSourcesByFilename(orgId, staging)
 
   // The source being replaced does not count against the cap.
-  const budget = Math.max(0, MAX_ARTICLES_PER_ORG - ((await countArticles(orgId)) - existingCount))
+  const budget = Math.max(0, (await articleCapForOrg(orgId)) - ((await countArticles(orgId)) - existingCount))
   if (budget === 0) {
     logger.warn('kb full — skipping github sync', { module: MOD, orgId })
     result.skippedForRoom = mdFiles.length
@@ -422,7 +441,7 @@ async function rebuildWithRecords(
       try {
         const read = await readFile(ctx.octokit, ctx.owner, ctx.repo, ctx.commitSha, file.path)
         if (!read) {
-          result.failed++
+          recordFileFailure(result, file.path, null)
           continue
         }
         if (read.chunks.length > budget - created) {
@@ -447,7 +466,7 @@ async function rebuildWithRecords(
       } catch (err) {
         if (stopsSync(err)) throw err
         logger.warn('github kb sync — file skipped in rebuild', { module: MOD, path: file.path, error: err })
-        result.failed++
+        recordFileFailure(result, file.path, err)
       }
     }
     ctx.opts.onProgress?.(mdFiles.length, mdFiles.length)
@@ -475,7 +494,7 @@ async function rebuildWithRecords(
 
   await assertStagingPresent(orgId, staging, source.id)
   await updateKBSourceChunkCount(source.id, created)
-  await swapKBSource({
+  await promoteStaging({
     orgId,
     newSourceId: source.id,
     targetFilename: ctx.sourceFilename,
@@ -641,7 +660,7 @@ export async function syncDiscussionsToKB(
 
   await deleteKBSourcesByFilename(orgId, staging)
 
-  const budget = Math.max(0, MAX_ARTICLES_PER_ORG - ((await countArticles(orgId)) - existingCount))
+  const budget = Math.max(0, (await articleCapForOrg(orgId)) - ((await countArticles(orgId)) - existingCount))
   if (budget === 0) {
     logger.warn('kb full — skipping github discussion sync', { module: MOD, orgId })
     return existingCount
@@ -684,7 +703,7 @@ export async function syncDiscussionsToKB(
 
   await assertStagingPresent(orgId, staging, source.id)
   await updateKBSourceChunkCount(source.id, created)
-  await swapKBSource({
+  await promoteStaging({
     orgId,
     newSourceId: source.id,
     targetFilename: sourceFilename,

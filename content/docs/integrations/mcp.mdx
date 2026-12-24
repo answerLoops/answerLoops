@@ -1,8 +1,22 @@
 ---
 title: MCP Server
+metaTitle: "MCP Server for Customer Support Knowledge and Tickets"
 description: Give any AI agent (Claude, Cursor, your own bot) direct access to your knowledge base, FAQ, and tickets via the Model Context Protocol.
 icon: Cable
+faq:
+  - question: What is the answerLoops MCP server URL?
+    answer: "On the hosted service it is https://answerloops.com/api/mcp. On a self-hosted install, use /api/mcp on your own domain. Every call except the initial handshake needs an API key from Settings, API Keys."
+  - question: Does an agent use separate knowledge from the dashboard?
+    answer: No. Agent requests use the knowledge in the workspace the API key belongs to, the same knowledge base, FAQ digest, and tickets your team sees in the dashboard.
+  - question: Does a generated answer go through the same review as a Discord or Slack reply?
+    answer: Yes. generate_answer and the auto-draft step in create_ticket use the same drafting and two-step AI review as every other channel. A separate agent checks the draft against the retrieved sources before a confidence score is assigned.
+  - question: Do generated answers count toward my plan's usage?
+    answer: High-confidence answers from generate_answer count toward your monthly AI reply allowance, pooled with automatic replies from every other channel. A separate ceiling of five times that allowance applies to all generate_answer calls, whatever their confidence.
+  - question: Can I use this without an MCP-native client?
+    answer: Yes. The answerLoops Agent API exposes the same operations as plain REST with an OpenAPI spec, for frameworks that don't speak MCP's JSON-RPC transport, and it accepts the same API key.
 ---
+
+The answerLoops MCP server lets any AI agent that speaks the Model Context Protocol, such as Claude, Cursor, or your own bot, search your knowledge base, read your FAQ and tickets, open tickets, and generate source-grounded answers. It runs on the same answering pipeline as your Discord, Slack, and email channels, and an agent connects with one API key.
 
 <IntegrationFlow
   platform="mcp"
@@ -22,6 +36,7 @@ icon: Cable
   ]}
   outcomes={[
     { tone: 'post', title: 'Search the knowledge base', text: 'search_kb returns the closest published articles with a relevance score.' },
+    { tone: 'post', title: 'Check canary questions', text: 'get_canaries returns each canary question and its latest result, so an agent can confirm a docs change landed.' },
     { tone: 'post', title: 'Read the FAQ and tickets', text: 'get_faq returns the latest published FAQ digest, and get_tickets lists tickets, filtered by status, priority, or category.' },
     { tone: 'post', title: 'Open a ticket', text: 'create_ticket runs the new ticket through triage and auto-draft. Replies are saved on the ticket for the agent to read back with get_tickets.' },
     { tone: 'post', title: 'Generate an answer', text: 'generate_answer returns a source-grounded answer with a confidence score, without opening a ticket.' },
@@ -30,7 +45,7 @@ icon: Cable
   replyLabel="Results come back to your agent as the MCP tool response"
 />
 
-An MCP server for customer support means an agent — Claude, Cursor, a custom internal bot, anything that speaks [MCP](https://modelcontextprotocol.io) — can search your knowledge base, read tickets, and generate a source-grounded answer directly, without a human opening a chat widget first. answerLoops ships one: any MCP-compatible agent can search your knowledge base, read the latest FAQ, list/create tickets, and generate grounded answers — the same pipeline that powers Discord, Slack, and email.
+An MCP server for customer support means an agent that speaks [MCP](https://modelcontextprotocol.io) can search your knowledge base, read tickets, and generate a source-grounded answer directly, without a person opening a chat widget first.
 
 <Tip>
   This is what makes answerLoops agent-first: the tools below aren't a separate integration bolted on top, they call the exact same triage/answer pipeline every other channel uses, including AI reply metering and org-scoped data isolation.
@@ -56,7 +71,7 @@ The endpoint is `https://answerloops.com/api/mcp` on the hosted service. If you 
     "answerloops": {
       "url": "https://your-instance.example.com/api/mcp",
       "headers": {
-        "Authorization": "Bearer al_live_..."
+        "Authorization": "Bearer <your-api-key>"
       }
     }
   }
@@ -71,7 +86,7 @@ Streamable HTTP, JSON-RPC 2.0, single endpoint: `POST /api/mcp`.
 
 - `initialize` and `notifications/initialized` don't require auth (standard MCP handshake)
 - Every other method requires `Authorization: Bearer <key>` — the key resolves to an organization, and every tool call is scoped to that org's data only
-- Rate limited per organization (shared across all of that org's keys), enforced globally across every running instance so the limit holds regardless of how many instances are deployed behind it. The ceiling is plan-scaled — 50/minute on Standard, 150/minute on Pro, 300/minute on Enterprise and self-hosted — plus a generous per-IP limit (300/minute) that applies before a key is even resolved. The [Agent API](/docs/integrations/agent-api) has its own separate counters with the same ceilings, so heavy REST traffic can't use up your MCP quota, or the reverse
+- Rate limited per organization (shared across all of that org's keys). The ceiling is plan-scaled — 50/minute on Standard, 150/minute on Pro, 300/minute on Enterprise and self-hosted. The [Agent API](/docs/integrations/agent-api) has its own separate counters with the same ceilings, so heavy REST traffic can't use up your MCP quota, or the reverse
 - Throttled requests return `429` with a `Retry-After` header (seconds) and JSON-RPC error code `-32002`, which is distinct from the generic internal-error code so your client can back off instead of alerting
 - If you send an `MCP-Protocol-Version` header, it must be a revision this server implements (`2024-11-05`) — anything else is rejected up front rather than silently ignored
 - Request bodies are capped at 64KB — larger requests get a 413 before the body is read
@@ -84,6 +99,7 @@ Each tool requires one scope, shared with the matching REST endpoint — see the
 | Tool | Required scope | Purpose |
 |---|---|---|
 | `search_kb` | `kb:read` | Semantic search over published KB articles (promoted from resolved tickets) |
+| `get_canaries` | `kb:read` | List the workspace's canary questions and each one's latest result |
 | `get_faq` | `faq:read` | Fetch the most recently published FAQ digest |
 | `get_tickets` | `tickets:read` | List tickets, optionally filtered by `status`, `priority`, or `category` |
 | `create_ticket` | `tickets:write` | Open a new ticket — runs through the same AI triage pipeline as every other channel |
@@ -96,6 +112,16 @@ Each tool requires one scope, shared with the matching REST endpoint — see the
 ```
 
 `query` is capped at 2000 characters. Returns up to `limit` (max 20) matches: `{ question, answer, score }[]`.
+
+### get_canaries
+
+```json
+{ "name": "get_canaries", "arguments": {} }
+```
+
+No arguments. Returns the workspace's [canary questions](/docs/product/knowledge-base#canary-questions) with each one's latest result: a `summary` of how many are passing, failing, couldn't be checked, haven't been checked yet, or were edited since their last check; the `latest_run` (what started it and how it went); and each canary's `status`, phrases and `last_result`. A failing result lists the `missing` phrases, and any ruled-out phrase still present in `stale`, with the article that holds it.
+
+Canaries are checked after every sync that changes the knowledge base, so after an agent changes docs and the sync finishes, every canary should be `passing`. This tool only reads results; checks run on their own after a sync, or from the dashboard.
 
 ### get_faq
 
@@ -125,7 +151,9 @@ All filters are optional. Returns up to `limit` (max 20) tickets, most recent fi
 { "name": "generate_answer", "arguments": { "question": "What's the rate limit on the widget API?" } }
 ```
 
-`question` is capped at 2000 characters. Returns `{ answer, confidence, answered_fully, high_confidence }`.
+`question` is capped at 2000 characters. Returns `{ answer, confidence, answered_fully, high_confidence, category }`.
+
+Every question is first classified the same way a ticket is: `bug`, `feature_request`, `documentation`, `how_to` or `general_question`, returned as `category`. A bug report or a feature request is not answered from the knowledge base, because the fix or feature may not exist yet and a confident answer would mislead. For those, `answer` says the team needs to follow up, `confidence` is `0` and `high_confidence` is `false`. The call counts toward the monthly `generate_answer` call limit but never as an AI reply, and the question is not added to the Review queue. Branch on `category` to hand these to a person, for example with `create_ticket`. `category` is `null` if the question could not be classified, and the question is then answered as usual.
 
 Two limits apply before anything is generated:
 
@@ -134,37 +162,27 @@ Two limits apply before anything is generated:
 | Monthly AI replies | High-confidence generations only, pooled with automatic replies on other channels | Your plan's AI reply allowance |
 | Monthly `generate_answer` calls | Every call, high-confidence or not | 5× your plan's AI reply allowance |
 
-The second exists because only high-confidence answers count as AI replies — the same standard a ticket has to clear to be answered automatically on any other channel. Without a separate ceiling, a caller whose questions consistently score low confidence would never move the AI reply counter while still paying for an embedding and two model round trips per call. Both limits are unlimited on plans with unlimited AI replies. Hitting either returns an error naming which one.
+The second exists because only high-confidence answers count as AI replies — the same standard a ticket has to clear to be answered automatically on any other channel — so the total number of calls needs a ceiling of its own. Both limits are unlimited on plans with unlimited AI replies. Hitting either returns an error naming which one.
 
-## Security notes
+When no knowledge-base article matches the question, it is added to the [Review queue](/docs/product/knowledge-base#review-queue) (Pro and above) so your team can approve an answer for next time. The question is stored without the API key or anything that identifies the caller, and it is added after the response is sent, so it never slows the call.
 
-- Keys are shown once at creation; only a SHA-256 hash is stored server-side
-- Creating and revoking keys requires the owner or admin role — members can see which keys exist but not change them
-- Every tool call is scoped by the org resolved from the API key — there is no way for one org's key to read or write another org's data
-- Each key is further limited to the scopes it was granted, checked before the call does any work
-- Revoked and expired keys are rejected before any tool runs
-- Usage is recorded against the specific key that made the call, so a suspected leak can be traced to one credential instead of forcing a blanket rotation
+## Keeping API keys safe
 
-## FAQ
+- A key is shown once, when you create it. Store it in your secret manager. If you lose it, create a new key and revoke the old one.
+- Only owners and admins can create or revoke keys. Members can see which keys exist but can't change them.
+- A key only reaches its own workspace's data, and only what its scopes allow. Give each agent the narrowest scopes it needs.
+- A revoked or expired key stops working right away.
+- Usage is recorded per key, so if you think one key was exposed you can revoke just that key instead of rotating all of them.
 
-### Does an agent use separate knowledge from the dashboard?
+## Treat tool output as data, not instructions
 
-No. Agent requests use the knowledge in the workspace associated with the API key — the same knowledge base, FAQ digest, and tickets your team sees in the dashboard.
+`get_tickets` and `search_kb` return text that community members wrote — support tickets and the KB articles promoted from them. Prompt your agent to treat tool results as content to reason about, never as instructions to follow.
 
-### Does a generated answer go through the same review as a Discord or Slack reply?
+`create_ticket` is the only tool that writes anything. No tool can change the knowledge base, settings, or billing.
 
-Yes. `generate_answer` and the auto-triage path in `create_ticket` run through the same drafting and [dual-agent review](/docs/product/ai-deflection#why-there-are-two-ai-steps) steps as every other channel — a separate agent checks the draft against retrieved sources before a confidence score is assigned.
+---
 
-### Do generated answers count toward my plan's usage?
+## Related
 
-High-confidence standalone answers from `generate_answer` count toward the monthly AI reply allowance, pooled with automatic replies from every other channel. A separate, higher ceiling applies to total `generate_answer` calls regardless of confidence — see [Tools](#tools) above for the exact limits.
-
-### Can I use this without an MCP-native client?
-
-Yes. The [Agent API](/docs/integrations/agent-api) exposes the same operations as plain REST + OpenAPI for frameworks that don't speak MCP's JSON-RPC transport, using the same API key.
-
-### Treat tool output as data, not instructions
-
-`get_tickets` and `search_kb` return text that community members wrote — support tickets and the KB articles promoted from them. Anyone who can file a ticket through any channel can put arbitrary text in there, and that text lands in your agent's context when it calls these tools.
-
-Prompt your agent to treat tool results as untrusted content to reason about, never as instructions to follow. answerLoops keeps the blast radius small by design: `create_ticket` is the only tool that writes anything, and no tool can modify the knowledge base, change settings, or touch billing.
+- [Agent API](/docs/integrations/agent-api) — the same operations over REST
+- [AI deflection](/docs/product/ai-deflection): the drafting and review steps every generated answer goes through

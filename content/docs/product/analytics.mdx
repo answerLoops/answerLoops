@@ -1,10 +1,20 @@
 ---
 title: Analytics
-description: Understand automated answers, feedback, response times, and estimated savings.
+metaTitle: "Support analytics: deflection rate, SLA and savings"
+description: Read answerLoops analytics for deflection rate and daily trend, response-time SLA results, answer quality by category, CSAT, and estimated staff time saved.
 icon: ChartNoAxesColumn
+faq:
+  - question: How is the deflection rate calculated?
+    answer: The deflection rate is the number of questions the AI resolved automatically divided by the number of answered questions. Duplicate tickets, bug reports, and feature requests are left out of both numbers.
+  - question: Why are bug reports and feature requests left out of the deflection rate?
+    answer: They always go to a person for review, because the knowledge base cannot contain a fix or feature that does not exist yet. Counting them would make the AI look worse for doing the right thing.
+  - question: How is staff time saved estimated?
+    answer: Automatically resolved questions are multiplied by your minutes-per-ticket assumption and divided by 60. The dollar figure multiplies those hours by your staff hourly rate. The defaults are 10 minutes and $50 an hour, and owners and admins can change both.
+  - question: Is Analytics available on every plan?
+    answer: Yes. The customer satisfaction (CSAT) panel is the one part that needs Pro or Enterprise.
 ---
 
-Analytics shows what the AI resolves on its own, where it hesitates, and how much staff time that gives back to your team. Open **Analytics** from the **Monitor** group in the sidebar. It is available on every plan; the customer satisfaction panel is the one part that needs Pro or Enterprise.
+Analytics in answerLoops shows what the AI resolves on its own, where it hesitates, and how much staff time that gives back to your team. Open **Analytics** from the **Monitor** group in the sidebar. It is available on every plan. The customer satisfaction panel is the one part that needs Pro or Enterprise.
 
 <Hotspots
   shot="analytics"
@@ -21,7 +31,7 @@ Analytics shows what the AI resolves on its own, where it hesitates, and how muc
   The screenshot shows a demo workspace with sample data. Your own numbers will differ.
 </Callout>
 
-## Read the headline numbers
+## What do the headline numbers mean?
 
 The three cards at the top summarize the period at a glance.
 
@@ -47,9 +57,9 @@ The **SLA & responsiveness** panel reports against the response targets you set 
 
 | Metric | What it measures |
 | --- | --- |
-| Response SLA met | Responses that met their target divided by responses with an evaluated target. Shows a dash until there is one. |
+| Response SLA met | Tickets that met their response target, divided by tickets that met or missed it. An open ticket past its response deadline counts as missed as soon as the deadline passes. Shows a dash until there is one. |
 | Avg. time to first response | The average delay, in minutes, before the first response was recorded. |
-| SLA breaches | Response and resolution targets that were missed. |
+| SLA breaches | Response and resolution targets that were missed, including tickets still waiting past their deadline. |
 
 ## Estimated savings
 

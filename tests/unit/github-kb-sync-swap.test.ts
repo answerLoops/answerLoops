@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
 
 // The GitHub repo and discussions syncs build the replacement source under a
 // staging filename and swap it in last. The live source is never removed
@@ -74,6 +75,14 @@ function sourceFor(filename: string) {
   return null
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/github/kb-sync')
+await import('@/lib/ai/models')
+await import('@/lib/kb-sync/errors')
+
 beforeEach(() => {
   vi.clearAllMocks()
   written.length = 0
@@ -145,8 +154,8 @@ describe('syncRepoToKB — staged rebuild', () => {
   })
 
   it('does not count the source being replaced against the article cap', async () => {
-    // 2000 articles in the org, 12 of them in this source: 12 slots are free.
-    h.countArticles.mockResolvedValue(2000)
+    // The org is at its cap, 12 of them in this source: 12 slots are free.
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG)
     h.chunkMarkdown.mockReturnValue(Array.from({ length: 12 }, (_, i) => ({ question: `Q${i}`, answer: 'A' })))
     const created = await runRepo()
     expect(created).toBe(12)
@@ -155,7 +164,7 @@ describe('syncRepoToKB — staged rebuild', () => {
 
   it('keeps the live source when no file fits in the room left', async () => {
     // 12 slots free, and the only file has 20 sections: files go in whole or not at all.
-    h.countArticles.mockResolvedValue(2000)
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG)
     h.chunkMarkdown.mockReturnValue(Array.from({ length: 20 }, (_, i) => ({ question: `Q${i}`, answer: 'A' })))
     expect(await runRepo()).toBe(12)
     expect(h.swapKBSource).not.toHaveBeenCalled()
@@ -164,7 +173,7 @@ describe('syncRepoToKB — staged rebuild', () => {
   })
 
   it('a full knowledge base leaves the live source untouched and returns its current size', async () => {
-    h.countArticles.mockResolvedValue(2000 + 12)
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG + 12)
     const created = await runRepo()
     expect(created).toBe(12)
     expect(h.createKBSource).not.toHaveBeenCalled()
@@ -218,7 +227,7 @@ describe('syncDiscussionsToKB — staged rebuild', () => {
 
   it('a full knowledge base never wipes the live source', async () => {
     h.fetch.mockResolvedValue(discussionsResponse([answered]))
-    h.countArticles.mockResolvedValue(2012)
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG + 12)
     expect(await runDiscussions()).toBe(12)
     expect(h.createKBSource).not.toHaveBeenCalled()
     expect(h.swapKBSource).not.toHaveBeenCalled()

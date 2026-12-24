@@ -27,7 +27,7 @@ import {
   cleanFlagText,
 } from '@/lib/widget/flag-text'
 import { isAcceptableLeadEmail } from '@/lib/widget/lead-email-address'
-import { notifyNewWidgetLead } from '@/lib/widget/lead-notifications'
+import { notifyNewWidgetLead } from '@/lib/widget/lead-alerts'
 
 const MOD = 'api/widget/flag'
 

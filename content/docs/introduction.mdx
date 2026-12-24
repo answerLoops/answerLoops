@@ -1,27 +1,50 @@
 ---
 title: What is answerLoops?
-description: Use one knowledge base to answer questions in connected community channels and on your website.
+metaTitle: "What is answerLoops? AI answers for community support"
+description: "answerLoops answers questions in Discord, Slack, GitHub, email, and other community channels and on your website, using one knowledge base your team controls."
+faq:
+  - question: What does answerLoops do?
+    answer: answerLoops turns questions from connected community channels into tickets, drafts an answer from your knowledge base, and has a second AI step check the draft against its sources. Qualifying answers can be posted automatically, and everything else waits for your team.
+  - question: Does answerLoops reply without a person approving it?
+    answer: Only in channels where you turn on automatic replies, and only when the reviewer's confidence meets the threshold you set. Every other draft stays on the ticket for your team to approve, edit, or replace.
+  - question: Can I self-host answerLoops?
+    answer: Yes. answerLoops is AGPL-3.0 licensed and runs on your own infrastructure with Docker. The hosted cloud version starts with a 14-day free trial that needs no card.
 icon: Sparkles
+videos:
+  - three-am-docs
+  - one-knowledge-base
 ---
 
 answerLoops gives community members and website visitors answers from one workspace knowledge base. In connected community channels, it collects questions, drafts replies from your workspace knowledge, and has a separate AI check the drafts against their sources. Your team controls which channels can send qualifying replies automatically, and everything else waits for a person.
 
-It works with developer, art, crypto, course, membership, and general-interest communities. Add the [chat widget](/docs/product/chat-widget) to a website or documentation site that supports custom JavaScript. The widget answers visitors using published articles from the same knowledge base.
+It works with developer, art, crypto, course, membership, and general-interest communities. Add [AI Chat](/docs/product/ai-chat) to a website or documentation site that supports custom JavaScript. AI Chat answers visitors using published articles from the same knowledge base.
 
-<LoopIllustration />
+## How questions get answered
+
+<DemoVideo demo="three-am-docs" />
+
+When someone asks in a connected channel, answerLoops drafts a reply from your knowledge base, and a second AI checks the draft against the sources it used. If [Automatic Deflections](/docs/product/ai-deflection) is on for that channel and the check clears your confidence threshold, answerLoops posts the answer in the thread on your behalf, at any hour. Otherwise the draft waits on the ticket for your team to approve, edit, or replace. Either way, the ticket keeps the question, the reply, and the score, so your team can see what was answered while they were away.
+
+[Read the step-by-step walkthrough](/blog/answering-community-questions-at-3am) for what happens at each stage and which settings control it.
+
+## How it works
+
+Pick an example to see what each step produces, including what happens when your docs don't cover the question.
+
+<AnswerLoopOverview showTitle={false} showChannels={false} />
+
+1. **Receive the question.** A message in a connected channel becomes a ticket with its source attached.
+2. **Retrieve knowledge.** answerLoops searches relevant sources for material to answer the question. AI Chat on your website uses published knowledge only.
+3. **Draft and review.** One AI step prepares the answer; another checks it against the available evidence.
+4. **Send or review manually.** Automatic replies must be enabled and meet the configured confidence threshold. Other drafts remain available to your team.
+5. **Maintain knowledge.** Promote useful resolved answers and update articles as your product changes.
+
+Every question becomes a ticket your team can open. This one was answered automatically, and the ticket keeps the original message, the reply that was sent, and the confidence score behind it.
 
 <Screenshot
   shot="ticket-detail"
   caption="An auto-answered ticket: the original question, the drafted reply, and the reviewer's confidence score."
 />
-
-## How it works
-
-1. **Receive the question.** A message in a connected channel becomes a ticket with its source attached.
-2. **Retrieve knowledge.** answerLoops searches relevant sources for material to answer the question. The public widget uses published knowledge.
-3. **Draft and review.** One AI step prepares the answer; another checks it against the available evidence.
-4. **Send or review manually.** Automatic replies must be enabled and meet the configured confidence threshold. Other drafts remain available to your team.
-5. **Maintain knowledge.** Promote useful resolved answers and update articles as your product changes.
 
 <Callout type="warn" title="Confidence is not correctness">
   A confidence score is an AI assessment, not a guarantee that an answer is correct. Test representative questions before enabling automatic replies.
@@ -40,14 +63,14 @@ Connect the places your community already asks. Select a logo to open its setup 
   <a href="/docs/integrations/telegram" aria-label="Telegram setup guide"><IntegrationLogo name="telegram" size={56} /></a>
   <a href="/docs/integrations/email" aria-label="Email setup guide"><IntegrationLogo name="email" size={56} /></a>
   <a href="/docs/integrations/google-chat" aria-label="Google Chat setup guide"><IntegrationLogo name="google-chat" size={56} /></a>
-  <a href="/docs/product/chat-widget" aria-label="Website widget setup guide"><IntegrationLogo name="channels" size={56} /></a>
+  <a href="/docs/product/ai-chat" aria-label="AI Chat setup guide"><IntegrationLogo name="channels" size={56} /></a>
 </div>
 
 ## Who it is for
 
 - **Community managers** who answer the same questions in Discord, Slack, Discourse, or Circle every week and want the repeat questions handled first.
 - **Open-source maintainers** who field questions in GitHub issues and discussions and want drafts grounded in their docs.
-- **Support and success teams** who want one queue for chat, email, and widget conversations, with a person always able to step in.
+- **Support and success teams** who want one queue for chat, email, and AI Chat conversations, with a person always able to step in.
 - **Course, membership, and creator businesses** who want members to get answers from their own material at any hour.
 
 ## Capabilities
@@ -55,7 +78,7 @@ Connect the places your community already asks. Select a logo to open its setup 
 | Feature | What it does |
 | --- | --- |
 | [AI deflection](/docs/product/ai-deflection) | Sends qualifying answers automatically when enabled for a channel. |
-| Multi-channel ingest | Collects questions from Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and a website widget. |
+| Multi-channel ingest | Collects questions from Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and AI Chat on your website. |
 | [Knowledge base](/docs/product/knowledge-base) | Imports URLs, files, GitHub content, Notion pages, and promoted resolutions. |
 | [Knowledge gaps](/docs/product/knowledge-gaps) | Identifies questions that may need better documentation; Pro and Enterprise. |
 | [Human escalation](/docs/product/escalation) | Routes follow-up notifications to configured recipients; Pro and Enterprise. |
@@ -63,7 +86,7 @@ Connect the places your community already asks. Select a logo to open its setup 
 | [Simulation mode](/docs/product/simulation) | Tests the answer workflow without sending live replies; Pro and Enterprise. |
 | [Ticket list](/docs/product/tickets) | Collects requests, drafts, replies, and status in one queue. |
 | Multi-provider AI | Uses your supported provider account; custom endpoints require Enterprise or self-hosting. |
-| [Website widget](/docs/product/chat-widget) | Adds support chat and lead capture to your site. |
+| [AI Chat](/docs/product/ai-chat) | Adds support chat and lead capture to your site. |
 | Billing | Hosted plans with a monthly AI reply allowance, or a self-hosted edition without subscription fees. |
 
 ## Ingest channels
@@ -77,23 +100,33 @@ Connect the places your community already asks. Select a logo to open its setup 
 | GitHub | GitHub App webhook | Issues, issue comments, Discussions, discussion comments |
 | Telegram | Webhook via bot token | Messages in configured chats |
 | Email | Provider-agnostic inbound webhook | Any inbound email forwarded to the webhook URL |
-| Website widget | Embeddable `<script>` tag | Widget chat sessions |
+| AI Chat | Embeddable `<script>` tag | AI Chat sessions |
 | Google Chat | Connect-code space pairing | Messages in the paired space |
 
 Channels that deliver events by webhook all follow the flow described in [Webhooks](/docs/reference/webhooks).
 
-## Choose a deployment
+## One knowledge base for every channel
 
-<Cards>
-  <Card icon="Cloud" title="Cloud" href="/docs/quickstart-cloud">Sign in with Google for a 14-day free trial of every feature. No card is required. AI usage is included up to a limit; connect your own model provider to remove it, and that provider bills you directly.</Card>
-  <Card icon="Server" title="Self-hosted" href="/docs/quickstart-self-host">Operate the application and channel services on your infrastructure under AGPL-3.0. Your team manages setup, backups, updates, and the services you connect. External model and channel providers still process relevant content.</Card>
-</Cards>
+Every channel you connect answers from the same knowledge base, so it doesn't matter where someone asks. When your team answers a question in Discord, you can save that answer to the knowledge base from the resolved ticket. The next time someone asks the same thing in Slack, in a GitHub issue, or in AI Chat on your website, the draft is written from that saved answer.
+
+<DemoVideo demo="one-knowledge-base" />
+
+Saved answers sit alongside the docs you import or sync: web pages, files, GitHub repositories and Notion pages. When your docs change, the knowledge base keeps up. A connected GitHub repository syncs on every push, and with Auto-sync turned on it is also checked every hour for new commits. See the [Knowledge base guide](/docs/product/knowledge-base) for every source and how each one stays current.
+
+## Start on Cloud
+
+Most teams start on answerLoops Cloud and are live in under 10 minutes: connect your community, add your knowledge base, and go live. Sign in with Google or GitHub and you get every feature free for 14 days, with no card, nothing to install, and AI usage included, so you can import your docs and see drafted answers without a model-provider key. The [Cloud quickstart](/docs/quickstart-cloud) walks through the four setup steps, with a 45-second video of the whole flow. After the trial, paid plans start at $39/month billed annually, and you can connect your own model provider to lift the AI usage limit.
+
+<TrialCta title="Try it with your own community">
+  Connect a channel, import your docs, and review your first drafted answer.
+</TrialCta>
+
+Need to run it on your own infrastructure? answerLoops is AGPL-3.0 licensed, and the [Self-host quickstart](/docs/quickstart-self-host) covers running the application and channel services yourself. Your team then manages setup, backups, updates and the services you connect, and external model and channel providers still process relevant content.
 
 ## Where to go next
 
 <Cards>
   <Card icon="Rocket" title="Cloud quickstart" href="/docs/quickstart-cloud">Start a trial, connect a channel, and see a first draft.</Card>
-  <Card icon="HardDrive" title="Self-host quickstart" href="/docs/quickstart-self-host">Run answerLoops on your own infrastructure.</Card>
   <Card icon="LayoutDashboard" title="Product guide" href="/docs/product/dashboard">Learn the dashboard, tickets, knowledge base, and analytics.</Card>
   <Card icon="Plug" title="Integrations" href="/docs/integrations/discord">Set up each channel and knowledge source.</Card>
   <Card icon="Receipt" title="Billing plans" href="/docs/reference/billing-plans">Compare plans, allowances, and the trial.</Card>

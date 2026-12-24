@@ -40,6 +40,14 @@ async function run(fields: Record<string, string> = good) {
   return addKnowledgeAction(null, form(fields))
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/actions/kb')
+await import('@/lib/db/queries/kb-duplicates')
+await import('@/lib/db/queries/kb-article-cap')
+
 beforeEach(() => {
   vi.clearAllMocks()
   h.requireOrgAccess.mockResolvedValue({ ok: true, orgId: 7, userId: 3, role: 'admin' })
@@ -65,13 +73,14 @@ describe('addKnowledgeAction', () => {
   })
 
   it('embeds question and answer together and publishes one article for the session org', async () => {
+    const cap = await (await import('@/lib/kb/limits')).articleCapForOrg(7)
     const res = await run({ ...good, orgId: '999' })
     expect(res).toEqual({ ok: true, articleId: 42 })
     expect(h.embedText).toHaveBeenCalledWith(`${good.question}\n\n${good.answer}`, 7)
     expect(h.createArticle).toHaveBeenCalledExactlyOnceWith(
       { question: good.question, answer: good.answer, embedding: [0.1, 0.2], model: 'test-embedding', createdBy: 3 },
       7,
-      2000,
+      cap,
       true
     )
     expect(h.refresh).toHaveBeenCalledOnce()
@@ -118,8 +127,10 @@ describe('addKnowledgeAction', () => {
   })
 
   it('refuses to add into a full knowledge base', async () => {
-    h.countArticles.mockResolvedValue(2000)
-    expect(await run()).toMatchObject({ error: expect.stringMatching(/full \(2000 articles\)/) })
+    const { articleCapForOrg } = await import('@/lib/kb/limits')
+    const cap = await articleCapForOrg(7)
+    h.countArticles.mockResolvedValue(cap)
+    expect(await run()).toMatchObject({ error: expect.stringContaining(`full (${cap.toLocaleString('en-US')} articles)`) })
     expect(h.embedText).not.toHaveBeenCalled()
     expect(h.createArticle).not.toHaveBeenCalled()
   })
@@ -134,15 +145,18 @@ describe('addKnowledgeAction', () => {
 
   it('turns a refusal at write time (a concurrent add filled the last slot) into the full message', async () => {
     const { ArticleCapReachedError } = await import('@/lib/db/queries/kb-article-cap')
+    const { articleCapForOrg } = await import('@/lib/kb/limits')
+    const cap = await articleCapForOrg(7)
     h.createArticle.mockRejectedValue(new ArticleCapReachedError())
-    expect(await run()).toEqual({ error: 'Your knowledge base is full (2000 articles). Delete some before adding more.' })
+    expect(await run()).toEqual({ error: `Your knowledge base is full (${cap.toLocaleString('en-US')} articles). Delete some before adding more.` })
     expect(h.refresh).not.toHaveBeenCalled()
     expect(h.loggerError).not.toHaveBeenCalled()
   })
 
   it('passes the per-org article limit to createArticle so the write itself enforces it', async () => {
+    const { articleCapForOrg } = await import('@/lib/kb/limits')
     await run()
-    expect(h.createArticle.mock.calls[0][2]).toBe(2000)
+    expect(h.createArticle.mock.calls[0][2]).toBe(await articleCapForOrg(7))
   })
 
   it('tells the user to connect an AI provider when none is configured', async () => {

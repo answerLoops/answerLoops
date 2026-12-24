@@ -88,3 +88,28 @@ describe('AUTH_SESSION_IDLE_HOURS env var is documented', async () => {
     expect(doc).toContain(`\`${SESSION_IDLE_HOURS_ENV}\``)
   })
 })
+
+// Website import settings. The reference page lists the names and what they
+// do; the budget variables are required in a cloud deployment (the bot's site
+// lane refuses to start without them).
+describe('website import env vars are documented', () => {
+  const names = [
+    'FIRECRAWL_MAX_CONCURRENCY',
+    'KB_SITE_IMPORT_WORKERS',
+    'KB_SITE_IMPORT_DAILY_PAGES',
+    'KB_SITE_IMPORT_TRIAL_PAGES_PER_SITE',
+    'KB_SITE_IMPORT_TRIAL_DAILY_PAGES',
+    'KB_SITE_IMPORT_PLATFORM_DAILY_PAGES',
+  ]
+
+  it.each(names)('%s is in the environment variable reference', (name) => {
+    expect(readDoc('content/docs/reference/environment-variables.mdx')).toContain(`\`${name}\``)
+  })
+
+  it('says a cloud deployment needs the four budget variables, without giving values', () => {
+    const doc = readDoc('content/docs/reference/environment-variables.mdx')
+    const rows = doc.split('\n').filter((line) => line.includes('KB_SITE_IMPORT_') && line.startsWith('|'))
+    expect(rows.filter((row) => row.includes('Required in a cloud deployment'))).toHaveLength(4)
+    for (const row of rows) expect(row).not.toMatch(/\b\d{3,}\b/)
+  })
+})

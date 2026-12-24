@@ -246,7 +246,7 @@ describe('reading stored values', () => {
       starterEnabled: true,
       followUpsEnabled: true,
       sourceLinksEnabled: false,
-      windowSize: 'small',
+      windowSize: 'small', bubbleSide: 'right',
     })
     expect(
       readWidgetAppearance({
@@ -254,8 +254,8 @@ describe('reading stored values', () => {
         welcome: 'w'.repeat(WIDGET_WELCOME_MAX_CHARS + 5),
         brandColor: 'red;}',
       })
-    ).toEqual({ title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' })
-    expect(readWidgetAppearance({})).toEqual({ title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small' })
+    ).toEqual({ title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small', bubbleSide: 'right' })
+    expect(readWidgetAppearance({})).toEqual({ title: null, welcome: null, brandColor: null, starterQuestions: [], starterEnabled: true, followUpsEnabled: true, sourceLinksEnabled: false, windowSize: 'small', bubbleSide: 'right' })
   })
 })
 

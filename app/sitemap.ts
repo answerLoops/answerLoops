@@ -2,6 +2,7 @@ import type { MetadataRoute } from 'next'
 import { docsSource } from '@/lib/docs/source'
 import { getBlogPosts } from '@/lib/blog/posts'
 import { marketingSiteEnabled, MARKETING_URL } from '@/lib/site'
+import { demoVideosByName, videoSitemapEntry } from '@/lib/marketing/media'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,15 +43,21 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: ChangeFr
   { path: '/support-example', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/support-workflow', priority: 0.7, changeFrequency: 'monthly' },
   { path: '/terms', priority: 0.2, changeFrequency: 'yearly' },
+  { path: '/vs/ada', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/bettermode', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/chatbase', priority: 0.8, changeFrequency: 'monthly' },
+  { path: '/vs/chatwoot', priority: 0.8, changeFrequency: 'monthly' },
+  { path: '/vs/forethought', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/helpcrunch', priority: 0.8, changeFrequency: 'monthly' },
+  { path: '/vs/inkeep', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/intercom', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/kapa-ai', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/khoros-aurora-ai', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/olark', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/plain', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/pylon', priority: 0.8, changeFrequency: 'monthly' },
+  { path: '/vs/respond-io', priority: 0.8, changeFrequency: 'monthly' },
+  { path: '/vs/ticketcord', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/vs/zendesk-ai', priority: 0.8, changeFrequency: 'monthly' },
 ]
 
@@ -78,23 +85,35 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'weekly' as ChangeFrequency,
       priority: 0.8,
     },
-    ...docsSource.getPages().map((page) => ({
-      url: `${BASE_URL}${page.url}`,
-      lastModified: DEPLOY_TIME,
-      changeFrequency: 'monthly' as ChangeFrequency,
-      priority: 0.5,
-    })),
+    ...docsSource.getPages().map((page) => {
+      // Films the page embeds, listed in its `videos` frontmatter, so search
+      // engines can find them as video results from the sitemap alone.
+      const videos = demoVideosByName(page.data.videos).map((video) => videoSitemapEntry(video, page.data.title))
+      return {
+        url: `${BASE_URL}${page.url}`,
+        lastModified: DEPLOY_TIME,
+        changeFrequency: 'monthly' as ChangeFrequency,
+        priority: 0.5,
+        ...(videos.length > 0 ? { videos } : {}),
+      }
+    }),
   ]
 
   // Each post is its own MDX file, so this list changes without a code
   // change — a new post should show up in the sitemap on its own, the same
   // way a new docs page does above.
-  const blogEntries: MetadataRoute.Sitemap = getBlogPosts().map((post) => ({
-    url: `${BASE_URL}${post.url}`,
-    lastModified: post.data.dateModified ?? post.data.datePublished,
-    changeFrequency: 'monthly' as ChangeFrequency,
-    priority: 0.6,
-  }))
+  const blogEntries: MetadataRoute.Sitemap = getBlogPosts().map((post) => {
+    const videos = demoVideosByName(post.data.video ? [post.data.video] : []).map((video) =>
+      videoSitemapEntry(video, post.data.title),
+    )
+    return {
+      url: `${BASE_URL}${post.url}`,
+      lastModified: post.data.dateModified ?? post.data.datePublished,
+      changeFrequency: 'monthly' as ChangeFrequency,
+      priority: 0.6,
+      ...(videos.length > 0 ? { videos } : {}),
+    }
+  })
 
   return [...staticEntries, ...docsEntries, ...blogEntries]
 }

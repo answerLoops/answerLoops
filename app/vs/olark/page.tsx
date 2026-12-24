@@ -1,14 +1,20 @@
 import { publicPageMetadata } from '@/lib/marketing/metadata'
+import { COMPARISON_BUYER_CONTENT } from '@/lib/marketing/comparison-buyer-content'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
+import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
+
+// What Olark lists on olark.com/pricing, read December 3, 2026.
+const OLARK_AI_AGENT_ANNUAL_DOLLARS = 400
+const OLARK_SEAT_DOLLARS = 29
+
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = publicPageMetadata({
-  title: 'Olark Alternative: answerLoops vs Olark',
-  description:
-    'Olark vs answerLoops: a website chat box with an AI agent, or AI answers in the community channels you already run. Compare channels and pricing.',
+  title: COMPARISON_BUYER_CONTENT['olark'].title,
+  description: COMPARISON_BUYER_CONTENT['olark'].description,
   path: '/vs/olark',
 })
 export default function Page() {
@@ -20,20 +26,20 @@ export default function Page() {
     <ComparisonPage
       competitor="Olark"
       slug="olark"
-      source="https://www.olark.com/features/"
-      reviewedOn={null}
-      competitorSummary="Olark is a live chat product for websites. Its AI agent, Aiden, learns from your live site and hands the conversation to a person when it can’t help."
-      intro="Olark puts a chat box on your website, with an AI agent in front of your human team. answerLoops answers questions where your community already talks, then checks each draft before it goes out. Which one fits depends on where your customers ask for help."
+      source="https://www.olark.com/pricing"
+      reviewedOn="December 3, 2026"
+      competitorSummary="Olark is a live chat product for websites. Its AI Website Agent, powered by Olark’s Aiden AI engine, learns from your live site and hands the conversation to a person when it can’t help."
+      intro={COMPARISON_BUYER_CONTENT['olark'].directAnswer}
       rows={[
         {
           feature: 'Where people ask',
-          us: 'Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and a website widget.',
+          us: 'Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat, and AI Chat on your website.',
           them: 'A chat box on your website. Olark’s features page also lists email follow-up, and WhatsApp and SMS under its Classic product.',
         },
         {
           feature: 'What the AI learns from',
           us: 'Your workspace knowledge. A separate review agent checks each draft before it is sent.',
-          them: 'Your live website, plus documents and page snapshots you upload. Olark says the live site wins for questions about the site.',
+          them: 'Your live website, plus documents you upload and indexed page snapshots. Olark says the live site wins for questions about the site.',
         },
         {
           feature: 'Handing off to a person',
@@ -41,20 +47,26 @@ export default function Page() {
           them: 'The conversation moves to a human agent inside the same chat thread.',
         },
         {
-          feature: 'How you pay',
-          us: 'Hosted plans with an AI reply allowance, plus the cost of the AI model you connect. See the pricing page for current numbers.',
-          them: 'Olark lists its AI agent at $400 a month billed annually with one human seat included, extra seats at $29 each, and says there are no token costs. Human-only live chat is listed at $29 per agent per month.',
+          feature: 'Pricing model',
+          us: OUR_PRICING_MODEL,
+          them: `The AI Website Agent is $${OLARK_AI_AGENT_ANNUAL_DOLLARS} a month billed annually, with one human seat included and more at $${OLARK_SEAT_DOLLARS} per agent per month. Live chat without AI is $${OLARK_SEAT_DOLLARS} per agent per month, and custom packages are quoted.`,
         },
         {
-          feature: 'Running it yourself',
+          feature: 'AI usage',
+          us: 'Included in every hosted plan, up to the plan’s AI reply allowance. You can connect your own AI provider instead.',
+          them: 'Olark lists unlimited AI conversations with no token limits or overages on the AI Website Agent plan. Live chat alone includes no AI.',
+        },
+        {
+          feature: 'Deployment',
           us: 'You can use hosted plans or run the AGPL-3.0 application on your own servers. External model and channel services still process relevant content.',
-          them: 'Olark’s site doesn’t mention self-hosting.',
+          them: 'Hosted service. Olark’s pricing page does not list a self-hosted option.',
         },
       ]}
       bestFor={{
         us: "Your customers ask for help in Discord, Slack, a forum, or GitHub rather than on a website, and you want a review step and a say in when answers go out on their own.",
         them: "Most of your conversations start on your website, you want live chat with your own agents next to an AI agent, and you’d rather have one price that includes the model.",
       }}
+      featuredAlternatives={['helpcrunch', 'intercom', 'chatbase', 'zendesk-ai']}
     />
   )
 }

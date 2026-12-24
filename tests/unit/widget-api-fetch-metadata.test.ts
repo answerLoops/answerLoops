@@ -26,7 +26,7 @@ vi.mock('@/lib/db/queries/widget-answer-flags', () => ({
   updateFlagDetails: vi.fn(),
 }))
 vi.mock('@/lib/billing/entitlements-server', () => ({ orgHasFeature: vi.fn(async () => false) }))
-vi.mock('@/lib/widget/lead-notifications', () => ({ notifyNewWidgetLead: vi.fn() }))
+vi.mock('@/lib/widget/lead-alerts', () => ({ notifyNewWidgetLead: vi.fn() }))
 vi.mock('@/lib/billing/usage', () => ({
   reserveGeneration: vi.fn(),
   releaseGeneration: vi.fn(),
@@ -107,6 +107,15 @@ function request(path: string, method: string, body: unknown, headers: Record<st
     body: JSON.stringify(body),
   })
 }
+
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/api/widget/chat/route')
+await import('@/app/api/widget/lead/route')
+await import('@/app/api/widget/lead-signal/route')
+await import('@/app/api/widget/flag/route')
 
 beforeEach(() => {
   vi.clearAllMocks()

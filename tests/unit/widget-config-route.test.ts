@@ -34,7 +34,7 @@ vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: 
 
 const TOKEN = 'a1'.repeat(24)
 const NEXT_TOKEN = 'b2'.repeat(24)
-const DEFAULTS = { windowSize: 'small', bubbleColor: '#2563eb', bubbleIconColor: '#ffffff', logoVersion: null }
+const DEFAULTS = { windowSize: 'small', bubbleSide: 'right', bubbleColor: '#2563eb', bubbleIconColor: '#ffffff', logoVersion: null }
 
 const org = (token: string, brandColor: string | null = null) => ({
   id: 7,
@@ -111,7 +111,7 @@ describe('GET /api/widget/config: what leaves the server', () => {
   it('returns only the token and display settings, nothing about the workspace', async () => {
     const body = await (await call('acme-support')).json()
     expect(Object.keys(body).sort()).toEqual(['display', 'token'])
-    expect(Object.keys(body.display).sort()).toEqual(['bubbleColor', 'bubbleIconColor', 'logoVersion', 'windowSize'])
+    expect(Object.keys(body.display).sort()).toEqual(['bubbleColor', 'bubbleIconColor', 'bubbleSide', 'logoVersion', 'windowSize'])
     const raw = JSON.stringify(body)
     expect(raw).not.toContain('Acme')
     expect(raw).not.toContain('acme.test')
@@ -285,5 +285,22 @@ describe('GET /api/widget/config: the window size', () => {
     h.getOrgByWidgetToken.mockResolvedValue(withSize('large'))
     const body = await (await call(TOKEN)).json()
     expect(body.display.windowSize).toBe('small')
+  })
+})
+
+describe('GET /api/widget/config: the bubble side', () => {
+  const withSide = (bubbleSide: string) => ({ ...org(TOKEN), widget_appearance: { ...org(TOKEN).widget_appearance, bubbleSide } })
+
+  it('serves the side the owner chose, so the live widget moves without touching the site', async () => {
+    h.getOrgByWidgetToken.mockResolvedValue(withSide('left'))
+    const body = await (await call(TOKEN)).json()
+    expect(body.display.bubbleSide).toBe('left')
+  })
+
+  it('serves the right to a workspace whose plan does not include customization, whatever is stored', async () => {
+    h.orgHasFeature.mockResolvedValue(false)
+    h.getOrgByWidgetToken.mockResolvedValue(withSide('left'))
+    const body = await (await call(TOKEN)).json()
+    expect(body.display.bubbleSide).toBe('right')
   })
 })

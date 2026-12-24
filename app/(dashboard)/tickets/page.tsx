@@ -6,7 +6,7 @@ import { orgHasFeature } from '@/lib/billing/entitlements-server'
 import { isSourcePlatform } from '@/lib/tickets/platform-label'
 import { TicketFilters } from '@/components/tickets/ticket-filters'
 import { LockedCsvExportButton } from '@/components/billing/locked-csv-export-button'
-import type { TicketStatus, Priority, TicketCategory } from '@/types'
+import type { TicketStatus, Priority, TicketCategory, TicketFilters as TicketFilterOptions } from '@/types'
 import Link from 'next/link'
 import { Page, PageHeader } from '@/components/dashboard/page-shell'
 
@@ -21,6 +21,7 @@ interface SearchParams {
   needsReview?: string
   pendingDraft?: string
   slaBreached?: string
+  pastTarget?: string
   newActivity?: string
   sort?: string
   cursor?: string
@@ -33,14 +34,21 @@ interface SearchParams {
 // another page follows, without a second round trip or a COUNT query.
 const PAGE_SIZE = 50
 
-// Filters reached from the dashboard stat cards. They have no control in the
-// filter bar; they live in the URL and the filter controls carry them along.
+// Filters reached from the dashboard stat cards (and, for pastTarget, from the
+// daily email). They have no control in the filter bar; they live in the URL
+// and the filter controls carry them along.
 const CARD_FILTERS = [
   { param: 'autoDeflected', label: 'Auto-Answered' },
   { param: 'needsReview', label: 'Needs Review' },
   { param: 'pendingDraft', label: 'AI Drafts Pending' },
   { param: 'slaBreached', label: 'SLA Breaches' },
+  { param: 'pastTarget', label: 'Past target' },
 ] as const
+
+const TICKET_SORT_PARAMS = new Map<string, TicketFilterOptions['sort']>([
+  ['activity', 'activity'],
+  ['oldest', 'oldest'],
+])
 
 export default async function TicketsPage(props: { searchParams: Promise<SearchParams> }) {
   const searchParams = await props.searchParams
@@ -58,8 +66,9 @@ export default async function TicketsPage(props: { searchParams: Promise<SearchP
     needsReview: searchParams.needsReview === '1' || undefined,
     pendingDraft: searchParams.pendingDraft === '1' || undefined,
     slaBreached: searchParams.slaBreached === '1' || undefined,
+    pastTarget: searchParams.pastTarget === '1' || undefined,
     newActivity: searchParams.newActivity === '1' || undefined,
-    sort: searchParams.sort === 'activity' ? ('activity' as const) : undefined,
+    sort: searchParams.sort ? TICKET_SORT_PARAMS.get(searchParams.sort) : undefined,
   }
   const [rows, statusCounts] = await Promise.all([
     getTickets(filters, orgId, PAGE_SIZE + 1, cursor ?? undefined, true),
@@ -79,6 +88,7 @@ export default async function TicketsPage(props: { searchParams: Promise<SearchP
   if (filters.needsReview) loadMoreParams.set('needsReview', '1')
   if (filters.pendingDraft) loadMoreParams.set('pendingDraft', '1')
   if (filters.slaBreached) loadMoreParams.set('slaBreached', '1')
+  if (filters.pastTarget) loadMoreParams.set('pastTarget', '1')
   if (filters.newActivity) loadMoreParams.set('newActivity', '1')
   if (filters.sort) loadMoreParams.set('sort', filters.sort)
   if (nextCursor) loadMoreParams.set('cursor', nextCursor)
@@ -124,7 +134,7 @@ export default async function TicketsPage(props: { searchParams: Promise<SearchP
         description={
           <>
             {tickets.length} conversation{tickets.length !== 1 ? 's' : ''} across every connected channel
-            {hasMore || cursor ? ' (showing the most recent page)' : ''}.
+            {hasMore || cursor ? ' (showing this page)' : ''}.
           </>
         }
         actions={

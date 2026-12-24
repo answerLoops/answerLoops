@@ -15,6 +15,7 @@ import {
   type KeyFactsData,
   type SourceLinksData,
   type StepsData,
+  type TableData,
   type TimelineData,
 } from '@/lib/widget/genui'
 import { copyPlainText } from '@/lib/widget/reply-plain-text'
@@ -42,7 +43,7 @@ interface WidgetActions {
 const WidgetActionsContext = createContext<WidgetActions>({ send: () => {}, canReply: false, activeFollowUpId: null })
 export const WidgetActionsProvider = WidgetActionsContext.Provider
 
-const cardBase = 'w-full max-w-[88%] rounded-2xl rounded-bl-sm border border-gray-100 bg-white shadow-sm'
+export const cardBase = 'w-full max-w-[88%] rounded-2xl rounded-bl-sm border border-gray-100 bg-white shadow-sm'
 
 export function CardSkeleton() {
   return (
@@ -287,6 +288,40 @@ export function ComparisonCard({ data }: { data: ComparisonData }) {
             </li>
           )
         })}
+      </ul>
+    </section>
+  )
+}
+
+/**
+ * Items that share the same attributes, such as integrations by category. Each
+ * row is a small box: its first cell is the box's heading, and every other
+ * cell sits under the name of its column. Rows stack, so a table of any width
+ * reads on a phone with nothing scrolling sideways. The first column's name is
+ * read out with each row heading, so a screen reader hears what it is.
+ */
+export function TableCard({ data }: { data: TableData }) {
+  const [first, ...rest] = data.columns
+  return (
+    <section className={`${cardBase} p-3`} aria-label={data.title ?? 'Table'}>
+      {data.title && <h3 className="mb-2 break-words text-xs font-semibold text-gray-900">{data.title}</h3>}
+      <ul className="space-y-1.5">
+        {data.rows.map((row, i) => (
+          <li key={i} className="rounded-xl border border-gray-100 px-3 py-2">
+            <h4 className="break-words text-xs font-semibold leading-5 text-gray-900">
+              <span className="sr-only">{first}: </span>
+              {row[0]}
+            </h4>
+            <dl className="mt-1 space-y-1">
+              {rest.map((column, j) => (
+                <div key={j}>
+                  <dt className="break-words text-[0.6875rem] font-medium leading-4 text-gray-500">{column}</dt>
+                  <dd className="break-words text-xs leading-5 text-gray-700">{row[j + 1]}</dd>
+                </div>
+              ))}
+            </dl>
+          </li>
+        ))}
       </ul>
     </section>
   )

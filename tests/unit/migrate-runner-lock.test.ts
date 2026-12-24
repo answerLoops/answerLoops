@@ -20,6 +20,7 @@ import type { SQL } from 'drizzle-orm'
  */
 
 const dialect = new PgDialect()
+const TRIGGERS = 8
 
 type Effect = { kind: 'stmt'; sql: string } | { kind: 'record'; file: string }
 
@@ -38,6 +39,8 @@ class FakeServer {
   applied = new Set<string>()
   committed: string[] = []
   log: string[] = []
+  /** Transaction-local settings (SET LOCAL ...), kept apart from migration statements. */
+  settings: string[] = []
   lockHeld = false
   private lockQueue: (() => void)[] = []
   /** Lets a test make a given statement fail with a given error. */
@@ -114,6 +117,12 @@ class FakeTx {
       return []
     }
 
+    // Session settings are not migration statements; they end with the transaction.
+    if (/^SET LOCAL /.test(t)) {
+      this.server.settings.push(t)
+      return []
+    }
+
     const fail = this.server.failures.get(t)
     if (fail) {
       this.aborted = true
@@ -180,7 +189,7 @@ function writeMigrations(files: Record<string, string[]>) {
 }
 
 const migrationStatements = () =>
-  server.committed.filter((s) => !/notify_|ROW LEVEL SECURITY|DO \$\$/.test(s))
+  server.committed.filter((s) => !/notify_|ROW LEVEL SECURITY|DO \$\$|pg_trigger|TRIGGER/.test(s))
 
 beforeEach(() => {
   server = new FakeServer()
@@ -203,8 +212,8 @@ describe('runMigrations: advisory lock', () => {
     await run()
 
     const txIds = new Set(server.log.filter((l) => l.endsWith(': BEGIN')).map((l) => l.split(': ')[0]))
-    // bootstrap + one per file + post-migration setup
-    expect(txIds.size).toBe(4)
+    // bootstrap + one per file + post-migration setup + one per trigger
+    expect(txIds.size).toBe(4 + TRIGGERS)
     for (const id of txIds) {
       const entries = server.log.filter((l) => l.startsWith(`${id}: `))
       expect(entries[0]).toBe(`${id}: BEGIN`)
@@ -334,6 +343,106 @@ describe('runMigrations: one transaction per file', () => {
   })
 })
 
+describe('runMigrations: deadlock', () => {
+  const deadlock = () => wrapped('40P01', 'deadlock detected')
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  /** Fails a statement with a deadlock the first `times` times it runs. */
+  function deadlockOn(statement: string, times: number) {
+    let calls = 0
+    server.failures.set(statement, () => deadlock())
+    const get = server.failures.get.bind(server.failures)
+    server.failures.get = (key) => (key === statement && ++calls > times ? undefined : get(key))
+    return () => calls
+  }
+
+  it('runs the whole file again and applies it once', async () => {
+    writeMigrations({ '0001_a.sql': ['DELETE FROM a;', 'ALTER TABLE a ADD COLUMN x int;'] })
+    const calls = deadlockOn('ALTER TABLE a ADD COLUMN x int;', 2)
+
+    await run()
+
+    expect(calls()).toBe(3)
+    // The DELETE from the two cancelled attempts was rolled back with them.
+    expect(migrationStatements()).toEqual(['DELETE FROM a;', 'ALTER TABLE a ADD COLUMN x int;'])
+    expect(server.applied.has('0001_a.sql')).toBe(true)
+    expect(server.lockHeld).toBe(false)
+  })
+
+  it('gives up after five attempts and leaves the file unapplied', async () => {
+    writeMigrations({ '0001_a.sql': ['UPDATE a SET x = 1;'] })
+    const calls = deadlockOn('UPDATE a SET x = 1;', Infinity)
+
+    await expect(run()).rejects.toThrow(/0001_a\.sql failed/)
+
+    expect(calls()).toBe(5)
+    expect(server.applied.size).toBe(0)
+    expect(server.lockHeld).toBe(false)
+  })
+
+  it('does not retry any other error', async () => {
+    writeMigrations({ '0001_a.sql': ['BROKEN;'] })
+    let calls = 0
+    server.failures.set('BROKEN;', () => {
+      calls++
+      return wrapped('42601', 'syntax error')
+    })
+
+    await expect(run()).rejects.toThrow(/0001_a\.sql failed/)
+
+    expect(calls).toBe(1)
+  })
+})
+
+describe('runMigrations: lock timeout', () => {
+  const lockTimeout = () => wrapped('55P03', 'canceling statement due to lock timeout')
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // Skip the real backoff wait (1s, 2s, 4s ...) so the test runs at once.
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void) => {
+      queueMicrotask(fn)
+      return 0
+    }) as unknown as typeof setTimeout)
+  })
+
+  /** Fails a statement with a lock timeout the first `times` times it runs. */
+  function lockTimeoutOn(statement: string, times: number) {
+    let calls = 0
+    server.failures.set(statement, () => lockTimeout())
+    const get = server.failures.get.bind(server.failures)
+    server.failures.get = (key) => (key === statement && ++calls > times ? undefined : get(key))
+    return () => calls
+  }
+
+  it('runs the whole file again and applies it once', async () => {
+    writeMigrations({ '0001_a.sql': ['DELETE FROM a;', 'ALTER TABLE a ADD COLUMN x int;'] })
+    const calls = lockTimeoutOn('ALTER TABLE a ADD COLUMN x int;', 3)
+
+    await run()
+
+    expect(calls()).toBe(4)
+    // The DELETE from the cancelled attempts was rolled back with them.
+    expect(migrationStatements()).toEqual(['DELETE FROM a;', 'ALTER TABLE a ADD COLUMN x int;'])
+    expect(server.applied.has('0001_a.sql')).toBe(true)
+    expect(server.lockHeld).toBe(false)
+  })
+
+  it('gives up after ten attempts, names the file, and leaves it unapplied', async () => {
+    writeMigrations({ '0001_a.sql': ['UPDATE a SET x = 1;'] })
+    const calls = lockTimeoutOn('UPDATE a SET x = 1;', Infinity)
+
+    await expect(run()).rejects.toThrow(/0001_a\.sql: gave up after 10 attempts/)
+
+    expect(calls()).toBe(10)
+    expect(server.applied.size).toBe(0)
+    expect(server.lockHeld).toBe(false)
+  })
+})
+
 describe('runMigrations: already-applied files', () => {
   it('skips files already recorded without opening a transaction for them', async () => {
     writeMigrations({ '0001_a.sql': ['CREATE TABLE a (id int);'], '0002_b.sql': ['CREATE TABLE b (id int);'] })
@@ -343,8 +452,8 @@ describe('runMigrations: already-applied files', () => {
 
     expect(migrationStatements()).toEqual(['CREATE TABLE b (id int);'])
     expect(server.log.some((l) => l.includes('CREATE TABLE a'))).toBe(false)
-    // bootstrap + 0002 + post-migration setup
-    expect(server.log.filter((l) => l.endsWith(': BEGIN'))).toHaveLength(3)
+    // bootstrap + 0002 + post-migration setup + one per trigger
+    expect(server.log.filter((l) => l.endsWith(': BEGIN'))).toHaveLength(3 + TRIGGERS)
   })
 
   it('skips a file another process applied while this one waited on the lock', async () => {

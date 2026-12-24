@@ -4,7 +4,13 @@ import Link from 'next/link'
 import { LogoMark } from '@/components/logo'
 import { MobileDrawer } from '@/components/ui/mobile-drawer'
 import { NavCta } from './nav-cta'
-import { CYCODE_URL, GITHUB_SOURCE_URL, X_URL } from '@/lib/site'
+import {
+  BUILDHOP_BADGE_URL,
+  BUILDHOP_URL,
+  CYCODE_URL,
+  GITHUB_SOURCE_URL,
+  X_URL,
+} from '@/lib/site'
 import { PRODUCT_HEADLINE, PRODUCT_TAGLINE } from '@/lib/site-identity'
 import type { NavState } from './nav-shared'
 export { GITHUB_SOURCE_URL } from '@/lib/site'
@@ -42,15 +48,15 @@ function NavWordmark() {
         aria-hidden="true"
         className="text-xl font-semibold tracking-tight sm:text-[30px]"
       >
-        answer<span className="text-[#0e7c8f]">Loops</span>
+        answer<span className="text-[#0d7889]">Loops</span>
       </span>
     </span>
   )
 }
 const NAV = [
   ['Product', '/#features'],
-  ['Website chat', '/#website-chat'],
-  ['Integrations', '/#integrations'],
+  ['Time savings', '/#time-savings'],
+  ['Integrations', '/docs/integrations'],
   ['Pricing', PRICING_HREF],
   ['Docs', DOCS_HREF],
   ['Blog', '/blog'],
@@ -110,7 +116,7 @@ const GROUPS = [
     links: [
       ['Overview', '/agentic-support'],
       ['Workflow', '/support-workflow'],
-      ['Website chat widget', '/docs/product/chat-widget'],
+      ['AI Chat', '/docs/product/ai-chat'],
       ['Example', '/support-example'],
       ['Pricing', PRICING_HREF],
     ],
@@ -141,6 +147,10 @@ const GROUPS = [
       ['Chatbase', '/vs/chatbase'],
       ['Pylon', '/vs/pylon'],
       ['Plain', '/vs/plain'],
+      ['TicketCord', '/vs/ticketcord'],
+      ['respond.io', '/vs/respond-io'],
+      ['Ada', '/vs/ada'],
+      ['Forethought', '/vs/forethought'],
     ],
   },
   {
@@ -175,6 +185,21 @@ export function Footer() {
             >
               <GithubIcon className="h-5 w-5" />
               Proudly open-source
+            </Link>
+            <Link
+              href={BUILDHOP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-6 block"
+            >
+              <Image
+                src={BUILDHOP_BADGE_URL}
+                alt="Trending on BuildHop: answerLoops"
+                width={236}
+                height={52}
+                unoptimized
+                className="h-auto max-w-full"
+              />
             </Link>
             <Link
               href={CYCODE_URL}
@@ -226,6 +251,7 @@ export function Footer() {
           <p>© 2026 answerLoops</p>
           <div className="flex flex-wrap items-center gap-5">
             <Link href="/privacy">Privacy Policy</Link>
+            {process.env.NEXT_PUBLIC_POSTHOG_KEY && <Link href="/privacy#website-analytics">Analytics choices</Link>}
             <Link href="/terms">Terms of Service</Link>
             <Link
               href={X_URL}

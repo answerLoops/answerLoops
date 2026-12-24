@@ -38,12 +38,19 @@ vi.mock('@/lib/ingest/file-parsers', async () => {
 })
 
 import { FileParseError } from '@/lib/ingest/file-parsers'
+import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
 
 function upload(name: string, size = 64) {
   const fd = new FormData()
   fd.append('file', new File([new Uint8Array(size)], name, { type: 'text/plain' }))
   return new Request('https://app.test/api/kb/upload', { method: 'POST', body: fd })
 }
+
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/api/kb/upload/route')
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -156,12 +163,12 @@ describe('POST /api/kb/upload article ceiling and orphan sources', () => {
     expect(h.createKBSource).not.toHaveBeenCalled()
   })
 
-  it('asks the atomic insert to enforce the 2000 ceiling', async () => {
+  it('asks the atomic insert to enforce the per-workspace ceiling', async () => {
     const { POST } = await import('@/app/api/kb/upload/route')
     await POST(upload('a.txt') as never)
     expect(h.insertWithinCap).toHaveBeenCalledTimes(1)
     expect(h.insertWithinCap.mock.calls[0][1]).toBe(7)
-    expect(h.insertWithinCap.mock.calls[0][2]).toBe(2000)
+    expect(h.insertWithinCap.mock.calls[0][2]).toBe(MAX_ARTICLES_PER_ORG)
   })
 
   it('keeps what landed and reports the limit when the insert says the workspace is full mid-file', async () => {

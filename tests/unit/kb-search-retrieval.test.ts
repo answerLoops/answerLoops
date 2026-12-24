@@ -12,13 +12,23 @@ type Call = { sql: string; params: unknown[] }
 let calls: Call[]
 let failing: RegExp | null
 let extversion: string | null
+let countResult = 0
+let annRows: unknown[][] = []
+// When set, the nth look at the index returns annLooks[n] (the last one repeats).
+let annLooks: unknown[][][] | null = null
+let annCalls = 0
 
 function install() {
   const fakeDb = drizzle(async (sqlText: string, params: unknown[]) => {
     const text = sqlText.replace(/\s+/g, ' ').trim().toLowerCase()
     calls.push({ sql: text, params })
     if (failing && failing.test(text)) throw new Error('unrecognized configuration parameter')
+    if (text.includes('kb_org_article_counts')) return { rows: [[countResult]] }
     if (text.includes('pg_extension')) return { rows: extversion === null ? [] : [{ extversion }] }
+    if (text.startsWith('select') && text.includes('"kb_articles"') && text.includes('halfvec')) {
+      if (!annLooks) return { rows: annRows }
+      return { rows: annLooks[Math.min(annCalls++, annLooks.length - 1)] }
+    }
     return { rows: [] }
   })
   const withTx = Object.assign(Object.create(fakeDb), {
@@ -42,6 +52,10 @@ beforeEach(() => {
   calls = []
   failing = null
   extversion = '0.8.0'
+  countResult = 0
+  annRows = []
+  annLooks = null
+  annCalls = 0
   install()
 })
 
@@ -59,12 +73,16 @@ describe('searchArticles', () => {
     expect(setConfig()).toHaveLength(1)
     expect(cfg).toBeGreaterThan(0)
     expect(select).toBeGreaterThan(cfg)
-    expect(order[order.length - 1]).toBe('commit')
+    // The size check for the exact fallback runs after the search transaction commits.
+    expect(order.indexOf('commit')).toBe(order.findIndex((q) => q.includes('kb_org_article_counts')) - 1)
     const stmt = setConfig()[0]
     expect(stmt.sql).toContain("'hnsw.ef_search'")
     expect(stmt.sql).toContain("'hnsw.iterative_scan'")
     expect(stmt.sql).toMatch(/, true\)/)
     expect(stmt.params).toContain('200')
+    expect(stmt.sql).toContain("'hnsw.max_scan_tuples'")
+    expect(stmt.sql).toContain("'hnsw.scan_mem_multiplier'")
+    expect(stmt.params).toEqual(expect.arrayContaining(['200', '100000', '2']))
     expect(stmt.sql).not.toContain('relaxed_order')
     expect(calls.some((c) => c.sql.includes('savepoint') || c.sql.includes('set local'))).toBe(false)
   })
@@ -93,6 +111,8 @@ describe('searchArticles', () => {
     expect(setConfig()).toHaveLength(1)
     expect(setConfig()[0].sql).toContain('hnsw.ef_search')
     expect(setConfig()[0].sql).not.toContain('iterative_scan')
+    expect(setConfig()[0].sql).not.toContain('max_scan_tuples')
+    expect(setConfig()[0].sql).not.toContain('scan_mem_multiplier')
     expect(JSON.stringify(calls)).not.toContain('strict_order')
     expect(JSON.stringify(calls)).not.toContain('relaxed_order')
   })
@@ -111,7 +131,8 @@ describe('searchArticles', () => {
     await expect(searchArticles([0.1], 5, 3)).resolves.toEqual([])
     expect(setConfig()).toHaveLength(1)
     expect(setConfig()[0].sql).not.toContain('iterative_scan')
-    expect(calls[calls.length - 1].sql).toBe('commit')
+    expect(calls.map((c) => c.sql)).toContain('commit')
+    expect(calls.map((c) => c.sql)).not.toContain('rollback')
   })
 
   it('looks up pgvector support once per process', async () => {
@@ -140,6 +161,189 @@ describe('searchArticles', () => {
     expect(q.sql).toContain('"published" = $')
     expect(q.sql).toContain('embedding_model_in_use')
   })
+
+  it('orders by the half-precision expression and selects no embedding columns', async () => {
+    const { searchArticles } = await import('@/lib/db/queries/kb')
+    await searchArticles([0.1], 5, 3)
+    const q = calls.find((c) => c.sql.startsWith('select') && c.sql.includes('"kb_articles"'))!
+    const order = q.sql.slice(q.sql.indexOf('order by'))
+    expect(order).toContain('::halfvec(1536) <=>')
+    const columns = q.sql.slice(0, q.sql.indexOf(' from ')).replace(/\("embedding_vec"::halfvec\(1536\) <=> \$\d+::halfvec\(1536\)\)/, '')
+    expect(columns).not.toMatch(/"embedding(_vec)?(_next)?"/)
+  })
+})
+
+describe('searchArticles exact fallback', () => {
+  const exactRuns = () => calls.filter((c) => c.sql.includes('materialized'))
+  const countRuns = () => calls.filter((c) => c.sql.includes('kb_org_article_counts'))
+
+  it('never repeats the search exactly when the workspace is over the exact-search size', async () => {
+    const { EXACT_SEARCH_MAX_ARTICLES } = await import('@/lib/db/queries/kb')
+    countResult = EXACT_SEARCH_MAX_ARTICLES + 1
+    install()
+    const { searchArticles } = await import('@/lib/db/queries/kb')
+    await expect(searchArticles([0.1], 5, 3)).resolves.toEqual([])
+    expect(countRuns()).toHaveLength(1)
+    expect(exactRuns()).toHaveLength(0)
+  })
+
+  it('skips the exact search for an empty workspace', async () => {
+    countResult = 0
+    install()
+    const { searchArticles } = await import('@/lib/db/queries/kb')
+    await searchArticles([0.1], 5, 3)
+    expect(exactRuns()).toHaveLength(0)
+  })
+
+  it('repeats a short search exactly for a small workspace, with the same filters and the distance bar', async () => {
+    countResult = 40
+    install()
+    const { searchArticles } = await import('@/lib/db/queries/kb')
+    await searchArticles([0.1], 5, 3)
+    const runs = exactRuns()
+    expect(runs).toHaveLength(1)
+    const q = runs[0].sql
+    expect(q).toContain('with c as materialized')
+    expect(q).toContain('"org_id" = $')
+    expect(q).toContain('"published" = 1')
+    expect(q).toContain("<> 'superseded'")
+    expect(q).toContain('embedding_model_in_use')
+    expect(q).toContain('is not null')
+    expect(q).not.toContain('halfvec')
+    expect(q).toMatch(/\("kb_articles"."embedding_vec" <=> \$\d+::vector\) as match_distance/)
+    expect(q).toMatch(/where match_distance <= \$\d+/)
+    // The copy check normalises whitespace with the same \s+ the answer-hash index uses.
+    expect(q).toContain("regexp_replace(\"kb_articles\".\"answer\", '\\s+', ' ', 'g')")
+    expect(q).toContain('order by nearest.match_distance, nearest.match_id')
+    expect(runs[0].params).toContain(15)
+  })
+})
+
+describe('searchArticles per-document limit', () => {
+  const NOW = '2026-01-01T00:00:00.000Z'
+  type Doc = { sourceId?: number | null; file?: number | null; page?: number | null; doc?: string | null; own?: boolean }
+  // Row layout follows kbArticleListColumns, then the distance, then whether the
+  // article is a document of its own (ownSearchDocument).
+  const row = (id: number, distance: number, d: Doc = {}) => {
+    const values: Record<string, unknown> = {
+      id, orgId: 3, question: `question ${id}`, answer: `answer ${id}`, model: 'm', published: 1,
+      sourceId: d.sourceId ?? null, sourceFileId: d.file ?? null, sourcePage: d.page ?? null, sourceDocId: d.doc ?? null,
+      reviewState: 'current', createdAt: NOW, updatedAt: NOW, sortAt: NOW,
+    }
+    return [
+      ...Object.keys(kbArticleListColumnsRef).map((k) => (k in values ? values[k] : null)),
+      distance,
+      d.own ?? false,
+    ]
+  }
+  let kbArticleListColumnsRef: Record<string, unknown> = {}
+  beforeEach(async () => {
+    kbArticleListColumnsRef = (await import('@/lib/db/queries/kb')).kbArticleListColumns
+  })
+
+  it('keeps two results from one document and fills the rest from other articles', async () => {
+    annRows = [
+      row(1, 0.01, { sourceId: 7 }), row(2, 0.02, { sourceId: 7 }), row(3, 0.03, { sourceId: 7 }),
+      row(4, 0.04, { sourceId: 7 }), row(5, 0.05, { sourceId: 7 }), row(6, 0.06, { sourceId: 7 }),
+      row(7, 0.1, { sourceId: 8 }), row(8, 0.2), row(9, 0.3),
+    ]
+    install()
+    const { searchArticles } = await import('@/lib/db/queries/kb')
+    const found = await searchArticles([0.1], 4, 3)
+    expect(found.map((a) => a.id)).toEqual([1, 2, 7, 8])
+  })
+
+  it('gives each page of one Notion source its own two places', async () => {
+    annRows = [
+      row(1, 0.01, { sourceId: 7, doc: 'page-a' }), row(2, 0.02, { sourceId: 7, doc: 'page-a' }),
+      row(3, 0.03, { sourceId: 7, doc: 'page-a' }), row(4, 0.04, { sourceId: 7, doc: 'page-b' }),
+      row(5, 0.05, { sourceId: 7, doc: 'page-b' }), row(6, 0.06, { sourceId: 7, doc: 'page-c' }),
+    ]
+    install()
+    const { searchArticles } = await import('@/lib/db/queries/kb')
+    const found = await searchArticles([0.1], 5, 3)
+    expect(found.map((a) => a.id)).toEqual([1, 2, 4, 5, 6])
+  })
+
+  it('gives each repository file and each discussion its own two places', async () => {
+    annRows = [
+      row(1, 0.01, { sourceId: 7, file: 1 }), row(2, 0.02, { sourceId: 7, file: 1 }), row(3, 0.03, { sourceId: 7, file: 1 }),
+      row(4, 0.04, { sourceId: 7, file: 2 }), row(5, 0.05, { sourceId: 7, page: 12 }),
+    ]
+    install()
+    const { searchArticles } = await import('@/lib/db/queries/kb')
+    const found = await searchArticles([0.1], 4, 3)
+    expect(found.map((a) => a.id)).toEqual([1, 2, 4, 5])
+  })
+
+  it('does not limit an article that records no page or file (a document of its own)', async () => {
+    annRows = [
+      row(1, 0.01, { sourceId: 7, own: true }), row(2, 0.02, { sourceId: 7, own: true }),
+      row(3, 0.03, { sourceId: 7, own: true }), row(4, 0.04, { sourceId: 7, own: true }),
+    ]
+    install()
+    const { searchArticles } = await import('@/lib/db/queries/kb')
+    const found = await searchArticles([0.1], 4, 3)
+    expect(found.map((a) => a.id)).toEqual([1, 2, 3, 4])
+  })
+
+  it('does not limit articles without a source', async () => {
+    annRows = [row(1, 0.01), row(2, 0.02), row(3, 0.03)]
+    install()
+    const { searchArticles } = await import('@/lib/db/queries/kb')
+    const found = await searchArticles([0.1], 3, 3)
+    expect(found.map((a) => a.id)).toEqual([1, 2, 3])
+  })
+
+  it('looks at the index again, past rows already read and full documents, in a workspace too large to scan exactly', async () => {
+    // limit 3 asks for 9 candidates per look. Look 1 is nine sections of one file.
+    annLooks = [
+      [1, 2, 3, 4, 5, 6, 7, 8, 9].map((id) => row(id, 0.01 * id, { sourceId: 7, file: 1 })),
+      [row(10, 0.2, { sourceId: 8 }), row(11, 0.3, { sourceId: 9 })],
+    ]
+    countResult = 50_000
+    install()
+    const { searchArticles } = await import('@/lib/db/queries/kb')
+    const found = await searchArticles([0.1], 3, 3)
+    expect(found.map((a) => a.id)).toEqual([1, 2, 10])
+    const looks = calls.filter((c) => c.sql.startsWith('select') && c.sql.includes('halfvec'))
+    expect(looks).toHaveLength(2)
+    expect(looks[0].sql).not.toContain('not in')
+    // The second look leaves out every row already read and the full document.
+    expect(looks[1].sql).toContain('not in')
+    expect(looks[1].params).toEqual(expect.arrayContaining([1, 2, 3, 4, 5, 6, 7, 8, 9]))
+  })
+
+  it('stops after four looks', async () => {
+    annLooks = [[1, 2, 3, 4, 5, 6, 7, 8, 9].map((id) => row(id, 0.01 * id, { sourceId: 7, file: 1 }))]
+    countResult = 50_000
+    install()
+    const { searchArticles } = await import('@/lib/db/queries/kb')
+    await searchArticles([0.1], 3, 3)
+    expect(calls.filter((c) => c.sql.startsWith('select') && c.sql.includes('halfvec'))).toHaveLength(4)
+  })
+
+  it('repeats the search exactly when the limited result is short', async () => {
+    annRows = [1, 2, 3, 4, 5, 6].map((id) => row(id, 0.01 * id, { sourceId: 7 }))
+    countResult = 40
+    install()
+    const { searchArticles } = await import('@/lib/db/queries/kb')
+    await searchArticles([0.1], 4, 3)
+    expect(calls.filter((c) => c.sql.includes('materialized'))).toHaveLength(1)
+  })
+
+  it('does not repeat the search when the limited result is full', async () => {
+    annRows = [
+      row(1, 0.01, { sourceId: 7 }), row(2, 0.02, { sourceId: 7 }), row(3, 0.03, { sourceId: 7 }),
+      row(4, 0.04, { sourceId: 8 }), row(5, 0.05, { sourceId: 9 }),
+    ]
+    countResult = 40
+    install()
+    const { searchArticles } = await import('@/lib/db/queries/kb')
+    const found = await searchArticles([0.1], 4, 3)
+    expect(found.map((a) => a.id)).toEqual([1, 2, 4, 5])
+    expect(calls.filter((c) => c.sql.includes('materialized'))).toHaveLength(0)
+  })
 })
 
 describe('textSearchArticles', () => {
@@ -152,8 +356,9 @@ describe('textSearchArticles', () => {
   })
 
   it('treats percent, underscore and backslash in the query as literal text', async () => {
-    const { textSearchArticles, escapeLikePattern } = await import('@/lib/db/queries/kb')
-    expect(escapeLikePattern('100%_a\\b')).toBe('100\\%\\_a\\\\b')
+    const { textSearchArticles } = await import('@/lib/db/queries/kb')
+    const { escapeLike } = await import('@/lib/db/like')
+    expect(escapeLike('100%_a\\b')).toBe('100\\%\\_a\\\\b')
     await textSearchArticles('50%_off', 5, 3)
     const q = calls.find((c) => c.sql.startsWith('select'))!
     expect(q.params).toContain('%50\\%\\_off%')

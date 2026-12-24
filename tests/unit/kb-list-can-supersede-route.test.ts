@@ -10,7 +10,8 @@ type Access = { ok: true; orgId: number; userId: number; role: string } | { ok: 
 
 const h = vi.hoisted(() => ({
   member: { current: { role: 'owner' } as { role: string } | null },
-  listArticles: vi.fn(),
+  listArticlesPage: vi.fn(),
+  countArticleReviewStates: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/org', () => ({
@@ -20,22 +21,31 @@ vi.mock('@/lib/auth/org', () => ({
     return { ok: true, orgId: 7, userId: 3, role: h.member.current.role }
   }),
 }))
-vi.mock('@/lib/db/queries/kb', () => ({ listArticles: h.listArticles }))
+vi.mock('@/lib/db/queries/kb-list', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/db/queries/kb-list')>()),
+  listArticlesPage: h.listArticlesPage,
+  countArticleReviewStates: h.countArticleReviewStates,
+}))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 const list = async () => {
   const { GET } = await import('@/app/api/kb/route')
   return GET(new Request('https://app.test/api/kb'))
 }
-const rows = async () => (await (await list()).json()) as Array<{ id: number; can_supersede: boolean; question: string }>
+const rows = async () =>
+  ((await (await list()).json()) as { articles: Array<{ id: number; can_supersede: boolean; question: string }> }).articles
 
 beforeEach(() => {
   vi.clearAllMocks()
   h.member.current = { role: 'owner' }
-  h.listArticles.mockResolvedValue([
-    { id: 1, question: 'q' },
-    { id: 2, question: 'r' },
-  ])
+  h.listArticlesPage.mockResolvedValue({
+    articles: [
+      { id: 1, question: 'q' },
+      { id: 2, question: 'r' },
+    ],
+    nextCursor: null,
+  })
+  h.countArticleReviewStates.mockResolvedValue({ all: 2, current: 2, needs_review: 0, superseded: 0 })
 })
 
 describe('GET /api/kb can_supersede', () => {
@@ -55,7 +65,7 @@ describe('GET /api/kb can_supersede', () => {
 
   it('lists for the session workspace and keeps every other field', async () => {
     const out = await rows()
-    expect(h.listArticles).toHaveBeenCalledWith(true, 7)
+    expect(h.listArticlesPage).toHaveBeenCalledWith(7, expect.any(Object))
     expect(out.map((a) => [a.id, a.question])).toEqual([
       [1, 'q'],
       [2, 'r'],
@@ -65,6 +75,6 @@ describe('GET /api/kb can_supersede', () => {
   it('refuses a signed-out caller without listing', async () => {
     h.member.current = null
     expect((await list()).status).toBe(401)
-    expect(h.listArticles).not.toHaveBeenCalled()
+    expect(h.listArticlesPage).not.toHaveBeenCalled()
   })
 })

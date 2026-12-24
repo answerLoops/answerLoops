@@ -11,13 +11,22 @@ interface NotionKbState {
   sources: unknown
 }
 
+/** The first page of a typed, one-row request reads as `{ sources: [...] }`. */
+function firstSource(body: unknown): KBSource | null {
+  const list = (body as { sources?: unknown } | null)?.sources
+  return Array.isArray(list) ? ((list[0] as KBSource | undefined) ?? null) : null
+}
+
 async function fetchNotionKbState(): Promise<NotionKbState> {
   const [conn, sources] = await Promise.all([
     fetch('/api/notion').then((r) => (r.ok ? r.json() : { connection: null })).catch(() => ({ connection: null })),
-    fetch('/api/kb/sources').then((r) => (r.ok ? r.json() : [])).catch(() => []),
+    fetch('/api/kb/sources?type=notion&limit=1').then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ])
   return { conn, sources }
 }
+
+// The sync job's result line when the listing limit kept the existing articles.
+const LISTING_CAPPED = /more pages or databases than one sync can read/i
 
 export function NotionKBSection({
   onSynced,
@@ -40,6 +49,9 @@ export function NotionKBSection({
   const confirmPanelRef = useRef<HTMLFieldSetElement>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [truncated, setTruncated] = useState(false)
+  // A sync that hit the listing limit keeps the existing articles; the job's
+  // result line says so.
+  const [listingCapped, setListingCapped] = useState(false)
 
   useEffect(() => {
     if (!syncing) return
@@ -63,7 +75,7 @@ export function NotionKBSection({
     setWorkspace(state.conn.connection?.workspace_name ?? null)
     setLastSynced(state.conn.connection?.kb_last_synced ?? null)
     setChunkCount(state.conn.connection?.kb_chunk_count ?? 0)
-    setSource((state.sources as KBSource[]).find((s) => s.file_type === 'notion') ?? null)
+    setSource(firstSource(state.sources))
   }, [])
 
   const loadState = useCallback(async () => {
@@ -104,7 +116,7 @@ export function NotionKBSection({
         pollKbSyncJob('/api/kb/sync-jobs?kind=notion', setSyncLabel, () => stoppedRef.current).then((result) => {
           if (cancelled) return
           setToast(result.detail)
-          if (result.ok) { loadState(); onSyncedRef.current() }
+          if (result.ok) { setListingCapped(LISTING_CAPPED.test(result.detail)); loadState(); onSyncedRef.current() }
           setSyncing(false)
           setTimeout(() => setToast(null), 5000)
         })
@@ -118,11 +130,13 @@ export function NotionKBSection({
     setSyncing(true)
     setSyncElapsed(0)
     setTruncated(false)
+    setListingCapped(false)
     setSyncLabel('Queued…')
     const result = await runKbSync('/api/notion/sync-kb', '/api/kb/sync-jobs?kind=notion', setSyncLabel, () => stoppedRef.current)
     if (result.ok) {
       setToast(result.detail)
       setTruncated(/cap was hit|wasn.t imported/i.test(result.detail))
+      setListingCapped(LISTING_CAPPED.test(result.detail))
       await loadState()
       onSynced()
     } else {
@@ -192,6 +206,11 @@ export function NotionKBSection({
       {truncated && (
         <p className="text-xs text-amber-600">Knowledge base is full — some Notion content wasn&apos;t imported.</p>
       )}
+      {listingCapped && (
+        <p className="text-xs text-amber-600 break-words">
+          Your Notion integration can see more pages or databases than one sync can read, so your existing Notion articles were kept. Share fewer with it, then sync again.
+        </p>
+      )}
       {syncing && (
         <div className="flex items-center gap-2.5 rounded-md border border-brand-100 bg-brand-50 px-3 py-2">
           <svg className="h-3.5 w-3.5 animate-spin text-brand-500 shrink-0" viewBox="0 0 24 24" fill="none">
@@ -212,7 +231,7 @@ export function NotionKBSection({
           </p>
           {source && (
             <p className={`text-xs ${source.published === 1 ? 'text-green-600' : 'text-amber-600'}`}>
-              {source.published === 1 ? 'Live on the website widget' : 'Not visible to the website widget'}
+              {source.published === 1 ? 'Live in AI Chat' : 'Not visible to AI Chat'}
             </p>
           )}
         </div>
@@ -233,7 +252,7 @@ export function NotionKBSection({
             disabled={!source || togglingPublish || confirmingPublish}
             title={!source ? 'Run a sync first' : undefined}
           >
-            {togglingPublish ? '…' : source?.published === 1 ? 'Unpublish' : 'Publish to widget'}
+            {togglingPublish ? '…' : source?.published === 1 ? 'Unpublish' : 'Publish to AI Chat'}
           </Button>
         </div>
       </div>
@@ -241,14 +260,14 @@ export function NotionKBSection({
       {confirmingPublish && (
         <fieldset
           ref={confirmPanelRef}
-          aria-label="Confirm publishing to the website widget"
+          aria-label="Confirm publishing to AI Chat"
           className="min-w-0 rounded-md border border-amber-200 bg-amber-50 px-3 py-3 space-y-2"
         >
-          <p className="text-sm font-medium text-amber-900">Publish to your website widget?</p>
+          <p className="text-sm font-medium text-amber-900">Publish to AI Chat?</p>
           <p className="text-xs text-amber-800 break-words">
             {chunkCount > 0 ? `${chunkCount} chunk${chunkCount === 1 ? '' : 's'} will go live. ` : ''}
             Every page and database shared with your Notion integration becomes available to answer anyone who
-            uses your widget. Check which pages are shared in Notion before you publish.
+            uses AI Chat on your website. Check which pages are shared in Notion before you publish.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" onClick={() => setConfirmingPublish(false)}>

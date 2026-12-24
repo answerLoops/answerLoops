@@ -75,4 +75,20 @@ describe('TicketFilters', () => {
     render(<TicketFilters values={{}} />)
     expect(screen.queryByRole('link', { name: 'Clear filters' })).toBeNull()
   })
+
+  it('supports oldest-first sorting, reflects the active sort, and resets stale cursors', async () => {
+    nav.search = 'status=open&cursor=abc'
+    const { unmount } = render(<TicketFilters values={{}} />)
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sort tickets' }), 'oldest')
+    const params = new URLSearchParams(lastUrl().split('?')[1])
+    expect(params.get('status')).toBe('open')
+    expect(params.get('sort')).toBe('oldest')
+    expect(params.has('cursor')).toBe(false)
+    unmount()
+
+    nav.search = 'status=open&sort=oldest&cursor=xyz'
+    render(<TicketFilters values={{ sort: 'oldest' }} />)
+    expect((screen.getByRole('combobox', { name: 'Sort tickets' }) as HTMLSelectElement).value).toBe('oldest')
+    expect(screen.getByRole('link', { name: 'Clear filters' })).toHaveAttribute('href', '/tickets?status=open')
+  })
 })

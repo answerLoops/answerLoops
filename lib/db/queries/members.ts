@@ -28,6 +28,10 @@ interface Member {
   email: string | null
   name: string | null
   image: string | null
+  /** An admin added this member to the daily email. Owners and admins get it without this. */
+  digest_approved: boolean
+  /** This person turned the daily email off for this workspace. */
+  digest_opted_out: boolean
 }
 
 export async function getOrgMembers(orgId: number): Promise<Member[]> {
@@ -41,6 +45,8 @@ export async function getOrgMembers(orgId: number): Promise<Member[]> {
       email: users.email,
       name: users.name,
       image: users.image,
+      digest_approved: memberships.digestApproved,
+      digest_opted_out: memberships.digestOptedOut,
     })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
@@ -128,7 +134,7 @@ export async function removeMember(userId: number, orgId: number): Promise<void>
  * and the delete that follows in the same transaction: every org-scoped
  * insert takes a key-share lock on the org row through its foreign key.
  */
-async function isDisposableStarterOrg(tx: Tx, orgId: number, userId: number): Promise<boolean> {
+export async function isDisposableStarterOrg(tx: Tx, orgId: number, userId: number): Promise<boolean> {
   const [org] = await tx
     .select({ onboardedAt: orgs.onboardedAt })
     .from(orgs)

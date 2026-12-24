@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   articles: { current: [] as unknown[] },
 }))
 
+vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn() }),
@@ -70,7 +71,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   h.verifyArticleAction.mockResolvedValue({ ok: true })
   h.articles.current = []
-  h.fetchMock.mockImplementation((url: string) => json(url === '/api/kb' ? h.articles.current : url === '/api/kb/sources' ? [] : {}))
+  h.fetchMock.mockImplementation((url: string) => url.startsWith('/api/kb?') ? json({ articles: url.includes('resolutions=1') ? (h.articles.current as { source_ticket_id: number | null }[]).filter((a) => a.source_ticket_id != null) : h.articles.current, nextCursor: null, counts: { all: h.articles.current.length, needs_review: 0, superseded: 0 } }) : json(url.startsWith('/api/kb/sources') ? { sources: [], nextCursor: null, totals: { sources: 0, chunks: 0 } } : {}))
 })
 
 describe('KB manage tab related-docs-changed notice', () => {
@@ -179,7 +180,7 @@ describe('KB manage tab related-docs-changed notice', () => {
     await renderPage()
     await screen.findByRole('heading', { name: 'From a file' })
     await user.click(screen.getByRole('checkbox', { name: /saved resolutions only/i }))
-    expect(headings()).toEqual(['Flagged ticket'])
+    await waitFor(() => expect(headings()).toEqual(['Flagged ticket']))
     expect(notice(card('Flagged ticket'))).toBeTruthy()
   })
 })

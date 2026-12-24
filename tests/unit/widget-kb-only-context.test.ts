@@ -86,6 +86,12 @@ async function ask(question = 'how do I install this?') {
   return res
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/app/api/widget/chat/route')
+
 beforeEach(() => {
   vi.clearAllMocks()
   h.streamCalls.length = 0

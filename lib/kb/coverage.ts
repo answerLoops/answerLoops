@@ -52,14 +52,16 @@ export interface CoverageGroup {
   items: CoverageItem[]
 }
 
+export interface CoverageSummary {
+  total: number
+  live: number
+  unpublished: number
+  notSearchable: number
+  sources: number
+}
+
 export interface Coverage {
-  summary: {
-    total: number
-    live: number
-    unpublished: number
-    notSearchable: number
-    sources: number
-  }
+  summary: CoverageSummary
   groups: CoverageGroup[]
   /** True when the org has more articles than were loaded. */
   truncated: boolean
@@ -75,7 +77,12 @@ export function statusOf(row: Pick<CoverageRow, 'published' | 'searchable'>): Co
   return row.searchable ? 'live' : 'not_searchable'
 }
 
-export function buildCoverage(rows: CoverageRow[], truncated = false): Coverage {
+/**
+ * `counts`, when given, are the workspace-wide totals and replace the ones
+ * derived from `rows`. The rows are capped for the per-title list, so on a large
+ * workspace they only describe the newest articles.
+ */
+export function buildCoverage(rows: CoverageRow[], truncated = false, counts?: CoverageSummary): Coverage {
   const groups = new Map<string, CoverageGroup>()
 
   const groupFor = (row: CoverageRow): CoverageGroup => {
@@ -137,7 +144,7 @@ export function buildCoverage(rows: CoverageRow[], truncated = false): Coverage 
   }
 
   return {
-    summary: {
+    summary: counts ?? {
       total: rows.length,
       live,
       unpublished,

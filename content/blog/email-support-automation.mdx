@@ -1,11 +1,16 @@
 ---
-title: Turning a support inbox into a ticket queue an AI can actually work
+title: "Email support automation: an AI ticket queue for your inbox"
 subtitle: Email is the channel people reach for when they're already annoyed. Answer it fast, in one place, without a mailbox login to babysit.
-description: How answerLoops turns a customer-owned support domain into an AI-triaged ticket queue with managed email receiving, threading, and reply automation.
-overview: answerLoops connects to a support email domain through managed email receiving, not inbox polling. Every inbound message is triaged, matched against your knowledge base, and threaded back to the sender using proper Message-ID headers, so replies land in the same ticket instead of opening a new one.
+description: "How to automate email support: route a support domain into a ticket queue where AI drafts answers from your docs and every reply stays in the same thread."
+overview: To automate email support, point a support domain or subdomain at answerLoops so inbound mail becomes tickets in the same queue as your other channels. Each message is triaged and checked against your knowledge base, then either answered above your confidence threshold or held as a draft for your team. Replies carry proper threading headers, so a customer's reply lands in the same ticket.
 author: Nathan Tarbert
 datePublished: "2026-08-30"
+dateModified: "2026-12-17"
 category: Integrations
+docs:
+  - /docs/integrations/email
+  - /docs/self-hosting/email-channel
+  - /docs/product/ai-deflection
 coverImage: /blog/email-support-automation/opengraph-image
 coverImageAlt: An incoming email becomes a prepared reply that stays in the same conversation.
 tags:
@@ -20,7 +25,7 @@ It's also the channel most likely to turn into a single shared inbox that nobody
 
 ## What actually happens when mail comes in
 
-answerLoops doesn't poll a mailbox. You verify a domain (or subdomain) you own, add the DNS records answerLoops shows you, and inbound mail gets routed through managed email receiving — a signed event lands on answerLoops the moment a message arrives, gets matched to your organization by recipient domain, and goes straight into the same AI pipeline that handles your other channels: triaged, checked against your knowledge base, drafted or answered.
+answerLoops doesn't poll a mailbox. You verify a domain (or subdomain) you own, add the DNS records answerLoops shows you, and inbound mail gets routed through managed email receiving — a signed event lands on answerLoops the moment a message arrives, gets matched to your organization by recipient domain, and goes straight into [the same AI pipeline that handles your other channels](/blog/managing-every-community-platform-from-one-place): triaged, checked against your knowledge base, drafted or answered.
 
 Replies go out with proper `Message-ID`, `In-Reply-To`, and `References` headers, so when a customer hits reply, it lands back in the same ticket instead of opening a new one. Every inbound message is also keyed on its own `Message-ID` — a provider retrying a webhook delivery doesn't create a duplicate ticket, it's just a no-op.
 
@@ -40,6 +45,6 @@ A shared support inbox has a specific failure mode chat channels mostly don't: v
 
 Allowed senders (a list of addresses or domains) lets you filter what reaches the AI at all — useful if the domain also gets sales inquiries or spam you don't want triaged as support. An escalation address gets referenced in plain text when confidence comes back low, since email has no @mention to fall back on the way chat does.
 
-Turn on automatic sending only after you've reviewed enough approved drafts to trust the AI going out unsupervised — it's off by default for every new channel, email included, for exactly that reason.
+Turn on [automatic sending](/docs/product/ai-deflection) only after you've reviewed enough approved drafts to trust the AI going out unsupervised — it's off by default for every new channel, email included, for exactly that reason.
 
 [See the email integration setup](/docs/integrations/email)

@@ -64,7 +64,8 @@ export function scrubPersonalData(text: string): string {
  * article. Nothing captured here is served to anyone until that approval.
  *
  * Best-effort by design: it runs beside the live answer path (a ticket draft,
- * a widget reply) and must never fail or slow it, so every error is logged and
+ * a widget reply, a Discord /ask answer, an Agent API or MCP generate_answer
+ * call) and must never fail or slow it, so every error is logged and
  * swallowed. Only orgs with the review-queue feature capture anything.
  */
 export async function captureUnansweredQuestion(input: {
@@ -111,7 +112,7 @@ export async function captureUnansweredQuestion(input: {
       input.orgId
     )
     if (outcome === 'full') {
-      logger.warn('review queue is full — unanswered question not captured', { module: MOD, orgId: input.orgId })
+      logger.warn('review queue is full — unanswered question not captured', { module: MOD, orgId: input.orgId, source: input.source })
     }
   } catch (err) {
     logger.error('failed to capture unanswered question for review', {

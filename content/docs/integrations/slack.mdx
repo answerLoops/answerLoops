@@ -1,8 +1,20 @@
 ---
 title: Slack
-description: Connect a Slack workspace to answerLoops via 1-click OAuth, an optional Events API webhook, or polling mode with no admin approval required.
+metaTitle: Slack integration for AI support answers in channels
+description: Connect Slack to answerLoops with a 1-click install so questions in the channels you choose become tickets with AI-drafted answers your team reviews.
 icon: Hash
+faq:
+  - question: Does the answerLoops bot work in private Slack channels?
+    answer: Yes, once you invite it. Saving a channel joins the bot to public channels automatically, but Slack does not let any bot join a private channel by itself, so invite it with /invite or the channel's Add apps menu.
+  - question: Will connecting Slack import old messages as tickets?
+    answer: No. Only messages posted after the channel is connected become tickets, so an active channel does not flood your ticket list with its history.
+  - question: Can I connect Slack without a Slack admin?
+    answer: The 1-click install needs a Slack admin to approve it. On a self-hosted deployment you can instead use polling mode, which takes a bot token, team ID and channel IDs and needs no admin authorization.
+  - question: Does answerLoops post answers in Slack automatically?
+    answer: Only when Automatic Deflections is on for that workspace and the answer's confidence clears the threshold, 0.8 by default. While it is off, every answer waits as a draft on your dashboard.
 ---
+
+The answerLoops Slack integration turns questions in the Slack channels you choose into tickets and drafts an answer to each one from your knowledge base. On the hosted service you connect with a 1-click install; self-hosted deployments can also connect with a bot token in polling mode.
 
 <IntegrationFlow
   platform="slack"
@@ -27,7 +39,7 @@ icon: Hash
   replyLabel="Replies and escalation mentions appear in a thread under the question"
 />
 
-To connect Slack to answerLoops you need a **bot token** (`xoxb-…`), issued either through a 1-click OAuth install or by generating one manually from your Slack app's settings — no separate self-hosting setup path exists, both routes work the same on managed cloud and self-hosted deployments.
+Every Slack connection runs on a **bot token** (`xoxb-…`). On managed cloud the 1-click OAuth install issues it for you. On a self-hosted deployment you first create your own Slack app, then either use the same install flow or paste a token by hand in polling mode.
 
 ## Overview
 
@@ -36,7 +48,7 @@ answerLoops connects to Slack in one of two ways, and the two are independent of
 - **OAuth install** — an admin authorizes answerLoops from the workspace's **Add to Slack** screen. answerLoops receives a bot token (`xoxb-…`) and a channel picker loads automatically. Message delivery into answerLoops then happens either via the **Events API webhook** (real-time) or, on self-hosted deployments only, by falling back to polling.
 - **Polling mode (manual setup)** — a bot token, team ID, and channel IDs are pasted in by hand, with no OAuth authorization and no public webhook at all. This is the path for someone who can't get a Slack admin to click "Authorize," or who can't expose a public URL for Slack to call.
 
-Every connected channel appears in the unified ticket list with a Slack source badge. Slack is a Standard-plan-and-above feature — `saveSlackIntegrationAction`, `saveSlackChannelsAction`, and the `/api/slack/install` route all gate on the `slack_integration` entitlement and return an error before touching the workspace if the org's plan doesn't include it.
+Every connected channel appears in the unified ticket list with a Slack source badge. Slack is available on the Standard plan and above. If your plan doesn't include it, connecting shows a plan error and nothing changes in your Slack workspace.
 
 <Callout type="info">
   **Automatic Deflections** is off by default for every newly connected platform. While it's off, even a high-confidence AI answer is held as a draft on the dashboard awaiting Approve/Edit/Dismiss — Slack gets no automatic reply. Turn it on per-workspace in **Integrations → Slack → Edit channels → Automatic Deflections toggle → Save channels** once you've reviewed enough approved drafts to trust the AI's answers going out unsupervised.
@@ -79,17 +91,17 @@ On managed cloud the Slack app already exists. On your own deployment **you** cr
     The channel picker opens automatically, listing every public channel in the workspace via `conversations.list`
   </TourStep>
   <TourStep title="Save your channels">
-    Select the channels to monitor and click **Save channels**
+    Select the channels to monitor and click **Save channels**. To monitor every listed channel, click **Select all** above the list; once all are selected it becomes **Clear all**
   </TourStep>
 </SetupTour>
 
 <Tip>
-  No token to copy, no manifest to upload. The `state` parameter round-tripped through the OAuth redirect expires after 10 minutes — if you leave the authorization screen open too long before approving, you'll be sent back with an `invalid_state` error and need to click **Add to Slack** again.
+  No token to copy, no manifest to upload. The authorization screen is valid for 10 minutes. If you leave it open longer before approving, you'll be sent back with an `invalid_state` error and need to click **Add to Slack** again.
 </Tip>
 
 ### Saving channels joins the bot automatically
 
-Slack never adds a bot to a channel just because a scope was granted — the bot has to explicitly call `conversations.join`. Both `saveSlackChannelsAction` (editing channels post-connect) and `saveSlackIntegrationAction` (manual setup) call this for every selected channel as part of the save, so picking a channel and clicking **Save** is enough to make it work immediately — there's no separate "invite the bot" step for public channels.
+Slack never adds a bot to a channel just because a scope was granted, so answerLoops joins the bot to every selected channel when you click **Save**, whether you're editing channels after connecting or finishing manual setup. Picking a channel and saving is enough to make it work right away. There's no separate "invite the bot" step for public channels.
 
 **Private channels are the one exception.** Slack doesn't let any bot self-join a private channel — this is a platform limit, not something answerLoops works around. If a save includes a private channel, the join call fails with `not_in_channel`-adjacent errors and the UI shows a warning like:
 
@@ -105,8 +117,8 @@ The Events API webhook is what gives OAuth-connected workspaces instant delivery
 
 1. In your Slack app's **Event Subscriptions**, set the Request URL to `{YOUR_DOMAIN}/api/slack/events` — the self-hosted Integrations page surfaces this exact URL once Slack is connected
 2. Subscribe to the `message.channels` and `reaction_added` bot events
-3. Slack sends a `url_verification` challenge on save; `/api/slack/events` answers it before any signature check runs
-4. Every subsequent event is verified against `SLACK_SIGNING_SECRET` using the `x-slack-request-timestamp` and `x-slack-signature` headers — a request that fails verification gets a `403`, and an event for a team answerLoops has no integration record for is rejected the same way
+3. Set `SLACK_SIGNING_SECRET` on the server to the value in your Slack app's **Basic Information → Signing Secret**
+4. Save the Request URL in Slack. Slack confirms the URL straight away, and answerLoops answers that check for you
 
 Once wired up, new messages create tickets in real time, and 👍/👎 or 1️⃣–5️⃣ reactions on a bot reply are read as feedback votes or CSAT ratings respectively.
 
@@ -130,7 +142,6 @@ A large backlog (more than about 1,000 messages in one channel since the last po
 **Why some deployments choose polling over OAuth:**
 - No inbound HTTP from Slack to your servers — the bot only ever calls out to `slack.com`
 - No public webhook URL required, so nothing new to expose past a firewall
-- Narrower security review scope: outbound API calls on each poll interval, versus an inbound endpoint that has to verify every request's signature
 - A read-only-scoped token is enough — no OAuth app, no admin authorization flow
 
 ```bash
@@ -151,7 +162,7 @@ SLACK_POLL_INTERVAL_SECONDS=60  # default. Minimum recommended: 30.
 | Public webhook URL required | Yes | No | No |
 | Message latency | Instant | Poll interval (default 60s) | Poll interval (default 60s) |
 | Channel picker | Automatic | Automatic | Manual (paste IDs) |
-| Signing secret needed | Yes, to verify inbound events | No | Optional |
+| Signing secret needed | Yes | No | Optional |
 | Auto-joins selected channels | Yes (public only) | Yes (public only) | Yes (public only) |
 | Available on managed cloud | Yes (default) | No | No |
 
@@ -197,10 +208,10 @@ Add `{AUTH_URL}/api/slack/callback` to your Slack app's **OAuth & Permissions �
     This shouldn't happen — a channel's first poll intentionally seeds its cursor to the newest existing message and tickets nothing on that pass, so only messages posted after the connection become tickets. If you're seeing old history come in as tickets, check whether the channel was previously connected and disconnected (the cursor is tied to org + channel and isn't reset on disconnect).
   </Accordion>
   <Accordion title="Events API webhook returns 403 Forbidden">
-    Either the signing secret doesn't match what's configured in your Slack app's **Basic Information → Signing Secret** (make sure `SLACK_SIGNING_SECRET` on the server matches), or answerLoops has no integration record for that team ID at all — confirm the workspace completed OAuth or manual setup with the matching Team ID before wiring up Event Subscriptions.
+    Check that `SLACK_SIGNING_SECRET` on the server matches your Slack app's **Basic Information → Signing Secret**. Also confirm the workspace finished connecting, through **Add to Slack** or manual setup with the matching Team ID, before you turned on Event Subscriptions.
   </Accordion>
   <Accordion title="'Add to Slack' fails with a plan error">
-    Slack is a Standard-plan-and-above feature. `/api/slack/install`, `saveSlackIntegrationAction`, and `saveSlackChannelsAction` all check the `slack_integration` entitlement and return an error before contacting Slack if the org's current plan doesn't include it — upgrade the plan and retry.
+    Slack is available on the Standard plan and above. If your plan doesn't include it, answerLoops stops before contacting Slack. Upgrade the plan and try again.
   </Accordion>
   <Accordion title="Polling mode isn't available in Settings">
     **Set up manually instead** only appears on self-hosted deployments — managed cloud always has a working Events API webhook, so the polling fallback is intentionally hidden there. If you're self-hosting and don't see it, confirm the deployment mode detection (`getCurrentDeploymentMode`) is correctly reporting `self-hosted`.

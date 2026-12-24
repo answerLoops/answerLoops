@@ -7,6 +7,7 @@ import { useSearchParams } from 'next/navigation'
 // IntegrationsPage pulls in a large surface of server actions purely to wire
 // up its child cards' forms — none of them run on the overview, but the
 // module import graph still needs them mocked so the file loads.
+vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
   useSearchParams: vi.fn(),
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),

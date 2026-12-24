@@ -1,66 +1,89 @@
 ---
 title: Enterprise deployment
-description: Review deployment, integration permissions, and operational requirements.
+metaTitle: Enterprise self-hosting review and launch checklist
+description: Prepare an enterprise review of self-hosted answerLoops. See the services you run, the secrets you hold, how each channel connects, and a launch checklist.
 icon: Building
 ---
 
-Use this guide to prepare an internal review of a self-hosted answerLoops deployment. The integrations you select determine its network and platform-permission requirements, so the page is organized around the questions a review team usually asks: what you operate, how each channel connects, and what to do before launch.
-
-When you are done, you will have the inputs for your review and a launch checklist to work through.
+A self-hosted answerLoops deployment is two services built from one container image (the app and the bot) plus a Postgres database, all run by your team. Use this page to prepare an internal review: what you operate, which secrets you hold, how each channel reaches the app, and what to check before launch.
 
 ## What you operate
 
-Plan the application domain, authentication, database, storage, backups, and upgrade process. Your team operates these services in a self-hosted deployment. See [Production](/docs/self-hosting/production).
+| Component | What it does | How it runs |
+|---|---|---|
+| **app** | Serves the dashboard, sign-in, the API and every inbound webhook. The only service that needs a public address. | `pnpm start` on port `3000`. The image's health check calls `/api/health`, which returns `{"ok":true}`. |
+| **bot** | Background worker. Holds the Discord gateway connection, polls Slack where configured, and runs knowledge-base syncs and re-indexing. | `pnpm bot:start` from the same image. It serves no HTTP and has no public address. It reaches the app at `BOT_TARGET_URL`. |
+| **Postgres** | Stores all workspace data, including tickets, knowledge-base articles and their embeddings. | Postgres 15 or newer with `pgvector` 0.7 or newer. Use your own, or the bundled `pgvector/pgvector:pg16` container. |
+| **Reverse proxy** | Terminates HTTPS in front of the app. | Any proxy or platform edge. See [Add HTTPS with a reverse proxy](/docs/self-hosting/production#add-https-with-a-reverse-proxy). |
 
-Application hosting and model processing are separate choices. External chat and embedding providers receive relevant content, and connected messaging platforms continue to process conversations.
+The compose files that start these are described in [Docker setup](/docs/self-hosting/docker). The published image is `ghcr.io/answerloops/answerloops`. Pin a version with `ANSWERLOOPS_IMAGE` so upgrades happen when you choose. Database migrations run automatically when the app starts, so upgrades have no separate migration step. See [Upgrading](/docs/self-hosting/upgrading).
+
+Application hosting and model processing are separate choices. The chat and embedding providers you configure receive the content they need to draft answers, and connected messaging platforms keep processing their own conversations. You can point answerLoops at a model on your own network instead. See [AI model settings](/docs/product/ai-config#self-hosted-installs).
+
+## Which secrets do you hold?
+
+Every secret lives in the `.env` file that Docker Compose passes to both services. Generate each one with `openssl rand -hex 32` and keep it out of source control.
+
+| Variable | What it protects |
+|---|---|
+| `AUTH_SECRET` | Sign-in sessions. Production refuses to start without one. |
+| `ENCRYPTION_KEY` | AI provider keys and bot tokens saved in the database. Required in production. |
+| `BOT_SECRET` | Requests between the bot and the app. Set the same value on both services. |
+| `AUTH_GOOGLE_SECRET`, `AUTH_GITHUB_SECRET` | The sign-in clients you create in [OAuth setup](/docs/self-hosting/oauth). |
+| Channel secrets such as `GITHUB_WEBHOOK_SECRET` and `SLACK_SIGNING_SECRET` | Inbound webhooks from each connected platform. |
+
+The [environment variables reference](/docs/reference/environment-variables) lists every variable and marks which ones are required.
 
 ## How each channel connects
 
 | Channel | Connection method | Setup guide |
 | --- | --- | --- |
-| Discord | A bot uses the platform gateway and API. | [Discord bot setup](/docs/self-hosting/discord-bot) |
-| Slack | Events API, or polling mode for self-hosted deployments. | [Slack guide](/docs/integrations/slack#self-hosting-create-the-slack-app) |
-| GitHub | GitHub App webhooks. | [GitHub integration](/docs/integrations/github) |
-| Telegram | A bot webhook. | [Telegram guide](/docs/integrations/telegram#self-hosting-make-the-app-reachable) |
-| Email | An inbound-message endpoint and configured reply service. | [Email channel setup](/docs/self-hosting/email-channel) |
-| Google Chat | A configured Chat app endpoint and paired space. | [Google Chat app setup](/docs/self-hosting/google-chat-app) |
+| Discord | The bot service holds a gateway connection and calls the Discord API. | [Discord bot setup](/docs/self-hosting/discord-bot) |
+| Slack | Events API webhook to the app, or polling from the bot service. | [Slack guide](/docs/integrations/slack#self-hosting-create-the-slack-app) |
+| GitHub | GitHub App webhooks to the app. | [GitHub integration](/docs/integrations/github) |
+| Telegram | A bot webhook to the app. | [Telegram guide](/docs/integrations/telegram#self-hosting-make-the-app-reachable) |
+| Email | An inbound-message webhook to the app and a configured sending service. | [Email channel setup](/docs/self-hosting/email-channel) |
+| Google Chat | A Chat app endpoint on the app and a paired space. | [Google Chat app setup](/docs/self-hosting/google-chat-app) |
 | Discourse | API access and webhook configuration. | [Discourse integration](/docs/integrations/discourse) |
 | Circle | API access for selected spaces and comments. | [Circle integration](/docs/integrations/circle) |
 
-Follow each integration guide for the required permissions and callback configuration. Installation approval depends on the connected workspace's policies; self-hosting does not override them.
+Each integration guide lists the permissions and callback addresses it needs. Installation approval still follows the connected workspace's own policies. Self-hosting does not override them.
 
-## Slack polling
+## Can Slack work without a public webhook?
 
-Polling is an alternative to Slack event delivery when operating a self-hosted deployment. The bot requests channel history at the configured interval. This changes how Slack events reach the bot; it does not remove the application's other network requirements.
+Yes. On a self-hosted deployment, Slack can run in polling mode instead of event delivery. The bot service reads channel history every `SLACK_POLL_INTERVAL_SECONDS` (60 by default). This changes only how Slack messages reach answerLoops. The app still needs its public address for sign-in and for the other channels.
 
-See the [Slack guide](/docs/integrations/slack#self-hosting-create-the-slack-app) for scopes, channel access, and polling configuration.
+See the [Slack guide](/docs/integrations/slack#self-hosting-create-the-slack-app) for scopes, channel access and polling configuration.
 
 ## Prepare for launch
 
 <Steps>
   <Step title="Assign owners">
-    Name owners for application operations, support review, and source documentation.
+    Name owners for application operations, support review and the source documentation answerLoops answers from.
+  </Step>
+  <Step title="Confirm the services are healthy">
+    Check that `https://<your-domain>/api/health` returns `{"ok":true}` and that the bot logs show its background jobs running (`docker compose logs bot`). See [The bot must be running](/docs/self-hosting/production#the-bot-must-be-running).
   </Step>
   <Step title="Test the full path">
-    Verify login, channel delivery, and replies with test conversations.
+    Sign in with each configured method, send a test question in every connected channel, and confirm a ticket and a draft appear in the dashboard.
   </Step>
   <Step title="Check model access">
-    Check chat and embedding access from the deployed services.
+    Confirm both the chat provider and the embedding provider work from the deployed app. A knowledge-base import that completes is a good test for embeddings.
   </Step>
-  <Step title="Plan backups and updates">
-    Set backup and restore procedures and plan application updates.
+  <Step title="Plan backups and upgrades">
+    Schedule database backups with `pg_dump` or your provider's snapshots, test a restore, and decide how you will roll out new versions. See [Upgrading](/docs/self-hosting/upgrading).
   </Step>
   <Step title="Write down the requirements">
-    Document the data-processing and service requirements for your organization.
+    Record which model providers and platforms receive data, and the data-processing requirements your organization applies to them.
   </Step>
 </Steps>
 
-For hosted Enterprise, contact [hello@answerloops.com](mailto:hello@answerloops.com) to discuss model configuration, migration assistance, service levels, and agreement requirements.
+For hosted Enterprise, contact [hello@answerloops.com](mailto:hello@answerloops.com) to discuss model configuration, migration assistance, service levels and agreement requirements.
 
 ## Where to go next
 
 <Cards>
-  <Card icon="Globe" title="Production" href="/docs/self-hosting/production">Plan hosting, storage, backups, and the upgrade process.</Card>
+  <Card icon="Globe" title="Production" href="/docs/self-hosting/production">Set up the server, HTTPS and the production checklist.</Card>
   <Card icon="Cpu" title="AI providers" href="/docs/product/ai-config#self-hosted-installs">Choose the chat and embedding providers your deployment uses.</Card>
   <Card icon="CircleArrowUp" title="Upgrading" href="/docs/self-hosting/upgrading">Keep a running deployment current.</Card>
 </Cards>

@@ -1,38 +1,50 @@
 ---
-title: FAQ
-description: How to run and test the AI provider without using an API key.
+title: Self-hosting FAQ
+metaTitle: "Self-hosting FAQ: run answerLoops without an AI key"
+description: "Answers for self-hosters: run answerLoops on a local model with no API key, what MOCK_EXTERNALS does, testing AI code, and why the dashboard asks for a star."
 icon: CircleHelp
 ---
 
-Short answers for self-hosters and developers. If you hit an error instead, see [Troubleshooting](/docs/self-hosting/troubleshooting).
+A self-hosted answerLoops instance can run without a paid AI provider key by pointing it at a model you host that speaks the OpenAI-compatible API, such as Ollama, LM Studio or vLLM. This page answers that and a few other common questions from self-hosters and developers. If you hit an error instead, see [Troubleshooting](/docs/self-hosting/troubleshooting).
 
-<Accordions>
-  <Accordion title="Can I run answerLoops without an AI provider API key?">
-    Yes, if you have a model you can reach over an OpenAI-compatible API, such as Ollama, LM Studio, or vLLM running on your own machine or network.
+## Can I run answerLoops without an AI provider API key?
 
-    <Steps>
-      <Step>
-        Open **Settings → AI Model**.
-      </Step>
-      <Step>
-        Choose **OpenAI-compatible (Ollama, LM Studio, vLLM…)** as the chat provider.
-      </Step>
-      <Step>
-        Enter the **Base URL**, for example `http://localhost:11434/v1` for Ollama or `http://localhost:1234/v1` for LM Studio.
-      </Step>
-      <Step>
-        Leave the API key blank. The form says to leave it empty for local endpoints that don't require auth.
-      </Step>
-    </Steps>
+Yes, if you have a model you can reach over an OpenAI-compatible API, such as Ollama, LM Studio or vLLM running on your own machine or network.
 
-    A self-hosted install can point at hosts on its own network. If answerLoops runs in Docker, `localhost` means the container, not your machine. On Docker Desktop use `host.docker.internal` instead, or run the app natively.
+<Steps>
+  <Step>
+    Open **Settings → AI Model**.
+  </Step>
+  <Step>
+    Choose **OpenAI-compatible (Ollama, LM Studio, vLLM…)** as the chat provider.
+  </Step>
+  <Step>
+    Enter the **Base URL**, for example `http://localhost:11434/v1` for Ollama or `http://localhost:1234/v1` for LM Studio.
+  </Step>
+  <Step>
+    Leave the API key blank. The form says to leave it empty for local endpoints that don't require auth.
+  </Step>
+</Steps>
 
-    Knowledge-base features also need an embedding model. You set that in the Embeddings section of the same page.
-  </Accordion>
-  <Accordion title="Can I turn on MOCK_EXTERNALS to run a demo without keys?">
-    No. `MOCK_EXTERNALS` is for the test suites. It replaces real services with mocks, and a production process refuses to start with it set. For a demo without keys, use a local model as described above.
-  </Accordion>
-  <Accordion title="How do I test code that calls an AI provider without an API key?">
-    The test suites never call a real provider, so you don't need a key to run them. To test your own changes, mock the AI at the level you are testing. The [Testing AI behavior](https://github.com/answerLoops/answerLoops/blob/main/CONTRIBUTING.md#testing-ai-behavior) section of the contributing guide explains the options and has a working example.
-  </Accordion>
-</Accordions>
+A self-hosted install can point at hosts on its own network. If answerLoops runs in Docker, `localhost` means the container, not your machine. On Docker Desktop use `host.docker.internal` instead, or run the app natively.
+
+Knowledge-base features also need an embedding model. You set that in the **Embeddings** section of the same page. See [AI model settings](/docs/product/ai-config#self-hosted-installs) for every provider option.
+
+## Can I turn on MOCK_EXTERNALS to run a demo without keys?
+
+No. `MOCK_EXTERNALS` is for the test suites. It replaces real services with mocks, and a production process refuses to start with it set. For a demo without keys, use a local model as described above.
+
+## How do I test code that calls an AI provider without an API key?
+
+The test suites never call a real provider, so you don't need a key to run them. To test your own changes, mock the AI at the level you are testing. The [Testing AI behavior](https://github.com/answerLoops/answerLoops/blob/main/CONTRIBUTING.md#testing-ai-behavior) section of the contributing guide explains the options and has a working example.
+
+## Why does the dashboard ask me to star the repository or share feedback?
+
+Self-hosted installs show owners and admins a few occasional prompts:
+
+- After the first AI answer is approved and posted, and again when 25 questions have been answered by AI, a prompt asks you to star the answerLoops repository on GitHub.
+- At 50 answered questions, a prompt asks you to share feedback. Its link opens a new post in the Ideas & Feedback category of the project's GitHub Discussions.
+
+Only one prompt is on screen at a time. On either prompt, **Not now** hides that prompt for 60 days, and **Don't ask again** or following its link hides it for good. Answering one doesn't hide the other.
+
+To show the current star count, the dashboard fetches the repository's public details from GitHub's API at most once an hour. The request carries no details about your install or its users, and if GitHub can't be reached the count is simply left out. The setup command also prints one line with the repository link when it finishes. Cloud workspaces never see these prompts.

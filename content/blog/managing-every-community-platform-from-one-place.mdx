@@ -1,11 +1,16 @@
 ---
-title: Managing support across community platforms
+title: "Multi-channel community support: one queue for every platform"
 subtitle: One ticket queue and one knowledge base, however many channels your community actually uses
-description: A before/after routing table showing how answerLoops handles the same confidence threshold, escalation, and draft-review behavior across every connected channel.
-overview: answerLoops turns questions from Discord, Slack, GitHub, and email into a single ticket queue backed by one knowledge base, so a team answers each question once instead of re-explaining it separately on every channel.
+description: Run community support for Discord, Slack, Discourse, Circle, GitHub, Telegram, email, Google Chat and website chat from one queue and one knowledge base.
+overview: To manage community support across many platforms from one place, answerLoops turns questions from Discord, Slack, Discourse, Circle, GitHub, Telegram, email, and Google Chat into one ticket queue backed by one knowledge base, and AI Chat on your website answers from the same articles. Your team answers each question once, with one confidence threshold on every channel and escalation adapted to each platform.
 author: Nathan Tarbert
 datePublished: "2026-07-20"
+dateModified: "2026-12-17"
 category: Thought Leadership
+docs:
+  - /docs/integrations
+  - /docs/product/escalation
+  - /docs/product/ai-deflection
 coverImage: /blog/managing-every-community-platform-from-one-place/opengraph-image
 coverImageAlt: Discord, Slack, GitHub, and email connect to one shared inbox backed by a knowledge base.
 tags:
@@ -27,34 +32,34 @@ base, an AI confidence score, then either a reply or a hold for
 review — with only the escalation mechanism changing to fit what
 each platform actually supports:
 
-| Channel | How a question becomes a ticket | Escalation target | What happens below the confidence threshold (default `0.8`) |
-|---|---|---|---|
-| Discord | Message in a monitored channel | `@role` mention | Held as a draft; acknowledgment reaction/reply sent instead |
-| Slack | Message in a monitored channel (OAuth or polling) | User group or user ID mention | Held as a draft; brief acknowledgment reply sent |
-| Discourse | New topic or post in a chosen category | Mentioned user | Held as a draft, or posted with the escalation mention if Automatic Deflections is on |
-| Circle | New post or comment | Your team, on the ticket | Held as a draft, or a brief acknowledgment comment if Automatic Deflections is on |
-| GitHub | New Issue or Discussion (skips anything filed by a repo collaborator) | N/A — stays in the queue | Held as a draft; brief acknowledgment comment posted |
-| Telegram | Message in a monitored chat (10+ characters, from a real user) | Escalation username | Held as a draft; no automatic reply sent |
-| Email | Inbound email matching sender filters | Escalation address, named in plain text | Routed to a human instead of sending automatically |
-| Google Chat | Message in a paired space | One specific user (no group-mention equivalent) | Held as a draft; brief acknowledgment sent |
-| Website widget | Visitor message in the embedded chat panel | N/A — anonymous, no queue hold | Answers only from published knowledge-base articles; no ticket or escalation path |
+| Channel | How a question becomes a ticket | Escalation target |
+|---|---|---|
+| Discord | Message in a monitored channel | `@role` mention |
+| Slack | Message in a monitored channel (OAuth or polling) | User group or user ID mention |
+| Discourse | New topic or post in a chosen category | Mentioned user |
+| Circle | New post or comment | Your team, on the ticket |
+| GitHub | New Issue or Discussion (skips anything filed by a repo collaborator) | N/A — stays in the queue |
+| Telegram | Message in a monitored chat (10+ characters, from a real user) | Escalation username |
+| Email | Inbound email matching sender filters | Escalation address, named in plain text |
+| Google Chat | Message in a paired space | One specific user (no group-mention equivalent) |
+| AI Chat | Visitor message in the chat on your website | N/A — answers only from published knowledge-base articles |
 
-Three things hold across every row except the widget:
+Three things hold across every row except AI Chat:
 
-- **Automatic Deflections is off by default on every channel.** Until you turn it on, even a confidence score above threshold doesn't trigger an automatic reply — it holds the draft on the dashboard for Approve/Edit/Dismiss, and the channel gets a brief acknowledgment instead of the real answer.
-- **The confidence threshold is the same 0–1 scale everywhere**, defaulting to `0.8`. Whether a low-confidence answer gets held, flagged, or sent alongside an escalation mention depends on the channel and Automatic Deflections, not the scoring itself.
+- **Automatic Replies is off by default on every channel.** Until you turn it on, even a confidence score above threshold doesn't trigger an automatic reply — it holds the draft on the dashboard for Approve/Edit/Dismiss, and nothing is posted in the channel until someone on your team does.
+- **The confidence threshold is the same 0–1 scale everywhere**, defaulting to `0.8`. A draft below the threshold always waits for your team. With Automatic Replies on, the thread also gets a short note that a team member will follow up, with the escalation mention where the platform has one.
 - **Escalation is the one thing that's genuinely different per platform**, because each platform has a different idea of "notify someone": Discord and Slack can @mention a role or group, Telegram and Google Chat can only target one specific user, email has no mention concept at all so the address is just named in the reply text, and GitHub has no escalation target — a low-confidence ticket just stays in the queue.
 
-The website widget is the deliberate exception to all of it: it has no ticket queue, no escalation, and no draft-review hold, because it answers every visitor directly from published knowledge-base articles rather than from resolved tickets written for one specific person.
+AI Chat on your website is the deliberate exception: there's no draft-review hold, because it answers every visitor directly from published knowledge-base articles rather than from resolved tickets written for one specific person.
 
 ## One knowledge base behind every row
 
-The retrieval step in that pipeline — and therefore the quality of every draft — pulls from one workspace knowledge base shared across all nine channels, not nine separate ones. The drafting step searches it, a separate AI review agent compares the draft against what retrieval actually returned, and the resulting confidence score is what the table above routes on. Better documentation makes every channel's answers better at once; a gap in the knowledge base shows up as a low-confidence hold everywhere a question about that gap gets asked, not just on whichever channel happened to surface it first.
+The retrieval step in that pipeline — and therefore the quality of every draft — pulls from one workspace knowledge base shared across all nine channels, not nine separate ones. The drafting step searches it, a [separate AI review agent](/blog/dual-agent-review) compares the draft against what retrieval actually returned, and the resulting confidence score is what the table above routes on. Better documentation makes every channel's answers better at once; a gap in the knowledge base shows up as a low-confidence hold everywhere a question about that gap gets asked, not just on whichever channel happened to surface it first.
 
-When a resolved ticket contains an explanation future questions will need, promoting it into the knowledge base is what makes it available to every other channel — including the widget, which can't draw on raw ticket history at all.
+When a resolved ticket contains an explanation future questions will need, [promoting it into the knowledge base](/blog/turn-support-answers-into-reusable-knowledge) is what makes it available to every other channel — including AI Chat, which can't draw on raw ticket history at all.
 
 ## Turning a channel on deliberately
 
-Because Automatic Deflections defaults to off, connecting a new channel never means the AI starts replying unsupervised on day one. The practical rollout for each channel is the same: connect it, review the drafts it produces against real questions, adjust the confidence threshold if the default `0.8` is too strict or too loose for that community, then switch Automatic Deflections on once the approved drafts have earned that trust.
+Because Automatic Replies defaults to off, connecting a new channel never means the AI starts replying unsupervised on day one. The practical rollout for each channel is the same: connect it, review the drafts it produces against real questions, adjust the [confidence threshold](/docs/product/ai-deflection#confidence-threshold) if the default `0.8` is too strict or too loose for that community, then switch Automatic Replies on once the approved drafts have earned that trust. Each channel's setup guide is listed in the [integrations docs](/docs/integrations), and [escalation](/docs/product/escalation) covers how each one pulls in your team.
 
 [See the support workflow](/support-workflow)

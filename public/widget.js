@@ -69,6 +69,11 @@
   var TOKEN_PATTERN = /^[0-9a-f]{48}$/;
   var PANEL_W = SIZES.small[0];
   var PANEL_H = SIZES.small[1];
+  // Which bottom corner the bubble and window sit in. Only these two names are
+  // ever used, because the value ends up inside a stylesheet. The server
+  // decides which one a business gets; anything else stays on the right.
+  var SIDES = { right: 'right', left: 'left' };
+  var SIDE = SIDES.right;
   var bubbleColor = DEFAULT_COLOR;
   var iconColor = DEFAULT_ICON_COLOR;
   // The workspace's own logo, when it has one: the lookup gives a version number
@@ -132,13 +137,13 @@
   function createStyles() {
     var style = document.createElement('style');
     style.textContent = [
-      '#cp-widget-bubble{position:fixed;bottom:24px;right:24px;z-index:2147483646;width:' + BUBBLE_SIZE + 'px;height:' + BUBBLE_SIZE + 'px;border-radius:50%;background:' + bubbleColor + ';box-shadow:0 4px 16px ' + rgba(bubbleColor, .4) + ';border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .15s,box-shadow .15s;}',
+      '#cp-widget-bubble{position:fixed;bottom:24px;' + SIDE + ':24px;z-index:2147483646;width:' + BUBBLE_SIZE + 'px;height:' + BUBBLE_SIZE + 'px;border-radius:50%;background:' + bubbleColor + ';box-shadow:0 4px 16px ' + rgba(bubbleColor, .4) + ';border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .15s,box-shadow .15s;}',
       '#cp-widget-bubble:hover{transform:scale(1.08);box-shadow:0 6px 20px ' + rgba(bubbleColor, .5) + ';}',
       // A two-tone ring (white inside, dark outside) so keyboard focus is visible
       // on any brand color and on any page background.
       '#cp-widget-bubble:focus-visible{outline:none;box-shadow:0 0 0 3px #ffffff,0 0 0 6px #111827;}',
       '#cp-widget-bubble .cp-logo{width:44px;height:44px;border-radius:50%;background:#ffffff;object-fit:cover;display:block;}',
-      '#cp-widget-panel{position:fixed;bottom:' + (BUBBLE_SIZE + 32) + 'px;right:24px;z-index:2147483645;width:' + PANEL_W + 'px;height:' + PANEL_H + 'px;background:#ffffff;max-width:calc(100vw - 48px);max-height:calc(100vh - ' + (BUBBLE_SIZE + 56) + 'px);border-radius:16px;box-shadow:0 8px 40px rgba(0,0,0,.18);border:1px solid #e5e7eb;overflow:hidden;transform-origin:bottom right;transition:transform .2s cubic-bezier(.34,1.56,.64,1),opacity .15s,visibility 0s linear .2s;transform:scale(.85);opacity:0;pointer-events:none;visibility:hidden;}',
+      '#cp-widget-panel{position:fixed;bottom:' + (BUBBLE_SIZE + 32) + 'px;' + SIDE + ':24px;z-index:2147483645;width:' + PANEL_W + 'px;height:' + PANEL_H + 'px;background:#ffffff;max-width:calc(100vw - 48px);max-height:calc(100vh - ' + (BUBBLE_SIZE + 56) + 'px);border-radius:16px;box-shadow:0 8px 40px rgba(0,0,0,.18);border:1px solid #e5e7eb;overflow:hidden;transform-origin:bottom ' + SIDE + ';transition:transform .2s cubic-bezier(.34,1.56,.64,1),opacity .15s,visibility 0s linear .2s;transform:scale(.85);opacity:0;pointer-events:none;visibility:hidden;}',
       // Open: visible straight away (no delay), then scales and fades in. Closed:
       // fades out, then becomes hidden, so neither Tab nor a screen reader can
       // reach the chat while it is closed.
@@ -152,8 +157,9 @@
       // it is open, the bubble (now the close button) moves to the top corner
       // over the chat's header, so the visitor can always close the chat from
       // this page, whatever the frame is showing: still loading, offline, or
-      // refused on this site. The chat page keeps that corner free.
-      '@media ' + FULL_SCREEN_QUERY + '{#cp-widget-panel{top:0;right:0;bottom:0;left:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;border-radius:0;border:none;box-shadow:none;transform-origin:bottom center;}#cp-widget-bubble[aria-expanded="true"]{top:8px;right:8px;bottom:auto;width:44px;height:44px;box-shadow:0 2px 8px rgba(0,0,0,.2);}}',
+      // refused on this site. The chat page keeps that corner free. It is the
+      // top right corner whichever side the bubble sits on when closed.
+      '@media ' + FULL_SCREEN_QUERY + '{#cp-widget-panel{top:0;right:0;bottom:0;left:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;border-radius:0;border:none;box-shadow:none;transform-origin:bottom center;}#cp-widget-bubble[aria-expanded="true"]{top:8px;right:8px;bottom:auto;left:auto;width:44px;height:44px;box-shadow:0 2px 8px rgba(0,0,0,.2);}}',
     ].join('');
     document.head.appendChild(style);
   }
@@ -335,6 +341,9 @@
     }
     var display = config.display;
     if (display && typeof display === 'object') {
+      if (typeof display.bubbleSide === 'string' && Object.prototype.hasOwnProperty.call(SIDES, display.bubbleSide)) {
+        SIDE = SIDES[display.bubbleSide];
+      }
       if (typeof display.windowSize === 'string' && Object.prototype.hasOwnProperty.call(SIZES, display.windowSize)) {
         PANEL_W = SIZES[display.windowSize][0];
         PANEL_H = SIZES[display.windowSize][1];

@@ -1,7 +1,15 @@
 import { log, fail } from "./util.js";
 
-/** Polls a URL until it responds ok, or a timeout elapses. */
-export async function waitForHealth(url: string, timeoutSeconds = 120): Promise<void> {
+/**
+ * Polls a URL until it responds ok, or a timeout elapses. logsCommand is the
+ * compose command to show on failure, so it names every compose file the
+ * install runs with.
+ */
+export async function waitForHealth(
+  url: string,
+  timeoutSeconds = 120,
+  logsCommand = "docker compose -f docker-compose.ghcr.yml logs app -f",
+): Promise<void> {
   const intervalMs = 3000;
   const deadline = Date.now() + timeoutSeconds * 1000;
 
@@ -21,6 +29,6 @@ export async function waitForHealth(url: string, timeoutSeconds = 120): Promise<
   }
 
   fail(
-    `${url} still unhealthy after ${timeoutSeconds}s. Check logs: docker compose -f docker-compose.ghcr.yml logs app -f`,
+    `${url} still unhealthy after ${timeoutSeconds}s. Check logs: ${logsCommand}`,
   );
 }

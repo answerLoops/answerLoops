@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 
 const h = vi.hoisted(() => ({
   getTickets: vi.fn(),
   getTicketStatusCounts: vi.fn(),
+  decodeTicketCursor: vi.fn(),
   auth: vi.fn(),
   canExport: { value: true },
 }))
@@ -13,7 +14,7 @@ vi.mock('@/lib/db/queries/tickets', () => ({
   getTickets: h.getTickets,
   getTicketStatusCounts: h.getTicketStatusCounts,
   encodeTicketCursor: () => 'cursor-1',
-  decodeTicketCursor: () => null,
+  decodeTicketCursor: h.decodeTicketCursor,
 }))
 vi.mock('@/auth', () => ({ auth: h.auth }))
 vi.mock('@/lib/billing/entitlements-server', () => ({ orgHasFeature: async () => h.canExport.value }))
@@ -39,6 +40,7 @@ beforeEach(() => {
   h.auth.mockResolvedValue({ orgId: 7 })
   h.getTickets.mockResolvedValue([])
   h.getTicketStatusCounts.mockResolvedValue({ open: 3, in_progress: 2, resolved: 1, closed: 4, duplicate: 0 })
+  h.decodeTicketCursor.mockReturnValue(null)
 })
 
 describe('Tickets status tabs', () => {
@@ -116,5 +118,60 @@ describe('Tickets header actions', () => {
   it('has no Filter button, since filters apply as you change them', async () => {
     await renderPage()
     expect(screen.queryByRole('button', { name: 'Filter' })).toBeNull()
+  })
+})
+
+describe('Tickets sorting and pagination wiring', () => {
+  it('passes sort=oldest to getTickets, preserves it on status tabs and pagination, and reflects it in the sort select', async () => {
+    h.getTickets.mockResolvedValue(
+      Array.from({ length: 51 }, (_, i) => ({ id: i + 1, created_at: '2026-01-01T00:00:00.000Z', last_activity_at: '2026-01-02T00:00:00.000Z' }))
+    )
+    await renderPage({ status: 'open', sort: 'oldest' })
+
+    expect(h.getTickets).toHaveBeenCalledWith(expect.objectContaining({ status: 'open', sort: 'oldest' }), 7, 51, undefined, true)
+    expect((screen.getByRole('combobox', { name: 'Sort tickets' }) as HTMLSelectElement).value).toBe('oldest')
+
+    const tabHref = within(nav()).getByRole('link', { name: /^Resolved/ }).getAttribute('href')!
+    expect(new URLSearchParams(tabHref.split('?')[1]).get('sort')).toBe('oldest')
+
+    const loadMoreHref = screen.getByRole('link', { name: 'Load more' }).getAttribute('href')!
+    const loadMoreParams = new URLSearchParams(loadMoreHref.split('?')[1])
+    expect(loadMoreParams.get('status')).toBe('open')
+    expect(loadMoreParams.get('sort')).toBe('oldest')
+    expect(loadMoreParams.get('cursor')).toBe('cursor-1')
+  })
+
+  it('falls back to default newest-first sorting for invalid sort values and preserves activity sort', async () => {
+    await renderPage({ sort: 'invalid-sort' })
+    expect(h.getTickets).toHaveBeenLastCalledWith(expect.objectContaining({ sort: undefined }), 7, 51, undefined, true)
+
+    await renderPage({ sort: 'activity' })
+    expect(h.getTickets).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'activity' }), 7, 51, undefined, true)
+  })
+
+  it('uses sort-independent page wording in the header across all sort modes and cursor pages', async () => {
+    const oneTicket = [{ id: 1, created_at: '2026-01-01T00:00:00.000Z', last_activity_at: '2026-01-02T00:00:00.000Z' }]
+    const fullPagePlusOne = Array.from({ length: 51 }, (_, i) => ({
+      id: i + 1,
+      created_at: '2026-01-01T00:00:00.000Z',
+      last_activity_at: '2026-01-02T00:00:00.000Z',
+    }))
+
+    h.getTickets.mockResolvedValueOnce(oneTicket)
+    await renderPage()
+    expect(screen.getByText('1 conversation across every connected channel.')).toBeInTheDocument()
+
+    for (const sort of [undefined, 'oldest', 'activity'] as const) {
+      cleanup()
+      h.getTickets.mockResolvedValueOnce(fullPagePlusOne)
+      await renderPage(sort ? { sort } : {})
+      expect(screen.getByText('50 conversations across every connected channel (showing this page).')).toBeInTheDocument()
+    }
+
+    cleanup()
+    h.decodeTicketCursor.mockReturnValue({ createdAt: '2026-01-01T00:00:00.000Z', id: 50 })
+    h.getTickets.mockResolvedValueOnce(oneTicket)
+    await renderPage({ cursor: 'cursor-1', sort: 'oldest' })
+    expect(screen.getByText('1 conversation across every connected channel (showing this page).')).toBeInTheDocument()
   })
 })

@@ -10,12 +10,19 @@ const read = (f: string) => fs.readFileSync(f, 'utf-8')
 
 describe('stored vectors record the model that made them', () => {
   it.each([
-    'app/api/kb/upload/route.ts', 'lib/ingest/url.ts', 'lib/notion/kb-sync.ts',
+    'app/api/kb/upload/route.ts', 'lib/notion/kb-sync.ts',
     'lib/github/kb-sync.ts', 'lib/actions/kb.ts', 'lib/ingest/pipeline.ts',
   ])('%s uses embedTextWithModel and no longer stamps EMBEDDING_MODEL', (f) => {
     const s = read(f)
     expect(s).toContain('embedTextWithModel(')
     expect(s).not.toMatch(/model:\s*EMBEDDING_MODEL|saveEmbedding\([^)]*EMBEDDING_MODEL/)
+  })
+
+  it('lib/ingest/url.ts stores the model that embedInBatches reports with each page', () => {
+    const s = read('lib/ingest/url.ts')
+    expect(s).toContain('embedInBatches(')
+    expect(s).toContain('model: embedded!.model')
+    expect(s).not.toMatch(/model:\s*EMBEDDING_MODEL/)
   })
 
   it('lib/github/kb-sync.ts stamps all three of its write sites', () => {

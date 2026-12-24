@@ -29,6 +29,7 @@ it('provides the REST methods used to discover and sync repository docs', async 
     kb_chunk_count: 0,
     kb_paths: null,
     kb_sync_result: null,
+    kb_sync_interval_days: null,
     auto_deflect_enabled: 0,
     added_at: '2026-01-01',
   } as const

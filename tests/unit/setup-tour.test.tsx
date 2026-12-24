@@ -15,7 +15,7 @@ import { SetupTour, TourStep, stepFromHash } from '@/components/docs/setup-tour'
 
 function Tour() {
   return (
-    <SetupTour id="widget-setup" label="Set up the chat widget">
+    <SetupTour id="widget-setup" label="Set up AI Chat">
       <TourStep title="Allow your domain">
         <p>Add your domain under Allowed domains.</p>
       </TourStep>
@@ -34,10 +34,10 @@ const shown = () => steps().filter((s) => !s.className.split(' ').includes('hidd
 const button = (name: string) => screen.getByRole('button', { name })
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/docs/product/chat-widget')
+  window.history.replaceState(null, '', '/docs/product/ai-chat')
 })
 afterEach(() => {
-  window.history.replaceState(null, '', '/docs/product/chat-widget')
+  window.history.replaceState(null, '', '/docs/product/ai-chat')
 })
 
 describe('without JavaScript', () => {
@@ -171,7 +171,7 @@ describe('the step in the address', () => {
   })
 
   it('opens the guided view at the step a link points to, without taking focus on load', () => {
-    window.history.replaceState(null, '', '/docs/product/chat-widget#widget-setup-step-3')
+    window.history.replaceState(null, '', '/docs/product/ai-chat#widget-setup-step-3')
     render(<Tour />)
     expect(screen.getByTestId('setup-tour-progress').textContent).toBe('Step 3 of 3')
     expect(shown()[0].textContent).toContain('Paste it before')
@@ -194,7 +194,7 @@ describe('the step in the address', () => {
     expect(stepFromHash('#widget-setup-step-0', 'widget-setup', 3)).toBeNull()
     expect(stepFromHash('#slack-setup-step-1', 'widget-setup', 3)).toBeNull()
     expect(stepFromHash('#widget-setup', 'widget-setup', 3)).toBeNull()
-    window.history.replaceState(null, '', '/docs/product/chat-widget#widget-setup-step-9')
+    window.history.replaceState(null, '', '/docs/product/ai-chat#widget-setup-step-9')
     render(<Tour />)
     expect(within(screen.getByTestId('setup-tour')).queryByTestId('setup-tour-progress')).toBeNull()
   })

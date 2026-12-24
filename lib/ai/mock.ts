@@ -92,6 +92,11 @@ function mockFaq(text: string): string {
 /** Route a language-model call to the right deterministic generator. */
 function generateMockText(prompt: unknown): string {
   const text = promptToText(prompt)
+  // Review-queue drafting: echo the context back, so a test can see it was used.
+  if (/turning source notes into an accurate support answer/i.test(text)) {
+    const match = text.match(/<<<BEGIN UNTRUSTED CONTEXT>>>\s*([\s\S]*?)\s*<<<END UNTRUSTED CONTEXT>>>/i)
+    return `Draft from context: ${match?.[1] ?? ''}`
+  }
   if (/support triage assistant/i.test(text)) {
     const match = text.match(/<<<BEGIN UNTRUSTED MESSAGE>>>\s*([\s\S]*?)\s*<<<END UNTRUSTED MESSAGE>>>/i)
     return mockTriage(match?.[1] ?? '')

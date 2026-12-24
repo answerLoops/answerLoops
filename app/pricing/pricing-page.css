@@ -1,0 +1,96 @@
+/* Pricing-only styles; shared marketing styles remain unchanged. */
+.marketing-site .pricing-savings-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  margin-top: .8rem;
+  font-weight: 600;
+}
+.marketing-site #plans .pricing-plan[aria-label='Pro plan'] {
+  background: #f0f8f8;
+  border-color: #168fa3;
+  color: var(--marketing-navy);
+  box-shadow: 0 9px 28px #0e7c8f17;
+}
+.marketing-site #plans .pricing-plan[aria-label='Pro plan'] p,
+.marketing-site #plans .pricing-plan[aria-label='Pro plan'] ul,
+.marketing-site #plans .pricing-plan[aria-label='Pro plan'] .text-slate-600 { color: #536777; }
+.marketing-site #plans .pricing-plan[aria-label='Pro plan'] .border-slate-200 { border-color: #cfe3e5; }
+.marketing-site #plans .pricing-plan[aria-label='Pro plan'] li > span { color: #137f90; }
+.marketing-site #plans .pricing-plan[aria-label='Pro plan'] .marketing-button {
+  background: var(--marketing-navy);
+  border-color: var(--marketing-navy);
+  color: #fff;
+  -webkit-text-fill-color: #fff;
+}
+.marketing-site #plans .pricing-plan[aria-label='Pro plan'] .marketing-button:hover { background: #184566; border-color: #184566; }
+.marketing-site #plans .pricing-trial-reassurance {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .55rem;
+  margin-top: 1.25rem;
+  color: #315e81;
+  font-size: .95rem;
+  text-align: center;
+}
+.pricing-trial-reassurance svg { flex-shrink: 0; color: #137f90; }
+.marketing-site #plans .pricing-cost-note { background: #f5f9fa; border-color: #dce8eb; }
+.marketing-site .pricing-faq-grid { margin-top: 1.5rem; }
+
+.marketing-site #plans .pricing-plan-intro { margin-top: .8rem; }
+.marketing-site #plans .pricing-plan-outcome,
+.marketing-site #plans .pricing-plan[aria-label='Pro plan'] .pricing-plan-outcome {
+  font-size: 1.25rem;
+  line-height: 1.35;
+  font-weight: 650;
+  color: var(--marketing-navy);
+  letter-spacing: -.02em;
+}
+@media (min-width: 1024px) {
+  .marketing-site #plans .pricing-plan-intro { min-height: 9rem; }
+}
+@media (min-width: 1280px) {
+  .marketing-site #plans .pricing-plan-intro { min-height: 7rem; }
+}
+.marketing-site #plans .pricing-plan-usage {
+  padding: 1rem;
+  border-radius: .65rem;
+  background: #f4f7f8;
+  margin-top: auto;
+}
+.marketing-site #plans .pricing-plan ul { margin-bottom: 1.5rem; }
+.marketing-site #plans .pricing-plan[aria-label='Pro plan'] .pricing-plan-usage { background: #e1f0f1; }
+.marketing-site #plans .pricing-usage-label {
+  font-size: .75rem;
+  font-weight: 600;
+  color: #536777;
+  margin-bottom: .35rem;
+}
+.marketing-site #plans .pricing-usage-link {
+  display: inline-block;
+  margin-top: .55rem;
+  font-size: .8rem;
+  color: #176b79;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.marketing-site #comparison .pricing-compare-included {
+  margin: 1.5rem 0;
+  padding: 1.25rem;
+  border: 1px solid #dce8eb;
+  border-radius: .75rem;
+  background: #fff;
+}
+.marketing-site #comparison .pricing-compare-included ul {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
+.marketing-site #ai-usage .pricing-cost-note { background: #f5f9fa; border-color: #dce8eb; }
+.marketing-site #ai-usage h2 { font-size: clamp(1.5rem, 2.4vw, 1.875rem); }
+.marketing-site .pricing-usage-points {
+  display: grid;
+  gap: .5rem 2rem;
+}
+@media (min-width: 768px) {
+  .marketing-site .pricing-usage-points { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

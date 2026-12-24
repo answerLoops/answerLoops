@@ -51,58 +51,34 @@ describe('PricingToggle', () => {
     }
   })
 
-  it('shows the monthly equivalent and full annual charge for each plan by default', () => {
+  it('opens on monthly billing, so Standard shows the price the trial notes quote', () => {
     render(<PricingToggle plans={ORDERED_PLANS} />)
     expect(
       screen.getByRole('switch', { name: 'Use annual billing' }),
-    ).toBeChecked()
+    ).not.toBeChecked()
     for (const price of prices) {
       const cardElement = screen.getByRole('region', {
         name: `${price.name} plan`,
       })
       const card = within(cardElement)
-      expect(card.getByText(price.annualMonthly)).toBeInTheDocument()
-      expect(
-        card.getByText(`${price.annualTotal} billed annually`),
-      ).toBeInTheDocument()
-      for (const otherPrice of prices.filter(({ id }) => id !== price.id)) {
-        expect(cardElement).not.toHaveTextContent(otherPrice.annualTotal)
-      }
+      expect(card.getByText(price.monthly)).toBeInTheDocument()
+      expect(card.getByText('Billed monthly')).toBeInTheDocument()
+      expect(card.queryByText(/billed annually/i)).not.toBeInTheDocument()
+      expect(cardElement).not.toHaveTextContent(price.annualMonthly)
       expect(cardElement).not.toHaveTextContent(/\$[\d,]+\.\d{2}/)
       expect(
         card.getByRole('link', { name: 'Start 14-day free trial' }),
       ).toHaveAttribute('href', START_HREF)
-      // The trial terms are stated once, in the FAQ. They are not repeated
-      // under every plan's button.
+      // The trial terms are stated in the hero and the FAQ. They are not
+      // repeated under every plan's button.
       expect(card.queryByText(/No card required/)).not.toBeInTheDocument()
     }
   })
 
-  it('updates prices and charge disclosure while keeping the shared trial destination', async () => {
+  it('switches to the annual monthly equivalent and full annual charge, and back', async () => {
     const user = userEvent.setup()
     render(<PricingToggle plans={ORDERED_PLANS} />)
     const toggle = screen.getByRole('switch', { name: 'Use annual billing' })
-    await user.click(toggle)
-    expect(toggle).not.toBeChecked()
-    for (const price of prices) {
-      const card = within(
-        screen.getByRole('region', { name: `${price.name} plan` }),
-      )
-      expect(card.getByText(price.monthly)).toBeInTheDocument()
-      expect(card.getByText('Billed monthly')).toBeInTheDocument()
-      expect(card.queryByText(/billed annually/i)).not.toBeInTheDocument()
-      for (const annualPrice of prices) {
-        expect(
-          card.queryByText(annualPrice.annualTotal, { exact: false }),
-        ).not.toBeInTheDocument()
-      }
-      expect(
-        card.getByRole('link', { name: 'Start 14-day free trial' }),
-      ).toHaveAttribute('href', START_HREF)
-      // The trial terms are stated once, in the FAQ. They are not repeated
-      // under every plan's button.
-      expect(card.queryByText(/No card required/)).not.toBeInTheDocument()
-    }
     await user.click(toggle)
     expect(toggle).toBeChecked()
     for (const price of prices) {
@@ -117,9 +93,25 @@ describe('PricingToggle', () => {
       for (const otherPrice of prices.filter(({ id }) => id !== price.id)) {
         expect(cardElement).not.toHaveTextContent(otherPrice.annualTotal)
       }
+      expect(card.queryByText('Billed monthly')).not.toBeInTheDocument()
       expect(
         card.getByRole('link', { name: 'Start 14-day free trial' }),
       ).toHaveAttribute('href', START_HREF)
+      expect(card.queryByText(/No card required/)).not.toBeInTheDocument()
+    }
+    await user.click(toggle)
+    expect(toggle).not.toBeChecked()
+    for (const price of prices) {
+      const card = within(
+        screen.getByRole('region', { name: `${price.name} plan` }),
+      )
+      expect(card.getByText(price.monthly)).toBeInTheDocument()
+      expect(card.getByText('Billed monthly')).toBeInTheDocument()
+      for (const annualPrice of prices) {
+        expect(
+          card.queryByText(annualPrice.annualTotal, { exact: false }),
+        ).not.toBeInTheDocument()
+      }
     }
   })
 
@@ -149,6 +141,23 @@ describe('PricingToggle', () => {
     expect(pro.getByText('Recommended')).toBeInTheDocument()
     expect(standard.queryByText('Recommended')).not.toBeInTheDocument()
     expect(enterprise.queryByText('Recommended')).not.toBeInTheDocument()
+  })
+
+  it('presents the plan outcome and features before AI capacity', () => {
+    render(<PricingToggle plans={ORDERED_PLANS} />)
+    for (const [name, outcome] of [
+      ['Standard', 'Spend less time on repeat questions.'],
+      ['Pro', 'Improve support as your community grows.'],
+      ['Enterprise', 'Support your community on your terms.'],
+    ]) {
+      const card = within(screen.getByRole('region', { name: `${name} plan` }))
+      const heading = card.getByText(outcome)
+      const features = card.getByRole('list')
+      const capacity = card.getByText('AI capacity')
+      expect(heading.compareDocumentPosition(features) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(features.compareDocumentPosition(capacity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(card.getByRole('link', { name: 'How usage works' })).toHaveAttribute('href', '#ai-usage')
+    }
   })
 
   it('offers a Talk to us link on the Enterprise plan only', () => {

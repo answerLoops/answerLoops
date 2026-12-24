@@ -29,6 +29,11 @@ function chain(label: string, result: () => unknown) {
     h.log.push(label)
     return result()
   }
+  // the cap check locks the counter row with FOR UPDATE
+  c.for = async () => {
+    h.log.push(label)
+    return result()
+  }
   // `where` is awaited directly by the count query
   c.then = (res: (v: unknown) => unknown) => {
     h.log.push(label)
@@ -92,6 +97,15 @@ vi.mock('@/lib/db/drizzle', () => {
   }
 })
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/db/queries/kb')
+await import('@/lib/db/queries/kb-article-cap')
+await import('@/lib/agent/core')
+await import('@/lib/ai/reference-block')
+
 describe('createArticle with an article limit', () => {
   const input = { question: 'q', answer: 'a', embedding: [0.1, 0.2], model: 'm' }
 
@@ -152,15 +166,15 @@ describe('createArticle with an article limit', () => {
     expect(h.inserted).toHaveLength(0)
   })
 
-  it('inserts with no lock or count when no limit is given', async () => {
+  it('takes the article lock but enforces no limit when none is given', async () => {
     h.count = 99999
     const { createArticle } = await import('@/lib/db/queries/kb')
     await expect(createArticle(input, 3)).resolves.toMatchObject({ id: 77 })
     // still one transaction, so the article and its history event commit together
     expect(h.txOpened).toBe(1)
-    expect(h.log).toEqual(['begin', 'insert', 'insert'])
-    expect(h.log).not.toContain('lock')
-    expect(h.log).not.toContain('count')
+    // The lock comes first, in the order every article write uses; the count is
+    // read but never compared, so a workspace past any limit still gets its row.
+    expect(h.log).toEqual(['begin', 'lock', 'count', 'insert', 'insert'])
   })
 })
 

@@ -6,11 +6,14 @@ import {
   upsertSubscriptionAndClaimWelcome,
   getSubscription,
   getSubscriptionByStripeId,
+  getSubscriptionByCustomerId,
+  setHasPaymentMethod,
   claimWebhookEvent,
   releaseWebhookEventClaim,
   pruneOldWebhookEvents,
 } from '@/lib/db/queries/billing'
 import { priceIdToPlan, getPlan } from '@/lib/billing/plans'
+import { setOverageChargeStatus } from '@/lib/db/queries/overage-charges'
 import { getOrgOwner } from '@/lib/db/queries/members'
 import { sendWelcomeEmail } from '@/lib/email/send'
 import { readBodyCapped } from '@/lib/http/read-body-capped'
@@ -46,6 +49,27 @@ function isStaleEvent(lastAppliedEventCreated: number | null | undefined, event:
 }
 
 // Stripe requires raw body for signature verification — disable body parsing.
+/**
+ * Whether Stripe has a card to charge this subscription's invoices: the
+ * subscription's own default, or the customer's default for invoices (where
+ * the billing portal puts a card). Read fresh, so event order does not matter.
+ */
+async function stripeHasPaymentMethod(subscriptionId: string): Promise<boolean> {
+  const sub = await getStripe().subscriptions.retrieve(subscriptionId, { expand: ['customer'] })
+  if (sub.default_payment_method) return true
+  const customer = sub.customer
+  if (typeof customer !== 'object' || customer === null || ('deleted' in customer && customer.deleted)) return false
+  return Boolean((customer as Stripe.Customer).invoice_settings?.default_payment_method)
+}
+
+/**
+ * A Stripe-backed subscription that still grants access: a checkout on top of
+ * it is a plan change, not the start of paid use.
+ */
+function hasPaidAccess(sub: { status: string; stripeSubscriptionId: string | null }): boolean {
+  return !!sub.stripeSubscriptionId && (sub.status === 'active' || sub.status === 'past_due' || sub.status === 'trialing')
+}
+
 export async function POST(req: Request) {
   const sig = req.headers.get('stripe-signature')
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET
@@ -143,6 +167,12 @@ export async function POST(req: Request) {
         // The read and write must be one transaction. Stripe can deliver two
         // checkout events for an org concurrently; a standalone read-before-
         // write lets both requests decide they are the first subscription.
+        // Read before the write: a checkout with a 100%-off code takes no
+        // card, and Pro without one stops at its included allowance. A failed
+        // read throws to the 500 below, so Stripe retries rather than this
+        // storing "no card" for a customer who has one.
+        const hasPaymentMethod = await stripeHasPaymentMethod(session.subscription as string)
+
         const isFirstSubscription = await upsertSubscriptionAndClaimWelcome({
           orgId,
           planId: requestedPlan.id,
@@ -154,6 +184,14 @@ export async function POST(req: Request) {
           // paid subscription reading as a trial.
           trialEndsAt: null,
           lastEventCreated: event.created,
+          // Plan usage in this month counts from when paid access began, so
+          // replies sent during the free trial are never billed as overage
+          // (lib/billing/period.ts). A checkout that changes plan while paid
+          // access continues keeps the earlier start: the whole month counts.
+          paidStartedAt: existingForOrg && hasPaidAccess(existingForOrg)
+            ? undefined
+            : new Date(event.created * 1000).toISOString(),
+          hasPaymentMethod,
         })
         logger.info('Subscription started via checkout', { module: MOD, orgId, status: checkoutStatus })
 
@@ -269,6 +307,7 @@ export async function POST(req: Request) {
           cancelAtPeriodEnd: sub.cancel_at_period_end,
           trialEndsAt,
           lastEventCreated: event.created,
+          hasPaymentMethod: await stripeHasPaymentMethod(sub.id),
         })
         logger.info('Subscription updated', { module: MOD, orgId, status: sub.status })
         break
@@ -307,16 +346,46 @@ export async function POST(req: Request) {
         break
       }
 
+      case 'customer.updated': {
+        // A card added in the billing portal becomes the customer's default,
+        // not the subscription's. Re-read card presence for the org this
+        // customer pays for.
+        const customer = event.data.object as Stripe.Customer
+        const existing = await getSubscriptionByCustomerId(customer.id)
+        if (!existing?.stripeSubscriptionId) break
+        await setHasPaymentMethod(existing.orgId, await stripeHasPaymentMethod(existing.stripeSubscriptionId))
+        break
+      }
+
+      case 'invoice.paid':
       case 'invoice.payment_failed': {
         const invoice = event.data.object as Stripe.Invoice
-        const invoiceAny = invoice as unknown as {
-          subscription?: string | null
-          subscription_details?: { metadata?: { org_id?: string } }
+
+        // Monthly overage is billed on its own invoice, outside the
+        // subscription (lib/billing/overage-close.ts). Its outcome only
+        // updates the ledger: a failed overage charge does not make the
+        // subscription past due.
+        if (invoice.metadata?.kind === 'overage') {
+          if (!invoice.id) break
+          await setOverageChargeStatus(
+            invoice.id,
+            event.type === 'invoice.paid' ? 'paid' : 'payment_failed',
+            invoice.hosted_invoice_url ?? null
+          )
+          logger.info('Overage invoice status updated', { module: MOD, invoiceId: invoice.id, event: event.type })
+          break
         }
-        const subId = invoiceAny.subscription ?? null
+
+        if (event.type === 'invoice.paid') break
+
+        // Under the pinned API version an invoice's subscription and its
+        // metadata live under parent.subscription_details.
+        const details = invoice.parent?.subscription_details ?? null
+        const subRef = details?.subscription ?? null
+        const subId = typeof subRef === 'string' ? subRef : subRef?.id ?? null
         if (!subId) break
 
-        const orgId = Number(invoiceAny.subscription_details?.metadata?.org_id)
+        const orgId = Number(details?.metadata?.org_id)
         if (!orgId) break
 
         const existingSub = await getSubscriptionByStripeId(subId)

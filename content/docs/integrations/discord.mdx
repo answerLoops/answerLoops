@@ -1,8 +1,22 @@
 ---
 title: Discord
-description: Connect Discord text channels and forum channels to answerLoops for automatic AI deflection and ticket tracking.
+metaTitle: Discord AI support bot for channels and forums
+description: Add the answerLoops bot to Discord so questions in your text and forum channels become tickets with AI-drafted answers from your knowledge base.
 icon: MessagesSquare
+videos:
+  - discord-draft
+faq:
+  - question: Does the answerLoops Discord bot reply on its own?
+    answer: Only when Automatic Deflections is on for Discord and the answer's confidence clears your threshold, which is 0.8 by default. Automatic Deflections is off when you first connect, so every draft waits on your dashboard until a teammate approves it.
+  - question: Does the bot read every channel in my Discord server?
+    answer: No. answerLoops only reads the text and forum channels you select in the channel picker. Until you save at least one channel, nothing from that server reaches your tickets.
+  - question: Do I need a Discord developer account to connect?
+    answer: Not on the hosted service. You click Add answerLoops to Discord, pick your server, and choose channels. Only self-hosted deployments create their own Discord application.
+  - question: Can I connect more than one Discord server?
+    answer: Yes. Each server gets its own card with its own channel picker and escalation role. A server can be connected to only one answerLoops account at a time.
 ---
+
+The answerLoops Discord integration adds a support bot to your server that turns questions in the text and forum channels you pick into tickets, then drafts an answer from your knowledge base. Your team approves each draft, or the bot posts confident answers itself once you turn on Automatic Deflections.
 
 <IntegrationFlow
   platform="discord"
@@ -26,6 +40,10 @@ icon: MessagesSquare
   ]}
   replyLabel="Replies and escalation mentions appear in the same Discord channel or thread"
 />
+
+With Automatic Deflections off, a question asked in Discord is held as a draft on the ticket until a teammate approves it, and then the answer is posted in the thread:
+
+<DemoVideo demo="discord-draft" />
 
 ## Overview
 
@@ -157,6 +175,10 @@ answerLoops supports two slash commands in connected servers:
 
 The commands work only inside a server, not in direct messages with the bot. Each one runs for the answerLoops account that server is connected to: it searches that account's knowledge base and counts toward that account's monthly AI replies. In a server that isn't connected to an account, the bot replies privately that answerLoops isn't set up there yet.
 
+`/ask` classifies each question first, the same way a ticket is classified. A bug report or a feature request gets no generated answer, because the fix or feature may not exist yet. Instead the bot says it sounds like a bug report or feature request and asks the member to share the details with the team. These replies don't count toward your monthly AI replies and aren't added to the Review queue.
+
+When `/ask` finds no matching article, the question and the answer it posted are added to the [Review queue](/docs/product/knowledge-base#review-queue) (Pro and above), without the name of the member who asked, so your team can approve a proper answer for next time.
+
 Slash commands require `DISCORD_APPLICATION_ID` to be set on the bot service. The bot registers them itself when it starts, so after setting it, restart the bot.
 
 ---
@@ -204,7 +226,3 @@ Slash commands require `DISCORD_APPLICATION_ID` to be set on the bot service. Th
     Confirm `DISCORD_APPLICATION_ID` is set on the bot service and restart the bot, which registers the commands at startup. Discord can take up to an hour to propagate global slash commands — guild-scoped registration is instant if you specify a `DISCORD_GUILD_ID`.
   </Accordion>
 </AccordionGroup>
-
-## Related
-
-- [Walkthrough: Connecting Discord to answerLoops](/blog/discord-community-support)

@@ -2,15 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 
-// Importing lib/actions/integrations.ts pulls in '@/auth' at module scope,
-// which constructs a real NextAuth() instance — that doesn't resolve
-// cleanly under vitest outside a full Next.js runtime (same issue hit
-// earlier this session testing a component that transitively imported a
-// server action module). Mocked here purely so the module can load; none of
-// these tests call auth() themselves.
-vi.mock('@/auth', () => ({ auth: vi.fn(), signIn: vi.fn(), signOut: vi.fn() }))
-
-const { joinSlackChannels } = await import('@/lib/actions/integrations')
+import { joinSlackChannels } from '@/lib/slack/join-channels'
 
 // Fix for the real bug found while debugging live Slack ingestion: Slack
 // never auto-adds a bot to a channel just because a scope was granted — a

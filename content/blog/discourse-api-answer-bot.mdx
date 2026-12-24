@@ -1,12 +1,14 @@
 ---
 title: "Discourse API for answer bots: keys, webhooks, rate limits"
 subtitle: API keys, webhooks, replying as a bot account, and staying under the rate limits
-description: A practical walkthrough of the Discourse API for anyone building a bot that reads new topics and posts answers - authentication headers, signed webhooks, creating replies, and the documented rate limits.
-overview: To answer forum questions automatically you need four things from Discourse - an API key tied to a bot account, a way to hear about new posts, a call that creates a reply, and enough headroom under the rate limits. This post walks through each one, using what answerLoops does in production, and links the Discourse documentation behind every limit it mentions.
+description: "Discourse API guide for answer bots: bot API keys, signed webhooks, posting a reply with one call, and the default rate limits a bot must plan around."
+overview: "An answer bot on Discourse needs four things: an API key tied to a bot account, a webhook that tells it about new posts, one API call that creates a reply, and headroom under the default rate limits. This guide covers each one, based on what answerLoops runs in production, and links the Discourse documentation behind every limit it mentions."
 author: Nathan Tarbert
 datePublished: "2026-11-12"
-dateModified: "2026-11-29"
+dateModified: "2026-12-12"
 category: Integrations
+docs:
+  - /docs/integrations/discourse
 coverImage: /blog/discourse-api-answer-bot/opengraph-image
 coverImageAlt: A forum topic sends a signed webhook to a bot, which posts a reply through the Discourse API.
 tags:

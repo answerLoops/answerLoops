@@ -47,7 +47,8 @@ services:
     # The image's HEALTHCHECK (see Dockerfile) probes :3000/api/health — the
     # bot process serves no HTTP at all, so that probe fails forever here.
     # Disabled rather than given its own check, since there's no port for one
-    # to hit; the bot's liveness is its Discord gateway connection + Slack
-    # poller, both visible in logs, not an HTTP endpoint.
+    # to hit; the bot's liveness is its background jobs, Slack poller and
+    # (when configured) Discord gateway connection, all visible in logs, not an
+    # HTTP endpoint. It runs without Discord too.
     healthcheck:
       disable: true

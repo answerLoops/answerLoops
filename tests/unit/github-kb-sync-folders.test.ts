@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
 
 // A repo files sync reads the folders the owner picked (or every Markdown file
 // when none were picked), cleans each file, titles its sections by the page,
@@ -85,6 +86,12 @@ function content(text: string) {
   return { data: { type: 'file', content: Buffer.from(text).toString('base64') } }
 }
 
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/github/kb-sync')
+
 beforeEach(() => {
   vi.clearAllMocks()
   written.length = 0
@@ -141,7 +148,7 @@ describe('syncRepoToKB — folders and cleanup', () => {
 
   it('article limit still bounds the sync', async () => {
     setTree(Array.from({ length: 30 }, (_, k) => ({ path: `docs/p${String(k).padStart(2, '0')}.md` })))
-    h.countArticles.mockResolvedValue(1990) // room for 10 sections, 2 per file
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG - 10) // room for 10 sections, 2 per file
     const { result } = await run(['docs'])
     expect(written.reduce((n, w) => n + w.sections.length, 0)).toBe(10)
     expect(result.synced).toBe(5)
@@ -150,7 +157,7 @@ describe('syncRepoToKB — folders and cleanup', () => {
 
   it('stops fetching once full', async () => {
     setTree(Array.from({ length: 30 }, (_, k) => ({ path: `docs/p${String(k).padStart(2, '0')}.md` })))
-    h.countArticles.mockResolvedValue(1990)
+    h.countArticles.mockResolvedValue(MAX_ARTICLES_PER_ORG - 10)
     await run(['docs'])
     expect(h.getContent).toHaveBeenCalledTimes(5)
   })

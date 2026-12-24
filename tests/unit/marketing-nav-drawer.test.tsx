@@ -55,7 +55,8 @@ describe('the drawer is the only navigation a phone gets', () => {
       'the drawer must use the sign-in framing, not "Create your account"',
     ).toBe(SIGNIN_HREF)
 
-    const trial = drawer.getByRole('link', { name: /start trial/i })
+    const trial = drawer.getByRole('link', { name: /^start trial$/i })
+    expect(trial).toHaveTextContent(/^Start trial$/)
     expect(
       trial.getAttribute('href'),
       'mobile trial buttons use the same campaign entry point',
@@ -78,13 +79,14 @@ describe('the drawer is the only navigation a phone gets', () => {
     }
   })
 
-  it('always carries the five nav links, in every state', async () => {
+  it('always carries the primary nav links, in every state', async () => {
     // These are the desktop nav's replacements. They are not state-dependent
     // and must never become so: a phone visitor with no plan still needs to
     // reach Pricing, and one with an active plan still needs Docs.
     const expected: [RegExp, string][] = [
       [/^product$/i, '/#features'],
-      [/^integrations$/i, '/#integrations'],
+      [/^time savings$/i, '/#time-savings'],
+      [/^integrations$/i, '/docs/integrations'],
       [/^pricing$/i, PRICING_HREF],
       [/^docs$/i, DOCS_HREF],
       [/^about$/i, '/about'],

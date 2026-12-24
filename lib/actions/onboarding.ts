@@ -4,9 +4,12 @@ import { z } from 'zod'
 import { unstable_update } from '@/auth'
 import { requireOrgAccess } from '@/lib/auth/org'
 import { updateOrgName, setOrgOnboarded } from '@/lib/db/queries/orgs'
+import { workspaceNameSchema } from '@/lib/workspace/name'
 
+// Used by onboarding and by Settings, General, so a name is checked the same
+// way wherever it is saved.
 const NameSchema = z.object({
-  name: z.string().min(1, 'Workspace name is required').max(80),
+  name: workspaceNameSchema,
 })
 
 export async function updateWorkspaceNameAction(

@@ -1,10 +1,11 @@
 ---
 title: Dashboard
-description: Operate support, knowledge, and AI performance from one workspace.
+metaTitle: "Support dashboard: replies, drafts, and deflection"
+description: Use the answerLoops dashboard to see new customer replies, tickets past target, AI drafts awaiting approval, and your deflection rate on one home screen.
 icon: LayoutDashboard
 ---
 
-The dashboard is your workspace's home screen. It shows what needs attention right now and how the AI is doing.
+The answerLoops dashboard is your workspace's home screen. It shows what needs your team's attention right now, such as new customer replies and AI drafts to approve, and how the AI is doing.
 
 <Hotspots
   shot="dashboard"
@@ -13,7 +14,7 @@ The dashboard is your workspace's home screen. It shows what needs attention rig
     navigation: 'Pages are grouped by the job they support: Monitor, Support, Improve, and Configure.',
     'stat-cards': 'Live counts for your tickets. Select any card to open the matching filtered list.',
     'auto-answered': 'Every question the AI resolved automatically, without a person stepping in.',
-    'needs-attention': 'What your team can act on now: tickets past their response target, AI drafts to approve, answers to review, and the oldest open questions.',
+    'needs-attention': 'What your team can act on now: tickets past their response target, AI drafts to approve, answers to review, and the oldest open tickets with how long each has been open.',
   }}
 />
 
@@ -32,7 +33,7 @@ To clear the backlog, expand **Activity**, select **Mark all as seen**, and conf
 | Card | What it shows | Opens |
 |---|---|---|
 | Auto-Answered | Every question the AI resolved automatically | Tickets filtered to auto-answered |
-| Deflection rate | Deflected / Answered — your key efficiency metric | Analytics |
+| Deflection rate | Deflected questions divided by answered questions | Analytics |
 | Open | Questions that still need attention, with how many of them are in progress | Open tickets |
 | Resolved | Completed support conversations | Resolved tickets |
 
@@ -46,9 +47,9 @@ Below the stat cards, one list says what to do next. It starts with the counts t
 |---|---|---|
 | Tickets past the response target | Tickets past their configured response target | Tickets filtered to SLA breaches |
 | AI drafts waiting for approval | Draft replies ready to review | Tickets filtered to pending drafts |
-| Answers need a human review | Answers waiting for a human decision | Tickets filtered to needs review |
+| Answers waiting for human review | Answers waiting for a human decision | Tickets filtered to needs review |
 
-Under those, **Oldest open questions** lists up to five unresolved tickets, oldest first, so nothing sits unanswered. Select one to open it, or **View all open** for the full list. When there is nothing to do, the list reads **All caught up!**
+Under those, **Oldest open tickets** lists up to five open tickets, oldest first, showing how long each has been open so nothing sits unanswered. Select one to open it, or **View all open** for the full list. When there is nothing to do, the list reads **All caught up!**
 
 If connected channels are set to manual review, a banner at the top of the dashboard says so and links to **Integrations**. It only shows on the dashboard. On the Integrations page each affected channel carries a **Manual review** tag instead.
 
@@ -58,11 +59,11 @@ If connected channels are set to manual review, a banner at the top of the dashb
 
 Tickets marked `duplicate` are left out of every stat card, the deflection rate, category breakdown, and SLA figures, so a repeated question is only counted once. Mark a ticket as duplicate from its status form on the ticket page.
 
-## Deflection rate
+## How is the deflection rate calculated?
 
-A deflection happens when the AI answers a question with confidence above your threshold (default 0.8) and the user doesn't escalate to a human. Higher = less manual support work.
+A deflection happens when the AI answers a question with confidence above your threshold (default 0.8) and the user doesn't escalate to a human. The deflection rate is deflected questions divided by answered questions. A higher rate means less manual support work.
 
-Tickets classified as `bug` are excluded from this metric entirely — the knowledge base can't contain a fix that doesn't exist yet, so declining to auto-answer a bug report is correct behaviour, not a miss. Deflection rate reflects how well answerLoops handles questions the knowledge base can actually answer.
+Tickets classified as `bug` or `feature_request` are left out of this metric entirely. The knowledge base can't contain a fix or feature that doesn't exist yet, so declining to auto-answer those tickets is correct behavior, not a miss. The deflection rate reflects how well answerLoops handles questions the knowledge base can actually answer. See [Analytics](/docs/product/analytics) for the daily trend.
 
 ## Live updates
 
@@ -77,11 +78,17 @@ The workspace sidebar groups pages by the job they support:
 - **Monitor:** Dashboard and Analytics
 - **Support:** Tickets
 - **Improve:** Knowledge Base
-- **Configure:** Billing, Integrations, and Settings
+- **Configure:** Billing, Integrations, [AI Chat](/docs/product/ai-chat) (shown under Integrations), and Settings
 
 Related pages sit under the entry they belong to. A row of links at the top of the page moves between them: **Leads** next to **Tickets**, and **FAQ** and **Simulation** next to **Knowledge Base**. The sidebar entry stays highlighted on all of them, and each page keeps its own address (`/leads`, `/faq`, `/simulation`). Knowledge gaps is a tab on the Knowledge Base page.
 
 On mobile, the same navigation is available from the menu button in the top bar.
+
+## Workspace name
+
+The top bar shows your workspace name, the one chosen during onboarding. Owners and admins can change it at any time in **Settings → General → Workspace name**, on every plan. Names can be up to 48 characters on a single line, in any language. If a name is longer than the space in the top bar, it ends with "…" and the full name shows when you point at it. Members can see the name in Settings but can't change it.
+
+Changing the name also changes what you type to confirm deleting the workspace in **Settings → Danger Zone**.
 
 ## Where to go next
 

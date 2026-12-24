@@ -32,6 +32,9 @@ vi.mock('@/lib/db/drizzle', async () => {
 
   function rowsFor(sqlText: string): unknown[] {
     if (sqlText.includes('pg_advisory_xact_lock')) return []
+    if (sqlText.includes('overage_budget_cents')) {
+      return [{ overage_budget_cents: null, overage_stop_at_budget: false, trial_reply_allowance: null, has_payment_method: true }]
+    }
     if (sqlText.includes('ai_assessments')) return [{ n: respond.deflections }]
     return []
   }
@@ -68,7 +71,11 @@ async function usage() {
 const STANDARD_LIMIT = 500 // PLANS.standard.deflectionsPerMonth
 
 function onPlan(planId: string | null, status = 'active') {
-  getSubscription.mockResolvedValue(planId === null ? null : { planId, status })
+  // A Stripe-managed subscription with a card, as checkout creates it. App
+  // trials and cards are covered in overage-enforcement.test.ts.
+  getSubscription.mockResolvedValue(
+    planId === null ? null : { planId, status, stripeSubscriptionId: 'sub_test', paidStartedAt: null, hasPaymentMethod: true }
+  )
 }
 
 const txCalls = () => calls.filter((c) => c.handle === 'tx')
@@ -96,6 +103,13 @@ function markerWriteDecision() {
   })
   return { fn, invocations }
 }
+
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('drizzle-orm/pg-proxy')
+await import('@/lib/billing/usage')
 
 beforeEach(() => {
   calls.length = 0

@@ -1,8 +1,20 @@
 ---
 title: Circle
-description: Turn Circle posts and comments into tickets with AI-drafted, reviewed answers that answerLoops posts back as comments in Circle.
+metaTitle: Circle community AI answers via the Admin API
+description: Turn Circle posts and comments into tickets with AI-drafted, reviewed answers that answerLoops posts back as comments on the member's post.
 icon: CircleDot
+faq:
+  - question: Which Circle plan do I need to connect answerLoops?
+    answer: Scale or Circle Plus. answerLoops receives posts through a Circle Workflow that uses the Send to webhook action, and Circle offers that action only on those plans.
+  - question: Who are answerLoops replies posted as in Circle?
+    answer: By default, the admin who created the Admin API token. Enter a community member's email in Post replies as, such as a dedicated Support account, to post as that member instead.
+  - question: Do edits to a Circle post update the ticket?
+    answer: No. Circle Workflows have no trigger for edited or deleted posts, so the ticket keeps the text as it was first published.
+  - question: What happens if I disconnect and reconnect Circle?
+    answer: answerLoops generates a new secret. Update the token value in the Endpoint URL of both Circle Workflows, or new posts and comments stop reaching answerLoops.
 ---
+
+The answerLoops Circle integration turns new posts and comments in the Circle spaces you choose into tickets, drafts an answer from your knowledge base, and posts it back as a comment on the member's post. Posts reach answerLoops through two Circle Workflows, and replies go out through Circle's Admin API.
 
 <IntegrationFlow
   platform="circle"
@@ -185,6 +197,5 @@ Circle is configured entirely per-organization in the Settings UI. There is no c
 
 ## Related
 
-- [Walkthrough: answering Circle community questions](/blog/circle-community-support)
 - [Discourse integration](/docs/integrations/discourse)
 - [Slack integration](/docs/integrations/slack)

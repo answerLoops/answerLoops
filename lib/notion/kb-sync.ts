@@ -20,10 +20,11 @@ import {
   notionBlockChildren,
   queryDatabaseRows,
   getNotionPageTitle,
+  isPermanentNotionError,
 } from '@/lib/notion/client'
 import { blocksToMarkdown } from '@/lib/notion/blocks-to-markdown'
 import type { KbSyncProgressOpts } from '@/lib/kb-sync/progress'
-import { MAX_ARTICLES_PER_ORG } from '@/lib/kb/limits'
+import { articleCapForOrg } from '@/lib/kb/limits'
 
 const MOD = 'notion/kb-sync'
 
@@ -44,6 +45,10 @@ interface NotionSyncResult {
   pagesCapped: boolean
   /** Ditto for databases. */
   databasesCapped: boolean
+  /**
+   * Whether the knowledge base was rebuilt from Notion.
+   */
+  changed: boolean
 }
 
 
@@ -76,14 +81,16 @@ export async function syncNotionToKB(
   // Budget is the org-wide article cap minus everything that isn't the current
   // Notion source — those rows are about to be replaced, so they don't count.
   const existingNotionChunks = existing?.chunk_count ?? 0
-  const budget = Math.max(0, MAX_ARTICLES_PER_ORG - ((await countArticles(orgId)) - existingNotionChunks))
+  const cap = await articleCapForOrg(orgId)
+  const budget = Math.max(0, cap - ((await countArticles(orgId)) - existingNotionChunks))
   if (budget === 0) {
     logger.warn('kb full — skipping notion sync', { module: MOD, orgId })
-    return { synced: existingNotionChunks, truncated: true, pagesCapped, databasesCapped }
+    return { synced: existingNotionChunks, truncated: true, pagesCapped, databasesCapped, changed: false }
   }
 
   // ---- Fetch phase: everything that can fail on Notion's side, up front. ----
   interface NotionDoc {
+    id: string
     title: string
     markdown: string
   }
@@ -92,6 +99,7 @@ export async function syncNotionToKB(
 
   if (MOCK_EXTERNALS) {
     docs.push({
+      id: 'mock-notion-page',
       title: 'Mock Notion Page',
       markdown: '# Mock Notion Page\n\nThis is a mock Notion page body used in tests and local mock mode.',
     })
@@ -104,6 +112,12 @@ export async function syncNotionToKB(
     const { pages, databases } = search
     pagesCapped = search.pagesCapped
     databasesCapped = search.databasesCapped
+
+    // An incomplete listing cannot safely replace a live source.
+    if (existing && (pagesCapped || databasesCapped)) {
+      logger.warn('notion listing hit a limit — keeping live articles', { module: MOD, orgId, pagesCapped, databasesCapped })
+      return { synced: existingNotionChunks, truncated: false, pagesCapped, databasesCapped, changed: false }
+    }
 
     // De-duped work list: standalone pages + every row of every database.
     const seen = new Set<string>()
@@ -122,6 +136,9 @@ export async function syncNotionToKB(
         }
       } catch (err) {
         logger.warn('notion database query failed', { module: MOD, orgId, databaseId: db.id, error: err })
+        // A database that is gone or no longer shared will never read; skip it.
+        if (isPermanentNotionError(err)) continue
+        throw new KbSyncUserError('Could not read a Notion database. Try syncing again.')
       }
     }
     workCount = work.length
@@ -130,9 +147,14 @@ export async function syncNotionToKB(
       try {
         const blocks = await notionBlockChildren(token, item.id)
         const markdown = await blocksToMarkdown(blocks, (blockId) => notionBlockChildren(token, blockId))
-        if (markdown.trim()) docs.push({ title: item.title, markdown })
+        if (markdown.trim()) docs.push({ id: item.id, title: item.title, markdown })
       } catch (err) {
         logger.warn('notion page fetch failed', { module: MOD, orgId, pageId: item.id, error: err })
+        // A page that is gone or no longer shared will never read; skip it so
+        // it cannot block every later sync. Transient failures still stop the
+        // sync and leave the live articles in place.
+        if (isPermanentNotionError(err)) continue
+        throw new KbSyncUserError('Could not read a Notion page. Try syncing again.')
       }
     }
   }
@@ -166,6 +188,7 @@ export async function syncNotionToKB(
               embedding,
               model,
               sourceId: source.id,
+              sourceDocId: doc.id,
               published: 0,
             },
             orgId
@@ -198,12 +221,17 @@ export async function syncNotionToKB(
   await updateKBSourceChunkCount(source.id, created)
 
   // ---- Swap phase: retire the old source and promote the new one atomically. ----
-  await swapKBSource({
-    orgId,
-    newSourceId: source.id,
-    targetFilename: NOTION_SOURCE_FILENAME,
-    published: wasPublished ? 1 : 0,
-  })
+  try {
+    await swapKBSource({
+      orgId,
+      newSourceId: source.id,
+      targetFilename: NOTION_SOURCE_FILENAME,
+      published: wasPublished ? 1 : 0,
+    })
+  } catch (err) {
+    if (!(err instanceof KbSyncLeaseLostError)) await deleteKBSource(source.id, orgId)
+    throw err
+  }
 
   await updateNotionKbState(orgId, {
     kbLastSynced: new Date().toISOString(),
@@ -212,5 +240,5 @@ export async function syncNotionToKB(
   })
 
   logger.info('notion kb sync done', { module: MOD, orgId, created, workCount, pagesCapped, databasesCapped })
-  return { synced: created, truncated: created >= budget, pagesCapped, databasesCapped }
+  return { synced: created, truncated: created >= budget, pagesCapped, databasesCapped, changed: true }
 }

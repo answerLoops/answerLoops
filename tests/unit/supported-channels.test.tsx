@@ -32,4 +32,15 @@ describe('SupportedChannels', () => {
             expect(screen.getByText(channel.name)).toBeInTheDocument()
         }
     })
+
+    it('renders every channel name with no links in labels variant', () => {
+        render(<SupportedChannels variant="labels" />)
+
+        expect(screen.getByText(SUPPORTED_CHANNELS_LABEL)).toBeInTheDocument()
+        expect(screen.queryAllByRole('link')).toHaveLength(0)
+
+        for (const channel of MARKETED_CHANNELS) {
+            expect(screen.getByText(channel.name)).toBeVisible()
+        }
+    })
 })
