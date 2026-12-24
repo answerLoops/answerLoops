@@ -29,7 +29,7 @@
   <a href="https://github.com/answerLoops/answerLoops/discussions">Community</a>
 </p>
 
-![A support ticket showing the original question, a drafted answer, and its AI review in answerLoops](./public/docs/shots/ticket-detail-review.webp)
+![answerLoops turns a community question into a documented answer, reviewed by AI and approved by your team](./.github/readme/community-support-hero.jpg)
 
 ## Why answerLoops?
 
@@ -41,8 +41,6 @@ answerLoops drafts replies directly from your guides, FAQs, and documentation. A
 - **Stay in control.** Review, edit, or dismiss drafts before they're posted. Automatic community replies are off by default.
 - **Bring every question into one place.** Track questions from connected channels as tickets, from first message to resolution.
 - **Make the next question easier to answer.** Turn useful resolutions into reusable knowledge and give website visitors answers from the same sources.
-
-![How answerLoops drafts and reviews a community question](./.github/readme/member-answer-workflow.svg)
 
 ## Integrations
 
