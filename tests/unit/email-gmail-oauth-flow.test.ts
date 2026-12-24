@@ -73,7 +73,7 @@ describe('lib/email/gmail.ts', () => {
 
     it('resolves the mailbox address from the id_token payload on success', async () => {
       getToken.mockResolvedValue({
-        tokens: { access_token: 'at', refresh_token: 'rt', id_token: 'idt', expiry_date: Date.now() + 3600_000, scope: 'gmail.send' },
+        tokens: { access_token: 'at', refresh_token: 'rt', id_token: 'idt', expiry_date: Date.now() + 3600_000, scope: 'openid email https://www.googleapis.com/auth/gmail.send' },
       })
       verifyIdToken.mockResolvedValue({ getPayload: () => ({ email: 'org@gmail.com' }) })
 
@@ -81,6 +81,18 @@ describe('lib/email/gmail.ts', () => {
       const result = await exchangeGmailCode('code123')
 
       expect(result).toMatchObject({ accessToken: 'at', refreshToken: 'rt', mailboxAddress: 'org@gmail.com' })
+    })
+
+    it('refuses a consent where the person did not allow sending mail', async () => {
+      getToken.mockResolvedValue({
+        tokens: { access_token: 'at', refresh_token: 'rt', id_token: 'idt', expiry_date: Date.now() + 3600_000, scope: 'openid email' },
+      })
+      verifyIdToken.mockResolvedValue({ getPayload: () => ({ email: 'org@gmail.com' }) })
+
+      const { exchangeGmailCode, MISSING_SEND_PERMISSION_ERROR } = await import('@/lib/email/gmail')
+      const result = await exchangeGmailCode('code123')
+
+      expect(result).toEqual({ error: MISSING_SEND_PERMISSION_ERROR })
     })
 
     it('fails when the mailbox address cannot be determined', async () => {

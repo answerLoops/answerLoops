@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { EmailIntegrationCard } from '@/components/settings/email'
-import { disconnectOauthAction } from '@/lib/actions/integrations'
+import { disconnectOauthAction, sendTestEmailAction } from '@/lib/actions/integrations'
 
 const { routerRefresh, mockSearchParams } = vi.hoisted(() => ({
   routerRefresh: vi.fn(),
@@ -36,6 +36,7 @@ vi.mock('@/lib/actions/integrations', () => ({
   checkEmailDomainVerificationAction: vi.fn(),
   removeEmailDomainAction: vi.fn(),
   disconnectOauthAction: vi.fn(),
+  sendTestEmailAction: vi.fn(),
   generateGoogleChatConnectCodeAction: vi.fn(),
   saveGoogleChatSettingsAction: vi.fn(),
   deleteGoogleChatIntegrationAction: vi.fn(),
@@ -138,7 +139,7 @@ describe('EmailIntegrationCard: OAuth mailbox connection (Gmail + Outlook)', () 
 
     await waitFor(() => expect(screen.getByText('support@gmail.com')).toBeTruthy())
     const oauthSection = screen.getByText('support@gmail.com').closest('div.space-y-2')
-    const disconnectButton = oauthSection?.querySelector('button')
+    const disconnectButton = Array.from(oauthSection?.querySelectorAll('button') ?? []).find((b) => b.textContent === 'Disconnect')
     expect(disconnectButton).toBeTruthy()
     await user.click(disconnectButton!)
 
@@ -170,5 +171,57 @@ describe('EmailIntegrationCard: OAuth mailbox connection (Gmail + Outlook)', () 
     render(<EmailIntegrationCard />)
 
     await waitFor(() => expect(screen.getByText('Gmail connected')).toBeTruthy())
+  })
+  it('explains in plain words why a Gmail connect failed instead of showing the raw code', async () => {
+    mockSearchParams.set('gmail_error', 'missing_send_permission')
+    mockRoutes({ oauth: { id: 1, mailbox_address: 'support@gmail.com', provider: 'gmail', status: 'disconnected' } })
+    render(<EmailIntegrationCard />)
+
+    await waitFor(() => expect(screen.getByText(/permission to send email was not ticked/i)).toBeTruthy())
+    expect(screen.queryByText(/missing_send_permission/)).toBeNull()
+  })
+
+  it('falls back to a generic line for an error code it does not know', async () => {
+    mockSearchParams.set('outlook_error', 'some_new_code')
+    mockRoutes({ oauth: { id: 1, mailbox_address: 'support@outlook.com', provider: 'outlook', status: 'disconnected' } })
+    render(<EmailIntegrationCard />)
+
+    await waitFor(() => expect(screen.getByText(/Outlook connect failed\. The connection could not be completed/)).toBeTruthy())
+  })
+
+  it('names the connected provider in the status line', async () => {
+    mockRoutes({ oauth: { id: 1, mailbox_address: 'support@outlook.com', provider: 'outlook', status: 'connected' } })
+    render(<EmailIntegrationCard />)
+
+    await waitFor(() => expect(screen.getByText('Outlook is connected')).toBeTruthy())
+  })
+  it('sends a test email from the connected mailbox and says where it went', async () => {
+    vi.mocked(sendTestEmailAction).mockResolvedValue({ sentTo: 'support@gmail.com' })
+    mockRoutes({ oauth: { id: 1, mailbox_address: 'support@gmail.com', provider: 'gmail', status: 'connected' } })
+    render(<EmailIntegrationCard />)
+
+    const button = await screen.findByRole('button', { name: 'Send test email' })
+    fireEvent.click(button)
+
+    await waitFor(() => expect(sendTestEmailAction).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByText(/Test email sent to/)).toBeTruthy())
+  })
+
+  it('shows why a test email could not be sent', async () => {
+    vi.mocked(sendTestEmailAction).mockResolvedValue({ error: 'Gmail did not accept the test email. Reconnect the mailbox and try again.' })
+    mockRoutes({ oauth: { id: 1, mailbox_address: 'support@gmail.com', provider: 'gmail', status: 'connected' } })
+    render(<EmailIntegrationCard />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send test email' }))
+
+    await waitFor(() => expect(screen.getByText(/did not accept the test email/)).toBeTruthy())
+  })
+
+  it('does not offer a test email when the connection was lost', async () => {
+    mockRoutes({ oauth: { id: 1, mailbox_address: 'support@gmail.com', provider: 'gmail', status: 'disconnected' } })
+    render(<EmailIntegrationCard />)
+
+    await screen.findByText(/was\s+lost/)
+    expect(screen.queryByRole('button', { name: 'Send test email' })).toBeNull()
   })
 })

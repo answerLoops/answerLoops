@@ -107,6 +107,7 @@ answerLoops only ever requests permission to *send* mail as you — it never rea
 1. Go to **Integrations → Email** and find **Connect a mailbox**.
 2. Click **Connect Gmail** or **Connect Outlook** and approve answerLoops on the provider's consent screen.
 3. Once approved, replies automatically send from your connected mailbox — no separate toggle needed.
+4. Click **Send test email** to confirm it works. answerLoops sends a short message from the connected mailbox to that same mailbox, so no customer receives anything. Only workspace owners and admins can send it, and it is limited to a few sends every ten minutes.
 
 If the consent screen completes but the settings page does not show the mailbox as connected, make sure the OAuth callback URL and the deployment's app URL are configured for the same deployment. Hosted deployments that use a separate app subdomain must also share the authentication cookie across the apex domain so the callback can complete.
 

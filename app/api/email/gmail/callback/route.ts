@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireOrgAccess } from '@/lib/auth/org'
-import { exchangeGmailCode } from '@/lib/email/gmail'
+import { exchangeGmailCode, MISSING_SEND_PERMISSION_ERROR } from '@/lib/email/gmail'
 import { upsertEmailOauthConnection } from '@/lib/db/queries/email-oauth'
 import { upsertIntegration } from '@/lib/db/queries/integrations'
 import { clearOAuthNonceCookie, oauthNonceCookieName, verifyOAuthCallback } from '@/lib/oauth/state'
@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
   try {
     const result = await exchangeGmailCode(code)
     if ('error' in result) {
-      return finish(settingsUrl, 'token_exchange_failed')
+      return finish(settingsUrl, result.error === MISSING_SEND_PERMISSION_ERROR ? MISSING_SEND_PERMISSION_ERROR : 'token_exchange_failed')
     }
 
     await upsertEmailOauthConnection({
