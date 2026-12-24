@@ -1,0 +1,50 @@
+import { createHash } from 'node:crypto'
+import { verifyOriginProxy } from '@/lib/http/origin-guard'
+import { readBodyCapped } from '@/lib/http/read-body-capped'
+import { clientIp } from '@/lib/http/client-ip'
+import { rateLimitShared } from '@/lib/ratelimit'
+import { communityDiagnosticEnabled, diagnosticLeadEnabled, diagnosticServiceConfig } from './config'
+
+const unavailable=()=>Response.json({error:'The preview is temporarily unavailable.'},{status:503})
+const limited=()=>Response.json({error:'You have reached the preview limit. Try again later.'},{status:429})
+async function withinDeadline<T>(signal:AbortSignal,work:()=>Promise<T>):Promise<T>{
+  signal.throwIfAborted()
+  let abort!:()=>void
+  const timeout=new Promise<never>((_,reject)=>{abort=()=>reject(signal.reason);signal.addEventListener('abort',abort,{once:true})})
+  try{return await Promise.race([timeout,work()])}finally{signal.removeEventListener('abort',abort)}
+}
+export async function proxyDiagnostic(req:Request,kind:'preview'|'lead') {
+  if (!(kind==='preview'?communityDiagnosticEnabled():diagnosticLeadEnabled())) return unavailable()
+  const config=diagnosticServiceConfig()
+  if(!config)return unavailable()
+  const denied=verifyOriginProxy(req)
+  if(denied)return denied
+  if(req.headers.get('sec-fetch-site')==='cross-site')return Response.json({error:'Invalid request.'},{status:403})
+  const signal=AbortSignal.any([req.signal,AbortSignal.timeout(29_000)])
+  try {
+    const raw=await withinDeadline(signal,()=>readBodyCapped(req,8192))
+    if(raw===null)return Response.json({error:'Request too large.'},{status:413})
+    let body:unknown
+    try{body=JSON.parse(raw)}catch{return Response.json({error:'Invalid request.'},{status:400})}
+    if(!body||typeof body!=='object'||Array.isArray(body))return Response.json({error:'Invalid request.'},{status:400})
+    const ip=clientIp(req)
+    const limit=(key:string,max:number,window:number)=>withinDeadline(signal,()=>rateLimitShared(key,max,window))
+    if(kind==='preview'){
+      if(!(await limit('community-diagnostic-ip:'+ip,3,60*60_000)).ok||!(await limit('community-diagnostic-global',100,24*60*60_000)).ok)return limited()
+    }else{
+      const email=(body as {email?:unknown}).email
+      if(typeof email!=='string'||email.length>254||!email.trim())return Response.json({error:'Invalid email.'},{status:400})
+      const key=createHash('sha256').update(email.trim().toLowerCase()).digest('hex')
+      if(!(await limit('diagnostic-lead-ip:'+ip,5,60_000)).ok||!(await limit('diagnostic-lead-email:'+key,3,60*60_000)).ok||!(await limit('diagnostic-lead-global',100,24*60*60_000)).ok)return limited()
+    }
+    signal.throwIfAborted()
+    const path=kind==='preview'?'/api/community-diagnostic':'/api/community-diagnostic-lead'
+    const acceptsStream=kind==='preview'&&req.headers.get('accept')?.includes('application/x-ndjson')
+    const upstream=await fetch(config.origin+path,{method:'POST',headers:{authorization:'Bearer '+config.token,'content-type':'application/json',accept:acceptsStream?'application/x-ndjson':'application/json'},body:raw,signal,redirect:'error',cache:'no-store'})
+    const type=upstream.headers.get('content-type')??''
+    if(!type.startsWith('application/json')&&!type.startsWith('application/x-ndjson'))return unavailable()
+    if(upstream.status>=500||upstream.status===401||upstream.status===403)return unavailable()
+    // Stream only the public response contract; never forward upstream headers.
+    return new Response(upstream.body,{status:upstream.status,headers:{'Content-Type':type,'Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'}})
+  }catch{return signal.aborted?Response.json({error:'The preview ran out of time.'},{status:504}):unavailable()}
+}

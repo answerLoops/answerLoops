@@ -142,6 +142,10 @@ export default function PrivacyPolicyPage() {
             </p>
           </Section>
 
+          <Section id="diagnostic-follow-up" title="Community diagnostic follow-up">
+            <p>If you explicitly request a personal follow-up after the public community preview, we receive your email, selected platform, public source links, a summary of the preview and any team time estimate you entered. We use this information to acknowledge your request by email and personally follow up. We do not add you to our newsletter or include pasted private question text in the follow-up notification. You can ask us to delete your request by contacting us below.</p>
+          </Section>
+
           <Section id="website-analytics" title="Website analytics">
             <p>
               On our public website, documentation, and sign-in pages we record
