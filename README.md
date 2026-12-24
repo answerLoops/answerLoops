@@ -46,11 +46,34 @@ answerLoops drafts replies directly from your guides, FAQs, and documentation. A
 
 Connect the places where your community already asks questions.
 
-| Community and support channels | Knowledge sources |
-| --- | --- |
-| Discord · Slack · GitHub | Documentation and help pages |
-| Discourse · Circle · Telegram | Files and written guides |
-| Email · Google Chat · Your website | GitHub · Notion |
+<table>
+  <tr>
+    <td align="center" width="160"><a href="https://answerloops.com/docs/integrations/discord"><img src="./.github/readme/integrations/discord.svg" width="40" height="40" alt="Discord"/><br/>Discord</a></td>
+    <td align="center" width="160"><a href="https://answerloops.com/docs/integrations/slack"><img src="./.github/readme/integrations/slack.svg" width="40" height="40" alt="Slack"/><br/>Slack</a></td>
+    <td align="center" width="160"><a href="https://answerloops.com/docs/integrations/github"><img src="./.github/readme/integrations/github.svg" width="40" height="40" alt="GitHub"/><br/>GitHub</a></td>
+  </tr>
+  <tr>
+    <td align="center" width="160"><a href="https://answerloops.com/docs/integrations/discourse"><img src="./.github/readme/integrations/discourse.svg" width="40" height="40" alt="Discourse"/><br/>Discourse</a></td>
+    <td align="center" width="160"><a href="https://answerloops.com/docs/integrations/circle"><img src="./.github/readme/integrations/circle.svg" width="40" height="40" alt="Circle"/><br/>Circle</a></td>
+    <td align="center" width="160"><a href="https://answerloops.com/docs/integrations/telegram"><img src="./.github/readme/integrations/telegram.svg" width="40" height="40" alt="Telegram"/><br/>Telegram</a></td>
+  </tr>
+  <tr>
+    <td align="center" width="160"><a href="https://answerloops.com/docs/integrations/email"><img src="./.github/readme/integrations/email.svg" width="40" height="40" alt="Email"/><br/>Email</a></td>
+    <td align="center" width="160"><a href="https://answerloops.com/docs/integrations/google-chat"><img src="./.github/readme/integrations/google-chat.svg" width="40" height="40" alt="Google Chat"/><br/>Google Chat</a></td>
+    <td align="center" width="160"><a href="https://answerloops.com/docs/product/ai-chat"><img src="./.github/readme/integrations/website.svg" width="40" height="40" alt="Website chat"/><br/>Website chat</a></td>
+  </tr>
+</table>
+
+**Knowledge sources**
+
+<table>
+  <tr>
+    <td align="center" width="160"><a href="https://answerloops.com/docs/product/knowledge-base"><img src="./.github/readme/integrations/docs.svg" width="40" height="40" alt="Documentation"/><br/>Documentation</a></td>
+    <td align="center" width="160"><a href="https://answerloops.com/docs/product/knowledge-base"><img src="./.github/readme/integrations/files.svg" width="40" height="40" alt="Files and guides"/><br/>Files and guides</a></td>
+    <td align="center" width="160"><a href="https://answerloops.com/docs/integrations/github"><img src="./.github/readme/integrations/github.svg" width="40" height="40" alt="GitHub"/><br/>GitHub</a></td>
+    <td align="center" width="160"><a href="https://answerloops.com/docs/integrations/notion"><img src="./.github/readme/integrations/notion.svg" width="40" height="40" alt="Notion"/><br/>Notion</a></td>
+  </tr>
+</table>
 
 [Explore the integrations](https://answerloops.com/docs)
 
