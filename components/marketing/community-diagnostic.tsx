@@ -1,74 +1,59 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowRight, ArrowLeft, CheckCircle2, CircleAlert, ExternalLink, Globe2, LoaderCircle, MessageCircle, ShieldCheck, Ticket, Check, Link2, Mail, BarChart3, MessageSquare, Copy } from 'lucide-react'
+import { ArrowRight, ArrowLeft, BookOpen, CheckCircle2, ExternalLink, LoaderCircle, MessageCircle, ShieldCheck, Ticket, Check, Link2 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { MARKETED_CHANNELS } from '@/lib/marketing/channels'
 import { IntegrationIcon } from './integration-icon'
-import type { DiagnosticAnswer, DiagnosticInput, DiagnosticProgress, DiagnosticResult, DiagnosticSampleSource, DiagnosticSourcePlatform } from '@/lib/marketing/diagnostic/types'
+import type { DiagnosticAnswer, DiagnosticInput, DiagnosticProgress, DiagnosticResult } from '@/lib/marketing/diagnostic/types'
 import type { DiagnosticLead } from '@/lib/marketing/diagnostic/types'
 import { createDiagnosticAgent, type DiagnosticAgentState } from './diagnostic-agent'
 
-const sourcePlatformNames: Record<DiagnosticSourcePlatform,string> = {
-  github:'GitHub',discourse:'Discourse',nodebb:'NodeBB',wordpress:'WordPress',website:'Website',x:'X',
-}
 const channels = MARKETED_CHANNELS.map(channel => ({...channel, label: channel.name==='AI Chat'?'Website chat':channel.name, beta:['Circle','Google Chat','Email'].includes(channel.name)}))
-/** Say where the answer came from: published guides, replies in the community, or both. */
-function draftOrigin(answer:DiagnosticAnswer):string{
-  const sources=answer.sources?.length?answer.sources:answer.source?[answer.source]:[]
-  const replies=sources.filter(s=>s.kind==='community-reply').length
-  return !replies?'your guides':replies===sources.length?'an answer in your community':'your guides and community'
-}
-/** What to know before sending the draft, or that the community had already answered. */
-function draftNote(answer:DiagnosticAnswer):string{
-  const fromGuides=draftOrigin(answer)==='your guides'
-  if(answer.acceptedAnswer&&fromGuides)return ' Your community already answered this one. This draft comes from your guides.'
-  return fromGuides?'':' It uses a community reply, so check it’s still current.'
-}
 const platformOptions = [...channels, {name:'Other',label:'Other',color:'#64748b',href:'/docs/integrations',beta:false}]
 const formatReply=(minutes:number)=>minutes<1?'Under 1 min':minutes<60?`${Math.round(minutes)} min`:minutes<1440?`${(minutes/60).toFixed(1)} hrs`:`${(minutes/1440).toFixed(1)} days`
 const formatAge=(hours:number)=>hours>=8760?`${(hours/8760).toFixed(1)} years`:hours>=48?`${Math.floor(hours/24)} days`:`${hours} hours`
 
-const isSupportedDraft=(a:DiagnosticAnswer)=>Boolean(a.answer&&a.source&&['checked','partial'].includes(a.review))
+const sourcesOf=(a:DiagnosticAnswer)=>a.sources?.length?a.sources:a.source?[a.source]:[]
+/** A draft has to use a published guide. One resting only on a reply in the
+ * thread repeats what somebody already wrote, so it is not shown as ours. */
+const isSupportedDraft=(a:DiagnosticAnswer)=>Boolean(a.answer&&['checked','partial'].includes(a.review)&&sourcesOf(a).some(s=>s.kind!=='community-reply'))
 
-// Prefer a demonstrated answer, otherwise the open question the service picked.
-function pickPreviewQuestion(result:DiagnosticResult|null):DiagnosticAnswer|null {
+/** Forum titles carry status tags and form labels that are not the question. */
+export const questionTitle=(title:string)=>title.replace(/^\s*(?:title|question|subject)\s*:\s*/i,'').replace(/^\s*[[(](?:re)?solved[\])]\s*|\s*[[(](?:re)?solved[\])]\s*$/gi,'').trim()||title
+
+type TicketView={kind:'draft'|'guide'|'open';ticket:DiagnosticAnswer;answered?:boolean}
+/** The strongest thing we can show and stand behind: a draft from the guides,
+ * then a guide a trusted reply linked, then the question on its own. */
+function pickTicket(result:DiagnosticResult|null):TicketView|null {
   if(!result)return null
-  const candidates=[...(result.answers??[]),result]
-  const draft=candidates.find(a=>a.review==='checked'&&isSupportedDraft(a))??candidates.find(isSupportedDraft)
-  if(draft)return draft
-  return candidates.find(a=>a.question)??result
+  const answers=[...(result.answers??[]),result]
+  const draft=answers.find(a=>a.review==='checked'&&isSupportedDraft(a))??answers.find(isSupportedDraft)
+  if(draft)return {kind:'draft',ticket:draft}
+  const plain=(q:Partial<DiagnosticAnswer>):DiagnosticAnswer=>({question:null,questionUrl:null,...q,answer:null,source:null,sources:undefined,review:'needs-human'})
+  const {linkedGuide}=result
+  if(linkedGuide)return {kind:'guide',ticket:plain({...linkedGuide,acceptedAnswer:linkedGuide.accepted}),answered:linkedGuide.accepted}
+  const asked=answers.find(a=>a.question)
+  // A checked answer resting only on a reply means the thread answers it.
+  if(asked)return {kind:'open',ticket:plain(asked),answered:Boolean(asked.acceptedAnswer||asked.answer&&asked.review==='checked'&&sourcesOf(asked).length)}
+  const seen=result.observedQuestions?.find(q=>q.publicReplies===0)??result.observedQuestions?.[0]
+  return seen?{kind:'open',ticket:plain({question:seen.text,questionUrl:seen.url,publicReplies:seen.publicReplies,ageHours:seen.ageHours,firstReplyMinutes:seen.firstReplyMinutes,acceptedAnswer:seen.acceptedAnswer}),answered:seen.acceptedAnswer}:null
 }
 
 function threadSummary(a:DiagnosticAnswer) {
-  return [a.publicReplies===undefined?null:a.publicReplies===0?'No public reply observed':a.publicReplies+' public '+(a.publicReplies===1?'reply':'replies'),a.ageHours===undefined?null:'Posted '+formatAge(a.ageHours)+' ago',a.firstReplyMinutes===undefined?null:'First public reply: '+formatReply(a.firstReplyMinutes)].filter(Boolean).join(' · ')
+  return [a.ageHours===undefined?null:'Asked '+formatAge(a.ageHours)+' ago',a.publicReplies===undefined?null:a.publicReplies===0?'No public reply':a.publicReplies+' public '+(a.publicReplies===1?'reply':'replies'),a.acceptedAnswer?'Answer accepted':null].filter(Boolean).join(' · ')
 }
 
-function SampledSource({sourceUrl,sourcePlatform,sampled,sampleLabel}: DiagnosticSampleSource & {sampled:number;sampleLabel:string}) {
-  if(!sourceUrl||sampled<=0)return null
-  let url:URL
-  try { url=new URL(sourceUrl) } catch { return null }
-  if(url.protocol!=='https:'||url.username||url.password||url.port||!url.hostname.includes('.')) return null
-  url.search='';url.hash=''
-  const name=sourcePlatform==='github'&&/discussion/i.test(sampleLabel)?'GitHub Discussions':sourcePlatform?sourcePlatformNames[sourcePlatform]:undefined
-  return <p className="diagnostic-sample diagnostic-sampled-source"><Globe2 size={14} aria-hidden="true"/><a className="diagnostic-source-link" href={url.href} target="_blank" rel="noreferrer">{name?name+' · ':''}{url.hostname} <ExternalLink size={12} aria-hidden="true" /></a></p>
+/** One observation, and only when the sample supports it. */
+function communityFact({linkedGuide,insights}:DiagnosticResult):string|null {
+  if(linkedGuide&&linkedGuide.threads>1)return `In ${linkedGuide.threads} of the threads we read, a trusted reply pointed to a published guide.`
+  if(insights?.noReplyAfterDay&&insights.noReplyEligible)return `${insights.noReplyAfterDay} of ${insights.noReplyEligible} questions we read had no public reply after a day.`
+  if(insights?.medianFirstReplyMinutes!==undefined&&insights.medianFirstReplyMinutes>=60&&(insights.firstReplySampleSize??0)>=5)return `First replies took about ${formatReply(insights.medianFirstReplyMinutes)}, across ${insights.firstReplySampleSize} questions we read.`
+  return null
 }
 
-function SampleInsights({sampled,sampleLabel,questionsFound,insights,sourceUrl,sourcePlatform}: Pick<DiagnosticResult,'sampled'|'sampleLabel'|'questionsFound'|'insights'|'sourceUrl'|'sourcePlatform'>) {
-  if(!sampled)return null
-  return <div className="diagnostic-insight diagnostic-sample-card">
-    <div className="diagnostic-sample-top"><strong>What we found</strong><span>{sampled} {sampleLabel} sampled</span></div>
-    <div className="diagnostic-metrics">
-      {!!questionsFound&&<div><strong>{questionsFound}</strong><small>Likely support questions</small></div>}
-      {insights&&<div><strong>{insights.noReplyEligible?`${insights.noReplyAfterDay} of ${insights.noReplyEligible}`:'—'}</strong><small>No public reply · at least 24h old</small></div>}
-      {insights?.medianFirstReplyMinutes!==undefined&&<div><strong>{formatReply(insights.medianFirstReplyMinutes)}</strong><small>{insights.firstReplySampleSize===1?'First observed reply':'Median first public reply'} · {insights.firstReplySampleSize} observed</small></div>}
-    </div>
-    <SampledSource {...{sampled,sampleLabel,sourceUrl,sourcePlatform}}/>
-    {insights?.oldestNoReply&&<a href={insights.oldestNoReply.url} target="_blank" rel="noreferrer">Longest without a public reply: {formatAge(insights.oldestNoReply.ageHours)} <ExternalLink size={12}/></a>}
-    <small className="diagnostic-insight-note">Limited public sample, not total support volume. Replies don’t establish resolution or staff response.</small>
-  </div>
-}
+const STEPS=['New','Drafted','Approved','Resolved']
 
 // Checked by hand against the page it links to. The live preview depends on what
 // a community has published; this shows what an answer looks like either way.
@@ -104,25 +89,23 @@ export function CommunityDiagnostic({startHref,followupEnabled=false}: {startHre
   const [error,setError]=useState('')
   const [decision,setDecision]=useState<'idle'|'editing'|'approved'|'dismissed'>('idle')
   const [draftEdit,setDraftEdit]=useState('')
-  const [view,setView]=useState<'proof'|'insights'|'followup'>('proof')
+  const [view,setView]=useState<'ticket'|'followup'>('ticket')
   const [email,setEmail]=useState('')
   const [leadStatus,setLeadStatus]=useState<'idle'|'sending'|'sent'|'error'>('idle')
   const [leadError,setLeadError]=useState('')
-  const [copyStatus,setCopyStatus]=useState('')
-  const [copyFallback,setCopyFallback]=useState('')
   const estimate=useRef<DiagnosticLead['estimate']>(undefined)
   useEffect(()=>{
     const receive=(event:Event)=>{estimate.current=(event as CustomEvent<DiagnosticLead['estimate']>).detail}
     window.addEventListener('answerloops:diagnostic-estimate',receive)
     return ()=>window.removeEventListener('answerloops:diagnostic-estimate',receive)
   },[])
-  function changeView(next:typeof view){setView(next);setCopyStatus('');setCopyFallback('');bodyRef.current?.scrollTo?.({top:0})}
+  function changeView(next:typeof view){setView(next);bodyRef.current?.scrollTo?.({top:0})}
   async function submitLead(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
     if(!result||leadStatus==='sending'||leadStatus==='sent')return
     setLeadStatus('sending');setLeadError('')
     const clean=(value?:string|null)=>{if(!value)return undefined;try{const url=new URL(value);url.search='';url.hash='';return url.href}catch{return undefined}}
-    const request:DiagnosticLead={email:email.trim(),consent:true,platform,communityUrl:publicMode?clean(communityUrl):undefined,docsUrl:clean(docsUrl||(selected?.source?.kind?undefined:selected?.source?.url)),questionUrl:publicMode?clean(selected?.questionUrl):undefined,review:selected?.review??result.review,sampled:result.sampled,questionsFound:result.questionsFound,insights:publicMode&&result.insights?{noReplyAfterDay:result.insights.noReplyAfterDay,noReplyEligible:result.insights.noReplyEligible,firstReplySampleSize:result.insights.firstReplySampleSize,medianFirstReplyMinutes:result.insights.medianFirstReplyMinutes}:undefined,estimate:estimate.current}
+    const request:DiagnosticLead={email:email.trim(),consent:true,platform,communityUrl:publicMode?clean(communityUrl):undefined,docsUrl:clean(docsUrl||selected?.source?.url||(kind==='guide'?result.linkedGuide?.guide.url:undefined)),questionUrl:publicMode?clean(selected?.questionUrl):undefined,review:selected?.review??result.review,sampled:result.sampled,questionsFound:result.questionsFound,insights:publicMode&&result.insights?{noReplyAfterDay:result.insights.noReplyAfterDay,noReplyEligible:result.insights.noReplyEligible,firstReplySampleSize:result.insights.firstReplySampleSize,medianFirstReplyMinutes:result.insights.medianFirstReplyMinutes}:undefined,estimate:estimate.current}
     try{
       const response=await fetch('/api/community-diagnostic-lead',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)})
       const data=await response.json().catch(()=>null)
@@ -134,10 +117,11 @@ export function CommunityDiagnostic({startHref,followupEnabled=false}: {startHre
   const publicPlatform=platform==='GitHub'||platform==='Discourse'
   const publicMode=publicPlatform&&!manual
   const communityWorkflow=platform!=='Other'&&platform!=='AI Chat'
-  const selected=pickPreviewQuestion(result)
-  const hasDraft=Boolean(selected&&isSupportedDraft(selected))
+  const shown=pickTicket(result)
+  const selected=shown?.ticket
+  const kind=shown?.kind
   // Nothing to show from the community: invite a question instead.
-  const inviting=Boolean(result&&!selected?.question)
+  const inviting=Boolean(result&&!shown)
   // The example describes replies in a connected channel, which these do not have.
   const example=communityWorkflow?<ExampleAnswer/>:null
   const exampleLink=<button type="button" className="diagnostic-example-link" onClick={()=>bodyRef.current?.scrollTo?.({top:bodyRef.current.scrollHeight,behavior:'smooth'})}>see an example answer</button>
@@ -147,7 +131,7 @@ export function CommunityDiagnostic({startHref,followupEnabled=false}: {startHre
   const reviewing=progress.find(p=>p.stage==='reviewing')
   const status=reviewing?'Checking the draft against its sources…':drafting?'Preparing an answer from your guides…':community?'Looking for supporting documentation…':publicMode?'Reading your public community…':'Preparing your question…'
 
-  function resetResult(){setResult(null);setProgress([]);setError('');setDecision('idle');setDraftEdit('');setView('proof');setEmail('');setLeadStatus('idle');setLeadError('');setCopyStatus('');setCopyFallback('');bodyRef.current?.scrollTo?.({top:0})}
+  function resetResult(){setResult(null);setProgress([]);setError('');setDecision('idle');setDraftEdit('');setView('ticket');setEmail('');setLeadStatus('idle');setLeadError('');bodyRef.current?.scrollTo?.({top:0})}
   function selectPlatform(name:string){if(leadStatus==='sending')return;setPlatform(name);setManual(false);setCommunityUrl('');setQuestion('');setDocsUrl('');setShowGuide(false);resetResult()}
   function switchToQuestion(){if(selected?.question)setQuestion(selected.question);setManual(true);resetResult()}
   function retryGuide(){if(publicMode&&selected?.questionUrl){setCommunityUrl(selected.questionUrl);setShowGuide(true);resetResult()}else switchToQuestion()}
@@ -166,48 +150,30 @@ export function CommunityDiagnostic({startHref,followupEnabled=false}: {startHre
       const state=agent.state as DiagnosticAgentState
       if(state.error)throw new Error(state.error)
       if(!state.result)throw new Error('The preview was interrupted. Your input is still here. Please try again.')
-      setResult(state.result);setView('proof')
+      setResult(state.result);setView('ticket')
     }catch(err){if(activeRun.current===agent)setError(err instanceof Error?err.message:'The preview is temporarily unavailable. Please try again.')}
     finally{if(activeRun.current===agent){activeRun.current=null;setPending(false);bodyRef.current?.scrollTo?.({top:0})}}
   }
-  async function copyPreview(kind:'ticket'|'draft'){
-    if(!selected?.question)return
-    const lines=kind==='ticket'?[
-      'Support opportunity (preview only)', 'Platform: '+platform, selected.question,
-      ...(publicMode&&selected.questionUrl?[selected.questionUrl,threadSummary(selected)]:[]),
-      hasDraft?'Next: review the source-backed draft before replying.':'Next: check the current thread and investigate the question.'
-    ]:[selected.answer??'',...(selected.review==='partial'?['Requires team input: '+(selected.unanswered??'Verify remaining details.')]:[]),
-      'Sources:',...(selected.sources?.length?selected.sources:selected.source?[selected.source]:[]).map(source=>source.url)]
-    const value=lines.filter(Boolean).join('\n')
-    setCopyStatus('');setCopyFallback('')
-    try{await navigator.clipboard.writeText(value);setCopyStatus(kind==='ticket'?'Ticket copied':'Draft copied')}
-    catch{setCopyFallback(value);setCopyStatus('Select and copy the text below.')}
-  }
   const trialLabel=platform==='AI Chat'?'Try website chat':`Connect ${platform} in your free trial`
-  const savings=()=>window.dispatchEvent(new CustomEvent('answerloops:diagnostic-savings',{detail:{checked:selected?.review==='checked'?1:0,analyzed:selected?.question?1:0}}))
+  const savings=()=>window.dispatchEvent(new CustomEvent('answerloops:diagnostic-savings',{detail:{checked:selected?.review==='checked'?1:0,analyzed:selected?1:0}}))
+
+  const fact=publicMode&&result?communityFact(result):null
+  // Somebody already did the work here, so the ticket is not a new one.
+  const answered=Boolean(shown?.answered)
+  const step=decision==='approved'?2:kind==='draft'?1:answered?3:0
+  const summary=kind==='draft'?'Drafted for your team to review. Nothing gets posted without you.':kind==='guide'?'A real question, and the guide that a reply pointed to.':answered?'A real question your community already answered.':'A real question, ready for your team to track.'
 
   const questionFields=<><label className="diagnostic-field">A real question your members ask<textarea required minLength={12} maxLength={1000} rows={2} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Where can I find the workshop recordings?"/><small>Leave out private or personal information.</small></label><label className="diagnostic-field">Add a public guide to try a draft (optional)<input aria-label="Published guide link" maxLength={1000} value={docsUrl} onChange={e=>setDocsUrl(e.target.value)} placeholder="https://example.com/help"/></label></>
 
   return <section id="community-diagnostic" className="community-diagnostic scroll-mt-24" aria-labelledby="diagnostic-title" aria-busy={pending}>
-    <div className="diagnostic-heading"><div className="diagnostic-heading-icon"><MessageCircle size={22} aria-hidden="true"/></div><div><h2 id="diagnostic-title">{result?'Your community preview':'See what answerLoops could do for your community'}</h2><p>{result&&hasDraft&&view==='proof'?(result.elapsedMs!==undefined?`${selected?.review==='partial'?'Partial draft':'Draft'} checked in ${Math.max(1,Math.round(result.elapsedMs/1000))}s. Ready for your review.`:`A draft from ${selected?draftOrigin(selected):'your guides'}, ready for review.`):inviting?'Try a question your members ask.':result?'A real question and your next step.':'Try it on a real question. No sign-up needed.'}</p></div></div>
+    <div className="diagnostic-heading"><div className="diagnostic-heading-icon"><MessageCircle size={22} aria-hidden="true"/></div><div><h2 id="diagnostic-title">{result?'Your community preview':'See what answerLoops could do for your community'}</h2><p>{!result?'Try it on a real question. No sign-up needed.':inviting?'Try a question your members ask.':view==='followup'?'Get a hand from the founder.':summary}</p></div></div>
     {/* Shows visitors' own questions and links, so click analytics skips it. */}
     <div className="diagnostic-body ph-no-capture" ref={bodyRef}>
       {pending?<div className="diagnostic-progress" role="status" aria-live="polite">
 
-        {!!community?.questions?.length&&<div className="diagnostic-live-evidence"><strong>{publicMode?'Recent questions from your community':'Your question'}</strong>{community.questions.slice(0,2).map(q=><div key={q.url??q.text}>{q.url?<a href={q.url} target="_blank" rel="noreferrer">{q.text} <ExternalLink size={12}/></a>:q.text}</div>)}</div>}
+        {!!community?.questions?.length&&<div className="diagnostic-live-evidence"><strong>{publicMode?'Recent questions from your community':'Your question'}</strong>{community.questions.slice(0,2).map(q=><div key={q.url??q.text}>{q.url?<a href={q.url} target="_blank" rel="noreferrer">{questionTitle(q.text)} <ExternalLink size={12}/></a>:q.text}</div>)}</div>}
         <div className="diagnostic-progress-current"><LoaderCircle className="diagnostic-spinner" size={22}/><div><strong>{status}</strong><small>{guides?`${guides.guidesRead} published guides retrieved`:publicMode?'Only publicly accessible information':docsUrl?'Using your published guide':'Preparing a ticket preview'}</small></div></div>
       </div>:result?<div className="diagnostic-results" aria-live="polite">
-        <div className="diagnostic-result-nav" role="group" aria-label="Explore your preview">
-          <button type="button" aria-pressed={view==='proof'} onClick={()=>changeView('proof')}><MessageSquare size={16}/> Support opportunity</button>
-          {publicMode&&!inviting&&result.sampled>0&&<button type="button" aria-pressed={view==='insights'} onClick={()=>changeView('insights')}><BarChart3 size={16}/> What we found</button>}
-          {followupEnabled&&<button type="button" aria-pressed={view==='followup'} onClick={()=>changeView('followup')}><Mail size={16}/> Get help</button>}
-        </div>
-        {view==='insights'&&<div className="diagnostic-result-panel">
-          <div className="diagnostic-panel-intro"><h3>Your community at a glance</h3><p>A snapshot of public conversations, not a full support audit.</p></div>
-          <SampleInsights {...result}/>
-          {result.sampleIncomplete&&<p className="diagnostic-partial">Some threads were unavailable. Counts reflect only the public evidence we could read.</p>}
-
-        </div>}
         {view==='followup'&&<div className="diagnostic-result-panel">
           {leadStatus==='sent'?<div className="diagnostic-lead-success" role="status"><CheckCircle2 size={30}/><h3>Thanks! Your request is in.</h3><p>Nathan will be in touch about your community. You can still start your free trial whenever you’re ready.</p></div>:<form className="diagnostic-lead-form" onSubmit={submitLead}>
             <div className="diagnostic-panel-intro"><h3>Get a personalized community review.</h3><p>Nathan can help you connect answerLoops and identify opportunities in your community.</p></div>
@@ -217,22 +183,33 @@ export function CommunityDiagnostic({startHref,followupEnabled=false}: {startHre
             {leadError&&<p className="diagnostic-error" role="alert">{leadError}</p>}
           </form>}
         </div>}
-        {view==='proof'&&<div className="diagnostic-result-panel">
-        {selected?.question?<div className="diagnostic-question diagnostic-opportunity"><div className="diagnostic-ticket-top"><span><Ticket size={15}/> {communityWorkflow?'Ticket preview':'Question preview'} · {selectedPlatform?.label}</span><span className="diagnostic-ticket-status">{hasDraft?'Awaiting your review':'Needs team input'}</span></div><p>{selected.question}</p>{publicMode&&threadSummary(selected)&&<small className="diagnostic-thread-state">{threadSummary(selected)}</small>}<div className="diagnostic-copy-row">{publicMode&&selected.questionUrl&&<a href={selected.questionUrl} target="_blank" rel="noreferrer">View original question <ExternalLink size={13}/></a>}{communityWorkflow&&<button type="button" className="diagnostic-text-button" onClick={()=>copyPreview('ticket')}><Copy size={14}/> Copy ticket</button>}</div>{selected.originalContext&&<details className="diagnostic-original"><summary>Original post excerpt</summary><p>{selected.originalContext}</p></details>}</div>:<form id="diagnostic-form" className="diagnostic-form" onSubmit={submit}>
-          <div className="diagnostic-panel-intro"><h3>See how we’d handle a real question</h3><p>{result.accessLimited||!result.sampled?'We couldn’t read this community publicly, but you can still try it.':`We read ${result.sampled} ${result.sampleLabel} and none was a clear support question. Try one your members ask.`}{example&&<> Or {exampleLink}.</>}</p></div>
+        {view==='ticket'&&inviting&&<form id="diagnostic-form" className="diagnostic-form" onSubmit={submit}>
+          <div className="diagnostic-panel-intro"><h3>See how we’d handle a real question</h3><p>{result.accessLimited||!result.sampled?'We couldn’t read this community publicly, but you can still try it.':`We read ${result.sampled} ${result.sampleLabel} but couldn’t pick out a question to show you. Try one your members ask.`}{example&&<> Or {exampleLink}.</>}</p></div>
           {questionFields}
+          {example}
         </form>}
-        {inviting&&example}
-        {hasDraft&&selected?<><div className="diagnostic-draft"><span>{(selected.review==='partial'?'Partial AI draft from ':'AI draft from ')+draftOrigin(selected)}</span>{selected.review==='checked'&&<span className="diagnostic-checked-label"><CheckCircle2 size={13}/> Evidence checked</span>}<p className="diagnostic-draft-note"><strong>Draft for your team to review.</strong>{draftNote(selected)}</p><div className="diagnostic-markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img','a']} unwrapDisallowed>{selected.answer!}</ReactMarkdown></div>{(selected.sources?.length?selected.sources:[selected.source!]).map((source,i)=><div className="diagnostic-source" key={source.url+'-'+i}><a className="diagnostic-source-link" href={source.url} target="_blank" rel="noreferrer">{source.title} <ExternalLink size={13}/></a>{source.quote&&<details className="diagnostic-evidence"><summary><strong>Evidence the reviewer used</strong></summary>{(source.quotes??[source.quote]).map((quote,j)=><blockquote key={j}>{quote}</blockquote>)}</details>}<details><summary>View source excerpt</summary><div className="diagnostic-markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img','a']} unwrapDisallowed>{source.excerpt}</ReactMarkdown></div></details></div>)}<button type="button" className="diagnostic-text-button diagnostic-copy-draft" onClick={()=>copyPreview('draft')}><Copy size={14}/> Copy draft</button></div>
-          <div className={`diagnostic-review ${selected.review==='checked'?'diagnostic-review-checked':''}`}><CheckCircle2 size={20}/><div><strong>{selected.review==='checked'?'AI reviewer found support in the source':'Part of this answer is supported'}</strong>{selected.review==='partial'&&<p>{selected.unanswered}</p>}<p>{communityWorkflow?'Your team decides what gets posted.':'This preview demonstrates source-backed drafting, not live posting.'}</p></div></div>
-          {communityWorkflow&&<div className="diagnostic-decision" id="diagnostic-decision">{decision==='approved'?<><strong>Approved in this preview</strong><p>Nothing was posted. Once connected, your team can send an approved reply to {platform} and track the ticket through resolution.</p></>:decision==='dismissed'?<><strong>Dismissed in this preview</strong><p>Nothing was posted. The question remains with your team.</p></>:decision==='editing'?<><label htmlFor="diagnostic-draft-edit">Edit the draft</label><textarea id="diagnostic-draft-edit" value={draftEdit} onChange={e=>setDraftEdit(e.target.value)} rows={4}/><small>Your edits are not checked by the AI reviewer.</small><div className="diagnostic-review-actions"><button type="button" disabled={!draftEdit.trim()} onClick={()=>setDecision('approved')}>Approve edited draft</button><button type="button" onClick={()=>setDecision('idle')}>Cancel</button></div></>:<><strong>Would you send this reply?</strong><div className="diagnostic-review-actions">{selected.review==='checked'&&<button type="button" onClick={()=>setDecision('approved')}>Approve</button>}<button type="button" onClick={()=>{setDraftEdit(selected.answer??'');setDecision('editing')}}>Edit</button><button type="button" onClick={()=>setDecision('dismissed')}>Dismiss</button></div></>}{(decision==='approved'||decision==='dismissed')&&<button type="button" className="diagnostic-text-button" onClick={()=>setDecision('idle')}>Review again</button>}</div>}
-        </>:selected?.question?<div className="diagnostic-review"><CircleAlert size={20}/><div><strong>This question needs your team</strong><p>{communityWorkflow?'answerLoops keeps these questions with your team rather than guessing. ':''}{selected.review==='not-completed'?(result.review==='not-completed'?'Answer verification couldn’t finish. You can still use this ticket.':'No answer was verified for this question in this preview.'):selected.unanswered||(result.guideDiscoveryIncomplete?'Some published guides were unavailable. We couldn’t verify a draft.':result.guidesRead?'We couldn’t verify a suitable reply in the guides checked.':'We couldn’t retrieve supporting documentation in this preview.')}</p><button type="button" className="diagnostic-text-button" onClick={retryGuide}>Add a guide and try again <ArrowRight size={14}/></button></div></div>:null}
-        {publicMode&&!hasDraft&&!inviting&&result.sampled>0&&(!!result.insights?.noReplyAfterDay||!!result.questionsFound)&&<button type="button" className="diagnostic-opportunity-summary" onClick={()=>changeView('insights')}><span><strong>{result.insights?.noReplyAfterDay?result.insights.noReplyAfterDay+' of '+(result.insights.noReplyEligible??result.insights.replySampleSize):result.questionsFound}</strong> {result.insights?.noReplyAfterDay?'sampled questions aged 24h+ with no public reply observed':'likely support questions found'}<small>{result.sampled} {result.sampleLabel} sampled · Not total support volume</small></span><ArrowRight size={16}/></button>}
-        {copyStatus&&<p className="diagnostic-copy-status" role="status">{copyStatus}</p>}{copyFallback&&<textarea aria-label="Text to copy" readOnly value={copyFallback} rows={4} onFocus={e=>e.target.select()}/>}
-        {publicMode&&!hasDraft&&!!result.observedQuestions?.length&&<details className="diagnostic-live-evidence"><summary>Other sampled questions</summary>{result.observedQuestions.slice(0,3).map(q=><div key={q.url}><a href={q.url} target="_blank" rel="noreferrer">{q.text} <ExternalLink size={12}/></a></div>)}</details>}
-        {!hasDraft&&!inviting&&example}
-        {communityWorkflow&&!inviting&&<div className="diagnostic-workflow"><Ticket size={16}/><span>Capture</span><ArrowRight size={12}/><span>Draft &amp; review</span><ArrowRight size={12}/><span>Reply &amp; resolve</span></div>}
-        </div>}
+        {view==='ticket'&&selected&&<>
+          <article className="diagnostic-ticket" aria-label="Ticket preview">
+            <div className="diagnostic-ticket-top"><span><Ticket size={15} aria-hidden="true"/> {communityWorkflow?'Ticket':'Question'} · {selectedPlatform?.label}</span>{communityWorkflow&&<ol className="diagnostic-steps" aria-label="Ticket progress">{STEPS.map((name,i)=><li key={name} className={i===step||i<step&&(!answered||i===0)?'reached':undefined} aria-current={i===step?'step':undefined}>{name}</li>)}</ol>}</div>
+            <h3>{publicMode&&selected.questionUrl?<a href={selected.questionUrl} target="_blank" rel="noreferrer">{questionTitle(selected.question??'')} <ExternalLink size={13} aria-hidden="true"/></a>:selected.question}</h3>
+            {publicMode&&threadSummary(selected)&&<small className="diagnostic-thread-state">{threadSummary(selected)}</small>}
+            {kind==='draft'&&<>
+              {decision==='editing'?<div className="diagnostic-decision"><label htmlFor="diagnostic-draft-edit">Edit the draft</label><textarea id="diagnostic-draft-edit" value={draftEdit} onChange={e=>setDraftEdit(e.target.value)} rows={4}/></div>
+              :<div className="diagnostic-draft"><span>{selected.review==='partial'?'Partial draft':'Draft'} from {sourcesOf(selected).some(s=>s.kind==='community-reply')?'your guides and an earlier reply':'your guides'}</span><div className="diagnostic-markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img','a']} unwrapDisallowed>{decision==='approved'&&draftEdit?draftEdit:selected.answer!}</ReactMarkdown></div></div>}
+              {selected.review==='partial'&&<p className="diagnostic-partial">{selected.unanswered||'Your team needs to complete this one.'}</p>}
+              {communityWorkflow&&<div className="diagnostic-review-actions">{decision==='idle'?<>{selected.review==='checked'&&<button type="button" onClick={()=>setDecision('approved')}>Approve</button>}<button type="button" onClick={()=>{setDraftEdit(selected.answer??'');setDecision('editing')}}>Edit</button><button type="button" onClick={()=>setDecision('dismissed')}>Dismiss</button></>
+              :decision==='editing'?<><button type="button" disabled={!draftEdit.trim()} onClick={()=>setDecision('approved')}>Approve edited draft</button><button type="button" onClick={()=>{setDraftEdit('');setDecision('idle')}}>Cancel</button></>
+              :<p role="status"><strong>{decision==='approved'?'Approved in this preview.':'Dismissed in this preview.'}</strong> Nothing was posted. {decision==='approved'?`Once connected, the reply goes to ${platform} and the ticket stays with your team until it’s resolved.`:'The ticket stays with your team.'} <button type="button" className="diagnostic-text-button" onClick={()=>{setDraftEdit('');setDecision('idle')}}>Undo</button></p>}</div>}
+              {sourcesOf(selected).map(source=><details className="diagnostic-evidence" key={source.url}><summary>Source: {source.title}</summary>{(source.quotes??[source.quote??source.excerpt]).map((quote,j)=><blockquote key={j}>{quote}</blockquote>)}<a className="diagnostic-source-link" href={source.url} target="_blank" rel="noreferrer">Open the {source.kind==='community-reply'?'reply':'guide'} <ExternalLink size={13}/></a></details>)}
+            </>}
+            {kind==='guide'&&result.linkedGuide&&<div className="diagnostic-draft"><span>{result.linkedGuide.accepted?'The accepted reply':'A team reply'} linked this guide</span>
+              <a className="diagnostic-guide" href={result.linkedGuide.guide.url} target="_blank" rel="noreferrer"><BookOpen size={17} aria-hidden="true"/><span>{result.linkedGuide.guide.title}</span><ExternalLink size={13} aria-hidden="true"/></a>
+              <p>Next time someone asks, answerLoops can start the draft from this guide. Your team approves it before it posts.</p></div>}
+            {kind==='open'&&<div className="diagnostic-draft diagnostic-open"><span>{answered?'Already answered in the thread':'No draft for this one'}</span><p>{answered?`The answer is a reply someone wrote. ${result.guidesRead&&!result.guideDiscoveryIncomplete?'We didn’t find a published guide that covers it, so the next person may have to ask again.':'We couldn’t read enough of your published guides to draft from one.'} `:<>We don’t have an answer we’d stand behind, and we won’t guess. {communityWorkflow&&'answerLoops keeps it as a ticket until your team resolves it. '}</>}<button type="button" className="diagnostic-text-button" onClick={retryGuide}>Add a guide and try again <ArrowRight size={14}/></button></p></div>}
+          </article>
+          {fact&&<p className="diagnostic-fact">{fact}</p>}
+          {kind==='open'&&example}
+        </>}
       </div>:<form id="diagnostic-form" className="diagnostic-form" onSubmit={submit}>
         {!platform?<><h3 className="diagnostic-platform-heading">Where does your community ask questions?</h3><div className="diagnostic-platform-grid" role="group" aria-label="Community platform">{platformOptions.map(p=><button type="button" key={p.name} className={p.name==='Other'?'diagnostic-other-platform':undefined} onClick={()=>selectPlatform(p.name)}><span className="diagnostic-platform-icon" aria-hidden="true">{p.name==='Other'?<MessageCircle size={17}/>:<IntegrationIcon name={p.name} color={p.color}/>}</span>{p.label}</button>)}</div></>:<>
           <div className="diagnostic-platform-selected"><div><span className="diagnostic-platform-icon" aria-hidden="true">{selectedPlatform&&selectedPlatform.name!=='Other'?<IntegrationIcon name={selectedPlatform.name} color={selectedPlatform.color}/>:<MessageCircle size={17}/>}</span><strong>{selectedPlatform?.label}</strong>{platform!=='Other'&&<span className="diagnostic-fit"><Check size={13}/> {selectedPlatform?.beta?'Supported · beta':'Supported'}</span>}</div><button className="diagnostic-text-button" type="button" onClick={()=>selectPlatform('')}>Change</button></div>
@@ -245,11 +222,11 @@ export function CommunityDiagnostic({startHref,followupEnabled=false}: {startHre
     </div>
     <div className="diagnostic-footer">
       {pending?<><button className="diagnostic-cta" disabled><LoaderCircle className="diagnostic-spinner" size={17}/> Checking your sources…</button><small><ShieldCheck size={15}/> Nothing is posted to your community.</small></>:result?<>
-        {view==='insights'&&<button type="button" className="diagnostic-cta" onClick={()=>changeView('proof')}>See how we handle a question <ArrowRight size={17}/></button>}
-        {view==='proof'&&inviting&&<button type="submit" form="diagnostic-form" className="diagnostic-cta">Preview my question <ArrowRight size={17}/></button>}
+        {view==='ticket'&&inviting&&<button type="submit" form="diagnostic-form" className="diagnostic-cta">Preview my question <ArrowRight size={17}/></button>}
 
-        {startHref&&platform!=='Other'?<a href={startHref} className={view!=='proof'||inviting?'diagnostic-followup-link':'diagnostic-cta'}>{trialLabel} <ArrowRight size={17}/></a>:platform==='Other'?<a className="diagnostic-cta" href="/docs/integrations">See supported integrations <ArrowRight size={17}/></a>:null}
-        {startHref&&platform!=='Other'&&view==='proof'&&!inviting&&<small className="diagnostic-trial-note">14 days free · No card required</small>}<div className="diagnostic-result-links"><button type="button" className="diagnostic-text-button" disabled={leadStatus==='sending'} onClick={()=>selectPlatform('')}><ArrowLeft size={14}/> Try another platform</button><a href="#time-savings" className="diagnostic-text-button" onClick={savings}>Estimate time savings <ArrowRight size={14}/></a></div>
+        {startHref&&platform!=='Other'?<a href={startHref} className={view!=='ticket'||inviting?'diagnostic-followup-link':'diagnostic-cta'}>{trialLabel} <ArrowRight size={17}/></a>:platform==='Other'?<a className="diagnostic-cta" href="/docs/integrations">See supported integrations <ArrowRight size={17}/></a>:null}
+        {startHref&&platform!=='Other'&&view==='ticket'&&!inviting&&<small className="diagnostic-trial-note">14 days free · No card required</small>}
+        <div className="diagnostic-result-links">{view==='followup'?<button type="button" className="diagnostic-text-button" onClick={()=>changeView('ticket')}><ArrowLeft size={14}/> Back to my preview</button>:<button type="button" className="diagnostic-text-button" onClick={()=>selectPlatform('')}><ArrowLeft size={14}/> Start over</button>}{followupEnabled&&view==='ticket'&&<button type="button" className="diagnostic-text-button" onClick={()=>changeView('followup')}>Get help</button>}<a href="#time-savings" className="diagnostic-text-button" onClick={savings}>Estimate time savings</a></div>
       </>:<>{platform?<button className="diagnostic-cta" type="submit" form="diagnostic-form">{publicMode?'Analyze my community':'Preview my question'} <ArrowRight size={17}/></button>:<div className="diagnostic-entry-hint"><Link2 size={16}/><span>Select a platform, or {exampleLink}</span></div>}<small><ShieldCheck size={15}/> Only public information or the question you provide is read. Nothing is posted.</small></>}
     </div>
   </section>

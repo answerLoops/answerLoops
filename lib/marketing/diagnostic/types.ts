@@ -39,8 +39,20 @@ export type DiagnosticThreadBreakdown = {
   counts: Record<DiagnosticThreadKind, number>
   documentationReports: { text: string; url: string }[]
 }
-export type DiagnosticObservedQuestion = { text: string; url: string; publicReplies?: number; ageHours?: number; firstReplyMinutes?: number }
+export type DiagnosticObservedQuestion = { text: string; url: string; publicReplies?: number; ageHours?: number; firstReplyMinutes?: number; acceptedAnswer?: boolean }
+/** A question whose accepted or team reply linked a published guide we opened. */
+export type DiagnosticLinkedGuide = {
+  question: string
+  questionUrl: string
+  publicReplies?: number
+  ageHours?: number
+  guide: { url: string; title: string }
+  accepted: boolean
+  /** How many of the threads we read have such a reply. */
+  threads: number
+}
 export type DiagnosticResult = DiagnosticAnswer & DiagnosticSampleSource & {
+  linkedGuide?: DiagnosticLinkedGuide
   threadBreakdown?: DiagnosticThreadBreakdown
   intent?: DiagnosticInput['intent']
   observedQuestions?: DiagnosticObservedQuestion[]
