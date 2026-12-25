@@ -9,21 +9,21 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 // and never the reason it failed.
 
 describe('logger error serialization', () => {
-  let write: ReturnType<typeof vi.spyOn>
+  let log: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {
     vi.resetModules()
     vi.stubEnv('NODE_ENV', 'production')
-    write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+    log = vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
   afterEach(() => {
-    write.mockRestore()
+    log.mockRestore()
     vi.unstubAllEnvs()
   })
 
   function lastLoggedEntry(): Record<string, unknown> {
-    const call = write.mock.calls.at(-1)
+    const call = log.mock.calls.at(-1)
     return JSON.parse((call?.[0] as string) ?? '{}')
   }
 

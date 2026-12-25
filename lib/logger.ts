@@ -58,8 +58,15 @@ function log(level: Level, message: string, fields: LogFields = {}): void {
   }
 
   if (IS_PROD) {
-    // JSON to stdout — structured for log aggregators
-    process.stdout.write(JSON.stringify(entry) + '\n')
+    // Use the console API so Next.js forwards request-time logs from its
+    // production workers to the container's log stream. Keep structured JSON
+    // while routing warnings and errors to stderr for severity-aware collectors.
+    const output = JSON.stringify(entry)
+    if (level === 'error' || level === 'warn') {
+      console.error(output)
+    } else {
+      console.log(output)
+    }
   } else {
     const prefix = `[${entry.ts}] ${level.toUpperCase().padEnd(5)} ${fields.module ? `[${fields.module}]` : ''}`
     const detail = Object.keys(rest).filter((k) => k !== 'module').length
