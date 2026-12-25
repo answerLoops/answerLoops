@@ -74,7 +74,7 @@ export default async function AgenticSupportPage() {
         },
         {
           label: 'Configure answer review',
-          href: '/docs/product/ai-deflection',
+          href: '/docs/product/automatic-replies',
         },
         {
           label: 'Connect an agent',

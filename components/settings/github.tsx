@@ -233,7 +233,7 @@ export function GitHubIntegrationCard() {
                           <>
                             <DeflectionStatusBadge enabled={repo.auto_deflect_enabled === 1} />
                             <Button size="sm" variant="secondary" onClick={() => setEditingDeflectId(repo.id)}>
-                              Edit replies
+                              Edit reply settings
                             </Button>
                           </>
                         )}

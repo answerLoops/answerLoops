@@ -106,7 +106,7 @@ export function TelegramIntegrationCard() {
             </span>
             {connected && !editing && (
               <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-                Edit chats &amp; replies
+                Edit chats &amp; reply settings
               </Button>
             )}
           </div>

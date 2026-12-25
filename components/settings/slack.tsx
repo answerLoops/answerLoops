@@ -180,7 +180,7 @@ export function SlackIntegrationCard() {
             </span>
             {connected && !editingChannels && (
               <Button size="sm" variant="secondary" onClick={() => setEditingChannels(true)}>
-                Edit channels &amp; replies
+                Edit channels &amp; reply settings
               </Button>
             )}
           </div>

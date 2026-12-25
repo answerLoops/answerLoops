@@ -29,7 +29,7 @@ faq:
   - question: Why didn't my website chat know an answer my team gave in Discord?
     answer: AI Chat on your website answers from published knowledge-base articles only, never from past tickets, because tickets are written for one person and can contain account details. Promote the resolved ticket to the knowledge base and AI Chat can use the answer for the next visitor who asks.
   - question: Will answerLoops post the same answer automatically in every channel?
-    answer: Only where you allow it. Automatic Deflections is off by default for every newly connected channel and GitHub repository, so drafts wait for your team to approve, edit or dismiss. Turn it on per channel, and only answers that clear that channel's confidence threshold, 0.8 by default, post on their own.
+    answer: Only where you allow it. Automatic replies is off by default for every newly connected channel and GitHub repository, so drafts wait for your team to approve, edit or dismiss. Turn it on per channel, and only answers that clear that channel's confidence threshold, 0.8 by default, post on their own.
   - question: How does the knowledge base stay up to date when my docs change?
     answer: Connect your docs from GitHub. A connected repository syncs on every push to its default branch, and with Auto-sync on, answerLoops also checks it every hour for new commits, so a missed push is still picked up. A connected Notion workspace re-syncs every 5, 10 or 30 days.
   - question: Do imported web pages update automatically?
@@ -78,15 +78,15 @@ That afternoon, an engineer at one of RoverKit's partners asks in a shared Slack
 
 Different words, different person, different platform. The question arrives from the [connected Slack channel](/docs/integrations/slack) as a new ticket, and answerLoops searches the knowledge base by meaning, not exact words. It finds the article Maya's answer became and drafts a reply from it.
 
-A second AI checks the draft against that article and scores how well it's supported. In the film, the team approves the draft and it's posted in the Slack thread. That's the default: **Automatic Deflections** is off for every newly connected channel, so even a confident draft waits for someone on your team to approve, edit or dismiss it. Nobody had to remember Monday's thread or retype the fix. They read the draft, checked its source, and clicked Approve.
+A second AI checks the draft against that article and scores how well it's supported. In the film, the team approves the draft and it's posted in the Slack thread. That's the default: **Automatic replies** is off for every newly connected channel, so even a confident draft waits for someone on your team to approve, edit or dismiss it. Nobody had to remember Monday's thread or retype the fix. They read the draft, checked its source, and clicked Approve.
 
 ## Scene 4: the same question as a GitHub issue
 
 The next morning someone opens an issue on the `roverkit/firmware` repository: *Lidar distances are 0 after upgrading the firmware.*
 
-With [GitHub connected](/docs/integrations/github), new issues and discussions become tickets too. The draft comes from the same article, and this time the RoverKit team has turned Automatic Deflections on for that repository. The draft clears the confidence threshold, so answerLoops posts the fix as a comment on the issue, with no one stepping in.
+With [GitHub connected](/docs/integrations/github), new issues and discussions become tickets too. The draft comes from the same article, and this time the RoverKit team has turned Automatic replies on for that repository. The draft clears the confidence threshold, so answerLoops posts the fix as a comment on the issue, with no one stepping in.
 
-GitHub has a couple of rules of its own. Issues opened by people with write access to the repository, such as maintainers and collaborators, are skipped, since they don't need answering. And an answer that uses code from your connected repositories always waits for your team to approve it, even with Automatic Deflections on. This answer came from a knowledge-base article, so it could post.
+GitHub has a couple of rules of its own. Issues opened by people with write access to the repository, such as maintainers and collaborators, are skipped, since they don't need answering. And an answer that uses code from your connected repositories always waits for your team to approve it, even with Automatic replies on. This answer came from a knowledge-base article, so it could post.
 
 ## Scene 5: the same question on your website
 
@@ -123,7 +123,7 @@ The [Add content section of the knowledge base docs](/docs/product/knowledge-bas
 
 ## Approving answers before they post
 
-Nothing in this story posts on its own unless you say so. Automatic Deflections is off for every newly connected channel and repository, so on day one every draft waits on your dashboard. Most teams watch a few weeks of drafts, compare the scores with their own judgment, and then turn it on channel by channel, often starting with the busiest one. The [automatic replies docs](/docs/product/ai-deflection) cover the confidence threshold and every setting involved.
+Nothing in this story posts on its own unless you say so. Automatic replies is off for every newly connected channel and repository, so on day one every draft waits on your dashboard. Most teams watch a few weeks of drafts, compare the scores with their own judgment, and then turn it on channel by channel, often starting with the busiest one. The [automatic replies docs](/docs/product/automatic-replies) cover the confidence threshold and every setting involved.
 
 ## Go live in under 10 minutes
 

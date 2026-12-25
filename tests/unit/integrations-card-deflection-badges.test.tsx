@@ -224,7 +224,7 @@ describe('Integration card deflection badges — always visible, no Edit click r
     // now — a team member can't flip it live-posting behavior with a stray
     // click. The badge is always visible; the switch itself needs "Edit
     // deflections" clicked first.
-    expect(screen.queryByRole('button', { name: /edit replies/i })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /edit reply settings/i })).toBeTruthy()
   })
 
   it('GitHub: reflects a disabled state as a red "Off" badge', async () => {

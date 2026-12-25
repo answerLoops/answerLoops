@@ -215,7 +215,7 @@ export function GoogleChatIntegrationCard() {
 
         {connected && !editing && (
           <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-            Edit escalation, confidence &amp; replies
+            Edit escalation, confidence &amp; reply settings
           </Button>
         )}
 

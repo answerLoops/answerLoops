@@ -164,7 +164,7 @@ export function CircleIntegrationCard() {
             </span>
             {connected && !editing && (
               <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-                Edit spaces &amp; replies
+                Edit spaces &amp; reply settings
               </Button>
             )}
           </div>

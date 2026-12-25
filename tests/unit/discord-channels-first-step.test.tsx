@@ -204,7 +204,7 @@ describe('Discord card — an old manual setup', () => {
     expect(screen.getByRole('status').textContent).toContain('not reading any messages from Discord yet')
     expect(screen.getByRole('button', { name: 'Remove old setup' })).toBeTruthy()
     // Editing channels on a setup that cannot receive anything would mislead.
-    expect(screen.queryByRole('button', { name: /Edit channels & replies/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Edit channels & reply settings/ })).toBeNull()
   })
 
   it('on a self-hosted deployment, still treats a manual bot token as a working connection', async () => {
@@ -215,7 +215,7 @@ describe('Discord card — an old manual setup', () => {
 
     await waitFor(() => expect(screen.getByText('Active')).toBeTruthy())
     expect(screen.queryByText('Not receiving')).toBeNull()
-    expect(screen.getByRole('button', { name: /Edit channels & replies/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Edit channels & reply settings/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Disconnect' })).toBeTruthy()
   })
 

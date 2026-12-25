@@ -58,7 +58,7 @@ For each of your most recent tickets, whatever its status, the simulation:
 2. Has the chosen model write an answer from them, using a standard support-agent prompt.
 3. Grades the answer's confidence.
 
-A ticket **would auto-reply** when the confidence meets your threshold and the answer fully addresses the question. In the real pipeline, a ticket counts as **Actual** auto-replied when the AI's reply was posted automatically. If the AI becomes unavailable partway through, for example because included usage runs out, the run stops, shows the tickets it finished, and explains why.
+The AI **would auto-reply** to a ticket when the confidence meets your threshold and the answer fully addresses the question. In the real pipeline, a ticket counts as **Actual** auto-replied when the AI's reply was posted automatically. If the AI becomes unavailable partway through, for example because included usage runs out, the run stops, shows the tickets it finished, and explains why.
 
 <Callout>
   A simulation is an approximation of live behavior. It uses a standard prompt and the three closest articles, so real answers can differ. Treat its numbers as a guide for comparing models and thresholds against each other.

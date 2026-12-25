@@ -104,7 +104,7 @@ export function DiscourseIntegrationCard() {
             </span>
             {connected && !editing && (
               <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-                Edit categories &amp; replies
+                Edit categories &amp; reply settings
               </Button>
             )}
           </div>

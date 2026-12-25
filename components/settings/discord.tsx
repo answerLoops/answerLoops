@@ -352,7 +352,7 @@ export function DiscordIntegrationCard() {
             <div className="pt-2 flex flex-wrap gap-2">
               {!manualSetupInactive && (
                 <Button size="sm" variant="secondary" onClick={() => setLegacyEditing(true)}>
-                  Edit channels &amp; replies
+                  Edit channels &amp; reply settings
                 </Button>
               )}
               <Button

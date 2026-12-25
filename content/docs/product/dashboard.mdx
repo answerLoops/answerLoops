@@ -61,7 +61,7 @@ Tickets marked `duplicate` are left out of every stat card, the auto-reply rate,
 
 ## How is the auto-reply rate calculated?
 
-An automatic reply happens when the AI answers a question with confidence above your threshold (default 0.8) and the user doesn't escalate to a human. The auto-reply rate is automatically answered questions divided by answered questions. A higher rate means less manual support work.
+An automatic reply happens when **Automatic replies** is turned on for the channel and the AI answers a question with confidence at or above your threshold (default 0.8). The auto-reply rate is automatically answered questions divided by answered questions. A higher rate means less manual support work.
 
 Tickets classified as `bug` or `feature_request` are left out of this metric entirely. The knowledge base can't contain a fix or feature that doesn't exist yet, so declining to auto-answer those tickets is correct behavior, not a miss. The auto-reply rate reflects how well answerLoops handles questions the knowledge base can actually answer. See [Analytics](/docs/product/analytics) for the daily trend.
 
