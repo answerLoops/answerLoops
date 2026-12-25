@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Clock, RotateCcw } from 'lucide-react'
 
 const INPUTS = [
@@ -25,6 +25,21 @@ export function TimeSavingsCalculator() {
   const [inputs, setInputs] = useState(initial)
   const [costBasis, setCostBasis] = useState<CostBasis>('salary')
   const [cost, setCost] = useState('')
+  const [diagnosticContext,setDiagnosticContext]=useState<{checked:number;analyzed:number}|null>(null)
+  const adjusted=useRef(false)
+  useEffect(()=>{
+    const receive=(event:Event)=>{
+      const detail=(event as CustomEvent<{checked:number;analyzed:number}>).detail
+      if(!detail||!Number.isInteger(detail.checked)||!Number.isInteger(detail.analyzed)||detail.checked<0||detail.analyzed<detail.checked)return
+      setDiagnosticContext(detail)
+      setActiveTab('time')
+      // A targeted mini sample is not representative of monthly demand.
+      // Only clear untouched illustrative volume and coverage assumptions.
+      if(!adjusted.current)setInputs(previous=>({...previous,questions:'',coverage:''}))
+    }
+    window.addEventListener('answerloops:diagnostic-savings',receive)
+    return ()=>window.removeEventListener('answerloops:diagnostic-savings',receive)
+  },[])
   const valid = INPUTS.every(({ key, min, max, step }) => {
     const value = Number(inputs[key])
     return inputs[key].trim() !== '' && Number.isFinite(value) && value >= min && value <= max && (step !== 1 || Number.isInteger(value))
@@ -44,6 +59,10 @@ export function TimeSavingsCalculator() {
   const invalidCost = hasCost && (!Number.isFinite(costAmount) || costAmount < 0 || (comparisonMax > 0 && !Number.isFinite(comparisonMax * hourlyCost * 12)))
   const showValue = hasCost && !invalidCost && monthlyValue !== null
 
+  useEffect(()=>{
+    window.dispatchEvent(new CustomEvent('answerloops:diagnostic-estimate',{detail:adjusted.current&&valid?{questions:Number(inputs.questions),coverage:Number(inputs.coverage),manual:Number(inputs.manual),review:Number(inputs.review)}:undefined}))
+  },[inputs,valid])
+
   function navigateTabs(event: KeyboardEvent<HTMLButtonElement>) {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
     event.preventDefault()
@@ -54,6 +73,8 @@ export function TimeSavingsCalculator() {
 
   function reset() {
     setInputs(initial)
+    setDiagnosticContext(null)
+    adjusted.current=false
     setCostBasis('salary')
     setCost('')
   }
@@ -64,6 +85,7 @@ export function TimeSavingsCalculator() {
         <Clock size={20} aria-hidden="true" />
         <h2 id="savings-title">How much time could your team get back?</h2>
       </div>
+      {diagnosticContext&&<div className="savings-diagnostic-context"><strong>{diagnosticContext.checked} of {diagnosticContext.analyzed} analyzed questions had fully source-checked drafts.</strong><p>That targeted sample is not a coverage rate. Enter your own monthly question volume and estimated guide coverage to project team time savings.</p></div>}
       <div className="savings-tabs" role="tablist" aria-label="Calculator view">
         {TABS.map(({ id, label }) => (
           <button
@@ -91,7 +113,7 @@ export function TimeSavingsCalculator() {
                 <label key={key} className="savings-field">
                   <span>{label}</span>
                   <span className="savings-input-wrap">
-                    <input type="number" aria-label={unit === '%' ? `${label} (percent)` : unit === 'min' ? `${label} (minutes)` : label} aria-describedby={[unit === 'min' ? 'savings-team-note' : '', invalid ? `savings-${key}-error` : ''].filter(Boolean).join(' ') || undefined} inputMode={step === 1 ? 'numeric' : 'decimal'} min={min} max={max} step={step} value={inputs[key]} aria-invalid={invalid || undefined} onChange={(event) => setInputs((previous) => ({ ...previous, [key]: event.target.value }))} />
+                    <input type="number" aria-label={unit === '%' ? `${label} (percent)` : unit === 'min' ? `${label} (minutes)` : label} aria-describedby={[unit === 'min' ? 'savings-team-note' : '', invalid ? `savings-${key}-error` : ''].filter(Boolean).join(' ') || undefined} inputMode={step === 1 ? 'numeric' : 'decimal'} min={min} max={max} step={step} value={inputs[key]} aria-invalid={invalid || undefined} onChange={(event) => {adjusted.current=true;setInputs((previous) => ({ ...previous, [key]: event.target.value }))}} />
                     {unit !== 'questions' && <span aria-hidden="true">{unit}</span>}
                   </span>
                   {invalid && <small id={`savings-${key}-error`}>Enter {step === 1 ? 'a whole number' : 'a number'} from {min} to {max.toLocaleString('en-US')}.</small>}
