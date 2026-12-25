@@ -28,9 +28,10 @@ vi.mock('@/lib/db/queries/email-domains', () => ({
   getEmailDomain: vi.fn(async () => null), upsertEmailDomain: vi.fn(), updateEmailDomainStatus: vi.fn(), deleteEmailDomain: vi.fn(),
 }))
 vi.mock('@/lib/email/domain', () => ({ registerDomain: vi.fn(), checkDomainStatus: vi.fn(), removeDomain: vi.fn() }))
-vi.mock('@/lib/db/queries/email-oauth', () => ({ getEmailOauthConnection: vi.fn(async () => null), deleteEmailOauthConnection: vi.fn() }))
-vi.mock('@/lib/email/gmail', () => ({ revokeGmailToken: vi.fn() }))
-vi.mock('@/lib/email/outlook', () => ({ revokeOutlookToken: vi.fn() }))
+vi.mock('@/lib/db/queries/email-oauth', () => ({ getEmailOauthConnection: vi.fn(async () => null), deleteEmailOauthConnection: vi.fn(), markEmailOauthDisconnected: vi.fn() }))
+vi.mock('@/lib/email/gmail', () => ({ revokeGmailToken: vi.fn(), getValidGmailAccessToken: vi.fn(), sendGmail: vi.fn() }))
+vi.mock('@/lib/email/outlook', () => ({ revokeOutlookToken: vi.fn(), getValidOutlookAccessToken: vi.fn(), sendOutlook: vi.fn() }))
+vi.mock('@/lib/ratelimit', () => ({ rateLimitShared: vi.fn(async () => ({ ok: true })) }))
 vi.mock('@/lib/telegram/webhook', () => ({ registerTelegramWebhook: vi.fn() }))
 
 const src = fs.readFileSync(path.join(process.cwd(), 'lib/actions/integrations.ts'), 'utf-8')

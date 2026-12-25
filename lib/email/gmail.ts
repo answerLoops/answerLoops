@@ -13,7 +13,11 @@ import {
 } from '@/lib/email/send-outcome'
 
 const MOD = 'email/gmail'
-const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.send openid email'
+const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send'
+const GMAIL_SCOPE = `${GMAIL_SEND_SCOPE} openid email`
+
+/** Error text for a consent where the person did not allow sending mail. */
+export const MISSING_SEND_PERMISSION_ERROR = 'missing_send_permission'
 
 function redirectUri(): string {
   const base = process.env.GMAIL_REDIRECT_URI
@@ -70,11 +74,20 @@ export async function exchangeGmailCode(code: string): Promise<ExchangedGmailTok
     }
     if (!mailboxAddress) return { error: 'Could not determine the connected Gmail address' }
 
+    // Google's consent screen lets people untick individual permissions. A
+    // connection without gmail.send would look connected but fail on every
+    // reply, so it is refused here, before anything is stored.
+    const grantedScope = tokens.scope ?? ''
+    if (!grantedScope.split(/\s+/).includes(GMAIL_SEND_SCOPE)) {
+      logger.warn('Gmail consent did not include permission to send mail', { module: MOD })
+      return { error: MISSING_SEND_PERMISSION_ERROR }
+    }
+
     return {
       accessToken: tokens.access_token,
       refreshToken: tokens.refresh_token,
       expiresAt: new Date(tokens.expiry_date ?? Date.now() + 3600_000).toISOString(),
-      scope: tokens.scope ?? GMAIL_SCOPE,
+      scope: grantedScope,
       mailboxAddress,
     }
   } catch (err) {

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { DeflectionStatusBadge } from '@/components/ui/badge'
 import { ToggleSwitch } from '@/components/ui/toggle-switch'
 import { useToast, Toast, ReadOnlyRow } from '@/components/settings/shared'
-import { saveEmailIntegrationAction,deleteEmailIntegrationAction,startEmailDomainVerificationAction,checkEmailDomainVerificationAction,removeEmailDomainAction,disconnectOauthAction } from '@/lib/actions/integrations'
+import { saveEmailIntegrationAction,deleteEmailIntegrationAction,startEmailDomainVerificationAction,checkEmailDomainVerificationAction,removeEmailDomainAction,disconnectOauthAction,sendTestEmailAction } from '@/lib/actions/integrations'
 
 interface EmailIntegration {
   id: number
@@ -247,6 +247,23 @@ const OAUTH_PROVIDER_LABEL: Record<EmailOauthConnection['provider'], string> = {
   outlook: 'Outlook',
 }
 
+// What a person sees when the provider's consent flow sends them back with an
+// error code. Unknown codes get a generic line instead of the raw code.
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  access_denied: 'Permission was not granted, so nothing was connected.',
+  cancelled: 'The connection was cancelled before it finished.',
+  forbidden: 'Only an owner or admin can connect a mailbox.',
+  invalid_state: 'That connection attempt expired. Please try again.',
+  server_misconfigured: 'Connecting is not available on this deployment yet.',
+  missing_send_permission:
+    'The permission to send email was not ticked on the consent screen. Connect again and leave it ticked.',
+  token_exchange_failed: 'The connection could not be completed. Please try again.',
+}
+
+export function oauthErrorMessage(code: string): string {
+  return OAUTH_ERROR_MESSAGES[code] ?? 'The connection could not be completed. Please try again.'
+}
+
 // "Connect a mailbox" section of EmailIntegrationCard (Phases 2/3 of the
 // email integration redesign) — connect is a real page redirect to the
 // provider's consent screen (app/api/email/gmail|outlook/install), not a
@@ -279,7 +296,7 @@ function EmailOauthSection({ onConnected }: { onConnected: () => void }) {
       const label = OAUTH_PROVIDER_LABEL[provider]
       if (searchParams.get(`${provider}_connected`)) showToast(`${label} connected`)
       const err = searchParams.get(`${provider}_error`)
-      if (err) showToast(`${label} connect failed: ${err.slice(0, 60)}`)
+      if (err) showToast(`${label} connect failed. ${oauthErrorMessage(err)}`)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
@@ -293,6 +310,9 @@ function EmailOauthSection({ onConnected }: { onConnected: () => void }) {
     null
   )
 
+  const [testState, testAction, testPending] = useActionState(sendTestEmailAction, null)
+  const [, startTestTransition] = useTransition()
+
   if (connection === undefined) return null
 
   return (
@@ -300,7 +320,7 @@ function EmailOauthSection({ onConnected }: { onConnected: () => void }) {
       {toastMessage && <Toast message={toastMessage} />}
       <p className="text-xs font-medium text-gray-600">Connect a mailbox</p>
       <p className="text-xs text-gray-500">
-        Choose the Gmail or Outlook mailbox that should send and receive support replies — not your personal login.
+        Choose the Gmail or Outlook mailbox that replies should be sent from — not your personal login. answerLoops only sends mail as this mailbox and never reads its inbox.
         It's the quick option, no DNS setup, but depends on the connection staying active. Only one mailbox can be
         connected at a time.
       </p>
@@ -318,9 +338,28 @@ function EmailOauthSection({ onConnected }: { onConnected: () => void }) {
 
       {connection?.status === 'connected' && (
         <div className="space-y-2">
-          <p className="text-xs font-medium text-green-700">Gmail is connected</p>
+          <p className="text-xs font-medium text-green-700">{OAUTH_PROVIDER_LABEL[connection.provider]} is connected</p>
           <ReadOnlyRow label={`${OAUTH_PROVIDER_LABEL[connection.provider]} mailbox`} value={connection.mailbox_address} />
           <p className="text-xs text-gray-500">Replies will be sent from this mailbox.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={testPending}
+              onClick={() => startTestTransition(() => { testAction(new FormData()) })}
+            >
+              {testPending ? 'Sending…' : 'Send test email'}
+            </Button>
+            <span className="text-xs text-gray-500">Sends a short message from this mailbox to itself.</span>
+          </div>
+          {(testState as { sentTo?: string } | null)?.sentTo && (
+            <p className="text-xs text-green-700">
+              Test email sent to <span className="break-all">{(testState as { sentTo: string }).sentTo}</span>. Check that inbox.
+            </p>
+          )}
+          {(testState as { error?: string } | null)?.error && (
+            <p className="text-xs text-red-600">{(testState as { error: string }).error}</p>
+          )}
           <Button
             size="sm"
             variant="danger"

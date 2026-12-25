@@ -11,7 +11,7 @@ export const metadata: Metadata = publicPageMetadata({
   path: '/privacy',
 })
 
-const EFFECTIVE_DATE = 'December 21, 2026'
+const EFFECTIVE_DATE = 'December 24, 2026'
 
 function Section({
   id,
@@ -103,10 +103,16 @@ export default function PrivacyPolicyPage() {
                 it directly or in groups it&apos;s added to.
               </li>
               <li>
-                <strong>Email</strong> &mdash; inbound messages forwarded to
-                your connected address, or sent via a Gmail/Outlook mailbox you
-                connect with send-only OAuth scopes (we never read that
-                mailbox&apos;s inbox).
+                <strong>Email</strong> &mdash; inbound messages sent to the
+                support address on a domain your organization verifies, and
+                replies sent from a Gmail or Outlook mailbox you connect. For
+                Gmail we request only the permission to send email
+                (<code>gmail.send</code>) plus your address so we can show which
+                mailbox is connected. We never read, list, or search that
+                mailbox&apos;s messages. We store the connection&apos;s access
+                tokens encrypted, and you can disconnect at any time in
+                Integrations, which revokes the grant with Google and deletes
+                the stored tokens.
               </li>
               <li>
                 <strong>AI Chat</strong> (the chat on your website) &mdash; visitor messages and, if
@@ -223,6 +229,22 @@ export default function PrivacyPolicyPage() {
               (website analytics), and our cloud hosting
               and database providers (storage and infrastructure). Each
               processes data only as needed to provide their service to us.
+            </p>
+            <p>
+              answerLoops&apos;s use and transfer of information received from
+              Google APIs to any other app will adhere to the{' '}
+              <a
+                href="https://developers.google.com/terms/api-services-user-data-policy"
+                className="font-medium text-blue-600 hover:underline"
+              >
+                Google API Services User Data Policy
+              </a>
+              , including the Limited Use requirements. Information from a
+              connected Gmail mailbox is used only to send the replies your
+              organization approves or turns on. We do not use it for
+              advertising, we do not sell it, and we do not allow people to read
+              it. We do not use it to develop, improve, or train any
+              general-purpose or non-personalized AI or machine-learning model.
             </p>
             <p>
               Discord, Slack, Discourse, Circle, Google, GitHub, and Telegram

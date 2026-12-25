@@ -19,9 +19,10 @@ import {
   deleteEmailDomain,
 } from '@/lib/db/queries/email-domains'
 import { registerDomain, checkDomainStatus, removeDomain } from '@/lib/email/domain'
-import { getEmailOauthConnection, deleteEmailOauthConnection } from '@/lib/db/queries/email-oauth'
-import { revokeGmailToken } from '@/lib/email/gmail'
-import { revokeOutlookToken } from '@/lib/email/outlook'
+import { getEmailOauthConnection, deleteEmailOauthConnection, markEmailOauthDisconnected } from '@/lib/db/queries/email-oauth'
+import { getValidGmailAccessToken, revokeGmailToken, sendGmail } from '@/lib/email/gmail'
+import { getValidOutlookAccessToken, revokeOutlookToken, sendOutlook } from '@/lib/email/outlook'
+import { rateLimitShared } from '@/lib/ratelimit'
 import { registerTelegramWebhook } from '@/lib/telegram/webhook'
 import { assertPublicHttpsUrl, UnsafeUrlError } from '@/lib/http/safe-url'
 import { generateBotSecret } from '@/lib/ingest/bot-secret'
@@ -898,6 +899,67 @@ export async function disconnectOauthAction(
   await upsertIntegration({ orgId, platform: 'email', emailSendMethod: 'platform' })
   refresh()
   return null
+}
+
+const TEST_EMAIL_MAX = 5
+const TEST_EMAIL_WINDOW_MS = 10 * 60_000
+
+/**
+ * Sends one short message through the connected mailbox, to that mailbox's
+ * own address, so an owner or admin can confirm replies will go out. The
+ * recipient is never taken from the request: it is always the connected
+ * address.
+ */
+export async function sendTestEmailAction(
+  _prevState: unknown,
+  _formData: FormData
+): Promise<{ error?: string; sentTo?: string } | null> {
+  const access = await requireOrgAccess(['owner', 'admin'])
+  if (!access.ok) return { error: access.error }
+  const orgId = access.orgId
+
+  const limit = await rateLimitShared(`email-test-send:${orgId}`, TEST_EMAIL_MAX, TEST_EMAIL_WINDOW_MS)
+  if (!limit.ok) {
+    const mins = Math.max(1, Math.ceil(limit.retryAfterMs / 60_000))
+    return { error: `Too many test emails. Try again in ${mins} minute${mins === 1 ? '' : 's'}.` }
+  }
+
+  const connection = await getEmailOauthConnection(orgId)
+  if (!connection || connection.status !== 'connected') {
+    return { error: 'No mailbox is connected. Connect Gmail or Outlook first.' }
+  }
+
+  const label = connection.provider === 'outlook' ? 'Outlook' : 'Gmail'
+  const to = connection.mailbox_address
+  const subject = 'answerLoops test email'
+  const text =
+    'This is a test email from answerLoops.\n\n' +
+    `It was sent through the ${label} mailbox you connected, to confirm that replies to your customers can go out from it. ` +
+    'No customer received this message, and you do not need to do anything.'
+
+  const token =
+    connection.provider === 'outlook'
+      ? await getValidOutlookAccessToken(connection)
+      : await getValidGmailAccessToken(connection)
+  if (typeof token !== 'string') {
+    if (token.error === 'reauth_required') {
+      await markEmailOauthDisconnected(orgId)
+      refresh()
+      return { error: `The ${label} connection was lost. Reconnect it, then try again.` }
+    }
+    return { error: `${label} could not be reached just now. Try again in a minute.` }
+  }
+
+  const result =
+    connection.provider === 'outlook'
+      ? await sendOutlook(token, { to, from: to, subject, text })
+      : await sendGmail(token, { to, from: to, subject, text, headers: {} })
+  if ('error' in result) {
+    logger.warn('test email send failed', { module: 'actions/integrations', orgId, provider: connection.provider, error: result.error })
+    return { error: `${label} did not accept the test email. Reconnect the mailbox and try again.` }
+  }
+
+  return { sentTo: to }
 }
 
 // ── Google Chat ───────────────────────────────────────────────────────────────
