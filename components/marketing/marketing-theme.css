@@ -733,7 +733,7 @@
 }
 .marketing-site .outcome-integrations { padding: 2.25rem 0; border-bottom: 1px solid #e2e8ec; }
 .outcome-integrations .loop-channels { margin-top: 0; padding-top: 0; border: 0; }
-@media (max-width: 1000px) { .outcome-hero-grid { grid-template-columns: minmax(0, 1fr); } .outcome-hero-copy { max-width: 46rem; } .marketing-site .outcome-hero h1 { max-width: 19ch; } .savings-calculator { max-width: 46rem; } }
+@media (max-width: 1000px) { .outcome-hero-grid:not(:has(.community-diagnostic)) { grid-template-columns: minmax(0, 1fr); } .outcome-hero-copy { max-width: 46rem; } .marketing-site .outcome-hero h1 { max-width: 19ch; } .savings-calculator { max-width: 46rem; } }
 @media (max-width: 520px) { .marketing-site .outcome-hero h1 { font-size: clamp(2.45rem, 10.5vw, 3.2rem); } .marketing-site .outcome-hero .marketing-actions { align-items: stretch; flex-direction: column; } .savings-inputs { grid-template-columns: minmax(0, 1fr); gap: 0.8rem; } .savings-totals strong { font-size: 1.9rem; } .savings-totals { gap: 0.65rem; } .savings-totals > div + div { padding-left: 0.65rem; } }
 
 /* Compact homepage FAQ cards; other marketing FAQs keep their own layout. */
@@ -978,3 +978,242 @@
   .product-tour-image-caption { font-size: 0.78rem; padding: 0.55rem; gap: 0.35rem; }
 }
 @media (prefers-reduced-motion: reduce) { .product-tour-tabs button { transition: none; } }
+
+/* The diagnostic has one stable desktop footprint, independent of its stage. */
+.community-diagnostic { min-width: 0; height: 34rem; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: .85rem; padding: clamp(1rem, 2vw, 1.5rem); border: 1px solid #d5e4e8; border-radius: 18px; box-shadow: 0 20px 60px #082e5014; background: #fff; color: var(--marketing-navy); }
+.diagnostic-heading { display: flex; align-items: flex-start; gap: .75rem; }
+.diagnostic-heading-icon { color: #0e7c8f; background: #e7f3f4; border-radius: 12px; padding: .7rem; flex: none; }
+.marketing-site .diagnostic-heading h2 { margin: 0; font-size: clamp(1.2rem, 2vw, 1.65rem); line-height: 1.2; letter-spacing: -.025em; font-weight: 650; }
+.diagnostic-heading p { margin-top: .25rem; color: var(--marketing-muted); font-size: .94rem; }
+.diagnostic-body { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; padding-right: .25rem; overflow-wrap: anywhere; }
+.diagnostic-form, .diagnostic-results { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: .8rem; }
+
+.diagnostic-field { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: .35rem; font-size: .94rem; font-weight: 650; }
+.diagnostic-field input, .diagnostic-field textarea, .diagnostic-field select { border: 1px solid #bccfd5; border-radius: 9px; font: inherit; font-weight: 400; padding: .65rem .75rem; box-sizing: border-box; min-width: 0; max-width: 100%; width: 100%; color: var(--marketing-navy); background: #fff; }
+/* The fixed-height body scrolls, so an outward focus ring would be clipped. */
+.marketing-site .diagnostic-field :is(input, textarea, select):focus-visible {
+  border-color: #106b7c;
+  outline: 2px solid #106b7c;
+  outline-offset: -2px;
+}
+.diagnostic-field textarea { resize: vertical; max-height: 7rem; }
+.diagnostic-field small, .diagnostic-footer small { font-size: .8rem; color: var(--marketing-muted); font-weight: 400; }
+.diagnostic-note { font-size: .88rem; color: var(--marketing-muted); }
+.diagnostic-text-button { display: inline-flex; align-items: center; gap: .35rem; color: #106b7c; font-weight: 650; font-size: .88rem; text-align: left; width: fit-content; }
+.diagnostic-text-button:hover { text-decoration: underline; }
+.diagnostic-footer { display: grid; gap: .55rem; border-top: 1px solid #e1ebed; padding-top: .75rem; }
+.diagnostic-footer small { display: flex; align-items: flex-start; gap: .35rem; }
+.diagnostic-footer small svg { flex: none; color: #0e7c8f; margin-top: .12rem; }
+.diagnostic-cta { display: flex; align-items: center; justify-content: center; gap: .55rem; border-radius: 9px; background: var(--marketing-navy); color: white !important; min-height: 2.8rem; padding: .6rem .75rem; text-align: center; font-weight: 650; }
+.diagnostic-cta:disabled { opacity: .65; cursor: wait; }
+.diagnostic-error { color: #a22d23; font-size: .85rem; }
+
+.diagnostic-spinner { color: #0e7c8f; animation: diagnostic-spin 1.2s linear infinite; }
+@keyframes diagnostic-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .diagnostic-spinner { animation: none; } }
+
+.diagnostic-draft { border: 1px solid #dbe6e9; padding: .75rem; border-radius: 10px; background: #f7f9fa; }
+.diagnostic-draft > span { color: #106b7c; font-size: .78rem; font-weight: 700; }
+
+.diagnostic-source-link { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; font-weight: 600; color: #106b7c; text-decoration: underline; }
+.diagnostic-draft { background: #edf8f8; border-color: #c2e0df; }
+
+.diagnostic-example { font-size: .84rem; }
+.diagnostic-example p { margin: .2rem 0; line-height: 1.45; }
+.diagnostic-example > strong { display: block; margin-top: .3rem; font-weight: 650; }
+.diagnostic-example .diagnostic-evidence { margin-top: .3rem; }
+.diagnostic-markdown { font-size: .91rem; line-height: 1.5; margin: .45rem 0; }
+.diagnostic-markdown p + p { margin-top: .45rem; }
+.diagnostic-markdown ul, .diagnostic-markdown ol { padding-left: 1.2rem; list-style: revert; }
+.diagnostic-markdown code { font: .85em ui-monospace, monospace; padding: .1rem .25rem; border-radius: 4px; background: #dcecef; }
+.diagnostic-markdown pre { overflow: auto; max-width: 100%; padding: .55rem; border-radius: 6px; background: #dcecef; }
+.diagnostic-markdown pre code { white-space: pre-wrap; padding: 0; }
+.diagnostic-draft details { margin-top: .55rem; color: #47616e; font-size: .8rem; }
+.diagnostic-draft summary { cursor: pointer; }
+
+.diagnostic-savings-section .savings-calculator { max-width: 48rem; margin-inline: auto; }
+/* The diagnostic stays to the right of the headline until phone widths. */
+@media (min-width: 768px) and (max-width: 1000px) {
+  .outcome-hero-grid:has(.community-diagnostic) { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 1.5rem; }
+  .marketing-site .outcome-hero-grid:has(.community-diagnostic) h1 { font-size: clamp(2rem, 4.6vw, 2.9rem); }
+  .community-diagnostic { height: 36rem; padding: 1rem; }
+}
+@media (max-width: 767px) { .outcome-hero-grid:has(.community-diagnostic) { grid-template-columns: minmax(0, 1fr); } .community-diagnostic { max-width: 46rem; width: 100%; } }
+@media (max-width: 480px) { .community-diagnostic { height: 39rem; padding: .85rem; } .diagnostic-heading-icon { padding: .5rem; } }
+.diagnostic-progress { display:grid; gap:.85rem; padding:.35rem 0; }
+.diagnostic-progress h3 { color:var(--marketing-navy); font-weight:650; font-size:1rem; }
+.diagnostic-progress ol { display:grid; gap:.55rem; padding:0; margin:0; list-style:none; }
+.diagnostic-progress li { display:flex; gap:.7rem; align-items:center; border:1px solid #e0e9eb; border-radius:10px; padding:.65rem .7rem; background:#f7f9fa; color:#647783; }
+.diagnostic-progress li.complete { color:#1c6957; background:#f2faf6; border-color:#d3e8df; }
+.diagnostic-progress li.active { color:#0e6475; background:#edf8f8; border-color:#b7dedf; }
+.diagnostic-progress li strong { display:block; font-size:.92rem; font-weight:650; }
+.diagnostic-progress li small { display:block; font-size:.78rem; color:#4c6570; margin-top:.12rem; }
+
+.diagnostic-partial { font-size:.78rem; color:#785f30; }
+
+/* Keep the proof visible above the internal fold; expand only within the card. */
+.diagnostic-results { gap: .48rem; }
+
+.diagnostic-draft { padding: .55rem .65rem; }
+
+.diagnostic-thread-state { display:block; font-size:.78rem; color:#537281; font-weight:400; margin:.2rem 0; }
+
+.savings-diagnostic-context { background:#edf8f8; border:1px solid #bcdedc; border-radius:9px; padding:.65rem .7rem; color:#244c58; font-size:.84rem; line-height:1.4; }
+.savings-diagnostic-context strong { color:var(--marketing-navy); }
+
+.savings-diagnostic-context p { margin:.25rem 0; }
+.savings-diagnostic-context { margin:.65rem 0; }
+
+.diagnostic-evidence { margin-top: 0; font-size: .8rem; color: #345663; }
+.diagnostic-evidence blockquote { margin: .35rem 0 0; padding: .45rem .65rem; border-left: 3px solid #93c9cc; background: #fff; border-radius: 0 6px 6px 0; white-space: pre-wrap; }
+
+.diagnostic-decision { padding: .65rem; border: 1px solid #c2e0df; border-radius: 10px; background: #f5fbfa; font-size: .85rem; }
+.diagnostic-decision p { margin: .25rem 0 .5rem; color: #47616e; }
+.diagnostic-decision label, .diagnostic-decision small { display: block; margin-bottom: .3rem; }
+.diagnostic-decision textarea { width: 100%; border: 1px solid #a5bec6; padding: .5rem; border-radius: 6px; background: #fff; resize: vertical; }
+.diagnostic-review-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.diagnostic-review-actions button { border: 1px solid #b9ced3; background: #fff; color: #12354a; border-radius: 6px; padding: .4rem .7rem; font-weight: 600; }
+.diagnostic-review-actions button:first-child { background: #0d4158; color: #fff; border-color: #0d4158; }
+.diagnostic-review-actions button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Live AG-UI evidence updates stay inside the fixed-height diagnostic body. */
+.diagnostic-live-evidence { border:1px solid #d3e5e7; border-radius:10px; background:#f5fafb; padding:.65rem .75rem; color:var(--marketing-navy); font-size:.8rem; }
+.diagnostic-live-evidence > strong, .diagnostic-live-evidence summary { font-size:.8rem; font-weight:650; }
+.diagnostic-live-evidence > div { padding:.36rem 0; border-bottom:1px solid #e1ecee; }
+.diagnostic-live-evidence > div:last-child { border-bottom:0; padding-bottom:0; }
+.diagnostic-live-evidence a { color:#106b7c; text-decoration:underline; text-underline-offset:2px; }
+.diagnostic-live-evidence a svg { display:inline; vertical-align:middle; }
+
+/* Platform-first preview: the shell remains fixed while the proof scrolls. */
+.diagnostic-platform-heading { font-size: .96rem; font-weight: 650; margin: 0; }
+.diagnostic-platform-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.45rem; }
+.diagnostic-platform-grid button { display:flex; align-items:center; gap:.45rem; text-align:left; padding:.62rem .5rem; min-width:0; border:1px solid #d4e2e6; border-radius:8px; color:var(--marketing-navy); font-weight:600; font-size:.83rem; background:#f8fbfb; transition:background .15s,border-color .15s; }
+.diagnostic-platform-grid button:hover,.diagnostic-platform-grid button:focus-visible { background:#e9f6f6; border-color:#78b8c0; }
+.diagnostic-platform-icon { display:grid; place-items:center; width:18px; height:18px; flex:none; }
+.diagnostic-platform-icon svg,.diagnostic-platform-icon img { width:18px; height:18px; }
+.diagnostic-other-platform { grid-column:1/-1; }
+
+.diagnostic-platform-selected { display:flex; justify-content:space-between; gap:.4rem; align-items:center; border:1px solid #d7e5e9; border-radius:9px; background:#f5f9fb; padding:.55rem .65rem; font-size:.88rem; }
+.diagnostic-platform-selected>div,.diagnostic-fit { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; }
+.diagnostic-fit { font-size:.75rem; color:#1c6957; }
+.diagnostic-fit-note { font-size:.83rem; line-height:1.4; color:#36596b; }
+.diagnostic-fit-note a { text-decoration:underline; color:#106b7c; }
+.diagnostic-optional-guide { font-size:.83rem; color:#106b7c; }
+.diagnostic-optional-guide summary { cursor:pointer; font-weight:600; }
+.diagnostic-optional-guide label { margin-top:.4rem; }
+.diagnostic-entry-hint { display:flex; justify-content:center; align-items:center; gap:.5rem; color:#537281; background:#f4f8f9; border-radius:9px; padding:.65rem; font-size:.88rem; font-weight:600; }
+.diagnostic-example-link { color:#106b7c; font-weight:650; text-decoration:underline; text-underline-offset:2px; }
+.diagnostic-progress-current { display:flex; align-items:center; gap:.75rem; border:1px solid #c6e2e1; border-radius:10px; background:#edf8f8; padding:.7rem; font-size:.9rem; color:#0e6475; }
+.diagnostic-progress-current strong,.diagnostic-progress-current small { display:block; }
+.diagnostic-progress-current small { font-size:.78rem; color:#537281; }
+.diagnostic-progress-current svg { flex:none; }
+
+.diagnostic-ticket-top { display:flex; align-items:center; justify-content:space-between; gap:.35rem; font-size:.75rem; color:#106b7c; font-weight:650; }
+.diagnostic-ticket-top>span:first-child { display:flex; gap:.3rem; align-items:center; }
+.diagnostic-ticket-status { background:#fff4d9; color:#785f30; border-radius:5px; padding:.16rem .35rem; text-align:right; }
+
+.diagnostic-result-links { display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex-wrap:wrap; }
+@media(min-width:768px) and (max-width:1000px){ .diagnostic-platform-grid {grid-template-columns:repeat(2,minmax(0,1fr));} }
+@media(max-width:480px){ .diagnostic-platform-grid {grid-template-columns:repeat(2,minmax(0,1fr));} .diagnostic-platform-grid button {padding:.5rem;font-size:.81rem;} }
+
+/* Brand marks and compact, staged results within the fixed-height diagnostic. */
+.diagnostic-platform-grid button { background:#fff; gap:.6rem; padding:.65rem .6rem; }
+.diagnostic-platform-icon { width:23px; height:23px; }
+.diagnostic-platform-icon svg,.diagnostic-platform-icon img { width:22px; height:22px; display:block; }
+
+.diagnostic-result-panel,.diagnostic-lead-form { display:grid; gap:.7rem; }
+.diagnostic-panel-intro h3,.diagnostic-lead-success h3 { font-size:1.04rem; font-weight:700; color:var(--marketing-navy); line-height:1.3; }
+.diagnostic-panel-intro p,.diagnostic-lead-success p { font-size:.84rem; color:var(--marketing-muted); line-height:1.45; margin-top:.25rem; }
+.diagnostic-followup-link { display:flex; align-items:center; justify-content:center; gap:.35rem; padding:.4rem .25rem; color:#106b7c; font-size:.85rem; font-weight:650; text-align:center; }
+.diagnostic-followup-link:hover { text-decoration:underline; }
+.diagnostic-lead-form small { color:var(--marketing-muted); font-size:.76rem; line-height:1.45; }
+.diagnostic-lead-form small a { text-decoration:underline; }
+.diagnostic-lead-success { display:grid; justify-items:start; gap:.45rem; padding:1rem; background:#e9f6f4; border-radius:10px; }
+.diagnostic-lead-success svg { color:#148374; }
+
+.diagnostic-trial-note { justify-content:center; }
+
+/* One ticket: the question, the best proof we have for it, and what happens next. */
+.diagnostic-ticket { display:grid; gap:.5rem; min-width:0; border:1px solid #cfe0e5; border-radius:12px; padding:.8rem .85rem; background:#fff; box-shadow:0 2px 10px #082e500d; }
+.marketing-site .diagnostic-ticket h3 { margin:0; font-size:1rem; line-height:1.35; font-weight:650; color:var(--marketing-navy); }
+.diagnostic-ticket h3 a:hover { text-decoration:underline; }
+.diagnostic-ticket h3 svg { display:inline; color:#106b7c; }
+.diagnostic-ticket .diagnostic-thread-state { margin:0; }
+.diagnostic-ticket-top { flex-wrap:wrap; }
+.diagnostic-steps { display:flex; gap:.25rem; margin:0; padding:0; list-style:none; font-size:.7rem; color:#5b7480; font-weight:600; }
+.diagnostic-steps li { padding:.12rem .4rem; border-radius:99px; background:#eef3f5; }
+.diagnostic-steps li.reached { background:#dff1ef; color:#0c5a68; }
+.diagnostic-steps li[aria-current] { background:#0e6475; color:#fff; }
+.diagnostic-draft p { font-size:.88rem; line-height:1.45; color:#36596b; }
+.diagnostic-guide { display:flex; align-items:center; gap:.5rem; margin:.4rem 0; padding:.55rem .6rem; border:1px solid #b9dcdc; border-radius:8px; background:#fff; color:var(--marketing-navy); font-size:.92rem; font-weight:650; }
+.diagnostic-guide:hover span { text-decoration:underline; }
+.diagnostic-guide svg { flex:none; color:#106b7c; }
+.diagnostic-guide span { flex:1; min-width:0; }
+.diagnostic-open { background:#f7f9fa; border-color:#dbe6e9; }
+.diagnostic-review-actions p { font-size:.84rem; line-height:1.45; color:#36596b; }
+.diagnostic-review-actions p button { display:inline; border:0; padding:0; background:none !important; color:#106b7c !important; }
+.diagnostic-fact { font-size:.84rem; line-height:1.4; color:#36596b; padding:0 .15rem; }
+.diagnostic-ticket .diagnostic-evidence summary { cursor:pointer; }
+.diagnostic-ticket .diagnostic-review-actions button:not(.diagnostic-text-button) { font-size:.85rem; padding:.3rem .7rem; }
+/* Long drafts scroll; the decision stays in view. */
+.diagnostic-ticket .diagnostic-review-actions { position:sticky; bottom:0; margin:0 -.2rem; padding:.35rem .2rem; background:#fff; }
+
+.diagnostic-report p { margin: .25rem 0 0; }
+.diagnostic-report-score { display: flex; align-items: center; gap: .75rem; padding: .7rem; border-radius: 9px; background: #e7f3f4; font-size: .85rem; }
+.diagnostic-report-score strong { flex: none; font-size: 2rem; line-height: 1; color: #106b7c; }
+.diagnostic-report-counts { display: grid; gap: .25rem; font-size: .88rem; }
+.diagnostic-report-counts div { display: flex; justify-content: space-between; gap: .5rem; padding: .2rem 0; border-bottom: 1px solid #e1ebed; }
+.diagnostic-report-counts dd { margin: 0; font-weight: 700; }
+.diagnostic-report-sample, .diagnostic-report-examples p { font-size: .8rem; color: var(--marketing-muted); }
+.diagnostic-report-benchmark, .diagnostic-report-examples { display: grid; gap: .4rem; padding-left: 1rem; margin: .5rem 0; }
+
+/* Each result stage stays inside the original fixed-height hero card. */
+.diagnostic-paged .diagnostic-ticket { box-shadow:none; border:0; padding:0; gap:.45rem; }
+.diagnostic-report-score { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); gap: 1rem; align-items: center; padding: 1rem; }
+.diagnostic-grade-mark { display: grid; gap: .3rem; }
+.diagnostic-grade-mark span { font-size: .78rem; font-weight: 650; }
+.diagnostic-grade-mark strong { font-size: 4rem; line-height: 1; }
+.diagnostic-grade-rate b { font-size: 1.75rem; line-height: 1.1; }
+.diagnostic-report-meaning { font-weight: 650; }
+.diagnostic-estimate-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; }
+.diagnostic-estimate-fields label { align-content: start; }
+.diagnostic-workload h3 { scroll-margin-top: 6rem; }
+.diagnostic-workload-results { display: grid; gap: .75rem; }
+.diagnostic-savings-total { display: grid; gap: .2rem; padding: .9rem; background: var(--marketing-navy); color: white; border-radius: 9px; }
+.diagnostic-savings-total strong { font-size: 1.75rem; line-height: 1.15; }
+.diagnostic-cta.diagnostic-cta-secondary { color: var(--marketing-navy) !important; background: white; border: 1px solid #bccfd5; }
+@media (max-width: 480px) { .diagnostic-estimate-fields { grid-template-columns: 1fr; } .diagnostic-grade-mark strong { font-size: 3.5rem; } }
+#response-report-title { scroll-margin-top: 6rem; }
+
+
+.diagnostic-paged .diagnostic-heading { gap:.5rem; }
+.diagnostic-paged .diagnostic-report-score { padding:.5rem .75rem; gap:.65rem; }
+.diagnostic-paged .diagnostic-grade-mark { gap:.15rem; }
+.diagnostic-paged .diagnostic-grade-mark strong { font-size:3rem; }
+.diagnostic-paged .diagnostic-report-counts { gap:0; font-size:.82rem; }
+.diagnostic-paged .diagnostic-report-counts div { padding:.14rem 0; }
+.diagnostic-paged .diagnostic-report-meaning { font-size:.86rem; line-height:1.3; }
+.diagnostic-paged .diagnostic-report p { margin:0; }
+.diagnostic-paged .diagnostic-report-sample { font-size:.72rem; line-height:1.35; }
+.diagnostic-paged .diagnostic-report .diagnostic-evidence { font-size:.78rem; }
+.diagnostic-paged .diagnostic-workload > p { font-size:.83rem; line-height:1.4; }
+.diagnostic-paged .diagnostic-estimate-fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.55rem; }
+.diagnostic-paged .diagnostic-estimate-fields .diagnostic-field { font-size:.78rem; line-height:1.25; }
+.diagnostic-paged .diagnostic-estimate-fields input { padding:.55rem; }
+.diagnostic-paged .diagnostic-cta:disabled { cursor:not-allowed; }
+.diagnostic-paged .diagnostic-result-links { flex-wrap:wrap; gap:.35rem .7rem; }
+/* The report itself supplies its heading; reclaim the repeated intro's space. */
+.diagnostic-paged[data-panel="report"] { grid-template-rows:minmax(0,1fr) auto; }
+.diagnostic-paged[data-panel="report"] .diagnostic-heading { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.diagnostic-paged[data-panel="report"] .diagnostic-report-score { margin-top:.1rem; }
+.diagnostic-paged .diagnostic-evidence-link { font-size:.78rem; text-decoration:underline; margin-top:.15rem; }
+.diagnostic-evidence-panel { font-size:.82rem; line-height:1.4; }
+.diagnostic-evidence-panel h4 { font-weight:650; margin-top:.3rem; }
+.diagnostic-evidence-panel .diagnostic-report-benchmark { margin:.15rem 0; padding-left:0; gap:.1rem; }
+.diagnostic-opt-in { display:flex; align-items:flex-start; gap:.5rem; font-size:.85rem; line-height:1.4; }
+.diagnostic-opt-in input { flex:none; margin-top:.2rem; width:1rem; height:1rem; accent-color:#106b7c; }
+/* Keep product-proof and contact actions above the fold inside the fixed-size card. */
+.diagnostic-paged[data-panel="savings"], .diagnostic-paged[data-panel="email"], .diagnostic-paged[data-panel="evidence"] { grid-template-rows:minmax(0,1fr) auto; }
+.diagnostic-paged:is([data-panel="savings"],[data-panel="email"],[data-panel="evidence"]) .diagnostic-heading { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.diagnostic-proof-links { display:flex; flex-wrap:wrap; gap:.4rem .9rem; }
+.diagnostic-proof-links a { text-decoration:underline; font-size:.79rem; }

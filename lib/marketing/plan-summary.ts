@@ -19,7 +19,7 @@ export const TRIAL_PRICE_AFTER = `Then from ${STARTING_ANNUAL_MONTHLY_PRICE}/mo 
  * from the plan table, so it changes with it.
  */
 export const TRIAL_CTA_NOTE =
-  `No card required. Every feature is free for ${TRIAL_DAYS} days, then ${STARTING_MONTHLY_PRICE}.`
+  `No card required. Every feature is free for ${TRIAL_DAYS} days. ${TRIAL_PRICE_AFTER}`
 
 /**
  * What included AI usage covers, in the order a buyer asks: what it is, what

@@ -10,6 +10,8 @@ import { IntegrationIcon } from '@/components/marketing/integration-icon'
 import { SUPPORTED_CHANNELS_LABEL } from '@/components/marketing/supported-channels'
 import { MARKETED_CHANNELS } from '@/lib/marketing/channels'
 import { AgentKnowledgeFlow } from '@/components/marketing/agent-knowledge-flow'
+import { CommunityDiagnostic } from '@/components/marketing/community-diagnostic'
+import { communityDiagnosticEnabled, diagnosticLeadEnabled } from '@/lib/marketing/diagnostic/config'
 import { TimeSavingsCalculator } from '@/components/marketing/time-savings-calculator'
 import { VerifiedAnswerMock, VerifiedAnswerSteps } from '@/components/marketing/verified-answer-mock'
 import { WebsiteChatMock, WebsiteChatBenefits } from '@/components/marketing/website-chat-diagram'
@@ -139,6 +141,7 @@ export default function LandingPage() {
         'Monthly subscription with a 14-day trial. AI usage is included up to a limit; connect your own provider to remove it.',
     })),
   }
+  const showDiagnostic = communityDiagnosticEnabled()
   return (
     <MarketingPage chat>
       <PageSchema
@@ -156,20 +159,19 @@ export default function LandingPage() {
           the channel logos sit at the fold. */}
       <div className="home-first-screen">
         <section className="marketing-home-hero outcome-hero">
-          {/* The time-savings calculator is the hero's product experience: the
-              headline on the left, the calculator on the right. */}
+          {/* The interactive diagnostic stays beside the outcome headline. */}
           <div className="marketing-container outcome-hero-grid">
             <div className="outcome-hero-copy">
               <h1>{PRODUCT_HEADLINE_BEFORE}{' '}<br /><em>{PRODUCT_HEADLINE_AFTER}</em></h1>
               <p className="marketing-intro">{HOME_INTRO}</p>
               <div className="marketing-actions">
-                <a href="#time-savings" className="marketing-button marketing-button-hero">Calculate your time savings <ArrowRight size={18} aria-hidden="true" /></a>
+                <a href={showDiagnostic ? "#community-diagnostic" : "#time-savings"} className="marketing-button marketing-button-hero">{showDiagnostic ? "Get your response report" : "Calculate your time savings"} <ArrowRight size={18} aria-hidden="true" /></a>
                 <Link href={START_HREF} className="marketing-button marketing-button-secondary">Start your free trial</Link>
               </div>
               <p className="outcome-hero-trust"><ShieldCheck size={18} aria-hidden="true" /> Automatic community replies are off by default.</p>
-              <p className="marketing-note">Live in under 10 minutes. {TRIAL_CTA_NOTE}</p>
+              <p className="marketing-note">{TRIAL_CTA_NOTE}</p>
             </div>
-            <TimeSavingsCalculator />
+            {showDiagnostic ? <CommunityDiagnostic startHref="/login" leadEnabled={diagnosticLeadEnabled()} /> : <TimeSavingsCalculator />}
           </div>
         </section>
         {/* Right under the hero: every channel it works in, each linking to its
@@ -192,6 +194,7 @@ export default function LandingPage() {
           </div>
         </section>
       </div>
+      {showDiagnostic && <section className="marketing-section marketing-soft diagnostic-savings-section"><div className="marketing-container"><TimeSavingsCalculator /></div></section>}
       <section className="marketing-section outcomes-section" aria-labelledby="outcomes-title">
         <div className="marketing-container">
           <div className="outcomes-heading">

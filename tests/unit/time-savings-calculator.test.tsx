@@ -24,6 +24,16 @@ describe('public time savings calculator', () => {
     expect(screen.getByText('30')).toBeTruthy()
     expect(screen.getByText('360')).toBeTruthy()
   })
+  it('does not extrapolate selected diagnostic samples into monthly volume or coverage',()=>{
+    render(<TimeSavingsCalculator/>)
+    fireEvent(window,new CustomEvent('answerloops:diagnostic-savings',{detail:{checked:2,analyzed:4}}))
+    expect(screen.getByText(/2 of 4 analyzed questions/)).toBeTruthy()
+    expect(input('Team questions per month')).toHaveValue(null)
+    expect(input('Covered by your guides (percent)')).toHaveValue(null)
+    change('Team questions per month','100')
+    change('Covered by your guides (percent)','50')
+    expect(screen.getByText('5')).toBeTruthy()
+  })
   it('counts each question once and sums time spent by multiple team members', () => {
     render(<TimeSavingsCalculator />)
     change('Team questions per month', '100')
