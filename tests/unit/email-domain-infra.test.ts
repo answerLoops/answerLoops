@@ -120,9 +120,10 @@ describe('send path: lib/email/reply.ts branches on email_send_method', () => {
 
   it('falls back to RESEND_FROM when the domain is not verified yet', () => {
     const src = readSrc('lib/email/reply.ts')
-    const idx = src.indexOf("integration?.email_send_method === 'domain'")
-    const body = src.slice(idx, idx + 700)
+    const idx = src.indexOf("let fromAddress = process.env.RESEND_FROM")
+    const body = src.slice(idx, idx + 900)
     expect(body).toContain("process.env.RESEND_FROM ?? 'support@yourdomain.com'")
+    expect(body).toContain("domainRow?.status === 'verified'")
   })
 })
 
@@ -159,14 +160,14 @@ describe('server actions: domain verification flow', () => {
     const fnEnd = s.indexOf('export async function removeEmailDomainAction')
     const fnBody = s.slice(fnStart, fnEnd)
     expect(fnBody).toContain("status === 'verified'")
-    expect(fnBody).toContain("emailSendMethod: 'domain'")
+    expect(fnBody).toContain("'domain'")
   })
 
   it('removeEmailDomainAction falls back emailSendMethod to platform', () => {
     const s = src()
     const fnStart = s.indexOf('export async function removeEmailDomainAction')
-    const fnBody = s.slice(fnStart, fnStart + 800)
-    expect(fnBody).toContain("emailSendMethod: 'platform'")
+    const fnBody = s.slice(fnStart, fnStart + 1200)
+    expect(fnBody).toContain("'platform'")
   })
 })
 

@@ -8,7 +8,7 @@ import { GoogleChatIntegrationCard } from '@/components/settings/googlechat'
 import { TelegramIntegrationCard } from '@/components/settings/telegram'
 import { DiscourseIntegrationCard } from '@/components/settings/discourse'
 import { CircleIntegrationCard } from '@/components/settings/circle'
-import { EmailIntegrationCard } from '@/components/settings/email'
+import { EmailIntegrationCard, fetchEmailSetup } from '@/components/settings/email'
 import { GitHubIntegrationCard } from '@/components/settings/github'
 import { NotionIntegrationCard } from '@/components/settings/notion'
 import { INTEGRATIONS, IntegrationsOverview, isIntegrationId, type IntegrationId, type StatusMap } from './overview'
@@ -47,7 +47,11 @@ export default function IntegrationsPage() {
 
   // One fetch per source (not per card), so the overview can show every
   // integration's state before anyone opens one.
+  // Refetched whenever the overview is shown again, so a card's changes (a
+  // mailbox connected or removed, say) show up when someone goes back to it.
+  const onOverview = active === null
   useEffect(() => {
+    if (!onOverview) return
     let cancelled = false
     const merge = (patch: StatusMap) => { if (!cancelled) setStatuses((prev) => ({ ...prev, ...patch })) }
     const unknown = (ids: IntegrationId[]): StatusMap =>
@@ -70,6 +74,16 @@ export default function IntegrationsPage() {
           patch[id] = { connected, manualReview: connected && HAS_REVIEW_STATE.has(id) && row.auto_deflect_enabled !== 1 }
         }
         merge(patch)
+
+        // Turning the email channel on is not the same as mail being able to
+        // flow: customer email only arrives through a verified domain, which
+        // is what the Email card itself checks before it says Connected. A
+        // connected mailbox only sends replies.
+        if (patch.email?.connected) {
+          fetchEmailSetup().then(({ receiving }) => {
+            if (!receiving) merge({ email: { connected: false, manualReview: false } })
+          })
+        }
       })
       .catch(() => merge(unknown(Object.keys(PLATFORM) as IntegrationId[])))
 
@@ -93,7 +107,7 @@ export default function IntegrationsPage() {
       .catch(() => merge(unknown(['notion'])))
 
     return () => { cancelled = true }
-  }, [])
+  }, [onOverview])
 
   const activeInfo = INTEGRATIONS.find((i) => i.id === active)
 

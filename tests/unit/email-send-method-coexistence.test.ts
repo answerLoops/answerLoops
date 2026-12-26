@@ -1,0 +1,130 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+// A verified support domain brings customer email in; a connected Gmail or
+// Outlook mailbox sends the replies. They are separate, so setting up or
+// removing one must not move replies away from the other. These tests pin the
+// sender setting each action leaves behind.
+
+const h = vi.hoisted(() => ({
+  requireOrgAccess: vi.fn(),
+  upsertIntegration: vi.fn(),
+  getEmailDomain: vi.fn(),
+  updateEmailDomainStatus: vi.fn(),
+  deleteEmailDomain: vi.fn(),
+  checkDomainStatus: vi.fn(),
+  removeDomain: vi.fn(),
+  getEmailOauthConnection: vi.fn(),
+  deleteEmailOauthConnection: vi.fn(),
+  revokeGmailToken: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/org', () => ({ requireOrgAccess: h.requireOrgAccess }))
+vi.mock('next/cache', () => ({ refresh: vi.fn() }))
+vi.mock('@/lib/ratelimit', () => ({ rateLimitShared: vi.fn() }))
+vi.mock('@/lib/db/queries/email-oauth', () => ({
+  getEmailOauthConnection: h.getEmailOauthConnection,
+  deleteEmailOauthConnection: h.deleteEmailOauthConnection,
+  markEmailOauthDisconnected: vi.fn(),
+}))
+vi.mock('@/lib/email/gmail', () => ({
+  revokeGmailToken: h.revokeGmailToken,
+  getValidGmailAccessToken: vi.fn(),
+  sendGmail: vi.fn(),
+}))
+vi.mock('@/lib/email/outlook', () => ({
+  revokeOutlookToken: vi.fn(),
+  getValidOutlookAccessToken: vi.fn(),
+  sendOutlook: vi.fn(),
+}))
+vi.mock('@/lib/db/queries/integrations', () => ({
+  upsertIntegration: h.upsertIntegration, deleteIntegration: vi.fn(), getIntegration: vi.fn(), issueGoogleChatPairingCode: vi.fn(),
+}))
+vi.mock('@/lib/billing/entitlements-server', () => ({ orgHasFeature: vi.fn(async () => true) }))
+vi.mock('@/lib/db/queries/discord-guilds', () => ({ updateDiscordGuildChannels: vi.fn(), removeDiscordGuild: vi.fn(), deleteDiscordConnection: vi.fn() }))
+vi.mock('@/lib/db/queries/email-domains', () => ({
+  getEmailDomain: h.getEmailDomain,
+  upsertEmailDomain: vi.fn(),
+  updateEmailDomainStatus: h.updateEmailDomainStatus,
+  deleteEmailDomain: h.deleteEmailDomain,
+}))
+vi.mock('@/lib/email/domain', () => ({
+  registerDomain: vi.fn(), checkDomainStatus: h.checkDomainStatus, removeDomain: h.removeDomain,
+}))
+vi.mock('@/lib/telegram/webhook', () => ({ registerTelegramWebhook: vi.fn() }))
+
+const connectedGmail = { id: 1, org_id: 7, provider: 'gmail', mailbox_address: 'support@gmail.com', refresh_token: 'rt', status: 'connected' }
+const lapsedGmail = { ...connectedGmail, status: 'disconnected' }
+const domainRow = { id: 1, org_id: 7, domain: 'help.acme.example', provider_domain_id: 'dom_1', status: 'pending' }
+
+const sendMethodSet = () => h.upsertIntegration.mock.calls.map((c) => c[0].emailSendMethod)
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  h.requireOrgAccess.mockResolvedValue({ ok: true, orgId: 7, userId: 3, role: 'owner', userName: null })
+  h.getEmailDomain.mockResolvedValue(domainRow)
+  h.getEmailOauthConnection.mockResolvedValue(null)
+  h.checkDomainStatus.mockResolvedValue({ status: 'verified' })
+})
+
+describe('verifying a support domain', () => {
+  it('sends replies from the domain when no mailbox is connected', async () => {
+    const { checkEmailDomainVerificationAction } = await import('@/lib/actions/integrations')
+    await checkEmailDomainVerificationAction(null, new FormData())
+    expect(sendMethodSet()).toEqual(['domain'])
+  })
+
+  it('leaves replies on the connected mailbox instead of moving them to the domain', async () => {
+    h.getEmailOauthConnection.mockResolvedValue(connectedGmail)
+    const { checkEmailDomainVerificationAction } = await import('@/lib/actions/integrations')
+    await checkEmailDomainVerificationAction(null, new FormData())
+    expect(sendMethodSet()).toEqual(['oauth'])
+  })
+
+  it('treats a lapsed mailbox as not connected', async () => {
+    h.getEmailOauthConnection.mockResolvedValue(lapsedGmail)
+    const { checkEmailDomainVerificationAction } = await import('@/lib/actions/integrations')
+    await checkEmailDomainVerificationAction(null, new FormData())
+    expect(sendMethodSet()).toEqual(['domain'])
+  })
+
+  it('changes no sender setting while verification is still pending', async () => {
+    h.checkDomainStatus.mockResolvedValue({ status: 'pending' })
+    const { checkEmailDomainVerificationAction } = await import('@/lib/actions/integrations')
+    await checkEmailDomainVerificationAction(null, new FormData())
+    expect(h.upsertIntegration).not.toHaveBeenCalled()
+  })
+})
+
+describe('removing a support domain', () => {
+  it('falls back to the platform address when no mailbox is connected', async () => {
+    const { removeEmailDomainAction } = await import('@/lib/actions/integrations')
+    await removeEmailDomainAction(null, new FormData())
+    expect(sendMethodSet()).toEqual(['platform'])
+  })
+
+  it('keeps replies on the connected mailbox', async () => {
+    h.getEmailOauthConnection.mockResolvedValue(connectedGmail)
+    const { removeEmailDomainAction } = await import('@/lib/actions/integrations')
+    await removeEmailDomainAction(null, new FormData())
+    expect(sendMethodSet()).toEqual(['oauth'])
+  })
+})
+
+describe('disconnecting the mailbox', () => {
+  it('falls back to the platform address when there is no verified domain', async () => {
+    h.getEmailOauthConnection.mockResolvedValue(connectedGmail)
+    h.getEmailDomain.mockResolvedValue({ ...domainRow, status: 'pending' })
+    const { disconnectOauthAction } = await import('@/lib/actions/integrations')
+    await disconnectOauthAction(null, new FormData())
+    expect(h.deleteEmailOauthConnection).toHaveBeenCalledWith(7)
+    expect(sendMethodSet()).toEqual(['platform'])
+  })
+
+  it('falls back to the verified domain, so replies keep coming from the company address', async () => {
+    h.getEmailOauthConnection.mockResolvedValue(connectedGmail)
+    h.getEmailDomain.mockResolvedValue({ ...domainRow, status: 'verified' })
+    const { disconnectOauthAction } = await import('@/lib/actions/integrations')
+    await disconnectOauthAction(null, new FormData())
+    expect(sendMethodSet()).toEqual(['domain'])
+  })
+})

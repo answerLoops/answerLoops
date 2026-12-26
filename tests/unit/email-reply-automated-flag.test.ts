@@ -71,6 +71,9 @@ beforeEach(() => {
   process.env.RESEND_API_KEY = '<resend-api-key>'
   process.env.RESEND_FROM = 'support@platform.test'
   getLatestInboundForTicket.mockResolvedValue(thread)
+  // Cleared by hand: clearAllMocks keeps implementations, and a verified domain
+  // left over from one case would change which address a later fallback uses.
+  getEmailDomain.mockResolvedValue(null)
   resendSend.mockResolvedValue({ data: { id: 'resend-id-1' }, error: null })
   getValidGmailAccessToken.mockResolvedValue('<gmail-access-token>')
   sendGmail.mockResolvedValue({ success: true })

@@ -134,6 +134,9 @@ describe('IntegrationsPage overview', () => {
   it.each([0, 1])('indicates whether connected Email requires approval when automatic replies are %i', async (automatic) => {
     vi.stubGlobal('fetch', mockFetchByUrl({
       '/api/integrations': [{ platform: 'email', enabled: 1, team_id: null, auto_deflect_enabled: automatic }],
+      // Email only counts as connected once customer mail can arrive, which
+      // takes a verified support domain.
+      '/api/email-domain': { id: 1, domain: 'help.acme.test', status: 'verified' },
     }))
     render(<IntegrationsPage />)
     const email = within(card('Email'))

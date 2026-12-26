@@ -113,157 +113,75 @@ function mockRoutes(opts: { integrations?: unknown[]; emailDomain?: unknown; oau
   })
 }
 
-/** The two supported customer-facing delivery choices. */
-const OWN_DOMAIN_CARD = /^use your own domain/i
-const MAILBOX_CARD = /^connect a mailbox/i
-const DIFFERENT_METHOD = /use a different method/i
-
 /** The domain form's only distinguishing control. */
 const DOMAIN_INPUT = 'yourcompany.com'
 
-function chooserIsShowing() {
-  return (
-    screen.queryByRole('button', { name: OWN_DOMAIN_CARD }) !== null &&
-    screen.queryByRole('button', { name: MAILBOX_CARD }) !== null &&
-    screen.queryByRole('button', { name: OWN_DOMAIN_CARD }) !== null &&
-    screen.queryByRole('button', { name: MAILBOX_CARD }) !== null
-  )
-}
-
 /**
- * The email card used to render the custom-domain panel, the Gmail/Outlook
- * OAuth panel and a raw webhook block all at once, the moment the channel was
- * enabled — mutually exclusive ways to receive mail, stacked, with
- * nothing indicating that only one was needed or which to prefer. The fix asks
- * the question once and then shows exactly one answer's UI.
+ * Customer email only reaches answerLoops through a verified support domain.
+ * A Gmail or Outlook mailbox sends replies and never brings mail in, so the
+ * card used to mislead: it offered the two as alternatives ("pick one"), and
+ * someone who picked the mailbox ended up with a connected channel that could
+ * not receive a single email.
  *
- * These tests pin the gate itself: that no setup UI appears before a method is
- * picked, that picking one shows that one and hides the others, and that the
- * way back to the chooser actually tears the abandoned method's UI down. If a
- * future change re-mounts a section unconditionally, the "and only one"
- * assertions here fail rather than the screen quietly regressing to the stack.
+ * Both halves are now shown together as two steps, so nobody has to guess
+ * which one they need. These tests pin that: both steps are on screen from the
+ * start, the copy says the mailbox does not receive mail, and a verified
+ * domain and a connected mailbox can be on screen at once.
  */
-describe('EmailDeliverySection: the delivery-method chooser gates setup UI', () => {
+describe('EmailSetupSection: receiving and sending are two steps shown together', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockSearchParams.forEach((_v, k) => mockSearchParams.delete(k))
   })
 
-  it('offers the two supported methods and no setup UI when the channel is on but nothing is configured', async () => {
+  it('shows the domain form and the mailbox buttons together when nothing is configured, with no either/or chooser', async () => {
     mockRoutes()
     render(<EmailIntegrationCard />)
 
-    await waitFor(() => expect(screen.getByRole('button', { name: OWN_DOMAIN_CARD })).toBeTruthy())
-    expect(screen.getByRole('button', { name: MAILBOX_CARD })).toBeTruthy()
-
-    // Nothing from either setup panel may be on screen before a choice.
-    expect(screen.queryByPlaceholderText(DOMAIN_INPUT)).toBeNull()
-    expect(screen.queryByRole('button', { name: /connect gmail/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: /connect outlook/i })).toBeNull()
-  })
-
-  it('shows the mailbox setup and not the domain form after choosing "Connect a mailbox"', async () => {
-    mockRoutes()
-    render(<EmailIntegrationCard />)
-
-    fireEvent.click(await screen.findByRole('button', { name: MAILBOX_CARD }))
-
-    await waitFor(() => expect(screen.getByRole('button', { name: /connect gmail/i })).toBeTruthy())
+    await waitFor(() => expect(screen.getByPlaceholderText(DOMAIN_INPUT)).toBeTruthy())
+    expect(screen.getByText(/1\. receive customer email/i)).toBeTruthy()
+    expect(screen.getByText(/2\. send replies from your own mailbox/i)).toBeTruthy()
+    expect(screen.getByRole('button', { name: /connect gmail/i })).toBeTruthy()
     expect(screen.getByRole('button', { name: /connect outlook/i })).toBeTruthy()
-    expect(screen.queryByPlaceholderText(DOMAIN_INPUT)).toBeNull()
-    // The chooser itself is replaced, not appended to.
-    expect(screen.queryByRole('button', { name: /forward from your provider/i })).toBeNull()
+
+    expect(screen.queryByText(/how should mail reach/i)).toBeNull()
+    expect(screen.queryByRole('button', { name: /use a different method/i })).toBeNull()
   })
 
-  it('shows the domain form and not the mailbox setup after choosing "Use your own domain"', async () => {
+  it('says the mailbox only sends replies and that customer email still needs the domain', async () => {
     mockRoutes()
     render(<EmailIntegrationCard />)
 
-    fireEvent.click(await screen.findByRole('button', { name: OWN_DOMAIN_CARD }))
-
-    await waitFor(() => expect(screen.getByPlaceholderText(DOMAIN_INPUT)).toBeTruthy())
-    expect(screen.queryByRole('button', { name: /connect gmail/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: /connect outlook/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: MAILBOX_CARD })).toBeNull()
+    await screen.findByPlaceholderText(DOMAIN_INPUT)
+    expect(screen.getByText(/never reads its inbox/i).textContent).toMatch(/customer email still needs the domain/i)
   })
 
-  it('returns to the chooser and tears down the abandoned method when "Use a different method" is clicked', async () => {
+  it('tells people whose company email is on Google Workspace or Microsoft 365 to use a subdomain', async () => {
     mockRoutes()
-    const user = userEvent.setup()
     render(<EmailIntegrationCard />)
 
-    fireEvent.click(await screen.findByRole('button', { name: MAILBOX_CARD }))
-    await waitFor(() => expect(screen.getByRole('button', { name: /connect gmail/i })).toBeTruthy())
-
-    await user.click(screen.getByRole('button', { name: DIFFERENT_METHOD }))
-
-    await waitFor(() => expect(screen.getByRole('button', { name: OWN_DOMAIN_CARD })).toBeTruthy())
-    expect(chooserIsShowing()).toBe(true)
-    // The half-finished mailbox setup must be gone, not merely scrolled past.
-    expect(screen.queryByRole('button', { name: /connect gmail/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: /connect outlook/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: DIFFERENT_METHOD })).toBeNull()
+    await screen.findByPlaceholderText(DOMAIN_INPUT)
+    const hint = screen.getByText(/google workspace or microsoft 365/i)
+    expect(hint.textContent).toMatch(/subdomain/i)
+    expect(hint.textContent).toMatch(/help\.yourcompany\.com/)
   })
 
-  it('lets a second choice replace the first, so the chooser is not a one-way door', async () => {
-    mockRoutes()
-    const user = userEvent.setup()
-    render(<EmailIntegrationCard />)
-
-    fireEvent.click(await screen.findByRole('button', { name: OWN_DOMAIN_CARD }))
-    await waitFor(() => expect(screen.getByPlaceholderText(DOMAIN_INPUT)).toBeTruthy())
-
-    await user.click(screen.getByRole('button', { name: DIFFERENT_METHOD }))
-    fireEvent.click(await screen.findByRole('button', { name: MAILBOX_CARD }))
-
-    await waitFor(() => expect(screen.getByRole('button', { name: /connect gmail/i })).toBeTruthy())
-    expect(screen.queryByPlaceholderText(DOMAIN_INPUT)).toBeNull()
-  })
-})
-
-/**
- * Which method is in use is derived from what is actually configured, not from
- * stored UI state — a verified domain or a live mailbox *is* the answer to
- * "which method". So an org that already finished setup must never be shown
- * the question again: the chooser would put a live integration one stray click
- * away from a screen that looks like it was never set up.
- *
- * The "Use a different method" button is deliberately absent in that state as
- * well. Each configured section owns its own removal flow (Remove domain,
- * Disconnect), and hiding the section behind a method switch would strand the
- * only way to undo the configuration — which is why the conditional exists and
- * why it is asserted here rather than left as an implementation detail.
- */
-describe('EmailDeliverySection: an already-configured method skips the chooser', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mockSearchParams.forEach((_v, k) => mockSearchParams.delete(k))
-  })
-
-  it('renders the domain section straight away when a domain is verified', async () => {
-    mockRoutes({ emailDomain: verifiedDomain })
+  it('shows a verified domain and a connected mailbox at the same time', async () => {
+    mockRoutes({ emailDomain: verifiedDomain, oauth: connectedMailbox })
     render(<EmailIntegrationCard />)
 
     await waitFor(() => expect(screen.getByRole('button', { name: /remove domain/i })).toBeTruthy())
     expect(screen.getByText('acme.com')).toBeTruthy()
-
-    expect(screen.queryByRole('button', { name: MAILBOX_CARD })).toBeNull()
-    expect(screen.queryByRole('button', { name: /forward from your provider/i })).toBeNull()
-    expect(screen.queryByText(/how should mail reach/i)).toBeNull()
-    expect(screen.queryByRole('button', { name: DIFFERENT_METHOD })).toBeNull()
+    await waitFor(() => expect(screen.getByText('support@gmail.com')).toBeTruthy())
+    expect(screen.queryByPlaceholderText(DOMAIN_INPUT)).toBeNull()
   })
 
-  it('renders the mailbox section straight away when a mailbox is connected', async () => {
+  it('keeps the domain form available after a mailbox is connected, since the mailbox cannot receive mail', async () => {
     mockRoutes({ oauth: connectedMailbox })
     render(<EmailIntegrationCard />)
 
     await waitFor(() => expect(screen.getByText('support@gmail.com')).toBeTruthy())
-
-    expect(screen.queryByRole('button', { name: OWN_DOMAIN_CARD })).toBeNull()
-    expect(screen.queryByRole('button', { name: /forward from your provider/i })).toBeNull()
-    expect(screen.queryByPlaceholderText(DOMAIN_INPUT)).toBeNull()
-    expect(screen.queryByText(/how should mail reach/i)).toBeNull()
-    expect(screen.queryByRole('button', { name: DIFFERENT_METHOD })).toBeNull()
+    expect(screen.getByPlaceholderText(DOMAIN_INPUT)).toBeTruthy()
   })
 })
 
@@ -294,7 +212,7 @@ describe('EmailIntegrationCard: status badge reflects deliverability, not just t
     expect(screen.queryByText('Active')).toBeNull()
   })
 
-  it('reads Needs setup / Setup incomplete when the channel is on but no method is configured', async () => {
+  it('reads Needs setup / Setup incomplete when the channel is on but nothing is configured', async () => {
     mockRoutes()
     render(<EmailIntegrationCard />)
 
@@ -315,8 +233,18 @@ describe('EmailIntegrationCard: status badge reflects deliverability, not just t
     expect(screen.queryByText('Setup incomplete')).toBeNull()
   })
 
-  it('reads Active / Connected once a mailbox is connected', async () => {
+  it('does not read Active with only a mailbox connected, because a mailbox cannot receive customer email', async () => {
     mockRoutes({ oauth: connectedMailbox })
+    render(<EmailIntegrationCard />)
+
+    await waitFor(() => expect(screen.getByText('Needs setup')).toBeTruthy())
+    expect(screen.getByText('Sending only, no inbound mail yet')).toBeTruthy()
+    expect(screen.queryByText('Active')).toBeNull()
+    expect(screen.queryByText('Connected')).toBeNull()
+  })
+
+  it('reads Active / Connected with a verified domain and a connected mailbox', async () => {
+    mockRoutes({ emailDomain: verifiedDomain, oauth: connectedMailbox })
     render(<EmailIntegrationCard />)
 
     await waitFor(() => expect(screen.getByText('Active')).toBeTruthy())
@@ -409,14 +337,8 @@ describe('EmailIntegrationCard: email setup sections fetch once on mount', () =>
   it('does not refetch the domain when the parent rerenders with a new callback identity', async () => {
     mockRoutes()
     const { rerender } = render(<EmailIntegrationCard />)
-    const beforeOpening = endpointCalls('/api/email-domain')
-
-    fireEvent.click(await screen.findByRole('button', { name: OWN_DOMAIN_CARD }))
     await screen.findByPlaceholderText(DOMAIN_INPUT)
-
-    // Mounting EmailDomainSection makes its own request on top of whatever
-    // the parent already asked for. Wait for that, then record the total.
-    await waitFor(() => expect(endpointCalls('/api/email-domain')).toBeGreaterThan(beforeOpening))
+    await waitFor(() => expect(endpointCalls('/api/email-domain')).toBeGreaterThan(0))
     const afterMount = endpointCalls('/api/email-domain')
 
     rerender(<EmailIntegrationCard />)
@@ -427,14 +349,8 @@ describe('EmailIntegrationCard: email setup sections fetch once on mount', () =>
   it('does not refetch the mailbox when the parent rerenders with a new callback identity', async () => {
     mockRoutes()
     const { rerender } = render(<EmailIntegrationCard />)
-    const beforeOpening = endpointCalls('/api/email-oauth')
-
-    fireEvent.click(await screen.findByRole('button', { name: MAILBOX_CARD }))
     await screen.findByRole('button', { name: /connect gmail/i })
-
-    // Mounting EmailOauthSection makes its own request on top of whatever
-    // the parent already asked for. Wait for that, then record the total.
-    await waitFor(() => expect(endpointCalls('/api/email-oauth')).toBeGreaterThan(beforeOpening))
+    await waitFor(() => expect(endpointCalls('/api/email-oauth')).toBeGreaterThan(0))
     const afterMount = endpointCalls('/api/email-oauth')
 
     rerender(<EmailIntegrationCard />)
