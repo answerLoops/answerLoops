@@ -47,7 +47,7 @@ describe('reviewNoticeFor', () => {
   })
 
   describe('held while a canary question was failing', () => {
-    const CANARY = 'This answer was held because a canary question was failing when it was written, and your workspace holds automatic replies while one fails. Nothing was sent to the customer. Check Knowledge Base → Canary questions, then approve and send the draft below, or reply manually.'
+    const CANARY = 'This answer was held because a canary question was failing when it was written, and your workspace holds automatic replies while one fails. Nothing was sent to the customer. Check Knowledge Base → Answer checks, then approve and send the draft below, or reply manually.'
 
     it('explains the canary hold when the channel had Automatic Deflections on', () => {
       expect(

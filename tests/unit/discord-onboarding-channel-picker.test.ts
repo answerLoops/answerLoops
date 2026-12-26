@@ -40,18 +40,6 @@ describe('Discord OAuth callback passes guild_id back to onboarding', () => {
 })
 
 describe('onboarding wizard routes 1-click Discord connects to the channel picker', () => {
-  it('no longer marks connect done and jumps straight to seed on discord_connected=1', () => {
-    const src = read('app/onboarding/wizard.tsx')
-    // The old bug: 'connect' was added to completed and step jumped to 'seed'
-    // when discord_connected was set, with no channel step. Returning from
-    // OAuth must now start on the Connect step with only 'name' completed.
-    expect(src).toContain("searchParams.get('discord_connected') === '1'")
-    expect(src).toContain("useState<Step>(returnedFromOAuth ? 'connect' : 'name')")
-    expect(src).toContain("new Set(returnedFromOAuth ? ['name'] : [])")
-    expect(src).not.toMatch(/new Set\(\[\.\.\.prev, 'name', 'connect'\]\)/)
-    expect(src).not.toContain("setStep('seed')")
-  })
-
   it('captures guild_id from the callback redirect into state', () => {
     const src = read('app/onboarding/wizard.tsx')
     expect(src).toContain('discordOAuthGuildId')

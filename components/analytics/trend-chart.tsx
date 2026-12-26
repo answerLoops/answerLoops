@@ -6,8 +6,7 @@ const formatDay = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 /**
- * Questions answered per day, split into the ones the AI resolved on its own
- * and the ones a person handled. `points` has one entry per day, quiet days
+ * Assessed questions per day, including which ones were resolved automatically. `points` has one entry per day, quiet days
  * included, so the chart keeps its shape.
  */
 export function TrendChart({ points, range }: { points: TrendPoint[]; range: TrendRange }) {
@@ -20,11 +19,11 @@ export function TrendChart({ points, range }: { points: TrendPoint[]; range: Tre
     <section aria-labelledby="trend-heading" className="rounded-2xl border border-slate-200/80 bg-white p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="trend-heading" className="text-sm font-semibold text-slate-900">Deflection trend</h2>
+          <h2 id="trend-heading" className="text-sm font-semibold text-slate-900">Automatic resolution trend</h2>
           <p className="mt-0.5 text-xs text-slate-500">
             {answered === 0
-              ? `No answered questions in the last ${range} days.`
-              : `${deflected} of ${answered} answered questions resolved automatically in the last ${range} days.`}
+              ? `No assessed questions in the last ${range} days.`
+              : `${deflected} of ${answered} assessed questions resolved automatically in the last ${range} days.`}
           </p>
         </div>
         <nav aria-label="Trend range" className="flex gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
@@ -51,7 +50,7 @@ export function TrendChart({ points, range }: { points: TrendPoint[]; range: Tre
         <>
           <div
             role="img"
-            aria-label={`Questions answered per day over the last ${range} days: ${deflected} of ${answered} resolved automatically.`}
+            aria-label={`Questions assessed per day over the last ${range} days: ${deflected} of ${answered} resolved automatically.`}
             className="mt-5 flex h-40 items-end gap-px"
           >
             {points.map((p) => {
@@ -76,7 +75,7 @@ export function TrendChart({ points, range }: { points: TrendPoint[]; range: Tre
           </div>
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
             <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" aria-hidden="true" />Resolved automatically</span>
-            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-slate-200" aria-hidden="true" />Handled by a person</span>
+            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-slate-200" aria-hidden="true" />Needs or received human review</span>
           </div>
         </>
       )}

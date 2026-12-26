@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import * as tables from '@/lib/db/schema'
 import { tickets } from '@/lib/db/schema'
 import { hardPurgeOrg } from '@/lib/db/queries/orgs'
-import { deleteTicket, getTickets, getUnseenActivityTickets, markAllTicketsSeen, markTicketSeen, recordCustomerReply } from '@/lib/db/queries/tickets'
+import { deleteTicket, getTickets, getUnseenActivityTickets, markAllTicketsSeen, markTicketSeen, recordCustomerReply, returnTicketToNewReplies } from '@/lib/db/queries/tickets'
 
 const state = vi.hoisted(() => ({ getDb: vi.fn() }))
 vi.mock('@/lib/db/drizzle', () => state)
@@ -51,6 +51,7 @@ describe.skipIf(!url)('bulk ticket activity on PostgreSQL', () => {
       id serial primary key, ticket_id int references tickets(id), staff_name text,
       content text, author_role text, source_message_id text, discord_msg_id text, created_at text default now()::text
     )`
+    await client.unsafe(await readFile('drizzle/0122_latest_customer_reply_index.sql', 'utf8'))
     await client`CREATE TABLE ticket_events (
       id serial primary key, ticket_id int references tickets(id), event_type text,
       old_value text, new_value text, actor text, created_at text default now()::text
@@ -195,6 +196,24 @@ describe.skipIf(!url)('bulk ticket activity on PostgreSQL', () => {
     ])
     const [row] = await client`SELECT status, last_seen_at >= ${snapshot!.split('|')[0]}::timestamptz AS seen_now FROM tickets WHERE id = ${matching}`
     expect(row).toEqual({ status: 'open', seen_now: true })
+  })
+
+  it('returns a reply to the queue without unread alerts or clearing it through an older snapshot', async () => {
+    const id = await seed()
+    expect(await recordCustomerReply(id, 'First reply', { authorName: 'First member' })).toBe(true)
+    expect(await recordCustomerReply(id, 'Latest reply', { authorName: 'Latest member' })).toBe(true)
+    await client`INSERT INTO ticket_replies (ticket_id, staff_name, content, author_role)
+      VALUES (${id}, 'Staff member', 'Staff reply', 'staff')`
+    const before = await getUnseenActivityTickets(1)
+    expect(before.tickets[0].latest_customer_reply).toEqual({ author: 'Latest member', content: 'Latest reply' })
+    await markTicketSeen(id, 1)
+    expect(await returnTicketToNewReplies(7, 2)).toBe(false)
+    expect(await returnTicketToNewReplies(7, 1)).toBe(true)
+    expect(await markAllTicketsSeen(1, before.snapshot!)).toBe(0)
+    const after = await getUnseenActivityTickets(1)
+    expect(after.total).toBe(1)
+    expect(after.tickets[0].last_customer_reply_at).toBe(before.tickets[0].last_customer_reply_at)
+    expect(await client`SELECT id FROM notifications WHERE read = 0`).toEqual([])
   })
 
   it('rolls back all tickets when a notification update fails', async () => {

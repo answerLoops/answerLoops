@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { refresh, revalidatePath } from 'next/cache'
 import { requireOrgAccess } from '@/lib/auth/org'
 import { markAllNotificationsRead } from '@/lib/db/queries/notifications'
-import { getTicketByOrgTicketNumber, markAllTicketsSeen, markTicketSeen } from '@/lib/db/queries/tickets'
+import { getTicketByOrgTicketNumber, markAllTicketsSeen, markTicketSeen, returnTicketToNewReplies } from '@/lib/db/queries/tickets'
 import { verifyActivitySnapshot } from '@/lib/tickets/activity-snapshot'
 
 /** Clears the bell: every unread notification in the workspace becomes read. */
@@ -33,6 +33,19 @@ export async function markTicketSeenAction(ticketNumber: number): Promise<{ ok: 
   const found = await markTicketSeen(ticket.id, access.orgId)
   if (found) refresh()
   return { ok: found }
+}
+
+export async function returnTicketToNewRepliesAction(ticketNumber: number): Promise<{ ok: boolean }> {
+  const parsed = TicketNumber.safeParse(ticketNumber)
+  if (!parsed.success) return { ok: false }
+  const access = await requireOrgAccess()
+  if (!access.ok) return { ok: false }
+  const ok = await returnTicketToNewReplies(parsed.data, access.orgId)
+  if (ok) {
+    revalidatePath('/dashboard')
+    revalidatePath('/tickets')
+  }
+  return { ok }
 }
 
 export async function markAllTicketsSeenAction(

@@ -1,7 +1,16 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 
 // Onboarding wizard: 4-step flow (name → connect → seed → done).
 // Tests step rendering, navigation, skip paths.
+
+async function skipChannelAndKnowledge(page: Page) {
+  await page.goto('/onboarding')
+  await page.locator('input[name="name"]').fill('Test Workspace')
+  await page.getByRole('button', { name: /^Continue/ }).click()
+  await page.getByRole('button', { name: /skip for now.*connect later/i }).click()
+  await page.getByRole('button', { name: /skip for now.*add content later/i }).click()
+  await expect(page.getByRole('heading', { name: 'Your next step' })).toBeVisible()
+}
 
 test.describe('onboarding wizard', () => {
   test('renders step 1: workspace name', async ({ page }) => {
@@ -11,7 +20,7 @@ test.describe('onboarding wizard', () => {
     await expect(page.getByText('Workspace', { exact: true })).toBeVisible()
     await expect(page.getByText('Connect', { exact: true })).toBeVisible()
     await expect(page.getByText('Seed KB', { exact: true })).toBeVisible()
-    await expect(page.getByText('Go live', { exact: true })).toBeVisible()
+    await expect(page.getByText('Next step', { exact: true })).toBeVisible()
     // Step 1 name input
     await expect(page.locator('input[name="name"]')).toBeVisible()
   })
@@ -78,46 +87,24 @@ test.describe('onboarding wizard', () => {
     }
   })
 
-  test('step 4: done step renders checklist', async ({ page }) => {
-    await page.goto('/onboarding')
-    // Step 1
-    await page.locator('input[name="name"]').fill('Test Workspace')
-    await page.getByRole('button', { name: /continue|next|save/i }).first().click()
-    // Step 2 — skip. `expect().toBeVisible()` retries until the button
-    // actually renders; a plain `isVisible()` snapshot check here raced the
-    // step transition and was intermittently false right after navigation.
-    await expect(page.getByText(/discord|slack|connect/i).first()).toBeVisible({ timeout: 8_000 })
-    const skipStep2 = page.getByRole('button', { name: /skip/i })
-    await expect(skipStep2).toBeVisible({ timeout: 8_000 })
-    await skipStep2.click()
+  test('offers a next step after skipped setup at 375px and opens Integrations', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await skipChannelAndKnowledge(page)
 
-    // Step 3 — skip
-    await expect(page.getByText(/seed|knowledge|upload|import/i).first()).toBeVisible({ timeout: 8_000 })
-    const skipStep3 = page.getByRole('button', { name: /skip/i })
-    await expect(skipStep3).toBeVisible({ timeout: 8_000 })
-    await skipStep3.click()
+    const connect = page.getByRole('button', { name: 'Connect a channel' })
+    await expect(connect).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Go to dashboard' })).toBeVisible()
+    await expect.poll(() => page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth
+    )).toBe(true)
 
-    // Done step
-    await expect(
-      page.getByText(/all set|you.?re live|go to dashboard|what.?s next/i).first()
-    ).toBeVisible({ timeout: 8_000 })
+    await connect.click()
+    await expect(page).toHaveURL(/\/integrations$/)
   })
 
-  test('done step has go to dashboard link', async ({ page }) => {
-    await page.goto('/onboarding')
-    // Navigate through all skip paths
-    await page.locator('input[name="name"]').fill('Test Workspace')
-    await page.getByRole('button', { name: /continue|next|save/i }).first().click()
-    await expect(page.getByText(/discord|slack/i).first()).toBeVisible({ timeout: 8_000 })
-    for (let i = 0; i < 2; i++) {
-      const skip = page.getByRole('button', { name: /skip/i })
-      if (await skip.isVisible()) await skip.click()
-      await page.waitForTimeout(500)
-    }
-    const dashLink = page.getByRole('link', { name: /dashboard/i })
-    if (await dashLink.isVisible()) {
-      await dashLink.click()
-      await expect(page).toHaveURL(/dashboard/)
-    }
+  test('lets the owner finish onboarding and go to the dashboard', async ({ page }) => {
+    await skipChannelAndKnowledge(page)
+    await page.getByRole('button', { name: 'Go to dashboard' }).click()
+    await expect(page).toHaveURL(/\/dashboard$/)
   })
 })

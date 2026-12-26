@@ -118,14 +118,14 @@ export function ActivityDisclosure({ headingId, total, chips, viewAll, previewNo
       {total > 0 && (
         <section
           aria-labelledby={headingId}
-          className="overflow-hidden rounded-2xl border border-blue-200 bg-blue-50/50 shadow-[0_16px_45px_rgba(30,64,175,0.06)]"
+          className="bg-blue-50/30"
         >
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3 sm:flex-nowrap">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 sm:flex-nowrap sm:px-5">
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-slate-950">
+              <h3 className="text-sm font-semibold text-slate-950">
                 <button
                   type="button"
-                  aria-label={`Activity, ${total} ${total === 1 ? 'ticket' : 'tickets'} with new customer replies`}
+                  aria-label={`New replies, ${total} ${total === 1 ? 'ticket' : 'tickets'} with new customer replies`}
                   aria-expanded={expanded}
                   aria-controls={previewId}
                   onClick={() => {
@@ -134,7 +134,7 @@ export function ActivityDisclosure({ headingId, total, chips, viewAll, previewNo
                   }}
                   className="group inline-flex min-h-11 items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                 >
-                  <span id={headingId}>Activity</span>
+                  <span id={headingId}>New replies</span>
                   <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[0.6875rem] font-semibold text-white">
                     {total > 99 ? '99+' : total}
                   </span>
@@ -142,8 +142,8 @@ export function ActivityDisclosure({ headingId, total, chips, viewAll, previewNo
                     <path d="m6 9 6 6 6-6" />
                   </svg>
                 </button>
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500">Customers replied on these tickets. Opening one marks it seen.</p>
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-500">Opening a ticket marks its replies as seen for your team. Its status stays the same.</p>
               {chips}
             </div>
             {viewAll}

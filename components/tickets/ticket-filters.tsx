@@ -68,7 +68,7 @@ export function TicketFilters({ values }: { values: TicketFilterValues }) {
       <select aria-label="Sort tickets" value={values.sort ?? ''} onChange={(e) => update('sort', e.target.value || null)} className={SELECT}>
         <option value="">Newest first</option>
         <option value="oldest">Oldest first</option>
-        <option value="activity">Latest activity</option>
+        <option value="activity">{values.newActivity ? 'Latest customer reply' : 'Latest activity'}</option>
       </select>
       <label className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-slate-700">
         <input
@@ -76,7 +76,7 @@ export function TicketFilters({ values }: { values: TicketFilterValues }) {
           checked={!!values.newActivity}
           onChange={(e) => update('newActivity', e.target.checked ? '1' : null)}
         />
-        New activity
+        New replies
       </label>
       {active && (
         <Link href={clearQuery ? `${pathname}?${clearQuery}` : pathname} className="rounded-full px-3 py-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800">

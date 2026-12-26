@@ -91,28 +91,38 @@ export function ActivityPanel({ tickets, total, channels = [], snapshot, proof }
       proof={proof}
     >
       <ul className="divide-y divide-blue-100">
-        {tickets.map((ticket) => (
-          <li key={ticket.id}>
-            <Link
-              href={`/tickets/${ticket.org_ticket_number}`}
-              prefetch={false}
-              className="flex flex-col gap-1 px-5 py-3 transition hover:bg-white sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-            >
-              <span className="min-w-0">
-                <span className="block break-words text-sm font-medium text-slate-900 line-clamp-2">
-                  <span className="mr-1.5 text-xs font-normal text-slate-400">#{ticket.org_ticket_number}</span>
-                  {title(ticket)}
+        {tickets.map((ticket) => {
+          const latest = ticket.latest_customer_reply
+          const reply = latest ? parseAttachmentLines(latest.content) : null
+
+          return (
+            <li key={ticket.id}>
+              <Link
+                href={`/tickets/${ticket.org_ticket_number}`}
+                prefetch={false}
+                className="flex flex-col gap-1 px-5 py-3 transition hover:bg-white sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              >
+                <span className="min-w-0">
+                  <span className="block break-words text-sm font-medium text-slate-900 line-clamp-2">
+                    <span className="mr-1.5 text-xs font-normal text-slate-400">#{ticket.org_ticket_number}</span>
+                    {title(ticket)}
+                  </span>
+                  {reply && (
+                    <span className="mt-0.5 block break-words text-sm text-slate-700 line-clamp-2">
+                      {reply.text.trim() || (reply.attachments.length ? 'Shared an attachment' : 'Reply preview unavailable')}
+                    </span>
+                  )}
+                  <span className="block break-words text-xs text-slate-500">
+                    {latest?.author.trim() || 'Community member'} replied on {platformLabel(ticket.source_platform)}
+                  </span>
                 </span>
-                <span className="block break-words text-xs text-slate-500">
-                  {ticket.source_author_name ?? 'A customer'} on {platformLabel(ticket.source_platform)}
+                <span className="shrink-0 text-xs text-slate-400">
+                  <LocalDate iso={ticket.last_customer_reply_at ?? ticket.last_activity_at} />
                 </span>
-              </span>
-              <span className="shrink-0 text-xs text-slate-400">
-                <LocalDate iso={ticket.last_customer_reply_at ?? ticket.last_activity_at} />
-              </span>
-            </Link>
-          </li>
-        ))}
+              </Link>
+            </li>
+          )
+        })}
       </ul>
     </ActivityDisclosure>
   )

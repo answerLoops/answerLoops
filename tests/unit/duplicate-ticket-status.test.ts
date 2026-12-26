@@ -38,7 +38,8 @@ describe('getTicketStats', () => {
 
     const breach = calls.find((c) => /sla_response_met"? IS NOT DISTINCT FROM 0/.test(c.sql))
     expect(breach).toBeDefined()
-    expect(excludesDuplicate(breach!)).toBe(true)
+    expect(breach?.sql).toContain(`"status" IN ('open', 'in_progress')`)
+    expect(calls[3].params).toEqual([42, 'resolved'])
 
     const deflected = calls.find((c) => c.sql.includes('auto_deflected = 1'))
     expect(deflected).toBeDefined()

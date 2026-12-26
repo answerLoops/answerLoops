@@ -54,17 +54,26 @@ describe('TicketFilters', () => {
     expect(lastUrl()).toBe('/tickets')
   })
 
-  it('toggles New activity', async () => {
+  it('toggles New replies', async () => {
     render(<TicketFilters values={{}} />)
-    await userEvent.click(screen.getByRole('checkbox', { name: 'New activity' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'New replies' }))
     expect(lastUrl()).toBe('/tickets?newActivity=1')
+  })
+
+  it('offers to sort by the latest customer reply in the New replies queue', async () => {
+    nav.search = 'newActivity=1&cursor=abc'
+    render(<TicketFilters values={{ newActivity: true }} />)
+    const sort = screen.getByRole('combobox', { name: 'Sort tickets' })
+    await userEvent.selectOptions(sort, screen.getByRole('option', { name: 'Latest customer reply' }))
+    expect(lastUrl()).toBe('/tickets?newActivity=1&sort=activity')
+    expect(screen.queryByRole('option', { name: 'Latest activity' })).not.toBeInTheDocument()
   })
 
   it('shows the current values', () => {
     render(<TicketFilters values={{ priority: 'high', platform: 'github', newActivity: true }} />)
     expect((screen.getByRole('combobox', { name: 'Filter by priority' }) as HTMLSelectElement).value).toBe('high')
     expect((screen.getByRole('combobox', { name: 'Filter by channel' }) as HTMLSelectElement).value).toBe('github')
-    expect(screen.getByRole('checkbox', { name: 'New activity' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'New replies' })).toBeChecked()
   })
 
   it('offers Clear filters only when one is active, and it keeps the status', () => {

@@ -6,7 +6,7 @@ export function NewActivityBadge({ ticket }: { ticket: Pick<Ticket, 'last_custom
   if (!hasNewActivity(ticket)) return null
   return (
     <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-blue-600 px-2 py-0.5 text-[0.6875rem] font-semibold text-white">
-      New activity
+      New replies
     </span>
   )
 }

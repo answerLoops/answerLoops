@@ -12,16 +12,16 @@ const REPLY = '2026-10-02T12:00:00.000Z'
 describe('NewActivityBadge', () => {
   it('uses exact database activity when display timestamps share a millisecond', () => {
     render(<NewActivityBadge ticket={{ last_customer_reply_at: REPLY, last_seen_at: REPLY, has_new_activity: true }} />)
-    expect(screen.getByText('New activity')).toBeVisible()
+    expect(screen.getByText('New replies')).toBeVisible()
   })
   it('shows when the customer replied and the team has never opened the ticket', () => {
     render(<NewActivityBadge ticket={{ last_customer_reply_at: REPLY, last_seen_at: null }} />)
-    expect(screen.getByText('New activity')).toBeTruthy()
+    expect(screen.getByText('New replies')).toBeTruthy()
   })
 
   it('shows when the ticket was last seen before the reply', () => {
     render(<NewActivityBadge ticket={{ last_customer_reply_at: REPLY, last_seen_at: '2026-10-02T11:00:00.000Z' }} />)
-    expect(screen.getByText('New activity')).toBeTruthy()
+    expect(screen.getByText('New replies')).toBeTruthy()
   })
 
   it('is hidden when the customer never replied', () => {
@@ -74,9 +74,9 @@ describe('TicketList new activity badge', () => {
       />
     )
     const row = (s: string) => screen.getByText(s).closest('tr') as HTMLElement
-    expect(row('unseen row').textContent).toContain('New activity')
-    expect(row('seen row').textContent).not.toContain('New activity')
-    expect(row('quiet row').textContent).not.toContain('New activity')
-    expect(screen.getAllByText('New activity')).toHaveLength(1)
+    expect(row('unseen row').textContent).toContain('New replies')
+    expect(row('seen row').textContent).not.toContain('New replies')
+    expect(row('quiet row').textContent).not.toContain('New replies')
+    expect(screen.getAllByText('New replies')).toHaveLength(1)
   })
 })

@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
-import { render } from '@testing-library/react'
+import { render, within } from '@testing-library/react'
 
 const h = vi.hoisted(() => ({
-  statsCards: vi.fn(),
-  getDeflectionStats: vi.fn(),
-  getTickets: vi.fn(async () => []),
+  getTicketStats: vi.fn(async () => ({
+    total: 100, pastTarget: 2, pendingDrafts: 3, needsReview: 4,
+  })),
   getUnseenActivityTickets: vi.fn(async (): Promise<{ tickets: never[]; total: number; snapshot?: string }> => ({ tickets: [], total: 0 })),
   activityDisclosure: vi.fn(),
   milestonePrompt: vi.fn(),
@@ -14,19 +14,8 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@/auth', () => ({ auth: async () => ({ orgId: 7, user: h.user }) }))
 vi.mock('@/lib/db/queries/tickets', () => ({
-  getTicketStats: async () => ({
-    total: 100, open: 12, inProgress: 8, resolved: 30,
-    slaBreaches: 2, pendingDrafts: 3, needsReview: 4, autoDeflected: 50,
-  }),
-  getTickets: h.getTickets,
+  getTicketStats: h.getTicketStats,
   getUnseenActivityTickets: h.getUnseenActivityTickets,
-}))
-vi.mock('@/lib/db/queries/analytics', () => ({ getDeflectionStats: h.getDeflectionStats }))
-vi.mock('@/components/dashboard/stats-cards', () => ({
-  StatsCards: (props: Record<string, unknown>) => {
-    h.statsCards(props)
-    return null
-  },
 }))
 vi.mock('@/components/dashboard/activity-disclosure', () => ({
   ActivityDisclosure: (props: Record<string, unknown>) => {
@@ -52,38 +41,20 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllEnvs())
 
-describe('DashboardPage deflection rate', () => {
-  it('passes the analytics rate (deflected / answered), not auto-answered / total, to the stat cards', async () => {
-    h.getDeflectionStats.mockResolvedValue({ deflected: 3, answered: 4 })
-    render(await DashboardPage())
+describe('DashboardPage needs attention', () => {
+  it('uses the workspace counts and only fetches five new-reply previews', async () => {
+    const { getByRole, queryByText } = render(await DashboardPage())
 
-    expect(h.getDeflectionStats).toHaveBeenCalledWith(7)
-    expect(h.statsCards).toHaveBeenCalledWith(expect.objectContaining({ deflectionRate: 75, autoDeflected: 50 }))
-  })
-
-  it('passes 0 when nothing has been answered yet', async () => {
-    h.getDeflectionStats.mockResolvedValue({ deflected: 0, answered: 0 })
-    render(await DashboardPage())
-
-    expect(h.statsCards).toHaveBeenCalledWith(expect.objectContaining({ deflectionRate: 0 }))
-  })
-})
-
-describe('DashboardPage activity preview', () => {
-  it('requests only five unseen tickets for the current organization', async () => {
-    h.getDeflectionStats.mockResolvedValue({ deflected: 0, answered: 0 })
-    await DashboardPage()
-
+    expect(h.getTicketStats).toHaveBeenCalledExactlyOnceWith(7)
     expect(h.getUnseenActivityTickets).toHaveBeenCalledExactlyOnceWith(7, 5)
-  })
-})
+    expect(getByRole('link', { name: 'View all tickets' })).toHaveAttribute('href', '/tickets')
 
-describe('DashboardPage needs attention wiring', () => {
-  it('requests five open tickets ordered oldest first for the current organization', async () => {
-    h.getDeflectionStats.mockResolvedValue({ deflected: 0, answered: 0 })
-    await DashboardPage()
-
-    expect(h.getTickets).toHaveBeenCalledExactlyOnceWith({ status: 'open', sort: 'oldest' }, 7, 5)
+    const attention = getByRole('region', { name: 'Needs attention' })
+    expect(within(attention).getByRole('link', { name: '2 tickets past a reply or resolution target' })).toHaveAttribute('href', '/tickets?pastTarget=1')
+    expect(within(attention).getByRole('link', { name: '3 AI drafts waiting for approval' })).toHaveAttribute('href', '/tickets?pendingDraft=1')
+    expect(within(attention).getByRole('link', { name: '4 tickets flagged for human review' })).toHaveAttribute('href', '/tickets?needsReview=1')
+    expect(queryByText('Resolved automatically')).toBeNull()
+    expect(queryByText('Oldest open tickets')).toBeNull()
   })
 })
 
@@ -91,7 +62,6 @@ describe('DashboardPage activity proof', () => {
   const snapshot = '2026-10-02T00:00:00.123456Z|10:12:10'
 
   async function renderedProps() {
-    h.getDeflectionStats.mockResolvedValue({ deflected: 0, answered: 0 })
     render(await DashboardPage())
     return h.activityDisclosure.mock.calls[0][0] as { snapshot?: string; proof?: string }
   }
@@ -122,7 +92,6 @@ describe('DashboardPage activity proof', () => {
 describe('DashboardPage self-hosted prompt', () => {
   it('renders the milestone prompt slot on a self-hosted install', async () => {
     vi.stubEnv('DEPLOYMENT_MODE', '')
-    h.getDeflectionStats.mockResolvedValue({ deflected: 0, answered: 0 })
     const { findByTestId } = render(await DashboardPage())
     expect(await findByTestId('milestone-prompt')).toBeTruthy()
     expect(h.milestonePrompt).toHaveBeenCalled()
@@ -130,7 +99,6 @@ describe('DashboardPage self-hosted prompt', () => {
 
   it('never renders it on cloud', async () => {
     vi.stubEnv('DEPLOYMENT_MODE', 'cloud')
-    h.getDeflectionStats.mockResolvedValue({ deflected: 0, answered: 0 })
     const { queryByTestId } = render(await DashboardPage())
     expect(queryByTestId('milestone-prompt')).toBeNull()
     expect(h.milestonePrompt).not.toHaveBeenCalled()

@@ -42,8 +42,7 @@ export function isIntegrationId(value: string | null): value is IntegrationId {
 }
 
 /**
- * What the overview shows for one integration. `connected` is null until the
- * status is known, so a card never claims "Not connected" while still loading.
+ * A missing status is still loading. A null connection means the status check failed.
  * `manualReview` is set for a connected channel whose automatic replies are off.
  */
 export interface IntegrationStatus {
@@ -54,8 +53,11 @@ export interface IntegrationStatus {
 export type StatusMap = Partial<Record<IntegrationId, IntegrationStatus>>
 
 function StatusBadge({ status }: { status: IntegrationStatus | undefined }) {
-  if (!status || status.connected === null) {
+  if (!status) {
     return <span className="h-5 w-16 animate-pulse rounded-full bg-slate-100" aria-hidden="true" />
+  }
+  if (status.connected === null) {
+    return <span className="text-xs text-slate-500">Connection status unavailable</span>
   }
   if (!status.connected) {
     return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[0.6875rem] font-medium text-slate-500">Not connected</span>
@@ -63,7 +65,7 @@ function StatusBadge({ status }: { status: IntegrationStatus | undefined }) {
   return (
     <span className="flex items-center gap-1.5">
       {status.manualReview && (
-        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[0.6875rem] font-medium text-amber-800">Manual review</span>
+        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[0.6875rem] font-medium text-amber-800">Replies require approval</span>
       )}
       <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[0.6875rem] font-medium text-emerald-700">Connected</span>
     </span>
@@ -71,7 +73,7 @@ function StatusBadge({ status }: { status: IntegrationStatus | undefined }) {
 }
 
 function IntegrationCard({ info, status }: { info: IntegrationInfo; status: IntegrationStatus | undefined }) {
-  const connected = status?.connected === true
+  const label = status?.connected === null ? 'View settings' : status?.connected ? 'Manage' : 'Connect'
   return (
     <li className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
       <div className="flex items-start gap-3">
@@ -90,17 +92,19 @@ function IntegrationCard({ info, status }: { info: IntegrationInfo; status: Inte
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <StatusBadge status={status} />
-        <Link
-          href={`/integrations?tab=${info.id}`}
-          aria-label={`${connected ? 'Manage' : 'Connect'} ${info.label}`}
-          className={
-            connected
-              ? 'rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50'
-              : 'rounded-lg bg-[#082e50] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0b3d6b]'
-          }
-        >
-          {connected ? 'Manage' : 'Connect'}
-        </Link>
+        {status ? (
+          <Link
+            href={`/integrations?tab=${info.id}`}
+            aria-label={`${label} ${info.label}`}
+            className={status.connected === false
+              ? 'rounded-lg bg-[#082e50] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0b3d6b]'
+              : 'rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50'}
+          >
+            {label}
+          </Link>
+        ) : (
+          <span className="px-3 py-1.5 text-xs text-slate-500">Checking connection…</span>
+        )}
       </div>
     </li>
   )

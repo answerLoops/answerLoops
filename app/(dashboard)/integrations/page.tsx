@@ -29,8 +29,8 @@ const PLATFORM: Partial<Record<IntegrationId, string>> = {
 }
 
 // Platforms whose connected state can be "manual review": the automatic-answers
-// switch is off, so answers wait for approval. Email never shows it.
-const HAS_REVIEW_STATE = new Set<IntegrationId>(['discord', 'slack', 'google-chat', 'telegram', 'discourse', 'circle'])
+// switch is off, so answers wait for approval.
+const HAS_REVIEW_STATE = new Set<IntegrationId>(['discord', 'slack', 'google-chat', 'telegram', 'discourse', 'circle', 'email'])
 
 interface IntegrationRow {
   platform: string
@@ -55,10 +55,13 @@ export default function IntegrationsPage() {
     let cancelled = false
     const merge = (patch: StatusMap) => { if (!cancelled) setStatuses((prev) => ({ ...prev, ...patch })) }
     const unknown = (ids: IntegrationId[]): StatusMap =>
-      Object.fromEntries(ids.map((id) => [id, { connected: false, manualReview: false }]))
+      Object.fromEntries(ids.map((id) => [id, { connected: null, manualReview: false }]))
 
     fetch('/api/integrations')
-      .then((res) => (res.ok ? res.json() : []))
+      .then((res) => {
+        if (!res.ok) throw new Error('Could not load connection status')
+        return res.json()
+      })
       .then((rows: IntegrationRow[]) => {
         const patch: StatusMap = {}
         for (const [id, platform] of Object.entries(PLATFORM) as [IntegrationId, string][]) {
@@ -85,7 +88,10 @@ export default function IntegrationsPage() {
       .catch(() => merge(unknown(Object.keys(PLATFORM) as IntegrationId[])))
 
     fetch('/api/github/repos')
-      .then((res) => (res.ok ? res.json() : []))
+      .then((res) => {
+        if (!res.ok) throw new Error('Could not load connection status')
+        return res.json()
+      })
       .then((repos: { auto_deflect_enabled: number }[]) => {
         const list = Array.isArray(repos) ? repos : []
         merge({ github: { connected: list.length > 0, manualReview: list.length > 0 && !list.some((r) => r.auto_deflect_enabled === 1) } })
@@ -93,7 +99,10 @@ export default function IntegrationsPage() {
       .catch(() => merge(unknown(['github'])))
 
     fetch('/api/notion')
-      .then((res) => (res.ok ? res.json() : { connection: null }))
+      .then((res) => {
+        if (!res.ok) throw new Error('Could not load connection status')
+        return res.json()
+      })
       .then((body: { connection?: unknown }) => merge({ notion: { connected: !!body?.connection, manualReview: false } }))
       .catch(() => merge(unknown(['notion'])))
 

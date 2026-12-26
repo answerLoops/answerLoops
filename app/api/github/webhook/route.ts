@@ -158,14 +158,14 @@ export async function POST(req: NextRequest) {
     })
   } else if (event === 'issue_comment' && action === 'created') {
     if (monitored !== 'issues' && monitored !== 'both') return NextResponse.json({ ok: true })
-    const issue = payload.issue as { number: number; state: string }
+    const issue = payload.issue as { number: number; state: string; pull_request?: unknown }
     const comment = payload.comment as { id: number; body: string; author_association?: string; user: { login: string; id: number; type?: string } }
     if (comment.user.type === 'Bot') return NextResponse.json({ ok: true })
     const issueThreadId = githubThreadId(owner, repoName, 'issue', issue.number)
-    // A comment on a closed issue still belongs to the conversation: it joins
-    // the issue's ticket (reopening it if staff had resolved it). It never
-    // opens a ticket of its own, so a stray comment on an old issue is ignored.
-    if (issue.state !== 'open' && !(await getTicketByThreadId(issueThreadId, actualOrgId, 'github'))) {
+    // GitHub also sends issue_comment for pull requests. Keep replies on
+    // existing tickets, but don't turn PR review discussion into new tickets.
+    // The same rule applies to comments on closed issues.
+    if ((issue.pull_request || issue.state !== 'open') && !(await getTicketByThreadId(issueThreadId, actualOrgId, 'github'))) {
       return NextResponse.json({ ok: true })
     }
     const issueCommentId = `github-issue-comment-${owner}-${repoName}-${comment.id}`

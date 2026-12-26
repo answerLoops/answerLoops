@@ -173,7 +173,7 @@ describe('ReviewTab', () => {
     expect(screen.queryByRole('button', { name: /approve and add/i })).toBeNull()
   })
 
-  it('offers "Pin as canary" on an approved item that became an article', async () => {
+  it('offers "Add answer check" on an approved item that became an article', async () => {
     const user = userEvent.setup()
     h.fetchMock.mockImplementation((url: string) =>
       url.includes('status=approved')
@@ -183,7 +183,7 @@ describe('ReviewTab', () => {
     await renderTab()
     await user.click(await screen.findByRole('tab', { name: /approved/i }))
     await screen.findByText('Has article')
-    const links = screen.getAllByRole('link', { name: 'Pin as canary' })
+    const links = screen.getAllByRole('link', { name: 'Add answer check' })
     expect(links).toHaveLength(1)
     expect(links[0].getAttribute('href')).toBe('/kb?tab=canaries&pin=3')
   })
@@ -197,10 +197,10 @@ describe('ReviewTab', () => {
     )
     await renderTab()
     await screen.findByDisplayValue('Do you ship to Canada?')
-    expect(screen.queryByRole('link', { name: 'Pin as canary' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Add answer check' })).toBeNull()
     await user.click(screen.getByRole('tab', { name: /rejected/i }))
     await screen.findByText('Rejected one')
-    expect(screen.queryByRole('link', { name: 'Pin as canary' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Add answer check' })).toBeNull()
   })
 
   it('shows the upgrade prompt, not the queue, when the plan lacks the feature', async () => {
