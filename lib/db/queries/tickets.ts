@@ -288,10 +288,12 @@ export async function getUnseenActivityTickets(orgId: number, limit = 8): Promis
         ),
         '[]'::json
       )`,
+      // Keep the outer ticket ID qualified. Drizzle strips table names from
+      // interpolated columns in a single-table SELECT projection.
       latestReply: sql<Ticket['latest_customer_reply']>`(
         SELECT json_build_object('author', r.staff_name, 'content', left(r.content, 300))
         FROM ticket_replies r
-        WHERE r.ticket_id = ${tickets.id} AND r.author_role = 'customer'
+        WHERE r.ticket_id = tickets.id AND r.author_role = 'customer'
         ORDER BY r.id DESC
         LIMIT 1
       )`,

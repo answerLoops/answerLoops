@@ -200,8 +200,10 @@ describe.skipIf(!url)('bulk ticket activity on PostgreSQL', () => {
 
   it('returns a reply to the queue without unread alerts or clearing it through an older snapshot', async () => {
     const id = await seed()
-    await recordCustomerReply(id, 'First reply', { authorName: 'First member' })
-    await recordCustomerReply(id, 'Latest reply', { authorName: 'Latest member' })
+    expect(await recordCustomerReply(id, 'First reply', { authorName: 'First member' })).toBe(true)
+    expect(await recordCustomerReply(id, 'Latest reply', { authorName: 'Latest member' })).toBe(true)
+    await client`INSERT INTO ticket_replies (ticket_id, staff_name, content, author_role)
+      VALUES (${id}, 'Staff member', 'Staff reply', 'staff')`
     const before = await getUnseenActivityTickets(1)
     expect(before.tickets[0].latest_customer_reply).toEqual({ author: 'Latest member', content: 'Latest reply' })
     await markTicketSeen(id, 1)
