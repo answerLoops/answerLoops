@@ -26,7 +26,7 @@ export function reviewNoticeFor({ sourcePlatform, autoDeflected, heldReason, sou
     return 'This answer used code from your connected repositories, so it waits for review instead of being sent automatically. Nothing was sent to the customer. Approve and send the draft below, or reply manually.'
   }
   if (sourceIntegration && sourceIntegration.auto_deflect_enabled !== 1) {
-    return `Automatic Deflections is off for ${sourcePlatform} — nothing was sent to the customer. Approve and send the draft below, or reply manually.`
+    return `Automatic replies is off for ${sourcePlatform} — nothing was sent to the customer. Approve and send the draft below, or reply manually.`
   }
   return null
 }

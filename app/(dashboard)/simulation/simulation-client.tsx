@@ -228,7 +228,7 @@ export default function SimulationClient({ configuredProvider, configuredModel, 
           </div>
           <div>
             <label className="block text-xs text-gray-400 mb-1">
-              Deflect threshold ({threshold})
+              Auto-reply threshold ({threshold})
             </label>
             <input
               type="range"
@@ -337,8 +337,8 @@ export default function SimulationClient({ configuredProvider, configuredModel, 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {[
               { label: 'Tickets', value: result.summary.total },
-              { label: 'Would deflect', value: pct(result.summary.deflectRate) },
-              { label: 'Actually deflected', value: pct(result.summary.actualDeflectRate) },
+              { label: 'Would auto-reply', value: pct(result.summary.deflectRate) },
+              { label: 'Actually auto-replied', value: pct(result.summary.actualDeflectRate) },
               { label: 'Match rate', value: pct(result.summary.matchRate) },
               { label: 'Avg confidence', value: pct(result.summary.avgConfidence) },
               { label: 'Avg time', value: `${(result.summary.avgDurationMs / 1000).toFixed(1)}s` },
@@ -355,10 +355,10 @@ export default function SimulationClient({ configuredProvider, configuredModel, 
             const delta = result.summary.deflectRate - result.summary.actualDeflectRate
             const color = delta > 0 ? 'text-green-400' : delta < 0 ? 'text-red-400' : 'text-gray-400'
             const label = delta > 0
-              ? `This model/threshold combo would deflect ${pct(Math.abs(delta))} more tickets than production.`
+              ? `This model/threshold combo would auto-reply to ${pct(Math.abs(delta))} more tickets than production.`
               : delta < 0
-              ? `This model/threshold combo would deflect ${pct(Math.abs(delta))} fewer tickets than production.`
-              : 'Deflect rate matches production exactly.'
+              ? `This model/threshold combo would auto-reply to ${pct(Math.abs(delta))} fewer tickets than production.`
+              : 'Auto-reply rate matches production exactly.'
             return (
               <div className={`dashboard-dark-panel bg-gray-900 border border-gray-800 rounded-xl p-4 text-sm ${color}`}>
                 {label}
@@ -379,7 +379,7 @@ export default function SimulationClient({ configuredProvider, configuredModel, 
                     <th className="px-4 py-2 text-left">Question</th>
                     <th className="px-4 py-2 text-left">Category</th>
                     <th className="px-4 py-2 text-center">Confidence</th>
-                    <th className="px-4 py-2 text-center">Sim deflect</th>
+                    <th className="px-4 py-2 text-center">Sim auto-reply</th>
                     <th className="px-4 py-2 text-center">Actual</th>
                     <th className="px-4 py-2 text-center">Match</th>
                     <th className="px-4 py-2 text-left">Reasoning</th>

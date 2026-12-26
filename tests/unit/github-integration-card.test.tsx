@@ -58,7 +58,7 @@ describe('GitHubIntegrationCard — Automatic Deflections row on small screens',
   it('stacks the label above its badge and button on phones, side by side from the small breakpoint', async () => {
     route([repo()])
     render(<GitHubIntegrationCard />)
-    const badge = await screen.findByText('Automatic Deflections: Off')
+    const badge = await screen.findByText('Automatic replies: Off')
     const controls = badge.parentElement as HTMLElement
     const row = controls.parentElement as HTMLElement
     expect(row.className).toMatch(/(^|\s)flex-col(\s|$)/)

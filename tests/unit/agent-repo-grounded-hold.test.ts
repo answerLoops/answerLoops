@@ -175,7 +175,7 @@ describe('runAIAgent: replies that used repository code wait for review', () => 
     getIntegration.mockResolvedValue({ auto_deflect_enabled: 0, confidence_threshold: null })
     await run()
     expect(saveAssessment).toHaveBeenCalledWith(expect.objectContaining({ heldReason: null, autoDeflected: false }))
-    expect(createNotification).toHaveBeenCalledWith('ai_draft_ready', 'Ready to send (95%) — Automatic Deflections is off — ticket #4', 1, 3)
+    expect(createNotification).toHaveBeenCalledWith('ai_draft_ready', 'Ready to send (95%) — Automatic replies is off — ticket #4', 1, 3)
   })
 
   it('a failing canary still takes precedence as the recorded reason', async () => {

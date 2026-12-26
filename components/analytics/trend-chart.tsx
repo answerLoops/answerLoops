@@ -20,7 +20,7 @@ export function TrendChart({ points, range }: { points: TrendPoint[]; range: Tre
     <section aria-labelledby="trend-heading" className="rounded-2xl border border-slate-200/80 bg-white p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="trend-heading" className="text-sm font-semibold text-slate-900">Deflection trend</h2>
+          <h2 id="trend-heading" className="text-sm font-semibold text-slate-900">Auto-reply trend</h2>
           <p className="mt-0.5 text-xs text-slate-500">
             {answered === 0
               ? `No answered questions in the last ${range} days.`

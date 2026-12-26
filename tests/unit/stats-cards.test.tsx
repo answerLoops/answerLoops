@@ -34,7 +34,7 @@ describe('StatsCards', () => {
 
   it.each([
     ['Auto-Answered', 50, '/tickets?autoDeflected=1'],
-    ['Deflection Rate', '75%', '/analytics'],
+    ['Auto-Reply Rate', '75%', '/analytics'],
     ['Resolved', 30, '/tickets?status=resolved'],
   ])('links the entire %s card to its relevant view', (label, count, href) => {
     render(<StatsCards {...stats} />)
@@ -49,7 +49,7 @@ describe('StatsCards', () => {
     render(<StatsCards {...stats} />)
 
     expect(screen.getAllByRole('link')).toHaveLength(4)
-    for (const label of ['Auto-Answered', 'Deflection Rate', 'Open', 'Resolved']) {
+    for (const label of ['Auto-Answered', 'Auto-Reply Rate', 'Open', 'Resolved']) {
       expect(screen.getByText(label).closest('a')).not.toBeNull()
     }
     for (const label of ['SLA Breaches', 'Needs Review', 'AI Drafts Pending', 'In Progress']) {

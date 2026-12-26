@@ -53,7 +53,7 @@ export default async function SupportExamplePage() {
         },
         {
           label: 'Reply settings',
-          href: '/docs/product/ai-deflection',
+          href: '/docs/product/automatic-replies',
         },
         {
           label: 'Full workflow',

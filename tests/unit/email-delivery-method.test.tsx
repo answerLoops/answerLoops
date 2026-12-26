@@ -355,7 +355,7 @@ describe('EmailIntegrationCard: pre-connect is a single action', () => {
     expect(screen.queryByText(/allowed sender addresses/i)).toBeNull()
     expect(screen.queryByText(/escalation email/i)).toBeNull()
     expect(screen.queryByText(/confidence threshold/i)).toBeNull()
-    expect(screen.queryByText('Automatic Deflections')).toBeNull()
+    expect(screen.queryByText('Automatic replies')).toBeNull()
     // And the old label that promised more than it did.
     expect(screen.queryByRole('button', { name: /^connect$/i })).toBeNull()
   })
@@ -387,7 +387,7 @@ describe('EmailIntegrationCard: pre-connect is a single action', () => {
     expect(screen.getByText(/allowed sender addresses/i)).toBeTruthy()
     expect(screen.getByText(/escalation email/i)).toBeTruthy()
     expect(screen.getByText(/confidence threshold/i)).toBeTruthy()
-    expect(screen.getByText('Automatic Deflections')).toBeTruthy()
+    expect(screen.getByText('Automatic replies')).toBeTruthy()
   })
 })
 

@@ -31,7 +31,7 @@ test.describe('analytics / ROI', () => {
     await page.goto('/analytics')
     await expect(page.getByRole('heading', { name: 'Analytics' })).toBeVisible()
     await expect(page.getByText('Staff time saved')).toBeVisible()
-    await expect(page.getByText('Deflection rate')).toBeVisible()
+    await expect(page.getByText('Auto-reply rate')).toBeVisible()
   })
 
   test('the trend chart defaults to 30 days and switches range from the link', async ({ page }) => {

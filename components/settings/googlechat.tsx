@@ -207,7 +207,7 @@ export function GoogleChatIntegrationCard() {
             )}
             <ReadOnlyRow label="Confidence threshold" value={String(integration!.confidence_threshold ?? 0.8)} />
             <div className="flex flex-col items-start gap-1 py-1 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-              <span className="text-gray-500 shrink-0">Automatic Deflections</span>
+              <span className="text-gray-500 shrink-0">Automatic replies</span>
               <DeflectionStatusBadge enabled={integration!.auto_deflect_enabled === 1} />
             </div>
           </div>
@@ -215,7 +215,7 @@ export function GoogleChatIntegrationCard() {
 
         {connected && !editing && (
           <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-            Edit escalation, confidence &amp; deflections
+            Edit escalation, confidence &amp; reply settings
           </Button>
         )}
 
@@ -245,7 +245,7 @@ export function GoogleChatIntegrationCard() {
             <div>
               <ToggleSwitch
                 name="autoDeflectEnabled"
-                label="Automatic Deflections"
+                label="Automatic replies"
                 confirmLabel="Google Chat"
                 defaultChecked={integration!.auto_deflect_enabled === 1}
               />

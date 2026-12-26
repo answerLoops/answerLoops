@@ -164,7 +164,7 @@ export function CircleIntegrationCard() {
             </span>
             {connected && !editing && (
               <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
-                Edit spaces &amp; deflections
+                Edit spaces &amp; reply settings
               </Button>
             )}
           </div>
@@ -180,13 +180,13 @@ export function CircleIntegrationCard() {
               <ReadOnlyRow label="Team member IDs" value={integration.team_member_ids.join(', ') || '— (none)'} />
               <ReadOnlyRow label="Confidence threshold" value={String(integration.confidence_threshold ?? 0.8)} />
               <div className="flex flex-col items-start gap-1 py-1 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                <span className="text-gray-500 shrink-0">Automatic Deflections</span>
+                <span className="text-gray-500 shrink-0">Automatic replies</span>
                 <DeflectionStatusBadge enabled={integration.auto_deflect_enabled === 1} />
               </div>
             </div>
             <div className="rounded-md bg-violet-50 border border-violet-100 p-3 text-xs text-violet-800 space-y-2">
               <p>
-                New posts and comments become tickets with an AI draft. answerLoops posts replies as comments on the Circle post, when your team approves a draft or sends a reply, or right away for confident answers when Automatic Deflections is on.
+                New posts and comments become tickets with an AI draft. answerLoops posts replies as comments on the Circle post, when your team approves a draft or sends a reply, or right away for confident answers when Automatic replies is on.
               </p>
               <p className="font-medium">In Circle → Workflows (left sidebar), create two workflows with the action <span className="font-mono">Send to webhook</span>, and paste these Endpoint URLs:</p>
               <div>
@@ -324,7 +324,7 @@ export function CircleIntegrationCard() {
             <div>
               <ToggleSwitch
                 name="autoDeflectEnabled"
-                label="Automatic Deflections"
+                label="Automatic replies"
                 confirmLabel="Circle"
                 defaultChecked={integration?.auto_deflect_enabled === 1}
               />

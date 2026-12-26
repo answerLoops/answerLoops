@@ -380,7 +380,7 @@ The GitHub and Notion cards on the **Integrations** page also show how the canar
 
 On the **Canary questions** tab, owners and admins can turn on **Hold automatic replies while a canary question is failing**. It's off by default.
 
-While it's on and any canary is **Failing**, every answer that would have been sent automatically waits for a person instead, on every channel, even where Automatic Deflections is on. The customer still gets the usual note that a team member will follow up, but never the held answer itself. The tab says when replies are being held. The ticket's page explains that the answer was held because a canary was failing, so you can approve and send the draft or reply yourself. Automatic replies start again on their own once every canary passes. A canary that only shows **Couldn't check** doesn't hold anything.
+While it's on and any canary is **Failing**, every answer that would have been sent automatically waits for a person instead, on every channel, even where Automatic replies is on. The customer still gets the usual note that a team member will follow up, but never the held answer itself. The tab says when replies are being held. The ticket's page explains that the answer was held because a canary was failing, so you can approve and send the draft or reply yourself. Automatic replies start again on their own once every canary passes. A canary that only shows **Couldn't check** doesn't hold anything.
 
 Answers given on the spot aren't held: AI Chat on your website, Discord's `/ask`, and answers generated through the Agent API and MCP.
 
@@ -482,7 +482,7 @@ It is **off by default**. An owner or admin turns it on in **Settings → AI Mod
 
 ### It never changes or delays a reply
 
-The check starts only after the reply has been sent, using the question, the answer and the supplied articles while they are still in memory. The reply, its confidence score and [automatic deflection](/docs/product/ai-deflection) are decided before the check starts and never depend on it. If the check fails or runs out of time, the reply is unaffected.
+The check starts only after the reply has been sent, using the question, the answer and the supplied articles while they are still in memory. The reply, its confidence score, and whether the answer [posts automatically](/docs/product/automatic-replies) are decided before the check starts and never depend on it. If the check fails or runs out of time, the reply is unaffected.
 
 ### Answers that were not checked
 

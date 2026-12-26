@@ -32,8 +32,8 @@ answerLoops connects to Discourse as a bot user, turns new topics in the categor
     { title: 'Review confidence', text: 'A separate AI reviews the draft and scores how confident it is. Your confidence threshold, 0.8 by default, decides which path the answer takes.' },
   ]}
   outcomes={[
-    { tone: 'post', title: 'Posted in the topic', text: 'With Automatic Deflections on and a confident answer, the bot account replies in the topic on its own.' },
-    { tone: 'review', title: 'Held as a draft', text: 'Automatic Deflections is off by default, so even a confident answer waits on your dashboard. Your team approves, edits, or dismisses it, and the topic gets no automatic reply until you do.' },
+    { tone: 'post', title: 'Posted in the topic', text: 'With Automatic replies on and a confident answer, the bot account replies in the topic on its own.' },
+    { tone: 'review', title: 'Held as a draft', text: 'Automatic replies is off by default, so even a confident answer waits on your dashboard. Your team approves, edits, or dismisses it, and the topic gets no automatic reply until you do.' },
     { tone: 'escalate', title: 'Your team is pulled in', text: 'Below the threshold, the escalation user you set is mentioned in the topic so a person takes over.' },
   ]}
   replyLabel="Replies and escalation mentions appear in the same Discourse topic"
@@ -46,7 +46,7 @@ Discourse is the forum platform many open-source projects, product communities, 
 The connection is per-organization: you create an API key inside your own Discourse admin, scoped to a bot account, and it is stored encrypted in your answerLoops database. There is no shared platform-wide app and no OAuth flow. Inbound events arrive over a Discourse webhook — no polling.
 
 <Callout type="info">
-  **Automatic Deflections** is off by default, same as every other channel. While it's off, even a high-confidence answer is held as a draft on the dashboard awaiting Approve/Edit/Dismiss, and the topic gets no automatic reply. Turn it on in **Integrations → Discourse → Edit → Automatic Deflections → Save** once you've reviewed enough approved drafts to trust answers going out unsupervised.
+  **Automatic replies** is off by default, same as every other channel. While it's off, even a high-confidence answer is held as a draft on the dashboard awaiting Approve/Edit/Dismiss, and the topic gets no automatic reply. Turn it on in **Integrations → Discourse → Edit → Automatic replies → Save** once you've reviewed enough approved drafts to trust answers going out unsupervised.
 </Callout>
 
 ## Example: Answer a repeat question from your docs
@@ -59,7 +59,7 @@ The connection is per-organization: you create an API key inside your own Discou
 
 **Reply after review:** A moderator points the member to the right form and posts: “Open the billing guide and select **Contact billing**. Include your invoice number in that private form so we can look it up. You can keep the invoice out of this thread.”
 
-With **Automatic Deflections** off, the draft stays in answerLoops for review. Once the moderator approves the reply, the bot posts it in the original Discourse topic, where the next person with the same question can find it. See [how answerLoops helps with Discourse support](/discourse-ai-answers).
+With **Automatic replies** off, the draft stays in answerLoops for review. Once the moderator approves the reply, the bot posts it in the original Discourse topic, where the next person with the same question can find it. See [how answerLoops helps with Discourse support](/discourse-ai-answers).
 
 ---
 
@@ -183,7 +183,7 @@ Enter a Discourse **username without the `@`** in **Escalation user** to have th
 
 ### 6. Set the confidence threshold
 
-**Confidence threshold** (0–1, default `0.8`) is the score below which an answer is treated as low-confidence — held as a draft, or (with Automatic Deflections on) posted alongside the escalation mention instead of as a full answer.
+**Confidence threshold** (0–1, default `0.8`) is the score below which an answer is treated as low-confidence — held as a draft, or (with Automatic replies on) posted alongside the escalation mention instead of as a full answer.
 
 ---
 

@@ -308,7 +308,7 @@ export function DiscordIntegrationCard() {
           <div className="rounded-lg bg-gray-50 border border-gray-100 px-3 py-2">
             <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <div>
-                <span className="text-xs font-medium text-gray-600">Automatic Deflections</span>
+                <span className="text-xs font-medium text-gray-600">Automatic replies</span>
                 <p className="text-xs text-gray-400 mt-0.5">
                   When off, high-confidence answers are held as drafts awaiting approval instead of posting automatically. Nothing is posted to the channel until your team approves a draft.
                 </p>
@@ -346,13 +346,13 @@ export function DiscordIntegrationCard() {
             )}
             <ReadOnlyRow label="Confidence threshold" value={String(integration!.confidence_threshold ?? 0.8)} />
             <div className="flex flex-col items-start gap-1 py-1 text-xs sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-              <span className="text-gray-500 shrink-0">Automatic Deflections</span>
+              <span className="text-gray-500 shrink-0">Automatic replies</span>
               <DeflectionStatusBadge enabled={integration!.auto_deflect_enabled === 1} />
             </div>
             <div className="pt-2 flex flex-wrap gap-2">
               {!manualSetupInactive && (
                 <Button size="sm" variant="secondary" onClick={() => setLegacyEditing(true)}>
-                  Edit channels &amp; deflections
+                  Edit channels &amp; reply settings
                 </Button>
               )}
               <Button
@@ -411,7 +411,7 @@ export function DiscordIntegrationCard() {
             <div>
               <ToggleSwitch
                 name="autoDeflectEnabled"
-                label="Automatic Deflections"
+                label="Automatic replies"
                 confirmLabel="Discord"
                 defaultChecked={integration!.auto_deflect_enabled === 1}
               />

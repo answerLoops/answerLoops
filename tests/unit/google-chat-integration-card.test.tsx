@@ -218,7 +218,7 @@ describe('GoogleChatIntegrationCard', () => {
     const user = userEvent.setup()
     render(<GoogleChatIntegrationCard />)
 
-    await waitFor(() => expect(screen.getByText('Automatic Deflections: Off')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Automatic replies: Off')).toBeTruthy())
     await user.click(screen.getByRole('button', { name: /edit escalation/i }))
     expect(await screen.findByPlaceholderText('users/123456789')).toBeTruthy()
 
@@ -232,7 +232,7 @@ describe('GoogleChatIntegrationCard', () => {
 
     resolveReload(connectedResponse(1))
 
-    await waitFor(() => expect(screen.getByText('Automatic Deflections: On')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Automatic replies: On')).toBeTruthy())
     expect(screen.queryByPlaceholderText('users/123456789')).toBeNull()
     expect(routerRefresh).toHaveBeenCalled()
   })

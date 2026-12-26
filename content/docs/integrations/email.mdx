@@ -33,9 +33,9 @@ The answerLoops email integration turns mail sent to a support address on your o
     { title: 'Review confidence', text: 'A separate AI reviews the draft and scores how confident it is. Your confidence threshold, 0.8 by default, decides which path the answer takes.' },
   ]}
   outcomes={[
-    { tone: 'post', title: 'Reply sent', text: 'With Automatic Deflections on and a confident answer, the reply goes out in the same email thread, from your verified domain, your connected Gmail or Outlook mailbox, or the platform default.' },
-    { tone: 'review', title: 'Held as a draft', text: 'Automatic Deflections is off by default, so even a confident answer waits on your dashboard. Your team approves, edits, or dismisses it, and the customer gets no automatic reply until you do.' },
-    { tone: 'escalate', title: 'Flagged for a person', text: 'Below the threshold, the draft is held for review. With Automatic Deflections on, the customer gets a short note that a team member will follow up, naming your escalation email.' },
+    { tone: 'post', title: 'Reply sent', text: 'With Automatic replies on and a confident answer, the reply goes out in the same email thread, from your verified domain, your connected Gmail or Outlook mailbox, or the platform default.' },
+    { tone: 'review', title: 'Held as a draft', text: 'Automatic replies is off by default, so even a confident answer waits on your dashboard. Your team approves, edits, or dismisses it, and the customer gets no automatic reply until you do.' },
+    { tone: 'escalate', title: 'Flagged for a person', text: 'Below the threshold, the draft is held for review. With Automatic replies on, the customer gets a short note that a team member will follow up, naming your escalation email.' },
   ]}
   replyLabel="Replies are threaded into the customer's existing email conversation"
 />
@@ -52,7 +52,7 @@ Two things are independent and configured separately:
 All email tickets appear in the unified ticket list with an Email source badge.
 
 <Callout type="info">
-  **Automatic Deflections** is off by default for every newly connected platform, email included. While it's off, even a high-confidence answer is held as a draft on the dashboard awaiting Approve/Edit/Dismiss — the customer gets no automatic reply until your team sends one. Turn it on in **Integrations → Email → Edit sender filters & deflections** once you've reviewed enough approved drafts to trust the AI's answers going out unsupervised.
+  **Automatic replies** is off by default for every newly connected platform, email included. While it's off, even a high-confidence answer is held as a draft on the dashboard awaiting Approve/Edit/Dismiss — the customer gets no automatic reply until your team sends one. Turn it on in **Integrations → Email → Edit sender filters & reply settings** once you've reviewed enough approved drafts to trust the AI's answers going out unsupervised.
 </Callout>
 
 ---
@@ -72,7 +72,7 @@ Go to **Integrations → Email** and fill in:
 | Allowed senders | `allowedSenders` | Comma-separated list of email addresses and/or domains (e.g. `example.com, partner@other.com`). Only mail from a matching sender is accepted; everything else is silently filtered before it reaches the AI pipeline. Leave blank to accept all inbound mail. |
 | Escalation email | `escalationEmail` | Referenced in the reply body when AI confidence comes back below your threshold or a ticket needs human review — email has no @mention concept, so this is surfaced as plain text ("This question has been flagged for human review. `team@yourcompany.com` will follow up."). |
 | Confidence threshold | `confidenceThreshold` | 0–1, default `0.8`. Answers scoring below this are routed to a human instead of posting automatically. |
-| Automatic Deflections | `autoDeflectEnabled` | See the callout above. Off by default. |
+| Automatic replies | `autoDeflectEnabled` | See the callout above. Off by default. |
 
 Choose **Use your own domain**, enter the domain or support subdomain that should receive tickets, and submit it. answerLoops registers the domain for both sending and receiving and displays the DKIM, return-path/SPF, and inbound MX records required by the managed email service.
 
@@ -169,7 +169,7 @@ The webhook signing secret is used only by the platform endpoint. Customers do n
   <Accordion title="Same email keeps generating duplicate tickets">
     Every inbound email is keyed on its RFC `Message-ID`, so a provider's webhook retry should be a no-op. If duplicates are appearing, check that the sending mail server is generating a stable `Message-ID` per message (some legacy on-prem mail servers omit it, in which case answerLoops falls back to the provider's own id).
   </Accordion>
-  <Accordion title="Automatic Deflections toggle isn't affecting replies">
+  <Accordion title="Automatic replies toggle isn't affecting replies">
     Confirm you clicked **Update** after toggling — the setting only takes effect after the form is saved, and the read-only summary view on the card won't reflect an unsaved change. Also note it only changes what happens on **high-confidence** answers; low-confidence answers always go to the draft queue regardless of this setting.
   </Accordion>
 </AccordionGroup>

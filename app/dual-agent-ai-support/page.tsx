@@ -89,7 +89,7 @@ export default async function DualAgentAiSupportPage() {
         },
         {
           label: 'Configure answer review and confidence thresholds',
-          href: '/docs/product/ai-deflection',
+          href: '/docs/product/automatic-replies',
         },
       ]}
       schema={{
