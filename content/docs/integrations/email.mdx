@@ -76,11 +76,11 @@ Go to **Integrations → Email** and fill in:
 | Confidence threshold | `confidenceThreshold` | 0–1, default `0.8`. Answers scoring below this are routed to a human instead of posting automatically. |
 | Automatic Deflections | `autoDeflectEnabled` | See the callout above. Off by default. |
 
-In step **1. Receive customer email**, enter the domain or support subdomain that should receive tickets and submit it. answerLoops registers the domain for both sending and receiving and displays the DKIM, return-path/SPF, and inbound MX records required by the managed email service.
+In step **1. Receive customer email**, enter the support subdomain that should receive tickets, such as `help.yourcompany.com`, and submit it. Receiving mail points the domain's mail records at answerLoops, so a subdomain keeps any mailboxes on your main domain working. If you enter a root domain, the form warns you before you continue. answerLoops registers the domain for both sending and receiving and shows the name of the domain being set up, followed by every DNS record it needs. Each record shows its type (TXT, MX or CNAME), its host and, for MX records, its priority.
 
 ### 3. Add DNS records and verify
 
-Add every record shown in the setup panel at the domain's DNS host. Keep any existing records that your company already uses; if the root domain's MX records belong to Google Workspace or Microsoft 365, use a support subdomain instead so customer mail is not redirected away from the company's mailbox.
+Add every record shown in the setup panel at the domain's DNS host, exactly as shown. Hosts are relative to your root domain, so enter them without the root domain on the end, and use the same priority for MX records. Two records can share a host, such as an MX and a TXT record on `send.help`; that is expected. Keep any existing records that your company already uses; if the root domain's MX records belong to Google Workspace or Microsoft 365, use a support subdomain instead so customer mail is not redirected away from the company's mailbox.
 
 Click **Check verification status** after DNS propagation. Once the domain is verified, customers can email:
 

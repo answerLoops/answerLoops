@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { DeflectionStatusBadge } from '@/components/ui/badge'
 import { ToggleSwitch } from '@/components/ui/toggle-switch'
 import { useToast, Toast, ReadOnlyRow } from '@/components/settings/shared'
+import { isLikelyRootDomain } from '@/lib/email/domain-hints'
+import type { DnsRecord } from '@/lib/email/domain'
 import { saveEmailIntegrationAction,deleteEmailIntegrationAction,startEmailDomainVerificationAction,checkEmailDomainVerificationAction,removeEmailDomainAction,disconnectOauthAction,sendTestEmailAction } from '@/lib/actions/integrations'
 
 interface EmailIntegration {
@@ -33,6 +35,10 @@ interface EmailDomain {
   receiving_record_priority: number | null
   dmarc_suggestion: string | null
   status: 'pending' | 'verified' | 'failed'
+  // Every record the domain needs, read live from the email service while
+  // setup is pending. Absent when it could not be read, in which case the
+  // three fields above are shown.
+  records?: DnsRecord[]
 }
 
 // "Use your own domain" section of EmailIntegrationCard — registers a
@@ -42,6 +48,7 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
   const [emailDomain, setEmailDomain] = useState<EmailDomain | null | undefined>(undefined)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [copiedField, setCopiedField] = useState<string | null>(null)
+  const [typedDomain, setTypedDomain] = useState('')
   const [, startRemoveTransition] = useTransition()
 
   async function reload() {
@@ -118,8 +125,8 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
       <p className="text-xs text-gray-500">
         Customers will email <code className="font-mono">support@yourdomain</code>. Their messages will become tickets here,
         and replies will be sent from <code className="font-mono">noreply@yourdomain</code> unless you connect a mailbox below.
-        If your company email already runs on Google Workspace or Microsoft 365, enter a subdomain such as
-        <code className="font-mono"> help.yourcompany.com</code> so your company mail is not redirected.
+        We recommend a support subdomain such as <code className="font-mono">help.yourcompany.com</code>: receiving mail
+        points the domain&apos;s mail records at answerLoops, so a subdomain keeps your company mailboxes working.
       </p>
       {loadError && <p className="text-xs text-amber-700">{loadError}</p>}
 
@@ -128,7 +135,10 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
           <input
             name="domain"
             type="text"
-            placeholder="yourcompany.com"
+            value={typedDomain}
+            onChange={(e) => setTypedDomain(e.target.value)}
+            placeholder="help.yourcompany.com"
+            aria-label="Support domain"
             className="flex-1 min-w-[10rem] rounded border border-gray-200 px-3 py-1.5 text-sm font-mono"
           />
           <Button type="submit" size="sm" disabled={startPending}>
@@ -136,46 +146,41 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
           </Button>
         </form>
       )}
+      {emailDomain === null && isLikelyRootDomain(typedDomain) && (
+        <p role="note" className="text-xs text-amber-700 break-words">
+          This looks like a root domain. If anyone at your company already receives email on it, customer mail setup
+          will redirect that mail to answerLoops. Use a subdomain such as{' '}
+          <code className="font-mono break-all">help.{typedDomain.trim().toLowerCase().replace(/^\./, '')}</code> to keep it safe.
+        </p>
+      )}
       {(startState as { error?: string } | null)?.error && (
         <p className="text-xs text-red-600">{(startState as { error?: string }).error}</p>
       )}
 
       {emailDomain?.status === 'pending' && (
         <div className="space-y-2">
+          <ReadOnlyRow label="Domain being set up" value={emailDomain.domain} />
           <div className="rounded-md border border-blue-100 bg-blue-50/60 p-3 space-y-1">
             <p className="text-xs font-medium text-gray-700">Almost there</p>
-            <p className="text-xs text-gray-600">
-              Add these records wherever your DNS is managed (usually your domain registrar). They verify outgoing mail
-              and route customer emails into your tickets.
+            <p className="text-xs text-gray-600 break-words">
+              Add every record below wherever your DNS is managed (usually your domain registrar), exactly as shown. The
+              values come from our email delivery service. They verify {emailDomain.domain} for sending and route
+              customer emails into your tickets. The host is relative to your root domain, so enter it without the
+              root domain on the end.
             </p>
           </div>
-          {emailDomain.dkim_record_name && emailDomain.dkim_record_value && (
+          {setupRecords(emailDomain).map((record, index) => (
             <DnsRecordRow
-              label="Verify outgoing mail"
-              name={emailDomain.dkim_record_name}
-              value={emailDomain.dkim_record_value}
-              copied={copiedField === 'dkim'}
-              onCopy={() => copy('dkim', emailDomain.dkim_record_value!)}
+              key={`${record.purpose}-${record.type}-${record.name}-${index}`}
+              label={RECORD_PURPOSE_LABEL[record.purpose]}
+              type={record.type}
+              name={record.name}
+              value={record.value}
+              priority={record.priority}
+              copied={copiedField === `record-${index}`}
+              onCopy={() => copy(`record-${index}`, record.value)}
             />
-          )}
-          {emailDomain.return_path_record_name && emailDomain.return_path_record_value && (
-            <DnsRecordRow
-              label="Authorize outgoing mail"
-              name={emailDomain.return_path_record_name}
-              value={emailDomain.return_path_record_value}
-              copied={copiedField === 'returnPath'}
-              onCopy={() => copy('returnPath', emailDomain.return_path_record_value!)}
-            />
-          )}
-          {emailDomain.receiving_record_name && emailDomain.receiving_record_value && (
-            <DnsRecordRow
-              label="Receive customer emails"
-              name={emailDomain.receiving_record_name}
-              value={emailDomain.receiving_record_value}
-              copied={copiedField === 'receiving'}
-              onCopy={() => copy('receiving', emailDomain.receiving_record_value!)}
-            />
-          )}
+          ))}
           {emailDomain.dmarc_suggestion && (
             <details className="text-xs text-gray-500">
               <summary className="cursor-pointer">Optional email security record</summary>
@@ -397,22 +402,61 @@ function EmailOauthSection({ onConnected, onDisconnected }: { onConnected: () =>
   )
 }
 
+const RECORD_PURPOSE_LABEL: Record<DnsRecord['purpose'], string> = {
+  verify: 'Verify the domain',
+  send: 'Authorize outgoing mail',
+  receive: 'Receive customer emails',
+}
+
+/**
+ * The records to show. The live list from the email service is complete; the
+ * three fields stored at registration are the fallback when it could not be
+ * read, and only cover one record per purpose.
+ */
+function setupRecords(domain: EmailDomain): DnsRecord[] {
+  if (domain.records && domain.records.length > 0) return domain.records
+  const fallback: DnsRecord[] = []
+  if (domain.dkim_record_name && domain.dkim_record_value) {
+    fallback.push({ purpose: 'verify', type: 'TXT', name: domain.dkim_record_name, value: domain.dkim_record_value, priority: null })
+  }
+  if (domain.return_path_record_name && domain.return_path_record_value) {
+    fallback.push({ purpose: 'send', type: 'MX', name: domain.return_path_record_name, value: domain.return_path_record_value, priority: 10 })
+  }
+  if (domain.receiving_record_name && domain.receiving_record_value) {
+    fallback.push({
+      purpose: 'receive',
+      type: 'MX',
+      name: domain.receiving_record_name,
+      value: domain.receiving_record_value,
+      priority: domain.receiving_record_priority ?? 10,
+    })
+  }
+  return fallback
+}
+
 function DnsRecordRow({
   label,
+  type,
   name,
   value,
+  priority,
   copied,
   onCopy,
 }: {
   label: string
+  type: string
   name: string
   value: string
+  priority: number | null
   copied: boolean
   onCopy: () => void
 }) {
   return (
     <div className="space-y-1">
-      <p className="text-xs text-gray-500 break-all">{label} — <span className="font-mono">{name}</span></p>
+      <p className="text-xs text-gray-500 break-all">
+        {label} — <span className="font-mono">{type}</span> host <span className="font-mono">{name}</span>
+        {priority !== null && <> · priority <span className="font-mono">{priority}</span></>}
+      </p>
       <div className="relative">
         <code className="block text-xs font-mono text-gray-900 bg-white border border-gray-200 rounded px-3 py-2 pr-16 break-all">
           {value}
