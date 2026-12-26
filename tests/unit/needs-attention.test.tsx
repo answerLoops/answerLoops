@@ -22,7 +22,7 @@ const ticket = (over: Partial<Ticket> = {}): Ticket =>
     ...over,
   }) as Ticket
 
-const none = { slaBreaches: 0, pendingDrafts: 0, needsReview: 0 }
+const none = { pastTarget: 0, pendingDrafts: 0, needsReview: 0 }
 
 describe('NeedsAttention', () => {
   it('shows an all-caught-up state only when both counts and open tickets are empty', () => {
@@ -30,7 +30,7 @@ describe('NeedsAttention', () => {
     expect(screen.getByText('All caught up!')).toBeInTheDocument()
     expect(screen.queryByRole('list')).toBeNull()
 
-    rerender(<NeedsAttention counts={{ slaBreaches: 1, pendingDrafts: 0, needsReview: 0 }} openTickets={[]} now={NOW} />)
+    rerender(<NeedsAttention counts={{ pastTarget: 1, pendingDrafts: 0, needsReview: 0 }} openTickets={[]} now={NOW} />)
     expect(screen.queryByText('All caught up!')).toBeNull()
 
     rerender(<NeedsAttention counts={none} openTickets={[ticket()]} now={NOW} />)
@@ -38,33 +38,33 @@ describe('NeedsAttention', () => {
   })
 
   it('displays each nonzero count once in the badge with count-free visible labels and full accessible link names', () => {
-    render(<NeedsAttention counts={{ slaBreaches: 2, pendingDrafts: 0, needsReview: 4 }} openTickets={[]} now={NOW} />)
+    render(<NeedsAttention counts={{ pastTarget: 2, pendingDrafts: 0, needsReview: 4 }} openTickets={[]} now={NOW} />)
     const region = screen.getByRole('region', { name: 'Needs attention' })
-    const slaLink = within(region).getByRole('link', { name: '2 tickets past the response target' })
-    const reviewLink = within(region).getByRole('link', { name: '4 answers waiting for human review' })
+    const slaLink = within(region).getByRole('link', { name: '2 tickets past a reply or resolution target' })
+    const reviewLink = within(region).getByRole('link', { name: '4 tickets flagged for human review' })
 
-    expect(slaLink).toHaveAttribute('href', '/tickets?slaBreached=1')
+    expect(slaLink).toHaveAttribute('href', '/tickets?pastTarget=1')
     expect(within(slaLink).getByText('2')).toBeInTheDocument()
-    expect(within(slaLink).getByText('Tickets past the response target')).toBeInTheDocument()
+    expect(within(slaLink).getByText('Tickets past a reply or resolution target')).toBeInTheDocument()
     expect(slaLink.textContent).not.toMatch(/2.*2/)
 
     expect(reviewLink).toHaveAttribute('href', '/tickets?needsReview=1')
     expect(within(reviewLink).getByText('4')).toBeInTheDocument()
-    expect(within(reviewLink).getByText('Answers waiting for human review')).toBeInTheDocument()
+    expect(within(reviewLink).getByText('Tickets flagged for human review')).toBeInTheDocument()
     expect(reviewLink.textContent).not.toMatch(/4.*4/)
 
     expect(screen.queryByText(/AI draft/)).toBeNull()
   })
 
   it('uses singular accessible names for a count of one without repeating counts in visible labels', () => {
-    render(<NeedsAttention counts={{ slaBreaches: 1, pendingDrafts: 1, needsReview: 1 }} openTickets={[]} now={NOW} />)
-    expect(screen.getByRole('link', { name: '1 ticket past the response target' })).toBeInTheDocument()
+    render(<NeedsAttention counts={{ pastTarget: 1, pendingDrafts: 1, needsReview: 1 }} openTickets={[]} now={NOW} />)
+    expect(screen.getByRole('link', { name: '1 ticket past a reply or resolution target' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '1 AI draft waiting for approval' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '1 answer waiting for human review' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '1 ticket flagged for human review' })).toBeInTheDocument()
 
-    expect(screen.getByText('Tickets past the response target')).toBeInTheDocument()
+    expect(screen.getByText('Tickets past a reply or resolution target')).toBeInTheDocument()
     expect(screen.getByText('AI drafts waiting for approval')).toBeInTheDocument()
-    expect(screen.getByText('Answers waiting for human review')).toBeInTheDocument()
+    expect(screen.getByText('Tickets flagged for human review')).toBeInTheDocument()
   })
 
   it('lists oldest open tickets with heading, ticket links, and attachment-only fallback', () => {

@@ -16,7 +16,7 @@ vi.mock('@/auth', () => ({ auth: async () => ({ orgId: 7, user: h.user }) }))
 vi.mock('@/lib/db/queries/tickets', () => ({
   getTicketStats: async () => ({
     total: 100, open: 12, inProgress: 8, resolved: 30,
-    slaBreaches: 2, pendingDrafts: 3, needsReview: 4, autoDeflected: 50,
+    pastTarget: 2, pendingDrafts: 3, needsReview: 4, autoDeflected: 50,
   }),
   getTickets: h.getTickets,
   getUnseenActivityTickets: h.getUnseenActivityTickets,

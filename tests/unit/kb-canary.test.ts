@@ -172,10 +172,10 @@ describe('canarySummaryLine', () => {
 
   it('counts failures and errors together and points at the tab', () => {
     expect(canarySummaryLine(summary({ passed: 2, failed: 1, errored: 1 }))).toBe(
-      '2 of 4 canary questions fail. See Knowledge Base → Canary questions'
+      '2 of 4 canary questions fail. See Knowledge Base → Answer checks'
     )
     expect(canarySummaryLine(summary({ passed: 3, failed: 1 }))).toBe(
-      '1 of 4 canary questions fails. See Knowledge Base → Canary questions'
+      '1 of 4 canary questions fails. See Knowledge Base → Answer checks'
     )
   })
 

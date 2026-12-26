@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import type { Canary } from '@/app/(dashboard)/kb/canary-tab'
 
 /**
- * The Canary questions tab: loading and failure, the empty state for owners
+ * The Answer checks tab: loading and failure, the empty state for owners
  * vs members, what each result looks like, the failing count reported to the
  * page, add/edit/delete, Check now, polling while a run is in progress, and
  * the per-workspace cap. fetch is faked per URL/method.
@@ -150,13 +150,13 @@ describe('CanaryTab: loading', () => {
     await renderTab()
     expect(screen.getByText('Loading…')).toBeInTheDocument()
     act(() => fail())
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not load canary questions/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not load answer checks/i)
   })
 
   it('shows the alert when the request throws', async () => {
     serve(() => Promise.reject(new TypeError('Failed to fetch')))
     await renderTab()
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not load canary questions/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not load answer checks/i)
   })
 })
 
@@ -164,17 +164,17 @@ describe('CanaryTab: empty state', () => {
   it('lets an owner add the first question, which opens the form', async () => {
     serve(() => body())
     await renderTab()
-    expect(await screen.findByText('No canary questions yet')).toBeInTheDocument()
+    expect(await screen.findByText('No answer checks yet')).toBeInTheDocument()
     expect(screen.queryByText(/owners and admins can add/i)).toBeNull()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Add your first question' }))
     expect(screen.getByLabelText('Question')).toBeInTheDocument()
-    expect(screen.queryByText('No canary questions yet')).toBeNull()
+    expect(screen.queryByText('No answer checks yet')).toBeNull()
   })
 
   it('tells a member who can add questions, with no add button', async () => {
     serve(() => body({ canManage: false }))
     await renderTab()
-    expect(await screen.findByText('Owners and admins can add canary questions.')).toBeInTheDocument()
+    expect(await screen.findByText('Owners and admins can add answer checks.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /add/i })).toBeNull()
   })
 })
@@ -347,7 +347,7 @@ describe('CanaryTab: adding', () => {
     await user.click(await screen.findByRole('button', { name: 'Add your first question' }))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByLabelText('Question')).toBeNull()
-    expect(screen.getByText('No canary questions yet')).toBeInTheDocument()
+    expect(screen.getByText('No answer checks yet')).toBeInTheDocument()
     expect(calls('POST', '/api/kb/canaries')).toHaveLength(0)
   })
 })
@@ -359,7 +359,7 @@ describe('CanaryTab: editing and deleting', () => {
     serve(() => body({ canaries: [existing] }))
     await renderTab()
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Edit canary question: How long do refunds take?' }))
+    await user.click(await screen.findByRole('button', { name: 'Edit answer check: How long do refunds take?' }))
     expect(screen.getByLabelText('Question')).toHaveValue('How long do refunds take?')
     expect(screen.getByLabelText('Must include')).toHaveValue('14 days\nfull refund')
     expect(screen.getByLabelText('Must not include (optional)')).toHaveValue('30 days')
@@ -389,15 +389,15 @@ describe('CanaryTab: editing and deleting', () => {
     })
     await renderTab()
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Delete canary question: How long do refunds take?' }))
+    await user.click(await screen.findByRole('button', { name: 'Delete answer check: How long do refunds take?' }))
     expect(calls('DELETE', '/api/kb/canaries/3')).toHaveLength(0)
     await user.click(screen.getByRole('button', { name: 'Keep' }))
-    expect(screen.getByRole('button', { name: 'Delete canary question: How long do refunds take?' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete answer check: How long do refunds take?' })).toBeInTheDocument()
     expect(calls('DELETE', '/api/kb/canaries/3')).toHaveLength(0)
 
-    await user.click(screen.getByRole('button', { name: 'Delete canary question: How long do refunds take?' }))
+    await user.click(screen.getByRole('button', { name: 'Delete answer check: How long do refunds take?' }))
     await user.click(screen.getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText('No canary questions yet')).toBeInTheDocument()
+    expect(await screen.findByText('No answer checks yet')).toBeInTheDocument()
     expect(calls('DELETE', '/api/kb/canaries/3')).toHaveLength(1)
   })
 
@@ -407,9 +407,9 @@ describe('CanaryTab: editing and deleting', () => {
     })
     await renderTab()
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: /^Delete canary question/ }))
+    await user.click(await screen.findByRole('button', { name: /^Delete answer check/ }))
     await user.click(screen.getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText('Could not delete the canary question.')).toBeInTheDocument()
+    expect(await screen.findByText('Could not delete the answer check.')).toBeInTheDocument()
   })
 })
 
@@ -451,7 +451,7 @@ describe('CanaryTab: Check now', () => {
     await renderTab()
     const button = await screen.findByRole('button', { name: 'Checking…' })
     expect(button).toBeDisabled()
-    expect(screen.getByText('Checking canary questions…')).toBeInTheDocument()
+    expect(screen.getByText('Running answer checks…')).toBeInTheDocument()
     expect(getCount()).toBe(1)
 
     await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
@@ -482,7 +482,7 @@ describe('CanaryTab: cap and permissions', () => {
     serve(() => body({ canaries: [canary({ id: 1, question: 'a' }), canary({ id: 2, question: 'b' })], limit: 2 }))
     await renderTab()
     expect(await screen.findByRole('button', { name: 'Add question' })).toBeDisabled()
-    expect(screen.getByText('You have 2 canary questions, the most a workspace can keep. Delete one to add another.')).toBeInTheDocument()
+    expect(screen.getByText('You have 2 answer checks, the most a workspace can keep. Delete one to add another.')).toBeInTheDocument()
   })
 
   it('does not show the cap message below the cap', async () => {
@@ -509,8 +509,8 @@ describe('CanaryTab: cap and permissions', () => {
 })
 
 describe('CanaryTab: holding automatic replies', () => {
-  const HOLD = 'Hold automatic replies while a canary question is failing'
-  const MEMBER_LINE = 'Automatic replies are held for review whenever a canary question is failing.'
+  const HOLD = 'Hold automatic replies while an answer check is failing'
+  const MEMBER_LINE = 'Automatic replies are held for review whenever an answer check is failing.'
   const settingsCalls = () => calls('PATCH', '/api/kb/canaries/settings')
   const sent = (i = 0) => JSON.parse((settingsCalls()[i][1] as RequestInit).body as string)
 
@@ -638,7 +638,7 @@ describe('CanaryTab: held replies banner', () => {
     await renderTab()
     await screen.findByText('Fail 1')
     expect(banner()).toHaveTextContent(
-      'Automatic replies are being held for review because a canary question is failing. They start again on their own once every canary passes.'
+      'Automatic replies are being held for review because an answer check is failing. They start again on their own once every check passes.'
     )
   })
 
@@ -646,7 +646,7 @@ describe('CanaryTab: held replies banner', () => {
     serve(() => body({ holdAutoReplies: true, canaries: [failing(1), failing(2), failing(3)] }))
     await renderTab()
     await screen.findByText('Fail 1')
-    expect(banner()).toHaveTextContent('because 3 canary questions are failing.')
+    expect(banner()).toHaveTextContent('because 3 answer checks are failing.')
   })
 
   it('leaves out canaries that could not be checked and ones edited since', async () => {
@@ -662,7 +662,7 @@ describe('CanaryTab: held replies banner', () => {
     )
     await renderTab()
     await screen.findByText('Fail 1')
-    expect(banner()).toHaveTextContent('because a canary question is failing.')
+    expect(banner()).toHaveTextContent('because an answer check is failing.')
   })
 
   it('does not show when only error canaries are not passing', async () => {
@@ -754,7 +754,7 @@ describe('CanaryTab: Pin as canary', () => {
     servePin(body(), body({ pinQuestion: 'First one?' }))
     await renderTab(undefined, { pinArticleId: 5, onPinHandled: vi.fn() })
     expect(await screen.findByLabelText('Question')).toHaveValue('First one?')
-    expect(screen.queryByText('No canary questions yet')).toBeNull()
+    expect(screen.queryByText('No answer checks yet')).toBeNull()
   })
 
   it('cuts a long question to 300 characters', async () => {
@@ -772,7 +772,7 @@ describe('CanaryTab: Pin as canary', () => {
     const onPinHandled = vi.fn()
     await renderTab(undefined, { pinArticleId: 5, onPinHandled })
     expect(
-      await screen.findByText('You have 2 canary questions, the most a workspace can keep. Delete one to pin another.')
+      await screen.findByText('You have 2 answer checks, the most a workspace can keep. Delete one to pin another.')
     ).toBeInTheDocument()
     expect(screen.queryByLabelText('Question')).toBeNull()
     await waitFor(() => expect(onPinHandled).toHaveBeenCalledTimes(1))

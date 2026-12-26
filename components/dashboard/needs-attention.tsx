@@ -58,20 +58,20 @@ function rowSummary(ticket: Ticket): string {
 }
 
 interface Counts {
-  slaBreaches: number
+  pastTarget: number
   pendingDrafts: number
   needsReview: number
 }
 
 /** What a person can act on right now, most urgent first. Zero counts are left out. */
-function attentionRows({ slaBreaches, pendingDrafts, needsReview }: Counts) {
+function attentionRows({ pastTarget, pendingDrafts, needsReview }: Counts) {
   return [
     {
       key: 'sla',
-      count: slaBreaches,
-      href: '/tickets?slaBreached=1',
-      label: 'Tickets past the response target',
-      ariaLabel: `${slaBreaches} ${slaBreaches === 1 ? 'ticket' : 'tickets'} past the response target`,
+      count: pastTarget,
+      href: '/tickets?pastTarget=1',
+      label: 'Tickets past a reply or resolution target',
+      ariaLabel: `${pastTarget} ${pastTarget === 1 ? 'ticket' : 'tickets'} past a reply or resolution target`,
       tone: 'bg-red-50 text-red-700 ring-red-100',
     },
     {
@@ -86,8 +86,8 @@ function attentionRows({ slaBreaches, pendingDrafts, needsReview }: Counts) {
       key: 'review',
       count: needsReview,
       href: '/tickets?needsReview=1',
-      label: 'Answers waiting for human review',
-      ariaLabel: `${needsReview} ${needsReview === 1 ? 'answer' : 'answers'} waiting for human review`,
+      label: 'Tickets flagged for human review',
+      ariaLabel: `${needsReview} ${needsReview === 1 ? 'ticket' : 'tickets'} flagged for human review`,
       tone: 'bg-amber-50 text-amber-700 ring-amber-100',
     },
   ].filter((row) => row.count > 0)

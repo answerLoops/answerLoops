@@ -11,7 +11,7 @@ const points = (data: Array<[string, number, number]>, days: number) =>
 describe('TrendChart', () => {
   it('summarizes the window in words', () => {
     render(<TrendChart points={points([['2026-11-25', 6, 4], ['2026-11-24', 4, 4]], 7)} range={7} />)
-    expect(screen.getByText('8 of 10 answered questions resolved automatically in the last 7 days.')).toBeInTheDocument()
+    expect(screen.getByText('8 of 10 assessed questions resolved automatically in the last 7 days.')).toBeInTheDocument()
   })
 
   it('draws one column per day, including quiet ones, each with a tooltip', () => {
@@ -29,7 +29,7 @@ describe('TrendChart', () => {
 
   it('says so, instead of drawing an empty chart, when nothing was answered', () => {
     render(<TrendChart points={points([], 30)} range={30} />)
-    expect(screen.getByText('No answered questions in the last 30 days.')).toBeInTheDocument()
+    expect(screen.getByText('No assessed questions in the last 30 days.')).toBeInTheDocument()
     expect(screen.queryByRole('img')).toBeNull()
   })
 
@@ -45,6 +45,6 @@ describe('TrendChart', () => {
   it('explains the two colors', () => {
     render(<TrendChart points={points([['2026-11-25', 1, 1]], 7)} range={7} />)
     expect(screen.getByText('Resolved automatically')).toBeInTheDocument()
-    expect(screen.getByText('Handled by a person')).toBeInTheDocument()
+    expect(screen.getByText('Needs or received human review')).toBeInTheDocument()
   })
 })

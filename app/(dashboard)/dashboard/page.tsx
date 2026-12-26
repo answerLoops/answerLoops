@@ -62,7 +62,12 @@ export default async function DashboardPage() {
           : undefined}
       />
 
-      {/* Stats */}
+      <NeedsAttention
+        counts={{ pastTarget: stats.pastTarget, pendingDrafts: stats.pendingDrafts, needsReview: stats.needsReview }}
+        openTickets={openTickets}
+        now={now}
+      />
+
       <StatsCards {...stats} deflectionRate={dashboardDeflectionRate} />
 
       {/* Self-hosted installs only: an occasional request to star the repository or share feedback. */}
@@ -72,11 +77,6 @@ export default async function DashboardPage() {
         </Suspense>
       )}
 
-      <NeedsAttention
-        counts={{ slaBreaches: stats.slaBreaches, pendingDrafts: stats.pendingDrafts, needsReview: stats.needsReview }}
-        openTickets={openTickets}
-        now={now}
-      />
     </Page>
   )
 }

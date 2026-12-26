@@ -65,12 +65,26 @@ describe('markTicketSeen', () => {
   })
 })
 
+describe('returnTicketToNewReplies', () => {
+  it('only returns workspace tickets with replies and preserves their original reply time', async () => {
+    const { calls, tq } = await withDb((c) => lower(c.sql).startsWith('update "tickets"') ? [[7]] : [])
+    expect(await tq.returnTicketToNewReplies(17, 3)).toBe(true)
+    const update = calls.find((c) => lower(c.sql).startsWith('update "tickets"'))!
+    expect(update.params).toEqual([null, 3, 17])
+    expect(update.sql).toContain('"last_customer_reply_at" is not null')
+    expect(update.sql).toContain('pg_current_xact_id()::text')
+    expect(update.sql.split(' where ')[0]).not.toContain('last_customer_reply_at')
+    expect(calls).toHaveLength(2)
+  })
+})
+
 describe('unseen activity queries', () => {
   it('getUnseenActivityTickets filters by org and unseen condition, returning preview, total, channels, and snapshot', async () => {
     const mockChannels = [{ platform: 'github', count: 12 }, { platform: 'discord', count: 5 }]
-    const { calls, tq } = await withDb(() => [[...ticketRow()[0], '2026-10-02T00:00:00.123456Z|10:11:', 17, mockChannels]])
+    const { calls, tq } = await withDb(() => [[...ticketRow()[0], '2026-10-02T00:00:00.123456Z|10:11:', 17, mockChannels, { author: 'Latest replier', content: 'A new reply' }]])
     const out = await tq.getUnseenActivityTickets(3, 5)
     expect(out.tickets).toHaveLength(1)
+    expect(out.tickets[0].latest_customer_reply).toEqual({ author: 'Latest replier', content: 'A new reply' })
     expect(out.total).toBe(17)
     expect(out.channels).toEqual(mockChannels)
     expect(out.snapshot).toBe('2026-10-02T00:00:00.123456Z|10:11:')
@@ -81,6 +95,8 @@ describe('unseen activity queries', () => {
     expect(q).toMatch(UNSEEN)
     expect(q).toContain('pg_current_snapshot()')
     expect(q).toContain('count(*) over ()')
+    expect(q).toContain("r.author_role = 'customer'")
+    expect(q).toContain('order by r.id desc')
     expect(q).toContain('json_agg')
     expect(q).toMatch(/order by "tickets"."last_customer_reply_at" desc, "tickets"."id" desc limit \$3/)
     expect(calls[0].params).toEqual([3, 3, 5])
@@ -125,6 +141,14 @@ describe('getTickets activity options', () => {
     expect(q).not.toMatch(/"tickets"\."created_at" </)
     expect(calls[0].params.filter((p) => typeof p === 'string' && p.startsWith('2026-10-02'))).toHaveLength(2)
     expect(calls[0].params).toContain(9)
+  })
+
+  it('ignores invalid calendar dates in the customer reply cursor', async () => {
+    const { calls, tq } = await withDb()
+    const at = '2026-02-30T03:04:05.123456Z'
+    await tq.getTickets({ newActivity: true, sort: 'activity' }, 3, 20, { createdAt: at, id: 9 })
+    expect(lower(calls[0].sql)).toMatch(UNSEEN)
+    expect(calls[0].params).not.toContain(at)
   })
 
   it('the created sort keeps the cursor on created_at', async () => {
@@ -183,7 +207,9 @@ describe('getTickets activity options', () => {
     expect(q).toContain('"tickets"."category" = $4')
     expect(q).toContain('"tickets"."source_platform" = $5')
     expect(q).toMatch(UNSEEN)
-    expect(q).toMatch(/order by "tickets"\."last_activity_at" desc, "tickets"\."id" desc limit \$\d+/)
+    expect(q).toMatch(/order by "tickets"\."last_customer_reply_at" desc, "tickets"\."id" desc limit \$\d+/)
+    expect(q).toMatch(/"tickets"\."last_customer_reply_at" < \$\d+::timestamptz/)
+    expect(calls[0].params).toContain('2026-10-02T00:00:00.000Z')
     expect(calls[0].params).toContain('discord')
   })
 })

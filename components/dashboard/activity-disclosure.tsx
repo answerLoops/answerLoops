@@ -125,7 +125,7 @@ export function ActivityDisclosure({ headingId, total, chips, viewAll, previewNo
               <h2 className="text-sm font-semibold text-slate-950">
                 <button
                   type="button"
-                  aria-label={`Activity, ${total} ${total === 1 ? 'ticket' : 'tickets'} with new customer replies`}
+                  aria-label={`New replies, ${total} ${total === 1 ? 'ticket' : 'tickets'} with new customer replies`}
                   aria-expanded={expanded}
                   aria-controls={previewId}
                   onClick={() => {
@@ -134,7 +134,7 @@ export function ActivityDisclosure({ headingId, total, chips, viewAll, previewNo
                   }}
                   className="group inline-flex min-h-11 items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                 >
-                  <span id={headingId}>Activity</span>
+                  <span id={headingId}>New replies</span>
                   <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[0.6875rem] font-semibold text-white">
                     {total > 99 ? '99+' : total}
                   </span>
@@ -143,7 +143,7 @@ export function ActivityDisclosure({ headingId, total, chips, viewAll, previewNo
                   </svg>
                 </button>
               </h2>
-              <p className="mt-0.5 text-xs text-slate-500">Customers replied on these tickets. Opening one marks it seen.</p>
+              <p className="mt-0.5 text-xs text-slate-500">Opening a ticket marks its replies as seen for your team.</p>
               {chips}
             </div>
             {viewAll}

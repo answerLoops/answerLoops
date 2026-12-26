@@ -1,6 +1,7 @@
 import { eq, and, or, inArray, sql, asc, desc, lt, ne, isNotNull, isNull, gt, gte, getTableColumns, type SQL } from 'drizzle-orm'
 import { isSourcePlatform } from '@/lib/tickets/platform-label'
 import { slaAnyBreachedSql } from '@/lib/sla/breach-sql'
+import { parseSlaDeadline } from '@/lib/sla/deadline'
 import { ticketActivityMessage } from '@/lib/tickets/activity'
 import { getDb } from '../drizzle'
 import { forgetArticleReviewStateCounts } from './kb-list-counts-cache'
@@ -287,13 +288,20 @@ export async function getUnseenActivityTickets(orgId: number, limit = 8): Promis
         ),
         '[]'::json
       )`,
+      latestReply: sql<Ticket['latest_customer_reply']>`(
+        SELECT json_build_object('author', r.staff_name, 'content', left(r.content, 300))
+        FROM ticket_replies r
+        WHERE r.ticket_id = ${tickets.id} AND r.author_role = 'customer'
+        ORDER BY r.id DESC
+        LIMIT 1
+      )`,
     })
     .from(tickets)
     .where(and(eq(tickets.orgId, orgId), condition))
     .orderBy(desc(tickets.lastCustomerReplyAt), desc(tickets.id))
     .limit(limit)
   return {
-    tickets: rows.map(toTicket),
+    tickets: rows.map((row) => ({ ...toTicket(row), latest_customer_reply: row.latestReply })),
     total: rows[0]?.total ?? 0,
     channels: (rows[0]?.channels ?? []) as ChannelActivityCount[],
     snapshot: rows[0]?.snapshot,
@@ -323,6 +331,23 @@ export async function markTicketSeen(ticketId: number, orgId: number): Promise<b
     .set({ read: 1 })
     .where(and(eq(notifications.ticketId, ticketId), eq(notifications.orgId, orgId), eq(notifications.read, 0)))
   return true
+}
+
+/** Return a ticket with a reply to the shared queue without resending alerts. */
+export async function returnTicketToNewReplies(ticketNumber: number, orgId: number): Promise<boolean> {
+  return getDb().transaction(async (tx) => {
+    await lockTicketActivity(tx, orgId, 'shared')
+    const updated = await tx.update(tickets)
+      // Older bulk confirmations must not clear replies returned to the queue after their snapshot.
+      .set({ lastSeenAt: null, lastCustomerReplyXid: sql`pg_current_xact_id()::text` })
+      .where(and(
+        eq(tickets.orgId, orgId),
+        eq(tickets.orgTicketNumber, ticketNumber),
+        isNotNull(tickets.lastCustomerReplyAt),
+      ))
+      .returning({ id: tickets.id })
+    return updated.length > 0
+  }, { isolationLevel: 'read committed' })
 }
 
 export async function markAllTicketsSeen(orgId: number, snapshot: string): Promise<number> {
@@ -374,20 +399,22 @@ export async function getTickets(
   // Strictly after the cursor row in the active (sort key, id) ordering so a
   // page picks up exactly where the previous one stopped regardless of
   // inserts/deletes elsewhere in the table. The cursor's `createdAt` carries
-  // the sort key: created_at, or last_activity_at when sorting by activity.
+  // the sort key: ticket creation, latest activity, or latest customer reply.
   const byActivity = filters.sort === 'activity'
+  const byCustomerReply = byActivity && filters.newActivity === true
+  const activityColumn = byCustomerReply ? tickets.lastCustomerReplyAt : tickets.lastActivityAt
   const oldestFirst = filters.sort === 'oldest'
   const cmp = oldestFirst ? gt : lt
   const dir = oldestFirst ? asc : desc
   if (cursor) {
     if (byActivity) {
-      const at = new Date(cursor.createdAt)
-      conditions.push(
-        or(
-          lt(tickets.lastActivityAt, at),
-          and(eq(tickets.lastActivityAt, at), lt(tickets.id, cursor.id))
-        )!
-      )
+      const date = byCustomerReply ? parseSlaDeadline(cursor.createdAt) : new Date(cursor.createdAt)
+      if (date && !Number.isNaN(date.getTime())) {
+        const at = byCustomerReply ? sql`${cursor.createdAt}::timestamptz` : date
+        conditions.push(
+          or(lt(activityColumn, at), and(eq(activityColumn, at), lt(tickets.id, cursor.id)))!
+        )
+      }
     } else {
       conditions.push(
         or(
@@ -402,17 +429,22 @@ export async function getTickets(
     .select({
       ...getTableColumns(tickets),
       ...(includeActivityState ? { hasNewActivity: sql<boolean>`coalesce(${unseenActivityCondition}, false)` } : {}),
+      ...(byCustomerReply ? {
+        replyCursor: sql<string>`to_char(${tickets.lastCustomerReplyAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      } : {}),
     })
     .from(tickets)
     .where(and(...conditions))
-    .orderBy(...(byActivity ? [desc(tickets.lastActivityAt), desc(tickets.id)] : [dir(tickets.createdAt), dir(tickets.id)]))
+    .orderBy(...(byActivity ? [desc(activityColumn), desc(tickets.id)] : [dir(tickets.createdAt), dir(tickets.id)]))
     .$dynamic()
   if (limit) query = query.limit(limit)
 
   const rows = await query
-  return rows.map((row) => row.hasNewActivity === undefined
-    ? toTicket(row)
-    : { ...toTicket(row), has_new_activity: row.hasNewActivity })
+  return rows.map((row) => ({
+    ...toTicket(row),
+    ...(row.hasNewActivity === undefined ? {} : { has_new_activity: row.hasNewActivity }),
+    ...(row.replyCursor ? { last_customer_reply_at: row.replyCursor } : {}),
+  }))
 }
 
 export async function getTicketById(id: number, orgId: number): Promise<Ticket | null> {
@@ -743,10 +775,10 @@ export async function getTicketStats(orgId: number) {
   const [resolvedRow] = await db
     .select({ n: sql<number>`COUNT(*)::int` })
     .from(tickets)
-    .where(and(eq(tickets.orgId, orgId), inArray(tickets.status, ['resolved', 'closed'])))
+    .where(and(eq(tickets.orgId, orgId), eq(tickets.status, 'resolved')))
 
-  const [slaBreaches, pendingDrafts, needsReview, autoDeflected] = await Promise.all([
-    countTicketsMatching('slaBreached', orgId),
+  const [pastTarget, pendingDrafts, needsReview, autoDeflected] = await Promise.all([
+    countTicketsMatching('pastTarget', orgId),
     countTicketsMatching('pendingDraft', orgId),
     countTicketsMatching('needsReview', orgId),
     countTicketsMatching('autoDeflected', orgId),
@@ -757,7 +789,7 @@ export async function getTicketStats(orgId: number) {
     open: openRow?.n ?? 0,
     inProgress: inProgressRow?.n ?? 0,
     resolved: resolvedRow?.n ?? 0,
-    slaBreaches,
+    pastTarget,
     pendingDrafts,
     needsReview,
     autoDeflected,

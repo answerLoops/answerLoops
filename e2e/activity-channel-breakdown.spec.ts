@@ -92,11 +92,11 @@ test('dashboard channel chips and tickets filtering at 375px mobile viewport', a
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto('/dashboard')
 
-  const panel = page.getByRole('region', { name: 'Activity' })
+  const panel = page.getByRole('region', { name: 'New replies' })
   await expect(panel).toBeVisible()
 
   // Verify panel starts collapsed
-  const toggle = panel.getByRole('button', { name: /Activity/ })
+  const toggle = panel.getByRole('button', { name: /New replies/ })
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
 
   // Chips must be visible while collapsed
@@ -143,7 +143,7 @@ test('dashboard channel chips and tickets filtering at 375px mobile viewport', a
   // Verify tickets page filter state
   const channelSelect = page.getByRole('combobox', { name: 'Filter by channel' })
   await expect(channelSelect).toHaveValue('github')
-  const newActivityCheckbox = page.getByRole('checkbox', { name: 'New activity' })
+  const newActivityCheckbox = page.getByRole('checkbox', { name: 'New replies' })
   await expect(newActivityCheckbox).toBeChecked()
 
   // Verify actual filtered ticket results
@@ -157,7 +157,7 @@ test('dashboard channel chips and tickets filtering at 1280px desktop viewport',
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/dashboard')
 
-  const panel = page.getByRole('region', { name: 'Activity' })
+  const panel = page.getByRole('region', { name: 'New replies' })
   await expect(panel).toBeVisible()
 
   // Other chip links to unfiltered new activity list

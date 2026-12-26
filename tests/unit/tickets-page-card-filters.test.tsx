@@ -2,12 +2,16 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
-const { getTickets, auth } = vi.hoisted(() => ({ getTickets: vi.fn(), auth: vi.fn() }))
+const { getTickets, auth, encodeTicketCursor } = vi.hoisted(() => ({
+  getTickets: vi.fn(),
+  auth: vi.fn(),
+  encodeTicketCursor: vi.fn(() => 'next-cursor'),
+}))
 
 vi.mock('@/lib/db/queries/tickets', () => ({
   getTickets,
   getTicketStatusCounts: async () => ({ open: 3, in_progress: 2, resolved: 1, closed: 0, duplicate: 0 }),
-  encodeTicketCursor: () => 'next-cursor',
+  encodeTicketCursor,
   decodeTicketCursor: () => null,
 }))
 vi.mock('@/auth', () => ({ auth }))
@@ -35,10 +39,10 @@ beforeEach(() => {
 describe('TicketsPage card filters', () => {
   it.each([
     ['autoDeflected', 'Auto-Answered'],
-    ['needsReview', 'Needs Review'],
+    ['needsReview', 'Flagged for human review'],
     ['pendingDraft', 'AI Drafts Pending'],
     ['slaBreached', 'SLA Breaches'],
-    ['pastTarget', 'Past target'],
+    ['pastTarget', 'Open or in progress past target'],
   ])('passes ?%s=1 to the query and shows a "%s" indicator', async (param, label) => {
     await renderPage({ [param]: '1' })
 
@@ -96,6 +100,24 @@ describe('TicketsPage card filters', () => {
     expect(new URLSearchParams(href.split('?')[1]).get('pastTarget')).toBe('1')
     const tab = screen.getByRole('link', { name: /^Open/ }).getAttribute('href')!
     expect(new URLSearchParams(tab.split('?')[1]).get('pastTarget')).toBe('1')
+  })
+
+  it('paginates New replies from the last visible customer reply', async () => {
+    const replyAt = '2026-01-04T12:00:00.123456Z'
+    getTickets.mockResolvedValue(Array.from({ length: 51 }, (_, i) => ({
+      id: i + 1,
+      created_at: '2026-01-01',
+      last_activity_at: '2026-01-05',
+      last_customer_reply_at: i === 49 ? replyAt : '2026-01-04',
+    })))
+
+    await renderPage({ newActivity: '1', sort: 'activity' })
+
+    expect(encodeTicketCursor).toHaveBeenCalledExactlyOnceWith({ createdAt: replyAt, id: 50 })
+    expect(screen.getByRole('link', { name: 'Load more' })).toHaveAttribute(
+      'href',
+      '/tickets?newActivity=1&sort=activity&cursor=next-cursor'
+    )
   })
 
   it('carries card filters through the Load more link', async () => {

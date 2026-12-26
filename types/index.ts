@@ -69,6 +69,7 @@ export interface Ticket {
   last_activity_at: string
   /** When the customer last wrote on this ticket after it opened; null if they never did. */
   last_customer_reply_at: string | null
+  latest_customer_reply?: { author: string; content: string } | null
   /** When the team last opened the ticket. */
   last_seen_at: string | null
   has_new_activity?: boolean

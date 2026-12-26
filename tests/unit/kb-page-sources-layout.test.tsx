@@ -79,23 +79,23 @@ beforeEach(() => {
 })
 
 describe('KB page: Sources layout', () => {
-  it('shows counts for sources, chunks and questions needing review', async () => {
+  it('shows counts for sources, articles and questions needing review', async () => {
     await renderPage()
     const count = (label: string) =>
       screen.getAllByText(label).find((el) => el.className.includes('text-xs text-slate-500'))?.nextElementSibling?.textContent
     expect(count('Sources')).toBe('2')
-    expect(count('Chunks')).toBe('244')
+    expect(count('Articles')).toBe('0')
+    expect(screen.queryByText('Chunks')).toBeNull()
     expect(count('Needs review')).toBe('7')
   })
 
-  it('shows the source and chunk counts when the page opens on another tab', async () => {
+  it('shows the source count when the page opens on another tab', async () => {
     h.params.current = new URLSearchParams('tab=coverage')
     const { default: KBPage } = await import('@/app/(dashboard)/kb/page')
     render(<KBPage />)
     const count = (label: string) =>
       screen.getAllByText(label).find((el) => el.className.includes('text-xs text-slate-500'))?.nextElementSibling?.textContent
     await waitFor(() => expect(count('Sources')).toBe('2'))
-    expect(count('Chunks')).toBe('244')
   })
 
   it('opens each add-content dialog from the header and closes it with Escape', async () => {
@@ -161,7 +161,6 @@ describe('KB page: Sources layout', () => {
     const count = (label: string) =>
       screen.getAllByText(label).find((el) => el.className.includes('text-xs text-slate-500'))?.nextElementSibling?.textContent
     await waitFor(() => expect(count('Sources')).toBe('120'))
-    expect(count('Chunks')).toBe('900')
   })
 
   it('loads the next page of sources with the encoded cursor and hides Load more at the end', async () => {

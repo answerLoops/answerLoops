@@ -29,7 +29,7 @@ export function StatsCards({ open, inProgress, resolved, autoDeflected, deflecti
       featured: 'dark',
     },
     {
-      label: 'Deflection Rate',
+      label: 'Resolved automatically',
       href: '/analytics',
       display: `${deflectionRate}%`,
       icon: (

@@ -2,14 +2,14 @@ import { randomUUID } from 'crypto'
 import { test, expect, type Page } from '@playwright/test'
 import { uploadFile } from './helpers'
 
-// Canary questions tab on the KB page: an owner adds a question with the
+// Answer checks tab on the KB page: an owner adds a question with the
 // phrases its answer must and must not include, edits it, and deletes it. The
 // same flow runs at a 375px phone width, where nothing may scroll sideways.
 // The owner can also hold automatic replies while a canary fails, and pin an
 // article's question as a canary straight from the article list.
 
 const QUESTION = 'How long do refunds take for annual plans bought through a reseller?'
-const HOLD_LABEL = 'Hold automatic replies while a canary question is failing'
+const HOLD_LABEL = 'Hold automatic replies while an answer check is failing'
 
 async function setHold(page: Page, on: boolean) {
   await page.request.patch('/api/kb/canaries/settings', { data: { holdAutoReplies: on } })
@@ -32,8 +32,8 @@ async function removeAllCanaries(page: Page) {
 
 async function addCanary(page: Page) {
   await page.goto('/kb?tab=canaries')
-  await expect(page.getByRole('tab', { name: /canary questions/i })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByText('No canary questions yet')).toBeVisible()
+  await expect(page.getByRole('tab', { name: /answer checks/i })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByText('No answer checks yet')).toBeVisible()
 
   await page.getByRole('button', { name: 'Add your first question' }).click()
   await page.getByLabel('Question', { exact: true }).fill(QUESTION)
@@ -47,7 +47,7 @@ async function addCanary(page: Page) {
   await expect(page.getByText(/Must include: “14 days”, “receipt”/)).toBeVisible()
 }
 
-test.describe('canary questions tab', () => {
+test.describe('answer checks tab', () => {
   test.beforeEach(async ({ page }) => {
     await removeAllCanaries(page)
     await setHold(page, false)
@@ -76,18 +76,18 @@ test.describe('canary questions tab', () => {
   test('an owner adds, edits and deletes a canary question', async ({ page }) => {
     await addCanary(page)
 
-    await page.getByRole('button', { name: `Edit canary question: ${QUESTION}` }).click()
+    await page.getByRole('button', { name: `Edit answer check: ${QUESTION}` }).click()
     await expect(page.getByLabel('Must include')).toHaveValue('14 days\nreceipt')
     await page.getByLabel('Must include').fill('14 days')
     await page.getByRole('button', { name: 'Save changes' }).click()
     await expect(page.getByText(/Must include: “14 days” ·/)).toBeVisible()
 
-    await page.getByRole('button', { name: `Delete canary question: ${QUESTION}` }).click()
+    await page.getByRole('button', { name: `Delete answer check: ${QUESTION}` }).click()
     await page.getByRole('button', { name: 'Keep' }).click()
     await expect(page.getByText(QUESTION)).toBeVisible()
-    await page.getByRole('button', { name: `Delete canary question: ${QUESTION}` }).click()
+    await page.getByRole('button', { name: `Delete answer check: ${QUESTION}` }).click()
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
-    await expect(page.getByText('No canary questions yet')).toBeVisible()
+    await expect(page.getByText('No answer checks yet')).toBeVisible()
   })
 
   test('a phrase both required and ruled out is refused with the reason', async ({ page }) => {
@@ -116,16 +116,16 @@ test.describe('canary questions tab', () => {
 
       await addCanary(page)
       expect(await fits()).toBe(true)
-      await expect(page.getByRole('button', { name: `Edit canary question: ${QUESTION}` })).toBeInViewport()
+      await expect(page.getByRole('button', { name: `Edit answer check: ${QUESTION}` })).toBeInViewport()
       await page.screenshot({ path: 'test-results/kb-canaries-list-375.png', fullPage: true })
     })
 
-    test('"Pin as canary" on an article opens the form with its question', async ({ page }) => {
+    test('"Add answer check" on an article opens the form with its question', async ({ page }) => {
       const { title, sourceId } = await uploadArticle(page)
       try {
         await page.goto('/kb')
-        const row = page.locator('li, article, div').filter({ hasText: title }).filter({ has: page.getByRole('link', { name: 'Pin as canary' }) }).last()
-        await row.getByRole('link', { name: 'Pin as canary' }).click()
+        const row = page.locator('li, article, div').filter({ hasText: title }).filter({ has: page.getByRole('link', { name: 'Add answer check' }) }).last()
+        await row.getByRole('link', { name: 'Add answer check' }).click()
         await expect(page.getByLabel('Question', { exact: true })).toHaveValue(title)
         await expect(page).not.toHaveURL(/pin=/)
         const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)

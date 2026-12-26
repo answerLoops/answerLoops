@@ -103,7 +103,7 @@ describe('getTicketStats card counts', () => {
       ['autoDeflected', /a\.auto_deflected = 1/],
       ['needsReview', /a\.auto_deflected = 0/],
       ['pendingDraft', /"ai_draft_status" = 'pending'/],
-      ['slaBreached', breachRule],
+      ['pastTarget', `"status" IN ('open', 'in_progress')`],
     ] as const) {
       const matches = (w: string) => (typeof pattern === 'string' ? w.includes(pattern) : pattern.test(w))
       const listWhere = (await whereFor({ [filter]: true })).sql
