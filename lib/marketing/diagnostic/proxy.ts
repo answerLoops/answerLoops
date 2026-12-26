@@ -39,7 +39,7 @@ export async function proxyDiagnostic(req:Request,kind:'preview'|'lead') {
     const limit=(key:string,max:number,window:number)=>withinDeadline(signal,()=>rateLimitShared(key,max,window))
     if(kind==='preview'){
       if(!diagnosticInput.safeParse(body).success)return Response.json({error:'Enter a public community URL and choose an analysis period.'},{status:400})
-      if(!(await limit('community-diagnostic-ip:'+ip,3,60*60_000)).ok||!(await limit('community-diagnostic-global',100,24*60*60_000)).ok)return limited()
+      if(!(await limit('community-diagnostic-ip:'+ip,5,60*60_000)).ok||!(await limit('community-diagnostic-global',100,24*60*60_000)).ok)return limited()
     }else{
       const email=(body as {email?:unknown}).email
       if(typeof email!=='string'||email.length>254||!email.trim())return Response.json({error:'Invalid email.'},{status:400})

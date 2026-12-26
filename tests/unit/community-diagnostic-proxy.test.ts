@@ -26,6 +26,7 @@ describe('community preview proxy',()=>{
   vi.mocked(fetch).mockResolvedValue(new Response('{"type":"result"}', {headers:{'Content-Type':'application/x-ndjson'}}))
   expect((await proxyDiagnostic(request(report),'preview')).status).toBe(200)
   expect(rateLimitShared).toHaveBeenCalledTimes(2)
+  expect(rateLimitShared).toHaveBeenCalledWith('community-diagnostic-ip:test-ip',5,60*60_000)
   expect(fetch).toHaveBeenCalledWith('https://service.example.test/api/community-diagnostic',expect.objectContaining({body:JSON.stringify(report)}))
  })
  it('streams the response without exposing service headers or token',async()=>{vi.mocked(fetch).mockResolvedValue(new Response('{"type":"result"}\n',{headers:{'Content-Type':'application/x-ndjson','X-Internal':'private'}}));const res=await proxyDiagnostic(request(input),'preview');expect(await res.text()).toContain('result');expect(res.headers.get('x-internal')).toBeNull();expect(fetch).toHaveBeenCalledWith('https://service.example.test/api/community-diagnostic',expect.objectContaining({redirect:'error',headers:expect.objectContaining({authorization:'Bearer '+token})}))})
