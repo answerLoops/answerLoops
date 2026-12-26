@@ -273,7 +273,7 @@ export function oauthErrorMessage(code: string): string {
 // buttons for both providers, or the single connected/disconnected state.
 // Reads gmail_connected/gmail_error/outlook_connected/outlook_error query
 // params on mount to surface the callback's result.
-function EmailOauthSection({ onConnected }: { onConnected: () => void }) {
+function EmailOauthSection({ onConnected, onDisconnected }: { onConnected: () => void; onDisconnected: () => void }) {
   const [connection, setConnection] = useState<EmailOauthConnection | null | undefined>(undefined)
   const searchParams = useSearchParams()
   const { toastMessage, showToast } = useToast()
@@ -304,7 +304,13 @@ function EmailOauthSection({ onConnected }: { onConnected: () => void }) {
   const [disconnectState, disconnectAction, disconnectPending] = useActionState(
     async (prev: unknown, fd: FormData) => {
       const result = await disconnectOauthAction(prev, fd)
-      if (!result?.error) setConnection(null)
+      if (!result?.error) {
+        setConnection(null)
+        // The card header reads the configured method from the parent, which
+        // only refetches when told to: without this it kept saying Connected
+        // and Active after the mailbox was gone.
+        onDisconnected()
+      }
       return result
     },
     null
@@ -475,7 +481,7 @@ function EmailDeliverySection({
   return (
     <div className="space-y-3">
       {method === 'domain' && <EmailDomainSection onVerified={onChanged} />}
-      {method === 'mailbox' && <EmailOauthSection onConnected={onChanged} />}
+      {method === 'mailbox' && <EmailOauthSection onConnected={onChanged} onDisconnected={onChanged} />}
 
       {/* Offered only while nothing is actually set up. Once a domain is
           verified or a mailbox connected, that section owns its own removal
