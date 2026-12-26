@@ -7,6 +7,7 @@ import { randomBytes } from 'crypto'
 // keeps one value for the whole run: Playwright re-evaluates this file in its
 // worker processes, which inherit the value the main process set.
 process.env.E2E_AUTH_SECRET ??= randomBytes(32).toString('hex')
+process.env.E2E_GITHUB_WEBHOOK_SECRET ??= randomBytes(32).toString('hex')
 
 process.env.MOCK_EXTERNALS = '1'
 process.env.AUTH_SECRET = process.env.E2E_AUTH_SECRET
@@ -75,6 +76,7 @@ export const TEST_ENV = {
   MOCK_EXTERNALS_E2E: '1',
   BOT_SECRET: 'test-bot-secret',
   AUTH_SECRET: process.env.E2E_AUTH_SECRET,
+  GITHUB_WEBHOOK_SECRET: process.env.E2E_GITHUB_WEBHOOK_SECRET,
   AUTH_URL: BASE_URL,
   // The login page only offers a sign-in method whose credentials are set, so
   // the e2e server needs a configured one for the button to render. Never used
