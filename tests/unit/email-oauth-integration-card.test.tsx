@@ -147,6 +147,30 @@ describe('EmailIntegrationCard: OAuth mailbox connection (Gmail + Outlook)', () 
     await waitFor(() => expect(screen.getByRole('button', { name: /connect outlook/i })).toBeTruthy())
   })
 
+  it('stops reading Connected and Active in the card header once the mailbox is disconnected', async () => {
+    mockRoutes({ oauth: { id: 1, mailbox_address: 'support@gmail.com', provider: 'gmail', status: 'connected' } })
+    vi.mocked(disconnectOauthAction).mockImplementation(async () => {
+      // The server has now deleted the connection: later reads see none.
+      mockRoutes()
+      return null
+    })
+
+    const user = userEvent.setup()
+    render(<EmailIntegrationCard />)
+
+    await waitFor(() => expect(screen.getByText('support@gmail.com')).toBeTruthy())
+    expect(screen.getByText('Active')).toBeTruthy()
+    expect(screen.getByText('Connected')).toBeTruthy()
+
+    const oauthSection = screen.getByText('support@gmail.com').closest('div.space-y-2')
+    const disconnectButton = Array.from(oauthSection?.querySelectorAll('button') ?? []).find((b) => b.textContent === 'Disconnect')
+    await user.click(disconnectButton!)
+
+    await waitFor(() => expect(screen.getByText('Needs setup')).toBeTruthy())
+    expect(screen.queryByText('Active')).toBeNull()
+    expect(screen.queryByText('Connected')).toBeNull()
+  })
+
   it('shows a distinct reconnect state, with the right provider link, when the connection was revoked', async () => {
     mockRoutes({ oauth: { id: 1, mailbox_address: 'support@outlook.com', provider: 'outlook', status: 'disconnected' } })
     render(<EmailIntegrationCard />)
