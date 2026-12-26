@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from 'node:crypto'
+import { createHmac, randomInt, randomUUID } from 'node:crypto'
 import { expect, test as base, type APIRequestContext } from '@playwright/test'
 import { encode } from 'next-auth/jwt'
 import postgres from 'postgres'
@@ -41,20 +41,20 @@ async function deliverWebhook(request: APIRequestContext, event: string, payload
 }
 
 const test = base.extend<{ trackedIssue: { db: postgres.Sql; orgId: number; ticketId: number } }>({
-  trackedIssue: async ({ context, baseURL }, use) => {
+  trackedIssue: async ({ context, baseURL }, runFixture) => {
     const db = postgres(process.env.DATABASE_URL!, { max: 1 })
+    const orgId = randomInt(1_000_000_000, 2_000_000_000)
+    const userId = randomInt(1_000_000_000, 2_000_000_000)
     const slug = `github-linked-pr-${randomUUID()}`
     const email = `${slug}@example.test`
     let fixture: { orgId: number; userId: number; ticketId: number } | undefined
 
     try {
       fixture = await db.begin(async (tx) => {
-        const [{ id: orgId }] = await tx<{ id: number }[]>`
-          INSERT INTO orgs (name, slug, onboarded_at, next_ticket_number)
-          VALUES ('GitHub Activity Test', ${slug}, now(), 2) RETURNING id`
-        const [{ id: userId }] = await tx<{ id: number }[]>`
-          INSERT INTO users (email, name, provider, terms_accepted_at, terms_version)
-          VALUES (${email}, 'GitHub Activity Tester', 'test', now(), 'e2e') RETURNING id`
+        await tx`INSERT INTO orgs (id, name, slug, onboarded_at, next_ticket_number)
+          VALUES (${orgId}, 'GitHub Activity Test', ${slug}, now(), 2)`
+        await tx`INSERT INTO users (id, email, name, provider, terms_accepted_at, terms_version)
+          VALUES (${userId}, ${email}, 'GitHub Activity Tester', 'test', now(), 'e2e')`
         await tx`INSERT INTO memberships (user_id, org_id, role) VALUES (${userId}, ${orgId}, 'owner')`
         await tx`
           INSERT INTO github_repos (org_id, installation_id, owner, repo, monitored_events)
@@ -84,7 +84,7 @@ const test = base.extend<{ trackedIssue: { db: postgres.Sql; orgId: number; tick
         },
       })
       await context.addCookies([{ name, value, url: baseURL!, httpOnly: true }])
-      await use({ db, orgId: fixture.orgId, ticketId: fixture.ticketId })
+      await runFixture({ db, orgId: fixture.orgId, ticketId: fixture.ticketId })
     } finally {
       try {
         if (fixture) {
