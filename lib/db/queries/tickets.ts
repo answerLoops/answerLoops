@@ -1025,6 +1025,8 @@ export interface ThreadMessageInput {
   authorName?: string
   /** The channel's own id for this message; makes a redelivery a no-op. */
   messageId?: string
+  /** The original message time when importing conversation history. */
+  occurredAt?: string
 }
 
 /**
@@ -1057,6 +1059,7 @@ export async function recordCustomerReply(
       content,
       authorRole: 'customer',
       sourceMessageId: input.messageId ?? null,
+      ...(input.occurredAt ? { createdAt: input.occurredAt } : {}),
     }).onConflictDoNothing().returning({ id: ticketReplies.id })
     if (inserted.length === 0) return false
 
@@ -1171,6 +1174,7 @@ export async function recordThreadContext(
       content,
       authorRole: 'context',
       sourceMessageId: input.messageId ?? null,
+      ...(input.occurredAt ? { createdAt: input.occurredAt } : {}),
     })
     .onConflictDoNothing()
     .returning({ id: ticketReplies.id })
@@ -1178,20 +1182,7 @@ export async function recordThreadContext(
   return inserted.length > 0
 }
 
-// Real bug found live: this only ever cleared 3 of the ~9 tables that
-// reference a ticket with no cascade/set-null action at the DB level —
-// notifications, ticket_embeddings, ticket_links (both its ticketId and
-// relatedId columns, since a ticket can be the "related" side too),
-// ticket_feedback, answer_messages, csat_messages, and csat_ratings were
-// all missing. Any ticket that ever had a notification fired (effectively
-// every ticket — one fires on creation alone) failed this call outright
-// with a foreign-key violation, silently, from the dashboard's own Delete
-// button — never actually deletable. Mirrors the dependency-safe order
-// hardPurgeOrg (lib/db/queries/orgs.ts) already uses for org-wide deletion,
-// scoped to a single ticket and wrapped in a transaction so a failure
-// partway through can't leave some dependent rows deleted and others not.
-// kb_articles.source_ticket_id is nullable and represents real KB content
-// this ticket was promoted into — detached (set null), never deleted.
+// Remove dependent records before deleting the ticket.
 export async function deleteTicket(id: number): Promise<void> {
   const db = getDb()
   let orgId: number | null = null

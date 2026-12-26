@@ -1,5 +1,9 @@
 import { MarkTicketSeen } from '@/components/notifications/mark-ticket-seen'
 import { GithubReferenceLink } from '@/components/tickets/github-reference'
+import { GitHubPullRequestActivity } from '@/components/tickets/github-pull-request-activity'
+import { getGitHubTicketPullRequests } from '@/lib/db/queries/github-ticket-pull-requests'
+import { getRepoByOwnerAndName } from '@/lib/db/queries/github'
+import { githubReference } from '@/lib/github/reference'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { getTicketByOrgTicketNumber, getTicketReplies, getTicketEvents } from '@/lib/db/queries/tickets'
@@ -43,7 +47,8 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
   const ticket = await getTicketByOrgTicketNumber(Number(id), orgId)
   if (!ticket) notFound()
 
-  const [replies, events, related, assessment, feedback, kbArticle, members, discordIntegration, emailMessages, sourceIntegration] =
+  const githubIssue = ticket.source_platform === 'github' ? githubReference(ticket) : null
+  const [replies, events, related, assessment, feedback, kbArticle, members, discordIntegration, emailMessages, sourceIntegration, pullRequests, githubRepo] =
     await Promise.all([
       getTicketReplies(ticket.id),
       getTicketEvents(ticket.id),
@@ -57,7 +62,11 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
       ticket.source_platform && ticket.source_platform !== 'github' && ticket.source_platform !== 'mcp'
         ? getIntegration(orgId, ticket.source_platform)
         : Promise.resolve(null),
+      githubIssue?.kind === 'issue' ? getGitHubTicketPullRequests(ticket.id, orgId) : Promise.resolve([]),
+      githubIssue?.kind === 'issue' ? getRepoByOwnerAndName(githubIssue.owner, githubIssue.repo) : Promise.resolve(null),
     ])
+  const canSyncGitHub = githubRepo?.org_id === orgId &&
+    (githubRepo.monitored_events === 'issues' || githubRepo.monitored_events === 'both')
 
   // The confidence assessment card shows "needs human review" whether the
   // answer was genuinely low-confidence or nothing could be sent for it
@@ -299,12 +308,25 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
             </div>
           )}
 
+          {githubIssue?.kind === 'issue' && (
+            <GitHubPullRequestActivity
+              ticketNumber={ticket.org_ticket_number}
+              canSync={canSyncGitHub}
+              pullRequests={pullRequests}
+            />
+          )}
+
           {/* Conversation: every message after the opening one, any channel */}
           <TicketThread replies={replies} sourcePlatform={ticket.source_platform} />
 
           {/* Reply form */}
           <div className="bg-white rounded-lg border border-gray-200 p-4">
             <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Reply</h2>
+            {pullRequests.length > 0 && (
+              <p className="mb-2 text-xs text-gray-600">
+                This reply goes to the original issue. Use the GitHub link to reply on a pull request.
+              </p>
+            )}
             <ReplyForm ticketId={ticket.id} sourcePlatform={ticket.source_platform ?? 'discord'} replyingAs={session?.user?.name} />
           </div>
         </div>
