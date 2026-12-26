@@ -92,8 +92,11 @@ test('dashboard channel chips and tickets filtering at 375px mobile viewport', a
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto('/dashboard')
 
-  const panel = page.getByRole('region', { name: 'New replies' })
+  const needsAttention = page.getByRole('region', { name: 'Needs attention' })
+  const queue = needsAttention.getByRole('list')
+  const panel = queue.getByRole('region', { name: 'New replies' })
   await expect(panel).toBeVisible()
+  await expect(queue).toHaveCount(1)
 
   // Verify panel starts collapsed
   const toggle = panel.getByRole('button', { name: /New replies/ })
@@ -126,6 +129,8 @@ test('dashboard channel chips and tickets filtering at 375px mobile viewport', a
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await expect(ghChip).toBeVisible()
   await expect(otherChip).toBeVisible()
+  expect(await needsAttention.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
   // Collapse again
   await toggle.click()

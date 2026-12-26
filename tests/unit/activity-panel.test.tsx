@@ -206,7 +206,7 @@ describe('ActivityPanel', () => {
       expect(toggle).toHaveAttribute('aria-expanded', 'false')
       expect(preview).toHaveAttribute('hidden')
       expect(within(toggle).getByText(badge)).toBeVisible()
-      expect(screen.getByText('Opening a ticket marks its replies as seen for your team.')).toBeVisible()
+      expect(screen.getByText('Opening a ticket marks its replies as seen for your team. Its status stays the same.')).toBeVisible()
       expect(screen.getByRole('link', { name: `View all ${total} →` })).toHaveAttribute('href', '/tickets?newActivity=1&sort=activity')
       expect(screen.queryByRole('list')).not.toBeInTheDocument()
     }

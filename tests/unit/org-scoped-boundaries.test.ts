@@ -2,19 +2,6 @@ import { describe, it, expect } from 'vitest'
 import fs from 'fs'
 import path from 'path'
 
-// Regression guards for the fix/require-explicit-org-id branch, covering the
-// boundaries NOT already pinned by tenant-isolation.test.ts /
-// tenant-isolation-regressions.test.ts (which cover GitHub, push, widget chat,
-// ticket detail, embeddings, SLA) and no-default-org.test.ts (which bans the
-// `= DEFAULT_ORG_ID` default-parameter pattern in lib/ generically).
-//
-// These files previously called lib queries with no orgId argument, so every
-// tenant silently read org 1's data. Each assertion pins the fix: the boundary
-// resolves the org from the session (401 where the route requires auth) and
-// threads that orgId into every query it calls.
-//
-// Source-file structural assertions — vitest cannot import Next.js route
-// modules. Same convention as tenant-isolation.test.ts.
 
 const ROOT = process.cwd()
 
@@ -45,7 +32,6 @@ describe('GET /api/analytics authenticates and scopes every query by session org
     expect(src).toContain('getSLAStats(orgId)')
     expect(src).toContain('getDeflectionAccuracyByCategory(orgId)')
     expect(src).toContain('getCsatStats(orgId)')
-    // No analytics query may be invoked without an org argument
     expect(src).not.toMatch(/get(DeflectionStats|CategoryBreakdown|SLAStats|DeflectionAccuracyByCategory|CsatStats)\(\)/)
   })
 })
@@ -92,7 +78,7 @@ describe('GET /api/tickets authenticates and scopes by session org', () => {
     expect(src).toMatch(/getTickets\(\s*\{[\s\S]*?\},\s*orgId,/)
   })
 
-  it('bounds the query — Known Issue 128 (no unlimited ticket-history fetch)', () => {
+  it('uses the session workspace to load tickets from the API', () => {
     const src = read('app/api/tickets/route.ts')
     expect(src).toContain('const DEFAULT_LIMIT = 100')
     expect(src).toContain('const MAX_LIMIT = 200')
@@ -109,13 +95,11 @@ describe('Dashboard surfaces thread the session org into their queries', () => {
     expect(src).toContain('getCsatStats(orgId)')
   })
 
-  it('dashboard page passes orgId to ticket stats and lists', () => {
+  it('dashboard page passes orgId to ticket stats and the reply preview', () => {
     const src = read('app/(dashboard)/dashboard/page.tsx')
     expect(src).toContain('const orgId = session?.orgId ?? DEFAULT_ORG_ID')
     expect(src).toContain('getTicketStats(orgId)')
-    // Known Issue 128: bounded with a DB-level limit, not fetched unbounded
-    // and sliced client-side afterward.
-    expect(src).toMatch(/getTickets\(\{ status: 'open', sort: 'oldest' \}, orgId, 5\)/)
+    expect(src).toContain('getUnseenActivityTickets(orgId, ACTIVITY_PREVIEW_LIMIT)')
     expect(src).not.toContain('.then((t) => t.slice(0, 5))')
   })
 
@@ -126,7 +110,7 @@ describe('Dashboard surfaces thread the session org into their queries', () => {
     expect(src).not.toMatch(/getUnreadCount\(\)/)
   })
 
-  it('tickets page passes the session orgId to getTickets, bounded (Known Issue 128)', () => {
+  it('uses the session workspace for the tickets page', () => {
     const src = read('app/(dashboard)/tickets/page.tsx')
     expect(src).toContain('const orgId = session?.orgId ?? DEFAULT_ORG_ID')
     expect(src).toContain('const PAGE_SIZE = 50')

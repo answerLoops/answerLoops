@@ -2,7 +2,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { SidebarNav } from '@/components/dashboard/sidebar-nav'
-import { StatsCards } from '@/components/dashboard/stats-cards'
 
 const navigation = vi.hoisted(() => ({
   pathname: '/dashboard',
@@ -109,38 +108,5 @@ describe('dashboard navigation', () => {
     // would pass even if the entry rendered. The label also uses a typographic
     // apostrophe, so match any character there.
     expect(screen.queryByText(/What.s new/)).not.toBeInTheDocument()
-  })
-})
-
-describe('dashboard stats', () => {
-  it('renders the measured deflection rate and the ticket counts', () => {
-    render(
-      <StatsCards
-        open={4}
-        inProgress={3}
-        resolved={13}
-        autoDeflected={15}
-        deflectionRate={75}
-      />,
-    )
-
-    expect(screen.getByText('75%')).toBeInTheDocument()
-    expect(screen.getByText('Auto-Answered')).toBeInTheDocument()
-    expect(screen.getByText('Resolved')).toBeInTheDocument()
-    expect(screen.getByText('3 in progress')).toBeInTheDocument()
-  })
-
-  it('renders a zero rate when nothing has been answered', () => {
-    render(
-      <StatsCards
-        open={0}
-        inProgress={0}
-        resolved={0}
-        autoDeflected={0}
-        deflectionRate={0}
-      />,
-    )
-
-    expect(screen.getByText('0%')).toBeInTheDocument()
   })
 })

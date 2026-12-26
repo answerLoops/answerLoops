@@ -172,6 +172,8 @@ function NameStep({ onDone, initialName }: { onDone: () => void; initialName: st
 // ── Step 2: Connect ────────────────────────────────────────────────────────────
 
 type Platform = 'discord' | 'slack' | 'github' | 'widget' | null
+type ChannelSetup = 'support' | 'widget' | null
+type KnowledgeSetup = 'added' | 'importing' | null
 type DiscordSubStep = 'choose' | 'invite' | 'channels' | 'manual'
 
 interface GuildChannel { id: string; name: string }
@@ -526,7 +528,7 @@ export function WidgetFlow({ onDone, onBack }: { onDone: () => void; onBack: () 
       <div className="space-y-1.5">
         <p className="text-sm font-semibold text-ink-800">Add AI Chat to your site</p>
         <p className="text-xs text-ink-500">
-          Paste this before <code className="text-brand-600">&lt;/body&gt;</code>. You can restrict which domains it loads on later in Integrations.
+          Paste this before <code className="text-brand-600">&lt;/body&gt;</code>. You can restrict which domains it loads on later in AI Chat.
         </p>
       </div>
       {loading ? (
@@ -545,13 +547,13 @@ export function WidgetFlow({ onDone, onBack }: { onDone: () => void; onBack: () 
           </button>
         </div>
       )}
-      <PrimaryButton type="button" label="Continue →" onClick={onDone} />
+      <PrimaryButton type="button" label="Continue →" onClick={onDone} pending={loading} pendingLabel="Loading…" />
     </div>
   )
 }
 
 function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected }: {
-  onDone: () => void; oauthGuildId?: string; slackConnected?: boolean; githubConnected?: boolean
+  onDone: (channel: ChannelSetup) => void; oauthGuildId?: string; slackConnected?: boolean; githubConnected?: boolean
 }) {
   const [platform, setPlatform] = useState<Platform>(
     oauthGuildId ? 'discord' : slackConnected ? 'slack' : githubConnected ? 'github' : null
@@ -599,32 +601,32 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected }: 
               onClick={() => setPlatform('widget')}
             />
           </div>
-          <button type="button" onClick={onDone} className="w-full text-center text-xs text-ink-400 hover:text-ink-600 transition-colors pt-1">
+          <button type="button" onClick={() => onDone(null)} className="w-full text-center text-xs text-ink-400 hover:text-ink-600 transition-colors pt-1">
             Skip for now — connect later in Integrations
           </button>
         </>
       )}
 
       {platform === 'discord' && (
-        <DiscordFlow onDone={onDone} onBack={() => setPlatform(null)} oauthGuildId={oauthGuildId} />
+        <DiscordFlow onDone={() => onDone('support')} onBack={() => setPlatform(null)} oauthGuildId={oauthGuildId} />
       )}
 
       {platform === 'github' && (
-        <GitHubFlow onDone={onDone} onBack={() => setPlatform(null)} connected={githubConnected} />
+        <GitHubFlow onDone={() => onDone('support')} onBack={() => setPlatform(null)} connected={githubConnected} />
       )}
 
       {platform === 'widget' && (
-        <WidgetFlow onDone={onDone} onBack={() => setPlatform(null)} />
+        <WidgetFlow onDone={() => onDone('widget')} onBack={() => setPlatform(null)} />
       )}
 
       {platform === 'slack' && (
-        <SlackFlow onDone={onDone} onBack={() => setPlatform(null)} slackConnected={slackConnected} />
+        <SlackFlow onDone={() => onDone('support')} onSkip={() => onDone(null)} onBack={() => setPlatform(null)} slackConnected={slackConnected} />
       )}
     </div>
   )
 }
 
-function SlackFlow({ onDone, onBack, slackConnected }: { onDone: () => void; onBack: () => void; slackConnected?: boolean }) {
+function SlackFlow({ onDone, onSkip, onBack, slackConnected }: { onDone: () => void; onSkip: () => void; onBack: () => void; slackConnected?: boolean }) {
   const [connecting, setConnecting] = useState(false)
   const [connectError, setConnectError] = useState<string | null>(null)
   const [channels, setChannels] = useState<{ id: string; name: string }[]>([])
@@ -707,8 +709,8 @@ function SlackFlow({ onDone, onBack, slackConnected }: { onDone: () => void; onB
           color="slack"
           onClick={handleAddToSlack}
         />
-        <button type="button" onClick={onDone} className="w-full text-center text-xs text-ink-400 hover:text-ink-600 transition-colors pt-1">
-          Skip — I&apos;ll connect Slack in Settings
+        <button type="button" onClick={onSkip} className="w-full text-center text-xs text-ink-400 hover:text-ink-600 transition-colors pt-1">
+          Skip — I&apos;ll connect Slack in Integrations
         </button>
       </div>
     )
@@ -746,8 +748,8 @@ function SlackFlow({ onDone, onBack, slackConnected }: { onDone: () => void; onB
         className="w-full rounded-lg bg-[#4A154B] hover:bg-[#3d1040] disabled:opacity-50 px-4 py-3 text-sm font-semibold text-white transition-all">
         {saving ? 'Connecting…' : `Connect ${selectedChannels.size > 0 ? `${selectedChannels.size} channel${selectedChannels.size > 1 ? 's' : ''}` : 'channels'}`}
       </button>
-      <button type="button" onClick={onDone} className="w-full text-center text-xs text-ink-400 hover:text-ink-600 transition-colors">
-        Skip — I&apos;ll pick channels later in Settings
+      <button type="button" onClick={onSkip} className="w-full text-center text-xs text-ink-400 hover:text-ink-600 transition-colors">
+        Skip — I&apos;ll pick channels later in Integrations
       </button>
     </div>
   )
@@ -758,7 +760,7 @@ function SlackFlow({ onDone, onBack, slackConnected }: { onDone: () => void; onB
 
 type SeedMode = 'choose' | 'file' | 'url'
 
-export function SeedStep({ onDone }: { onDone: () => void }) {
+export function SeedStep({ onDone }: { onDone: (knowledge: KnowledgeSetup) => void }) {
   const [mode, setMode] = useState<SeedMode>('choose')
   const [uploading, setUploading] = useState(false)
   const [uploadResult, setUploadResult] = useState<{ error?: string; created?: number; filename?: string } | null>(null)
@@ -769,7 +771,7 @@ export function SeedStep({ onDone }: { onDone: () => void }) {
     async (prev, fd) => {
       const r = await ingestUrlAction(prev, fd)
       // A website import runs in the background: stay long enough to say so, and let the person continue.
-      if (!r.error && !r.queued) onDone()
+      if (!r.error && !r.queued) onDone(r.created ? 'added' : null)
       return r
     },
     {}
@@ -782,7 +784,7 @@ export function SeedStep({ onDone }: { onDone: () => void }) {
       const res = await fetch('/api/kb/upload', { method: 'POST', body: fd })
       const data = await res.json() as { error?: string; created?: number; filename?: string }
       setUploadResult(data)
-      if (!data.error) setTimeout(onDone, 1200)
+      if (!data.error) setTimeout(() => onDone(data.created ? 'added' : null), 1200)
     } catch {
       setUploadResult({ error: 'Upload failed. Try again.' })
     } finally {
@@ -823,7 +825,7 @@ export function SeedStep({ onDone }: { onDone: () => void }) {
               <span className="text-[0.625rem] font-normal text-ink-400">Docs site · Wiki · Blog</span>
             </button>
           </div>
-          <button type="button" onClick={onDone}
+          <button type="button" onClick={() => onDone(null)}
             className="w-full text-center text-xs text-ink-400 hover:text-ink-600 transition-colors pt-1">
             Skip for now — add content later in the KB page
           </button>
@@ -861,7 +863,7 @@ export function SeedStep({ onDone }: { onDone: () => void }) {
           </div>
           {uploadResult?.error && <p className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{uploadResult.error}</p>}
           {uploadResult?.error && !!uploadResult.created && (
-            <PrimaryButton type="button" label="Continue →" onClick={onDone} />
+            <PrimaryButton type="button" label="Continue →" onClick={() => onDone('added')} />
           )}
         </div>
       )}
@@ -908,7 +910,7 @@ export function SeedStep({ onDone }: { onDone: () => void }) {
               </div>
             )}
             {urlResult.queued && !urlResult.error
-              ? <PrimaryButton type="button" label="Continue →" onClick={onDone} />
+              ? <PrimaryButton type="button" label="Continue →" onClick={() => onDone('importing')} />
               : <PrimaryButton pending={urlPending} label="Import URL" pendingLabel="Importing…" />}
           </form>
         </div>
@@ -919,71 +921,86 @@ export function SeedStep({ onDone }: { onDone: () => void }) {
 
 // ── Step 4: Done ───────────────────────────────────────────────────────────────
 
-function DoneStep({ completedSteps }: { completedSteps: Set<string> }) {
+function getNextStep(channel: ChannelSetup, knowledge: KnowledgeSetup) {
+  if (!channel) {
+    return {
+      label: 'Connect a channel',
+      href: '/integrations',
+      description: 'Choose where you want answerLoops to pick up customer conversations.',
+    }
+  }
+  if (knowledge === 'importing') {
+    return {
+      label: 'Check your import',
+      href: '/kb',
+      description: 'Your knowledge base import is running in the background. See its progress before testing an answer.',
+    }
+  }
+  if (!knowledge) {
+    return {
+      label: 'Add an answer source',
+      href: '/kb',
+      description: 'Import your docs or write an answer so the assistant has reliable information to draw from.',
+    }
+  }
+  if (channel === 'widget') {
+    return {
+      label: 'Preview AI Chat',
+      href: '/ai-chat',
+      description: 'Try a question in the preview before adding the chat to your website.',
+    }
+  }
+  return {
+    label: 'Open Tickets',
+    href: '/tickets',
+    description: 'Check that a question from your connected channel appears in Tickets. This is where your team reviews drafts and replies.',
+  }
+}
+
+export function DoneStep({ channel, knowledge }: { channel: ChannelSetup; knowledge: KnowledgeSetup }) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const nextStep = getNextStep(channel, knowledge)
 
-  async function handleFinish() {
+  async function handleFinish(destination: string) {
     setLoading(true)
     setError(null)
-    const result = await completeOnboardingAction()
-    if (result?.error) {
-      setError(result.error)
+    try {
+      const result = await completeOnboardingAction()
+      if (result?.error) {
+        setError(result.error)
+        setLoading(false)
+        return
+      }
+      router.push(destination)
+    } catch {
+      setError('Couldn’t finish setup. Try again.')
       setLoading(false)
-      return
     }
-    router.push('/dashboard')
   }
 
-  const items = [
-    { key: 'name',    label: 'Workspace named' },
-    { key: 'connect', label: 'Community connected' },
-    { key: 'seed',    label: 'Knowledge base seeded' },
-  ]
-
   return (
-    <div className="space-y-6">
-      <div className="text-center space-y-2">
-        <div className="flex justify-center mb-4">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-green-400 to-emerald-500 shadow-lg shadow-green-500/25">
-            <CheckIcon className="h-8 w-8 text-white" />
-          </div>
-        </div>
-        <h2 className="text-xl font-bold text-ink-900">You're all set!</h2>
-        <p className="text-sm text-ink-500">Your workspace is ready. Here's what was completed:</p>
+    <div className="space-y-5">
+      <div className="space-y-2">
+        <h2 className="text-xl font-bold text-ink-900">Your next step</h2>
+        <p className="text-sm text-ink-600">{nextStep.description}</p>
       </div>
-
-      <ul className="space-y-2.5">
-        {items.map(({ key, label }) => (
-          <li key={key} className="flex items-center gap-3">
-            <div className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${completedSteps.has(key) ? 'bg-green-100' : 'bg-ink-100'}`}>
-              {completedSteps.has(key)
-                ? <CheckIcon className="h-3.5 w-3.5 text-green-600" />
-                : <span className="h-1.5 w-1.5 rounded-full bg-ink-300" />
-              }
-            </div>
-            <span className={`text-sm font-medium ${completedSteps.has(key) ? 'text-ink-800' : 'text-ink-400'}`}>{label}</span>
-            {!completedSteps.has(key) && <span className="text-xs text-ink-300">— skipped</span>}
-          </li>
-        ))}
-      </ul>
-
-      <div className="rounded-lg border border-border bg-surface-muted p-4 space-y-2">
-        <p className="font-semibold text-ink-800 text-sm">What's next</p>
-        <ul className="space-y-1.5 text-xs text-ink-500">
-          <li>• Post a message in your connected channel → it appears as a ticket at <strong>/tickets</strong></li>
-          <li>• The AI drafts an answer automatically and routes low-confidence ones to you</li>
-          <li>• Add more content to the KB at <strong>/kb</strong> any time</li>
-          <li>• Fine-tune AI model, SLA, and channels in <strong>Settings</strong></li>
-        </ul>
-      </div>
-
-      {error && <p className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
-
-      <button onClick={handleFinish} disabled={loading}
-        className="w-full rounded-lg bg-[#082e50] px-4 py-3 text-sm font-semibold text-white hover:bg-[#0a3a63] transition-all disabled:opacity-60 shadow-md shadow-[#082e50]/25">
-        {loading ? 'Loading dashboard…' : 'Go to dashboard →'}
+      {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
+      <PrimaryButton
+        type="button"
+        label={nextStep.label}
+        pendingLabel="Finishing setup…"
+        pending={loading}
+        onClick={() => handleFinish(nextStep.href)}
+      />
+      <button
+        type="button"
+        onClick={() => handleFinish('/dashboard')}
+        disabled={loading}
+        className="min-h-11 w-full rounded-lg text-sm font-medium text-ink-600 hover:text-ink-900 disabled:opacity-60"
+      >
+        Go to dashboard
       </button>
     </div>
   )
@@ -997,7 +1014,7 @@ const STEPS: { key: Step; label: string }[] = [
   { key: 'name',    label: 'Workspace' },
   { key: 'connect', label: 'Connect' },
   { key: 'seed',    label: 'Seed KB' },
-  { key: 'done',    label: 'Go live' },
+  { key: 'done',    label: 'Next step' },
 ]
 
 export default function OnboardingWizard({ initialName }: { initialName: string }) {
@@ -1014,7 +1031,8 @@ export default function OnboardingWizard({ initialName }: { initialName: string 
   const returnedFromOAuth = returnedFromDiscord || returnedFromSlack || returnedFromGithub
 
   const [step, setStep] = useState<Step>(returnedFromOAuth ? 'connect' : 'name')
-  const [completed, setCompleted] = useState<Set<string>>(() => new Set(returnedFromOAuth ? ['name'] : []))
+  const [channel, setChannel] = useState<ChannelSetup>(null)
+  const [knowledge, setKnowledge] = useState<KnowledgeSetup>(null)
   const [discordOAuthGuildId] = useState<string | undefined>(() =>
     returnedFromDiscord ? (searchParams.get('guild_id') ?? undefined) : undefined,
   )
@@ -1040,7 +1058,6 @@ export default function OnboardingWizard({ initialName }: { initialName: string 
   const stepIndex = STEPS.findIndex((s) => s.key === step)
 
   function advance(from: Step) {
-    setCompleted((prev) => new Set([...prev, from]))
     const next = STEPS[STEPS.findIndex((s) => s.key === from) + 1]
     if (next) setStep(next.key)
   }
@@ -1080,10 +1097,19 @@ export default function OnboardingWizard({ initialName }: { initialName: string 
           </div>
 
           {/* Step content */}
-          {step === 'name'    && <NameStep    initialName={initialName} onDone={() => advance('name')} />}
-          {step === 'connect' && <ConnectStep onDone={() => advance('connect')} oauthGuildId={discordOAuthGuildId} slackConnected={slackConnected} githubConnected={githubConnected} />}
-          {step === 'seed'    && <SeedStep    onDone={() => advance('seed')} />}
-          {step === 'done'    && <DoneStep    completedSteps={completed} />}
+          {step === 'name' && <NameStep initialName={initialName} onDone={() => advance('name')} />}
+          {step === 'connect' && (
+            <ConnectStep
+              onDone={(selectedChannel) => { setChannel(selectedChannel); advance('connect') }}
+              oauthGuildId={discordOAuthGuildId}
+              slackConnected={slackConnected}
+              githubConnected={githubConnected}
+            />
+          )}
+          {step === 'seed' && (
+            <SeedStep onDone={(selectedKnowledge) => { setKnowledge(selectedKnowledge); advance('seed') }} />
+          )}
+          {step === 'done' && <DoneStep channel={channel} knowledge={knowledge} />}
         </div>
       </div>
     </div>
