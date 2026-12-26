@@ -35,6 +35,8 @@ vi.mock('@/lib/actions/integrations', () => ({
   startEmailDomainVerificationAction: vi.fn(),
   checkEmailDomainVerificationAction: vi.fn(),
   removeEmailDomainAction: vi.fn(),
+  disconnectOauthAction: vi.fn(),
+  sendTestEmailAction: vi.fn(),
   generateGoogleChatConnectCodeAction: vi.fn(),
   saveGoogleChatSettingsAction: vi.fn(),
   deleteGoogleChatIntegrationAction: vi.fn(),
@@ -96,12 +98,11 @@ function mockRoutes(integrations: unknown[], emailDomain: unknown = null, oauth:
   })
 }
 
-// Delivery method is a choice now: with nothing configured the card asks which
-// one before showing any setup UI. Registering a domain therefore starts by
-// picking "Use your own domain" from the chooser.
+// The domain form is step 1 of the setup and is on screen from the start, so
+// there is nothing to pick first. Kept as a helper so each test still waits for
+// the form to render before it starts typing.
 async function chooseOwnDomain() {
-  const card = await screen.findByRole('button', { name: /^use your own domain/i })
-  fireEvent.click(card)
+  await screen.findByPlaceholderText('yourcompany.com')
 }
 
 describe('EmailIntegrationCard: custom domain verification', () => {

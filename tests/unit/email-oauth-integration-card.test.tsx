@@ -97,13 +97,31 @@ describe('EmailIntegrationCard: OAuth mailbox connection (Gmail + Outlook)', () 
     mockSearchParams.forEach((_v, k) => mockSearchParams.delete(k))
   })
 
+  it('shows a retry instead of loading forever when the settings request fails, and recovers on retry', async () => {
+    let calls = 0
+    mockFetch.mockImplementation((url: string) => {
+      if (url === '/api/integrations') {
+        calls += 1
+        if (calls === 1) return Promise.resolve({ ok: false, status: 401, json: async () => { throw new Error('not json') } })
+        return Promise.resolve(jsonResponse([connectedIntegration()]))
+      }
+      if (url === '/api/email-oauth') return Promise.resolve(jsonResponse({ id: 1, mailbox_address: 'support@gmail.com', provider: 'gmail', status: 'connected' }))
+      return Promise.resolve(jsonResponse(null))
+    })
+    const user = userEvent.setup()
+    render(<EmailIntegrationCard />)
+
+    expect(await screen.findByText(/couldn.t load your email settings/i)).toBeTruthy()
+    expect(screen.queryByText('Loading…')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: /try again/i }))
+    await waitFor(() => expect(screen.getByText('support@gmail.com')).toBeTruthy())
+  })
+
   it('offers both Connect Gmail and Connect Outlook when no connection exists yet', async () => {
     mockRoutes()
     render(<EmailIntegrationCard />)
-    // With nothing configured the card asks which delivery method to use
-    // before showing any setup UI, so the mailbox path has to be chosen first.
-    fireEvent.click(await screen.findByRole('button', { name: /^connect a mailbox/i }))
-
+    // Step 2 of the setup is on screen from the start, next to the domain.
     await waitFor(() => expect(screen.getByRole('button', { name: /connect gmail/i })).toBeTruthy())
     expect(screen.getByRole('button', { name: /connect outlook/i })).toBeTruthy()
 
@@ -147,11 +165,13 @@ describe('EmailIntegrationCard: OAuth mailbox connection (Gmail + Outlook)', () 
     await waitFor(() => expect(screen.getByRole('button', { name: /connect outlook/i })).toBeTruthy())
   })
 
-  it('stops reading Connected and Active in the card header once the mailbox is disconnected', async () => {
-    mockRoutes({ oauth: { id: 1, mailbox_address: 'support@gmail.com', provider: 'gmail', status: 'connected' } })
+  it('keeps reading Connected while a verified domain still receives mail after the mailbox is disconnected', async () => {
+    const verified = { id: 1, domain: 'help.acme.com', status: 'verified' }
+    const mailbox = { id: 1, mailbox_address: 'support@gmail.com', provider: 'gmail', status: 'connected' }
+    mockRoutes({ oauth: mailbox, emailDomain: verified })
     vi.mocked(disconnectOauthAction).mockImplementation(async () => {
       // The server has now deleted the connection: later reads see none.
-      mockRoutes()
+      mockRoutes({ emailDomain: verified })
       return null
     })
 
@@ -160,13 +180,35 @@ describe('EmailIntegrationCard: OAuth mailbox connection (Gmail + Outlook)', () 
 
     await waitFor(() => expect(screen.getByText('support@gmail.com')).toBeTruthy())
     expect(screen.getByText('Active')).toBeTruthy()
-    expect(screen.getByText('Connected')).toBeTruthy()
 
     const oauthSection = screen.getByText('support@gmail.com').closest('div.space-y-2')
     const disconnectButton = Array.from(oauthSection?.querySelectorAll('button') ?? []).find((b) => b.textContent === 'Disconnect')
     await user.click(disconnectButton!)
 
-    await waitFor(() => expect(screen.getByText('Needs setup')).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('button', { name: /connect gmail/i })).toBeTruthy())
+    expect(screen.getByText('Active')).toBeTruthy()
+    expect(screen.getByText('Connected')).toBeTruthy()
+  })
+
+  it('goes back to Needs setup once the only thing set up, a mailbox, is disconnected', async () => {
+    mockRoutes({ oauth: { id: 1, mailbox_address: 'support@gmail.com', provider: 'gmail', status: 'connected' } })
+    vi.mocked(disconnectOauthAction).mockImplementation(async () => {
+      mockRoutes()
+      return null
+    })
+
+    const user = userEvent.setup()
+    render(<EmailIntegrationCard />)
+
+    await waitFor(() => expect(screen.getByText('support@gmail.com')).toBeTruthy())
+    expect(screen.getByText('Sending only, no inbound mail yet')).toBeTruthy()
+
+    const oauthSection = screen.getByText('support@gmail.com').closest('div.space-y-2')
+    const disconnectButton = Array.from(oauthSection?.querySelectorAll('button') ?? []).find((b) => b.textContent === 'Disconnect')
+    await user.click(disconnectButton!)
+
+    await waitFor(() => expect(screen.getByText('Setup incomplete')).toBeTruthy())
+    expect(screen.getByText('Needs setup')).toBeTruthy()
     expect(screen.queryByText('Active')).toBeNull()
     expect(screen.queryByText('Connected')).toBeNull()
   })

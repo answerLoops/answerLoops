@@ -6,6 +6,8 @@ icon: Mail
 faq:
   - question: Does answerLoops read my Gmail or Outlook inbox?
     answer: No. Connecting Gmail or Outlook only grants permission to send replies from that mailbox. Inbound support mail reaches answerLoops through the support domain you verify.
+  - question: My support address is on Google Workspace or Microsoft 365. How does that mail reach answerLoops?
+    answer: Verify a support subdomain, for example help.yourcompany.com, and give customers an address on it such as support@help.yourcompany.com. Mail to your main address stays in your own mailbox, because that domain's MX records belong to your mail provider. Forwarding the main address to an address on the subdomain only works if the forwarded copy still lists that address among its recipients, which depends on how your provider forwards, so a subdomain address that customers write to directly is the dependable setup.
   - question: Can I keep my company's existing email on the same domain?
     answer: Yes, by using a support subdomain. If your root domain's MX records belong to Google Workspace or Microsoft 365, receive support mail on a subdomain so company mail is not redirected.
   - question: Which address do answerLoops email replies come from?
@@ -46,8 +48,8 @@ answerLoops accepts inbound support email through a customer-owned domain config
 
 Two things are independent and configured separately:
 
-- **Inbound mail** — verify a domain you own in answerLoops and add the displayed DNS records. The managed email service sends a signed received-mail event to answerLoops, which retrieves and ingests the message for the matching organization. See [Setup](#setup) below.
-- **Outbound sending (the `From:` address)** — either the platform default, a domain you verify, or your own connected Gmail/Outlook mailbox. See [Custom domain](#custom-domain-verified-sending) and [Connect a mailbox](#connect-a-mailbox-gmail-or-outlook-send-only-oauth) below.
+- **Inbound mail** — the only way customer email reaches answerLoops. Verify a domain you own and add the displayed DNS records; a connected Gmail or Outlook mailbox does not bring mail in. The managed email service sends a signed received-mail event to answerLoops, which retrieves and ingests the message for the matching organization. See [Setup](#setup) below.
+- **Outbound sending (the `From:` address)** — either the platform default, a domain you verify, or your own connected Gmail/Outlook mailbox. See [Custom domain](#custom-domain-receiving-customer-email-and-sending) and [Connect a mailbox](#connect-a-mailbox-gmail-or-outlook-send-only-oauth) below.
 
 All email tickets appear in the unified ticket list with an Email source badge.
 
@@ -74,7 +76,7 @@ Go to **Integrations → Email** and fill in:
 | Confidence threshold | `confidenceThreshold` | 0–1, default `0.8`. Answers scoring below this are routed to a human instead of posting automatically. |
 | Automatic Deflections | `autoDeflectEnabled` | See the callout above. Off by default. |
 
-Choose **Use your own domain**, enter the domain or support subdomain that should receive tickets, and submit it. answerLoops registers the domain for both sending and receiving and displays the DKIM, return-path/SPF, and inbound MX records required by the managed email service.
+In step **1. Receive customer email**, enter the domain or support subdomain that should receive tickets and submit it. answerLoops registers the domain for both sending and receiving and displays the DKIM, return-path/SPF, and inbound MX records required by the managed email service.
 
 ### 3. Add DNS records and verify
 
@@ -94,36 +96,36 @@ The managed email service delivers signed received-mail events to `POST https://
 
 ---
 
-## Custom domain (verified sending)
+## Custom domain (receiving customer email, and sending)
 
-The professional option for outbound sending — replies go out with your own domain in the `From:` address instead of the platform default, and unlike connecting a personal mailbox, verification doesn't depend on any login staying active.
+The support domain is how customer email reaches answerLoops: customers write to an address on it, and every message becomes a ticket. It also sends your replies, with your own domain in the `From:` address instead of the platform default, and unlike a connected mailbox, verification doesn't depend on any login staying active.
 
 Without domain verification, a raw `From:` override is spoofing from the receiving mail server's perspective — Gmail/Outlook will flag or reject mail claiming a domain the sending infrastructure was never authorized (via SPF/DKIM) to send as. Verification proves ownership before answerLoops will send as that domain.
 
-1. Go to **Integrations → Email** and find **Use your own domain**.
-2. Enter the domain you want replies to come from (e.g. `yourcompany.com`) and click **Use your own domain**. It has to be a domain your company owns; on the managed service, answerLoops' own domains can't be used.
+1. Go to **Integrations → Email** and find step **1. Receive customer email**.
+2. Enter the domain you want customers to write to (e.g. `help.yourcompany.com`) and click **Continue**. It has to be a domain your company owns; on the managed service, answerLoops' own domains can't be used. If your company email already runs on Google Workspace or Microsoft 365, use a subdomain so company mail is not redirected.
 3. answerLoops registers the domain with the managed email service and shows the required DKIM, return-path/SPF, and inbound MX records — add them at your domain's DNS host.
-4. Click **Check verification status** once the records have propagated (this can take a few minutes to a few hours depending on your DNS host).
-5. Once verified, customers can send to `support@<your-domain>` and replies automatically send from `noreply@<your-domain>` — no separate toggle or mailbox login is needed.
+4. Click **Check setup** once the records have propagated (this can take a few minutes to a few hours depending on your DNS host).
+5. Once verified, customers can send to `support@<your-domain>` and replies automatically send from `noreply@<your-domain>` — no separate toggle or mailbox login is needed. To send replies from your own Gmail or Outlook address instead, connect a mailbox in step 2 below.
 
-Removing a verified domain reverts sending to the platform default (`RESEND_FROM`).
+Removing a verified domain reverts sending to your connected mailbox if you have one, and otherwise to the platform default (`RESEND_FROM`). Customer email stops arriving until a domain is verified again.
 
 ---
 
 ## Connect a mailbox (Gmail or Outlook, send-only OAuth)
 
-The quick option for outbound sending — connect your own Gmail or Outlook mailbox so replies go out through it directly and inherit its sender reputation, no DNS work required. Unlike the custom-domain path, this depends on the connection staying valid (a password change or long inactivity can revoke it). **Only one mailbox connection can exist per org at a time** — connecting Outlook while Gmail is connected (or vice versa) replaces the existing connection.
+An optional second step for outbound sending — connect your own Gmail or Outlook mailbox so replies go out through it directly and inherit its sender reputation, with no sending DNS work required. **A connected mailbox only sends.** It never brings customer email in, so it works alongside the support domain above and does not replace it; with only a mailbox connected, the Email card reads "Sending only, no inbound mail yet". Unlike the custom-domain path, this depends on the connection staying valid (a password change or long inactivity can revoke it), and while it is down replies come from the verified domain. **Only one mailbox connection can exist per org at a time** — connecting Outlook while Gmail is connected (or vice versa) replaces the existing connection.
 
 answerLoops only ever requests permission to *send* mail as you — it never reads your inbox.
 
-1. Go to **Integrations → Email** and find **Connect a mailbox**.
+1. Go to **Integrations → Email** and find step **2. Send replies from your own mailbox**.
 2. Click **Connect Gmail** or **Connect Outlook** and approve answerLoops on the provider's consent screen.
 3. Once approved, replies automatically send from your connected mailbox — no separate toggle needed.
 4. Click **Send test email** to confirm it works. answerLoops sends a short message from the connected mailbox to that same mailbox, so no customer receives anything. Only workspace owners and admins can send it, and it is limited to a few sends every ten minutes.
 
 If the consent screen completes but the settings page does not show the mailbox as connected, make sure the OAuth callback URL and the deployment's app URL are configured for the same deployment. Hosted deployments that use a separate app subdomain must also share the authentication cookie across the apex domain so the callback can complete.
 
-If the connection is ever revoked (password change, admin revocation, long inactivity), answerLoops detects it the next time it tries to send, emails your org's admins the same day with a reconnect link, and falls replies back to the platform default in the meantime — nothing is silently dropped. The Email card shows a distinct "connection lost — reconnect" state until you reconnect.
+If the connection is ever revoked (password change, admin revocation, long inactivity), answerLoops detects it the next time it tries to send, emails your org's admins the same day with a reconnect link, and sends replies from your verified domain, or the platform default if you have none, in the meantime — nothing is silently dropped. The Email card shows a distinct "connection lost — reconnect" state until you reconnect.
 
 A brief problem on the provider's side, such as an outage or a network error while renewing access, does not disconnect the mailbox. That reply goes out from the platform default, and the next one tries your mailbox again. When your provider issues a new refresh token, answerLoops stores it, so the connection keeps working without you reconnecting.
 

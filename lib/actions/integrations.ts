@@ -844,9 +844,14 @@ export async function checkEmailDomainVerificationAction(
   await updateEmailDomainStatus(orgId, status)
 
   // Flip the send path over the moment verification succeeds so reply.ts
-  // picks it up without a separate action.
+  // picks it up without a separate action. A mailbox that is already
+  // connected keeps sending replies: verifying the domain adds the way mail
+  // arrives, and must not quietly move replies off the address the company
+  // chose.
   if (status === 'verified') {
-    await upsertIntegration({ orgId, platform: 'email', emailSendMethod: 'domain' })
+    const mailbox = await getEmailOauthConnection(orgId)
+    const emailSendMethod = mailbox?.status === 'connected' ? 'oauth' : 'domain'
+    await upsertIntegration({ orgId, platform: 'email', emailSendMethod })
   }
 
   refresh()
@@ -865,9 +870,15 @@ export async function removeEmailDomainAction(
   if (existing?.provider_domain_id) await removeDomain(existing.provider_domain_id)
   if (existing) await deleteEmailDomain(orgId)
 
-  // Fall back to 'platform' so reply.ts doesn't dead-end on a 'domain'
-  // method with no row backing it.
-  await upsertIntegration({ orgId, platform: 'email', emailSendMethod: 'platform' })
+  // Fall back so reply.ts doesn't dead-end on a 'domain' method with no row
+  // backing it: to the connected mailbox when there is one, else the platform
+  // address.
+  const mailbox = await getEmailOauthConnection(orgId)
+  await upsertIntegration({
+    orgId,
+    platform: 'email',
+    emailSendMethod: mailbox?.status === 'connected' ? 'oauth' : 'platform',
+  })
   refresh()
   return null
 }
@@ -894,9 +905,15 @@ export async function disconnectOauthAction(
     await deleteEmailOauthConnection(orgId)
   }
 
-  // Fall back to 'platform' so reply.ts doesn't dead-end on an 'oauth'
-  // method with no row backing it.
-  await upsertIntegration({ orgId, platform: 'email', emailSendMethod: 'platform' })
+  // Fall back so reply.ts doesn't dead-end on an 'oauth' method with no row
+  // backing it: to the verified domain when there is one, else the platform
+  // address.
+  const domain = await getEmailDomain(orgId)
+  await upsertIntegration({
+    orgId,
+    platform: 'email',
+    emailSendMethod: domain?.status === 'verified' ? 'domain' : 'platform',
+  })
   refresh()
   return null
 }

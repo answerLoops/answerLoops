@@ -122,20 +122,20 @@ export async function sendEmailReply(
     return null
   }
 
-  let fromAddress: string
-  if (integration?.email_send_method === 'domain') {
+  // A verified domain is where this org's customer mail arrives, so it is also
+  // the right address to send from whenever a connected mailbox is not doing
+  // it: a lapsed mailbox falls back to the domain, not to the platform default.
+  let fromAddress = process.env.RESEND_FROM ?? 'support@yourdomain.com'
+  if (integration?.email_send_method === 'domain' || integration?.email_send_method === 'oauth') {
     const domainRow = await getEmailDomain(orgId)
     if (domainRow?.status === 'verified') {
       fromAddress = `noreply@${domainRow.domain}`
-    } else {
+    } else if (integration.email_send_method === 'domain') {
       logger.warn('email_send_method is domain but domain is not verified — falling back', {
         module: MOD,
         orgId,
       })
-      fromAddress = process.env.RESEND_FROM ?? 'support@yourdomain.com'
     }
-  } else {
-    fromAddress = process.env.RESEND_FROM ?? 'support@yourdomain.com'
   }
   const fromDomain = fromAddress.split('@')[1] ?? DEFAULT_DOMAIN
   const { rfcMessageId, headers, references } = buildThreadingHeaders(fromDomain, thread)

@@ -230,3 +230,33 @@ describe('an Outlook reply', () => {
     )
   })
 })
+
+// A company that receives customer email on a verified domain and also sends
+// from its own mailbox has two company addresses. When the mailbox cannot send,
+// the reply should come from the domain, not drop to the shared platform
+// address the customer has never heard of.
+describe('a mailbox that cannot send, on an org with a verified domain', () => {
+  beforeEach(() => {
+    viaMailbox(gmail)
+    h.getEmailDomain.mockResolvedValue({ domain: 'help.acme.test', status: 'verified' })
+  })
+
+  it('sends from noreply at the verified domain instead of the platform address', async () => {
+    h.sendGmail.mockResolvedValue({ error: 'refused', outcome: 'not_sent' })
+
+    const result = await send()
+
+    expect(result).not.toBeNull()
+    expect(h.resendSend).toHaveBeenCalledWith(expect.objectContaining({ from: 'noreply@help.acme.test' }))
+    expect(h.recordOutboundEmail).toHaveBeenCalledWith(expect.objectContaining({ fromAddr: 'noreply@help.acme.test' }))
+  })
+
+  it('still sends from the platform address when the domain is not verified', async () => {
+    h.getEmailDomain.mockResolvedValue({ domain: 'help.acme.test', status: 'pending' })
+    h.sendGmail.mockResolvedValue({ error: 'refused', outcome: 'not_sent' })
+
+    await send()
+
+    expect(h.resendSend).toHaveBeenCalledWith(expect.objectContaining({ from: 'support@answerloops.app' }))
+  })
+})

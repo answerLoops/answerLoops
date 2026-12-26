@@ -124,9 +124,9 @@ describe('server actions + routes: Gmail connect/disconnect flow', () => {
     const src = readSrc('lib/actions/integrations.ts')
     expect(src).toContain('export async function disconnectOauthAction')
     const fnStart = src.indexOf('export async function disconnectOauthAction')
-    const fnBody = src.slice(fnStart, fnStart + 800)
+    const fnBody = src.slice(fnStart, fnStart + 1200)
     expect(fnBody).toContain('revokeGmailToken(existing.refresh_token)')
-    expect(fnBody).toContain("emailSendMethod: 'platform'")
+    expect(fnBody).toContain("'platform'")
   })
 
   it('install route redirects to the Gmail consent screen with signed state and a nonce cookie', () => {
