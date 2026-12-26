@@ -5,6 +5,8 @@ import { render, screen } from '@testing-library/react'
 const h = vi.hoisted(() => ({
   getDeflectionTrend: vi.fn(),
   getDocGaps: vi.fn(),
+  getSLAStats: vi.fn(),
+  getOrgROIConfig: vi.fn(),
   features: { csat_scoring: true, knowledge_gap_dashboard: true } as Record<string, boolean>,
   accuracy: [] as unknown[],
 }))
@@ -15,11 +17,11 @@ vi.mock('@/lib/db/queries/analytics', () => ({
   getDeflectionTrend: h.getDeflectionTrend,
   getCategoryBreakdown: async () => [{ category: 'how_to', count: 3 }],
   getDocGaps: h.getDocGaps,
-  getSLAStats: async () => ({ responseMet: 0, responseBreached: 0, resolveBreached: 0, avgFirstResponseMinutes: null }),
+  getSLAStats: h.getSLAStats,
 }))
 vi.mock('@/lib/db/queries/feedback', () => ({ getDeflectionAccuracyByCategory: async () => h.accuracy }))
 vi.mock('@/lib/db/queries/csat', () => ({ getCsatStats: async () => ({ totalRatings: 0, avgRating: null, breakdown: [] }) }))
-vi.mock('@/lib/db/queries/orgs', () => ({ getOrgROIConfig: async () => ({ minutesPerTicket: 10, staffHourlyRate: 50 }) }))
+vi.mock('@/lib/db/queries/orgs', () => ({ getOrgROIConfig: h.getOrgROIConfig }))
 vi.mock('@/lib/billing/entitlements-server', () => ({ orgHasFeature: async (_o: number, f: string) => h.features[f] ?? false }))
 
 import AnalyticsPage from '@/app/(dashboard)/analytics/page'
@@ -36,6 +38,8 @@ beforeEach(() => {
   h.accuracy = []
   h.getDeflectionTrend.mockResolvedValue([])
   h.getDocGaps.mockResolvedValue([])
+  h.getSLAStats.mockResolvedValue({ responseMet: 0, responseBreached: 0, resolveBreached: 0, avgFirstResponseMinutes: null })
+  h.getOrgROIConfig.mockResolvedValue({ minutesPerTicket: 10, staffHourlyRate: 50 })
 })
 
 describe('Analytics page range', () => {
@@ -52,6 +56,35 @@ describe('Analytics page range', () => {
   it('ignores an unsupported range', async () => {
     await renderPage('9999')
     expect(h.getDeflectionTrend).toHaveBeenCalledExactlyOnceWith(30, 7)
+  })
+})
+
+describe('Analytics workspace summaries', () => {
+  it('links to settings until time and rate estimates are positive', async () => {
+    h.getOrgROIConfig.mockResolvedValue({ minutesPerTicket: 10, staffHourlyRate: 0 })
+    await renderPage()
+    expect(screen.getByRole('link', { name: 'Set your time and cost estimates' })).toHaveAttribute('href', '/settings')
+    expect(screen.queryByText(/at \$0\/hr/)).not.toBeInTheDocument()
+  })
+
+  it('shows the estimated cost once the workspace has entered its time and rate', async () => {
+    await renderPage()
+    expect(screen.getByText('≈ $67 at $50/hr')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Set your time and cost estimates' })).not.toBeInTheDocument()
+  })
+
+  it.each([[23.2, '23 min'], [83.5, '1h 24m']])('shows separate target counts and formats a %s-minute wait', async (minutes, duration) => {
+    h.getSLAStats.mockResolvedValue({
+      responseMet: 6,
+      responseBreached: 2,
+      resolveBreached: 4,
+      avgFirstResponseMinutes: minutes,
+    })
+    await renderPage('7')
+    expect(screen.getByText('Replies within target').nextElementSibling).toHaveTextContent('75%')
+    expect(screen.getByText('Missed reply targets').nextElementSibling).toHaveTextContent(/^2$/)
+    expect(screen.getByText('Missed resolution targets').nextElementSibling).toHaveTextContent(/^4$/)
+    expect(screen.getByText('Avg. time to first response').nextElementSibling).toHaveTextContent(duration)
   })
 })
 

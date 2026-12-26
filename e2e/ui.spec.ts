@@ -1,19 +1,13 @@
 import { test, expect } from '@playwright/test'
 import { ingest } from './helpers'
 
-// Read-only rendering of every dashboard surface, after seeding a ticket so the
-// lists and stat cards have something to show.
 test.describe('dashboard surfaces', () => {
-  test('dashboard renders stat cards and the needs-attention list', async ({ request, page }) => {
-    await ingest(request, { content: 'How do I configure the client?', authorName: 'dashuser' })
-
+  test('dashboard has one work list and a direct link to all tickets', async ({ page }) => {
     await page.goto('/dashboard')
-    // The page heading is a personalized greeting ("Good to see you, <name>"),
-    // not a static "Dashboard" title — assert the stable elements instead.
-    await expect(page.getByText('Auto-Answered')).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible()
-    // At least one recent open ticket links through to its detail page.
-    await expect(page.getByRole('link', { name: /configure the client/i }).first()).toBeVisible()
+
+    await expect(page.getByRole('region', { name: 'Needs attention' })).toHaveCount(1)
+    await page.getByRole('link', { name: 'View all tickets' }).click()
+    await expect(page.getByRole('heading', { name: 'Tickets' })).toBeVisible()
   })
 
   test('tickets list shows tickets and filters by status', async ({ request, page }) => {

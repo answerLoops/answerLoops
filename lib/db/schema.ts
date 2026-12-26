@@ -365,6 +365,9 @@ export const ticketReplies = pgTable('ticket_replies', {
   index('idx_ticket_replies_source_message')
     .on(t.sourceMessageId)
     .where(sql`${t.sourceMessageId} IS NOT NULL`),
+  index('idx_ticket_replies_latest_customer')
+    .on(t.ticketId, t.id.desc())
+    .where(sql`${t.authorRole} = 'customer'`),
 ])
 
 export const ticketEvents = pgTable('ticket_events', {

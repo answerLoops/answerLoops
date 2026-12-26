@@ -28,7 +28,7 @@ export function PromoteKBButton({ ticketId, articleId, canPromote = true }: Prom
         </Link>
         {canPromote && (
           <Link href={`/kb?tab=canaries&pin=${articleId}`} className="text-xs font-medium text-brand-600 hover:underline">
-            Pin as canary
+            Add answer check
           </Link>
         )}
       </div>

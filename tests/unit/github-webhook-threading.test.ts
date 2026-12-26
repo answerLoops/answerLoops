@@ -97,6 +97,30 @@ describe('GitHub issue comments continue the issue ticket', () => {
     })
   })
 
+  it('does not open a ticket for a comment on an untracked pull request', async () => {
+    const response = await run('issue_comment', {
+      action: 'created', repository, issue: { number: 6, state: 'open', pull_request: {} },
+      comment: { id: 78, body: 'Thanks for the review. I will make those updates.', user: user('bob') },
+    })
+    expect(response.status).toBe(200)
+    expect(h.getTicketByThreadId).toHaveBeenCalledWith('github-issue-o-r-6', 9, 'github')
+    expect(h.processCommunityMessage).not.toHaveBeenCalled()
+    expect(h.replyFn).not.toHaveBeenCalled()
+  })
+
+  it('keeps replies on an existing pull request ticket', async () => {
+    h.getTicketByThreadId.mockResolvedValue({ id: 42 })
+    h.processCommunityMessage.mockResolvedValue({ ticket_id: 42, appended: true })
+    await run('issue_comment', {
+      action: 'created', repository, issue: { number: 6, state: 'open', pull_request: {} },
+      comment: { id: 78, body: 'Here is the extra context.', user: user('bob') },
+    })
+    expect(h.processCommunityMessage).toHaveBeenCalledWith(expect.objectContaining({
+      threadId: 'github-issue-o-r-6', content: 'Here is the extra context.',
+    }), 9)
+    expect(h.replyFn).not.toHaveBeenCalled()
+  })
+
   it('a comment on a different issue carries that issue as its thread', async () => {
     await run('issue_comment', {
       action: 'created', repository, issue: { number: 6, state: 'open' },

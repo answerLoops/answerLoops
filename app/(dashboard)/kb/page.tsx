@@ -745,7 +745,7 @@ function ArticlesList({
 }: {
   /** How many articles the workspace has in all; shown when more than the loaded pages. */
   total?: number | null
-  /** Whether the viewer can add canary questions, so each article offers "Pin as canary". */
+  /** Whether the viewer can add canary questions, so each article offers "Add answer check". */
   canPin?: boolean
   articles: (Article | KBSearchResult)[]
   onDeleted: () => void
@@ -877,7 +877,7 @@ function ArticlesList({
                   )}
                   {canPin && (
                     <Link href={`/kb?tab=canaries&pin=${a.id}`} className="text-xs text-brand-600 hover:underline">
-                      Pin as canary
+                      Add answer check
                     </Link>
                   )}
                 </div>
@@ -918,7 +918,7 @@ const KB_TABS = [
   { id: 'review', label: 'Review' },
   { id: 'flags', label: 'Flagged answers' },
   { id: 'gaps', label: 'Knowledge gaps' },
-  { id: 'canaries', label: 'Canary questions' },
+  { id: 'canaries', label: 'Answer checks' },
 ] as const
 type KBTabId = (typeof KB_TABS)[number]['id']
 
@@ -1056,7 +1056,7 @@ export default function KBPage() {
     router.replace(qs ? `/kb?${qs}` : '/kb', { scroll: false })
   }
 
-  // "Pin as canary" links here with an article id; the Canary questions tab
+  // "Add answer check" links here with an article id; the Canary questions tab
   // fills in its add form from it, then the id is dropped from the address so
   // a refresh doesn't open the form again.
   const pinParam = searchParams.get('pin')
@@ -1313,7 +1313,6 @@ export default function KBPage() {
 
   const stats: { label: string; value: number | null; tab?: KBTabId }[] = [
     { label: 'Sources', value: sourceTotals?.sources ?? null },
-    { label: 'Chunks', value: sourceTotals?.chunks ?? null },
     { label: 'Articles', value: articleCount },
     { label: 'Needs review', value: pendingReview, tab: 'review' },
   ]
@@ -1342,7 +1341,7 @@ export default function KBPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {stats.map((stat) => {
           const body = (
             <>

@@ -93,7 +93,7 @@ function linesToPhrases(text: string): string[] {
 function runSummary(run: Run | null): string | null {
   if (!run) return null
   const when = formatTime(run.finishedAt ?? run.startedAt)
-  if (run.status === 'running') return 'Checking canary questions…'
+  if (run.status === 'running') return 'Running answer checks…'
   if (run.status === 'skipped') return `Last check ${TRIGGER_LABEL[run.trigger]} was skipped${when ? ` (${when})` : ''}: ${run.skipReason ?? 'no reason given'}`
   if (run.status === 'failed') return `Last check ${TRIGGER_LABEL[run.trigger]} did not finish${when ? ` (${when})` : ''}. Run it again.`
   const notPassing = run.failed + run.errored
@@ -262,7 +262,7 @@ async function saveCanary(url: string, method: 'POST' | 'PATCH', values: FormVal
     })
     if (res.ok) return null
     const body = (await res.json().catch(() => ({}))) as { error?: string }
-    return body.error ?? 'Could not save the canary question.'
+    return body.error ?? 'Could not save the answer check.'
   } catch {
     return 'Could not reach the server.'
   }
@@ -280,7 +280,7 @@ export function CanaryTab({
   onPinHandled,
 }: {
   onCountsChange?: (counts: CanaryCounts) => void
-  /** An article to start a canary from ("Pin as canary"): its question fills in the add form. */
+  /** An article to start a canary from ("Add answer check"): its question fills in the add form. */
   pinArticleId?: number | null
   /** Called once the pin request has been used, so the page can drop it from the address. */
   onPinHandled?: () => void
@@ -320,7 +320,7 @@ export function CanaryTab({
     return () => { cancelled = true }
   }, [apply])
 
-  // "Pin as canary" lands here with an article id: open the add form with that
+  // "Add answer check" lands here with an article id: open the add form with that
   // article's question filled in. The phrases are left for the owner, since
   // only they know which fact matters.
   useEffect(() => {
@@ -332,7 +332,7 @@ export function CanaryTab({
         apply(body)
         if (!body.canManage) return
         if (body.canaries.length >= body.limit) {
-          setNotice(`You have ${body.limit} canary questions, the most a workspace can keep. Delete one to pin another.`)
+          setNotice(`You have ${body.limit} answer checks, the most a workspace can keep. Delete one to pin another.`)
         } else if (typeof body.pinQuestion === 'string') {
           setAddInitial({ ...EMPTY_FORM, question: body.pinQuestion.slice(0, MAX_CANARY_QUESTION_CHARS) })
           setEditingId(null)
@@ -346,7 +346,7 @@ export function CanaryTab({
         // With the list already showing, the full-page alert never appears,
         // so say why the form didn't open instead of doing nothing.
         setFailed(true)
-        setNotice('Could not load that article to pin it. Use "Pin as canary" again to retry.')
+        setNotice('Could not load that article to pin it. Use "Add answer check" again to retry.')
       })
       .finally(() => { if (!cancelled) onPinHandled?.() })
     return () => { cancelled = true }
@@ -390,7 +390,7 @@ export function CanaryTab({
     try {
       const res = await fetch('/api/kb/canaries/run', { method: 'POST' })
       const body = (await res.json().catch(() => ({}))) as { error?: string; ran?: boolean }
-      if (!res.ok) setNotice(body.error ?? 'Could not check the canary questions.')
+      if (!res.ok) setNotice(body.error ?? 'Could not run the answer checks.')
       else if (body.ran === false) setNotice('A check is already running. Its results will show here when it finishes.')
     } catch {
       setNotice('Could not reach the server.')
@@ -403,7 +403,7 @@ export function CanaryTab({
     setConfirmDeleteId(null)
     try {
       const res = await fetch(`/api/kb/canaries/${id}`, { method: 'DELETE' })
-      if (!res.ok) setNotice('Could not delete the canary question.')
+      if (!res.ok) setNotice('Could not delete the answer check.')
     } catch {
       setNotice('Could not reach the server.')
     }
@@ -411,7 +411,7 @@ export function CanaryTab({
   }
 
   if (failed && !data) {
-    return <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">Could not load canary questions. Refresh to try again.</p>
+    return <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">Could not load answer checks. Refresh to try again.</p>
   }
   if (!data) return <p className="py-10 text-center text-sm text-slate-400">Loading…</p>
 
@@ -454,7 +454,7 @@ export function CanaryTab({
 
       {holdAutoReplies && failingChecks > 0 && (
         <output className="block rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Automatic replies are being held for review because {failingChecks === 1 ? 'a canary question is' : `${failingChecks} canary questions are`} failing. They start again on their own once every canary passes.
+          Automatic replies are being held for review because {failingChecks === 1 ? 'an answer check is' : `${failingChecks} answer checks are`} failing. They start again on their own once every check passes.
         </output>
       )}
 
@@ -471,22 +471,22 @@ export function CanaryTab({
           />
           <div className="min-w-0">
             <label htmlFor="canary-hold-auto-replies" className="block text-sm font-medium text-slate-800">
-              Hold automatic replies while a canary question is failing
+              Hold automatic replies while an answer check is failing
             </label>
             <p id="canary-hold-auto-replies-help" className="mt-0.5 text-xs text-slate-500">
-              Off by default. When on, answers that would have been sent automatically wait for a person to approve them, on every channel, for as long as any canary fails. Answers given on the spot, in AI Chat on your website, Discord&apos;s /ask and the Agent API, aren&apos;t affected.
+              Off by default. When on, answers that would have been sent automatically wait for a person to approve them, on every channel, for as long as any check fails. Answers given on the spot, in AI Chat on your website, Discord&apos;s /ask and the Agent API, aren&apos;t affected.
             </p>
           </div>
         </div>
       ) : (
         holdAutoReplies && (
-          <p className="text-xs text-slate-500">Automatic replies are held for review whenever a canary question is failing.</p>
+          <p className="text-xs text-slate-500">Automatic replies are held for review whenever an answer check is failing.</p>
         )
       )}
 
       {notice && <output className="block rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">{notice}</output>}
       {canManage && atCap && (
-        <p className="text-sm text-slate-500">You have {limit} canary questions, the most a workspace can keep. Delete one to add another.</p>
+        <p className="text-sm text-slate-500">You have {limit} answer checks, the most a workspace can keep. Delete one to add another.</p>
       )}
 
       {adding && (
@@ -508,7 +508,7 @@ export function CanaryTab({
 
       {canaries.length === 0 && !adding ? (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-          <p className="text-sm font-medium text-slate-800">No canary questions yet</p>
+          <p className="text-sm font-medium text-slate-800">No answer checks yet</p>
           <p className="mt-1 max-w-md text-sm text-slate-500">
             Add a question customers ask, with the fact its answer must contain, like &ldquo;How long do refunds take?&rdquo; must include &ldquo;14 days&rdquo;.
           </p>
@@ -517,7 +517,7 @@ export function CanaryTab({
               Add your first question
             </button>
           ) : (
-            <p className="mt-3 text-xs text-slate-400">Owners and admins can add canary questions.</p>
+            <p className="mt-3 text-xs text-slate-400">Owners and admins can add answer checks.</p>
           )}
         </div>
       ) : (
@@ -574,7 +574,7 @@ export function CanaryTab({
                             type="button"
                             onClick={() => { setEditingId(c.id); setAdding(false) }}
                             className="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                            aria-label={`Edit canary question: ${c.question}`}
+                            aria-label={`Edit answer check: ${c.question}`}
                           >
                             Edit
                           </button>
@@ -582,7 +582,7 @@ export function CanaryTab({
                             type="button"
                             onClick={() => setConfirmDeleteId(c.id)}
                             className="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                            aria-label={`Delete canary question: ${c.question}`}
+                            aria-label={`Delete answer check: ${c.question}`}
                           >
                             Delete
                           </button>

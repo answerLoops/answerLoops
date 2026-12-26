@@ -37,7 +37,7 @@ describe('bulk activity confirmation', () => {
     const user = userEvent.setup()
     const panel = render(<ActivityPanel tickets={[ticket({})]} total={total} snapshot={snapshot} proof={proof} />)
     expect(screen.queryByRole('button', { name: 'Mark all as seen' })).toBeNull()
-    await user.click(screen.getByRole('button', { name: /^Activity,/ }))
+    await user.click(screen.getByRole('button', { name: /^New replies,/ }))
     const trigger = screen.getByRole('button', { name: 'Mark all as seen' })
     await user.click(trigger)
     return { user, trigger, panel }
@@ -74,7 +74,7 @@ describe('bulk activity confirmation', () => {
     expect(screen.getByRole('button', { name: 'Mark all as seen' })).toBeDisabled()
     await act(async () => deferred.resolve({ ok: true, count: 198 }))
     panel.rerender(<ActivityPanel tickets={[]} total={0} snapshot={snapshot} />)
-    expect(screen.queryByRole('region', { name: 'Activity' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'New replies' })).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('Marked 198 tickets as seen.')
   })
 
@@ -82,7 +82,7 @@ describe('bulk activity confirmation', () => {
     const { user } = await open(1)
     const deferred = Promise.withResolvers<{ ok: true; count: number }>()
     bulk.mockReturnValueOnce(deferred.promise)
-    const toggle = screen.getByRole('button', { name: /^Activity,/ })
+    const toggle = screen.getByRole('button', { name: /^New replies,/ })
     await user.click(screen.getByRole('button', { name: 'Confirm mark all as seen' }))
     await user.keyboard('{Escape}')
     expect(screen.getByRole('button', { name: 'Marking tickets…' })).toBeDisabled()
@@ -114,7 +114,7 @@ describe('bulk activity confirmation', () => {
     const { user, panel } = await open(200)
     expect(screen.getByRole('group', { name: 'Mark 200 tickets as seen?' })).toBeVisible()
     panel.rerender(<ActivityPanel tickets={[]} total={0} snapshot={snapshot} />)
-    expect(screen.queryByRole('region', { name: 'Activity' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'New replies' })).toBeNull()
     panel.rerender(<ActivityPanel tickets={[ticket({})]} total={1} snapshot="new-snapshot" proof="new-proof" />)
     expect(screen.queryByRole('group', { name: /as seen/ })).toBeNull()
     const trigger = screen.getByRole('button', { name: 'Mark all as seen' })
@@ -144,7 +144,7 @@ describe('bulk activity confirmation', () => {
     const user = userEvent.setup()
     const panel = render(dashboard(true))
     const fallback = screen.getByRole('link', { name: 'View all tickets' })
-    await user.click(screen.getByRole('button', { name: /^Activity,/ }))
+    await user.click(screen.getByRole('button', { name: /^New replies,/ }))
     await user.click(screen.getByRole('button', { name: 'Mark all as seen' }))
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
 
@@ -156,7 +156,7 @@ describe('bulk activity confirmation', () => {
     }
 
     panel.rerender(dashboard(false))
-    expect(screen.queryByRole('region', { name: 'Activity' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'New replies' })).toBeNull()
     expect(fallback).toHaveFocus()
     if (phase === 'pending') {
       await act(async () => deferred.resolve({ ok: false }))
@@ -198,15 +198,15 @@ describe('ActivityPanel', () => {
     'starts collapsed and exposes the exact total for %i tickets',
     (total, badge) => {
       render(<ActivityPanel tickets={[ticket({})]} total={total} />)
-      const region = screen.getByRole('region', { name: 'Activity' })
+      const region = screen.getByRole('region', { name: 'New replies' })
       const toggle = within(region).getByRole('button', {
-        name: `Activity, ${total} ${total === 1 ? 'ticket' : 'tickets'} with new customer replies`,
+        name: `New replies, ${total} ${total === 1 ? 'ticket' : 'tickets'} with new customer replies`,
       })
       const preview = document.getElementById(toggle.getAttribute('aria-controls')!)
       expect(toggle).toHaveAttribute('aria-expanded', 'false')
       expect(preview).toHaveAttribute('hidden')
       expect(within(toggle).getByText(badge)).toBeVisible()
-      expect(screen.getByText('Customers replied on these tickets. Opening one marks it seen.')).toBeVisible()
+      expect(screen.getByText('Opening a ticket marks its replies as seen for your team. Its status stays the same.')).toBeVisible()
       expect(screen.getByRole('link', { name: `View all ${total} →` })).toHaveAttribute('href', '/tickets?newActivity=1&sort=activity')
       expect(screen.queryByRole('list')).not.toBeInTheDocument()
     }
@@ -215,7 +215,7 @@ describe('ActivityPanel', () => {
   it('toggles the preview by click', async () => {
     const user = userEvent.setup()
     render(<ActivityPanel tickets={[ticket({})]} total={1} />)
-    const toggle = screen.getByRole('button', { name: /Activity/ })
+    const toggle = screen.getByRole('button', { name: /New replies/ })
     const preview = document.getElementById(toggle.getAttribute('aria-controls')!)
     await user.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
@@ -228,7 +228,7 @@ describe('ActivityPanel', () => {
   it('supports Enter and Space from the keyboard', async () => {
     const user = userEvent.setup()
     render(<ActivityPanel tickets={[ticket({})]} total={1} />)
-    const toggle = screen.getByRole('button', { name: /Activity/ })
+    const toggle = screen.getByRole('button', { name: /New replies/ })
     await user.tab()
     expect(toggle).toHaveFocus()
     await user.keyboard('{Enter}')
@@ -245,7 +245,7 @@ describe('ActivityPanel', () => {
       last_customer_reply_at: `2026-10-0${id}T00:00:00.000Z`,
     }))
     render(<ActivityPanel tickets={tickets} total={6} />)
-    const toggle = screen.getByRole('button', { name: /Activity/ })
+    const toggle = screen.getByRole('button', { name: /New replies/ })
     const preview = document.getElementById(toggle.getAttribute('aria-controls')!)
     const footer = screen.getByText('Showing the latest 5 of 6')
     expect(preview).toContainElement(footer)
@@ -262,7 +262,7 @@ describe('ActivityPanel', () => {
   it.each([1, 5])('omits the footer for %i unseen tickets', async (total) => {
     const user = userEvent.setup()
     render(<ActivityPanel tickets={[ticket({})]} total={total} />)
-    await user.click(screen.getByRole('button', { name: /Activity/ }))
+    await user.click(screen.getByRole('button', { name: /New replies/ }))
     expect(screen.queryByText(/Showing the latest/)).not.toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: /View all/ })).toHaveLength(1)
   })
@@ -270,25 +270,30 @@ describe('ActivityPanel', () => {
   it('renders a linked row per ticket with number, summary, author and platform', async () => {
     render(
       <ActivityPanel
-        tickets={[ticket({}), ticket({ id: 2, org_ticket_number: 9, ai_summary: 'Billing question', source_platform: 'discord', source_author_name: 'bob' })]}
+        tickets={[
+          ticket({ latest_customer_reply: { author: 'Sam', content: 'It works after signing in again.' } }),
+          ticket({ id: 2, org_ticket_number: 9, ai_summary: 'Billing question', source_platform: 'discord', source_author_name: 'bob' }),
+        ]}
         total={2}
       />
     )
-    await userEvent.click(screen.getByRole('button', { name: /Activity/ }))
+    await userEvent.click(screen.getByRole('button', { name: /New replies/ }))
     const first = screen.getByText('Login fails').closest('a') as HTMLElement
     expect(first.getAttribute('href')).toBe('/tickets/5')
     expect(first.textContent).toContain('#5')
-    expect(first.textContent).toContain('alice on Slack')
+    expect(first.textContent).toContain('Sam replied on Slack')
+    expect(first.textContent).toContain('It works after signing in again.')
+    expect(first.textContent).not.toContain('alice')
     const second = screen.getByText('Billing question').closest('a') as HTMLElement
     expect(second.getAttribute('href')).toBe('/tickets/9')
-    expect(second.textContent).toContain('bob on Discord')
+    expect(second.textContent).toContain('Community member replied on Discord')
   })
 
-  it('falls back to the content when there is no summary, and to "A customer" with no author', async () => {
+  it('falls back to the content when there is no summary, and to a generic replier when the latest reply is missing', async () => {
     render(<ActivityPanel tickets={[ticket({ ai_summary: null, content: 'How do I reset my password?', source_author_name: null })]} total={1} />)
-    await userEvent.click(screen.getByRole('button', { name: /Activity/ }))
+    await userEvent.click(screen.getByRole('button', { name: /New replies/ }))
     const row = screen.getByText(/How do I reset my password\?/).closest('a') as HTMLElement
-    expect(row.textContent).toContain('A customer on Slack')
+    expect(row.textContent).toContain('Community member replied on Slack')
   })
 })
 
@@ -321,7 +326,7 @@ describe('activity channel chips', () => {
         ]}
       />
     )
-    const toggle = screen.getByRole('button', { name: /^Activity,/ })
+    const toggle = screen.getByRole('button', { name: /^New replies,/ })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
 
     const githubChip = screen.getByRole('link', { name: 'GitHub, 8 tickets with new replies' })
@@ -475,7 +480,7 @@ describe('activity channel chips', () => {
         ]}
       />
     )
-    const toggle = screen.getByRole('button', { name: /^Activity,/ })
+    const toggle = screen.getByRole('button', { name: /^New replies,/ })
     const preview = document.getElementById(toggle.getAttribute('aria-controls')!)
     expect(preview).toHaveAttribute('hidden')
 

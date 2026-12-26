@@ -65,10 +65,10 @@ describe('WidgetFlow', () => {
     render(<WidgetFlow onDone={vi.fn()} onBack={vi.fn()} />)
 
     expect(h.getWidgetTokenAction).toHaveBeenCalledTimes(1)
-    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Loading…' })).toBeDisabled()
 
     resolveToken!({ token: 'tok_abc123' })
-    await waitFor(() => expect(screen.queryByText('Loading…')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue →' })).toBeEnabled())
   })
 
   it('renders the embed script snippet containing the returned token on success', async () => {

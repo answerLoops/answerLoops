@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 /**
- * The KB page's Canary questions tab: its failing-count badge, tab selection
+ * The KB page's Answer checks tab: its failing-count badge, tab selection
  * from the URL, and the URL written on a click. The tab body is stubbed (its
  * own behavior is covered in kb-canary-tab.test.tsx); isFailing stays real so
  * the badge counts the same way the tab does.
@@ -104,10 +104,10 @@ beforeEach(() => {
   route(() => json({ canaries: [] }))
 })
 
-describe('KB page: Canary questions tab', () => {
+describe('KB page: Answer checks tab', () => {
   it('has the tab, and shows its body for ?tab=canaries', async () => {
     await renderPage('tab=canaries')
-    expect(tab('Canary questions').getAttribute('aria-selected')).toBe('true')
+    expect(tab('Answer checks').getAttribute('aria-selected')).toBe('true')
     expect(screen.getByTestId('canary-tab')).toBeTruthy()
     expect(screen.queryByTestId('review-tab')).toBeNull()
   })
@@ -120,7 +120,7 @@ describe('KB page: Canary questions tab', () => {
 
   it('writes ?tab=canaries to the URL when the tab is clicked', async () => {
     await renderPage('')
-    await userEvent.setup().click(tab('Canary questions'))
+    await userEvent.setup().click(tab('Answer checks'))
     expect(h.replace).toHaveBeenCalledWith('/kb?tab=canaries', { scroll: false })
   })
 
@@ -137,31 +137,31 @@ describe('KB page: Canary questions tab', () => {
       })
     )
     await renderPage('')
-    await waitFor(() => expect(tab(/^Canary questions\s*2$/)).toBeTruthy())
+    await waitFor(() => expect(tab(/^Answer checks\s*2$/)).toBeTruthy())
   })
 
   it('shows no badge when nothing is failing', async () => {
     route(() => json({ canaries: [canary(1, result('pass'))] }))
     await renderPage('')
-    expect(tab('Canary questions')).toBeTruthy()
+    expect(tab('Answer checks')).toBeTruthy()
   })
 
   it('keeps no badge when the count request is refused or fails', async () => {
     route(() => json({ error: 'nope' }, false))
     await renderPage('')
-    expect(tab('Canary questions')).toBeTruthy()
+    expect(tab('Answer checks')).toBeTruthy()
     cleanup()
     route(() => Promise.reject(new TypeError('Failed to fetch')))
     await renderPage('')
-    expect(tab('Canary questions')).toBeTruthy()
+    expect(tab('Answer checks')).toBeTruthy()
   })
 
   it('updates the badge when the tab reports new counts', async () => {
     await renderPage('tab=canaries')
     act(() => h.onCountsChange.current?.({ failing: 3 }))
-    await waitFor(() => expect(tab(/^Canary questions\s*3$/)).toBeTruthy())
+    await waitFor(() => expect(tab(/^Answer checks\s*3$/)).toBeTruthy())
     act(() => h.onCountsChange.current?.({ failing: 0 }))
-    await waitFor(() => expect(tab('Canary questions')).toBeTruthy())
+    await waitFor(() => expect(tab('Answer checks')).toBeTruthy())
   })
 })
 
@@ -180,7 +180,7 @@ const article = (id: number, question: string, over: Record<string, unknown> = {
 })
 
 describe('KB page: pinning an article as a canary', () => {
-  it('passes a numeric ?pin= to the Canary questions tab', async () => {
+  it('passes a numeric ?pin= to the Answer checks tab', async () => {
     await renderPage('tab=canaries&pin=42')
     expect(h.pinProps.current?.pinArticleId).toBe(42)
     expect(typeof h.pinProps.current?.onPinHandled).toBe('function')
@@ -217,12 +217,12 @@ describe('KB page: pinning an article as a canary', () => {
     expect(h.replace).not.toHaveBeenCalled()
   })
 
-  it('offers "Pin as canary" on each article to someone who can manage canaries', async () => {
+  it('offers "Add answer check" on each article to someone who can manage canaries', async () => {
     h.articles.current = [article(11, 'How do refunds work?'), article(12, 'Where is my invoice?', { source_ticket_number: 88 })]
     route(() => json({ canaries: [], canManage: true }))
     await renderPage('')
     await screen.findByRole('heading', { name: 'How do refunds work?' })
-    const links = await screen.findAllByRole('link', { name: 'Pin as canary' })
+    const links = await screen.findAllByRole('link', { name: 'Add answer check' })
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/kb?tab=canaries&pin=11', '/kb?tab=canaries&pin=12'])
     // The ticket link stays alongside it.
     expect(screen.getByRole('link', { name: /From ticket #88/ }).getAttribute('href')).toBe('/tickets/88')
@@ -233,7 +233,7 @@ describe('KB page: pinning an article as a canary', () => {
     route(() => json({ canaries: [], canManage: false }))
     await renderPage('')
     await screen.findByRole('heading', { name: 'How do refunds work?' })
-    expect(screen.queryByRole('link', { name: 'Pin as canary' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Add answer check' })).toBeNull()
   })
 
   it('offers no pin link when the canary request is refused or fails', async () => {
@@ -241,12 +241,12 @@ describe('KB page: pinning an article as a canary', () => {
     route(() => json({ error: 'nope' }, false))
     await renderPage('')
     await screen.findByRole('heading', { name: 'How do refunds work?' })
-    expect(screen.queryByRole('link', { name: 'Pin as canary' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Add answer check' })).toBeNull()
     cleanup()
     route(() => Promise.reject(new TypeError('Failed to fetch')))
     await renderPage('')
     await screen.findByRole('heading', { name: 'How do refunds work?' })
-    expect(screen.queryByRole('link', { name: 'Pin as canary' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Add answer check' })).toBeNull()
   })
 
   it('treats a canManage that is not exactly true as a member', async () => {
@@ -254,6 +254,6 @@ describe('KB page: pinning an article as a canary', () => {
     route(() => json({ canaries: [], canManage: 'yes' }))
     await renderPage('')
     await screen.findByRole('heading', { name: 'How do refunds work?' })
-    expect(screen.queryByRole('link', { name: 'Pin as canary' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Add answer check' })).toBeNull()
   })
 })

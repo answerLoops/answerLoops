@@ -104,11 +104,12 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
 
   return (
     <Page>
-      <MarkTicketSeen ticketNumber={ticket.org_ticket_number} />
-      {/* Back navigation */}
-      <Link href="/tickets" className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 transition-colors hover:text-blue-800">
-        ← Back to tickets
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <Link href="/tickets" className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-blue-600 transition-colors hover:text-blue-800">
+          ← Back to tickets
+        </Link>
+        <MarkTicketSeen ticketNumber={ticket.org_ticket_number} hasCustomerReply={Boolean(ticket.last_customer_reply_at)} />
+      </div>
 
       {/* Header */}
       <div className="flex flex-col items-start gap-4 sm:flex-row sm:justify-between">
