@@ -114,7 +114,7 @@ function mockRoutes(opts: { integrations?: unknown[]; emailDomain?: unknown; oau
 }
 
 /** The domain form's only distinguishing control. */
-const DOMAIN_INPUT = 'yourcompany.com'
+const DOMAIN_INPUT = 'help.yourcompany.com'
 
 /**
  * Customer email only reaches answerLoops through a verified support domain.
@@ -156,14 +156,14 @@ describe('EmailSetupSection: receiving and sending are two steps shown together'
     expect(screen.getByText(/never reads its inbox/i).textContent).toMatch(/customer email still needs the domain/i)
   })
 
-  it('tells people whose company email is on Google Workspace or Microsoft 365 to use a subdomain', async () => {
+  it('recommends a support subdomain so existing company mail is not redirected', async () => {
     mockRoutes()
     render(<EmailIntegrationCard />)
 
     await screen.findByPlaceholderText(DOMAIN_INPUT)
-    const hint = screen.getByText(/google workspace or microsoft 365/i)
-    expect(hint.textContent).toMatch(/subdomain/i)
+    const hint = screen.getByText(/we recommend a support subdomain/i)
     expect(hint.textContent).toMatch(/help\.yourcompany\.com/)
+    expect(hint.textContent).toMatch(/company mailboxes working/i)
   })
 
   it('shows a verified domain and a connected mailbox at the same time', async () => {

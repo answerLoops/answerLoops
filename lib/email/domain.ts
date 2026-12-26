@@ -22,6 +22,54 @@ interface RegisteredDomain {
 
 export type DomainVerificationStatus = 'pending' | 'verified' | 'failed'
 
+/**
+ * One DNS record the customer must add, exactly as the email provider lists
+ * it. A domain needs several, of different types (TXT, MX, CNAME), and some
+ * share a host name, so the setup panel shows each one with its type and, for
+ * MX records, its priority. The three legacy fields stored on the domain row
+ * only hold one record per purpose, which left a domain unable to verify.
+ */
+export interface DnsRecord {
+  purpose: 'verify' | 'send' | 'receive'
+  type: string
+  name: string
+  value: string
+  priority: number | null
+}
+
+const PURPOSE_ORDER: Record<DnsRecord['purpose'], number> = { verify: 0, send: 1, receive: 2 }
+
+export function mapDnsRecords(
+  records: { record: string; type?: string; name: string; value: string; priority?: number }[]
+): DnsRecord[] {
+  return records
+    .map((r): DnsRecord => ({
+      purpose: r.record === 'DKIM' ? 'verify' : r.record === 'Receiving' ? 'receive' : 'send',
+      type: r.type ?? 'TXT',
+      name: r.name,
+      value: r.value,
+      priority: r.type === 'MX' ? (r.priority ?? 10) : null,
+    }))
+    // Array.prototype.sort is stable, so records keep the provider's order
+    // within a purpose.
+    .sort((a, b) => PURPOSE_ORDER[a.purpose] - PURPOSE_ORDER[b.purpose])
+}
+
+/**
+ * The full, current record list for a registered domain, or null when it cannot
+ * be read (no credentials, provider error). Callers fall back to the records
+ * stored at registration, so a provider outage never blanks the setup panel.
+ */
+export async function getDomainRecords(providerDomainId: string): Promise<DnsRecord[] | null> {
+  if (MOCK_EXTERNALS || !process.env.RESEND_API_KEY) return null
+  const { data, error } = await client().domains.get(providerDomainId)
+  if (error || !data) {
+    logger.error('Resend domain record lookup failed', { module: MOD, providerDomainId, error })
+    return null
+  }
+  return mapDnsRecords(data.records ?? [])
+}
+
 // Resend's Domains API has no record literally named "return path" — its
 // SPF record is what functions as the bounce/return-path record in Resend's
 // own DNS scheme, so we surface the SPF record under our returnPath field.
@@ -53,16 +101,28 @@ function collapseStatus(status: string): DomainVerificationStatus {
   return 'pending'
 }
 
+const GENERIC_DOMAIN_ERROR = 'Domain verification is temporarily unavailable. Please try again later.'
+
 function registrationError(error: unknown): string {
   const message = error && typeof error === 'object' && 'message' in error
     ? String((error as { message?: unknown }).message ?? '')
     : ''
+  const statusCode = error && typeof error === 'object' && 'statusCode' in error
+    ? Number((error as { statusCode?: unknown }).statusCode)
+    : NaN
 
   if (message.toLowerCase().includes('registered already')) {
     return 'This domain is already registered with the email provider. Use a different domain or contact support if it belongs to your account.'
   }
 
-  return 'Domain verification is temporarily unavailable. Please try again later.'
+  // The provider answered and refused this domain (as opposed to being down or
+  // rate limited), so retrying the same value will not help. A support
+  // subdomain is the setup that is accepted for the common case.
+  if (statusCode === 400 || statusCode === 403 || statusCode === 422) {
+    return "We couldn't add this domain. Try a support subdomain such as help.yourcompany.com, or contact support if it keeps happening."
+  }
+
+  return GENERIC_DOMAIN_ERROR
 }
 
 export async function registerDomain(domain: string): Promise<RegisteredDomain | { error: string }> {

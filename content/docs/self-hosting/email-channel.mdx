@@ -45,7 +45,7 @@ A customer reply to a conversation that already has a ticket is added to that ti
     ```
   </Step>
   <Step title="Verify a domain in answerLoops">
-    In **Integrations → Email**, go to step **1. Receive customer email**, enter the domain (or a support subdomain), and add the DKIM, return-path and inbound MX records shown at your DNS host. If the root domain's MX records already belong to Google Workspace or Microsoft 365, use a support subdomain so company mail is not redirected. Click **Check verification status** once DNS has propagated. The [integration guide](/docs/integrations/email#custom-domain-receiving-customer-email-and-sending) has the full flow.
+    In **Integrations → Email**, go to step **1. Receive customer email**, enter a support subdomain such as `help.yourcompany.com`, and add every DNS record shown (DKIM, sending and inbound MX, each with its type and priority) at your DNS host. A subdomain keeps mailboxes on your root domain, for example on Google Workspace or Microsoft 365, from being redirected. Click **Check verification status** once DNS has propagated. The [integration guide](/docs/integrations/email#custom-domain-receiving-customer-email-and-sending) has the full flow.
   </Step>
   <Step title="Point the webhook at your app">
     In your Resend dashboard, add a webhook that posts to the address below, with the signing secret you put in `RESEND_WEBHOOK_SECRET`.
