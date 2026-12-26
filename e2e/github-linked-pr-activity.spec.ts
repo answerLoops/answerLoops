@@ -165,7 +165,8 @@ test('GitHub issue #716 keeps the linked PR #944 and Amin’s reply on one ticke
   await expect(page).toHaveURL(/\/tickets\/1$/)
   await expect(page.getByRole('link', { name: 'Issue answerLoops/answerLoops#716' })).toHaveAttribute('href', ISSUE_URL)
   await expect(page.getByText(ISSUE_BODY, { exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: /Pull request #944/i })).toHaveAttribute('href', PULL_URL)
+  const linkedPullRequests = page.getByRole('region', { name: 'Linked pull requests' })
+  await expect(linkedPullRequests.getByRole('link', { name: /^Pull request #944/i })).toHaveAttribute('href', PULL_URL)
 
   const conversation = page.getByRole('region', { name: 'Conversation' })
   const contributorReply = conversation.getByRole('listitem').filter({ hasText: 'aminamos' })
