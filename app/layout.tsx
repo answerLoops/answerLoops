@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import { PRODUCT_HEADLINE, PRODUCT_TAGLINE, siteIdentityJsonLd } from '@/lib/site-identity'
 import { jsonLdHtml } from '@/lib/marketing/json-ld'
+import { ConsentBanner } from '@/components/analytics/consent-banner'
+import { MARKETING_URL, marketingSiteEnabled } from '@/lib/site'
 import './globals.css'
 
 const geistSans = Geist({
@@ -54,6 +56,9 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: jsonLdHtml(siteIdentityJsonLd) }}
         />
         {children}
+        {process.env.NEXT_PUBLIC_POSTHOG_KEY && (
+          <ConsentBanner privacyUrl={`${marketingSiteEnabled() ? MARKETING_URL : ''}/privacy#website-analytics`} />
+        )}
       </body>
     </html>
   )

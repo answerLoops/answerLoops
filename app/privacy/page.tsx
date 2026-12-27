@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 import { MarketingPage, PageHero } from '@/components/marketing/layout'
 import { AnalyticsToggle } from '@/components/marketing/analytics-toggle'
+import { ConsentChoice } from '@/components/marketing/consent-choice'
 
 export const metadata: Metadata = publicPageMetadata({
   title: 'Privacy Policy — answerLoops',
@@ -11,7 +12,7 @@ export const metadata: Metadata = publicPageMetadata({
   path: '/privacy',
 })
 
-const EFFECTIVE_DATE = 'December 24, 2026'
+const EFFECTIVE_DATE = 'December 27, 2026'
 
 function Section({
   id,
@@ -152,32 +153,44 @@ export default function PrivacyPolicyPage() {
             <p>If you request a report card by email, we receive your email address, selected platform, public community URL, assessment metrics and any team time estimate you entered. We use these details to deliver the requested report by email. If you separately opt in to a personal review, we also notify the answerLoops team so they can review your assessment and contact you. Requesting a report alone does not opt you in to personal follow-up or our newsletter. We do not include private community question text in these emails. You can ask us to delete your request by contacting us below.</p>
           </Section>
 
-          <Section id="website-analytics" title="Website analytics">
+          <Section id="website-analytics" title="Website analytics and cookies">
             <p>
-              On our public website, documentation, and sign-in pages we record
-              which pages are viewed, how long for, the site or campaign link
-              that led there, and general device and browser information. We
-              also record how those pages are used: what is clicked, mouse
-              positions and scrolling (for heatmaps), how fast pages load, and
-              errors in the browser. We do not record what you type, and we do
-              not record your screen. We use PostHog to do this. It sets no
-              cookies and stores nothing in your browser.
+              On our public website, documentation, and sign-up and sign-in
+              pages we measure which pages are viewed, how long for, the site
+              or campaign link that led there, general device and browser
+              information, how pages are used (such as clicks, mouse positions
+              and scrolling, for heatmaps), how fast pages load, errors in the
+              browser, and whether a visit ends in a new account. We do not
+              record what you type, and we do not record your screen. We use
+              PostHog to do this. If your browser sends a Do Not Track or
+              Global Privacy Control signal, we collect none of it.
             </p>
             <p>
+              <strong>Unless you accept,</strong> we set no analytics cookies.
               PostHog receives your IP address and browser details with each
               request and derives from them an identifier that changes every
-              day, so visits on different days are not linked. We do not connect
-              these records to your name, email address, or account. If your
-              browser sends a Do Not Track or Global Privacy Control signal, we
-              record nothing.
+              day, so visits on different days are not linked.
+            </p>
+            <p>
+              <strong>If you choose &ldquo;Accept all&rdquo;,</strong> we store
+              analytics cookies, which let us connect your visits to each other
+              for up to a year, so we can see where you first came from and
+              which pages you went on to visit.
+            </p>
+            <p>
+              We do not add your name, email address, or account to these
+              records.
             </p>
             {process.env.NEXT_PUBLIC_POSTHOG_KEY && (
               <>
                 <p>
-                  You can switch analytics off below. We remember that choice in
-                  one cookie, <code>al_analytics_off</code>, which lasts a year
-                  and is used for nothing else.
+                  You can change your answer or switch analytics off below at
+                  any time. We remember your answer to the banner in a cookie,{' '}
+                  <code>al_analytics_consent</code>, which lasts six months, and
+                  the off switch in <code>al_analytics_off</code>, which lasts a
+                  year. Neither is used for anything else.
                 </p>
+                <ConsentChoice />
                 <AnalyticsToggle />
               </>
             )}
