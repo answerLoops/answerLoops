@@ -1,19 +1,20 @@
 import { eventForClick, track, TRACK_EVENT } from '@/lib/analytics/events'
 import { browserDeclines, hasOptedOut } from '@/lib/analytics/opt-out'
+import { cookiesAllowed, subscribeConsent } from '@/lib/analytics/consent'
 import { filterAnalyticsEvent } from '@/lib/analytics/web'
 
 // Website analytics for public pages: page views, time on page, clicks,
-// scrolling, load speed and browser errors, with no cookies or browser storage.
+// scrolling, load speed and browser errors. Until a visitor accepts the banner
+// nothing is stored in their browser. Accepting adds cookies, which connect one
+// visit to the next. The screen is never recorded.
 // Off unless NEXT_PUBLIC_POSTHOG_KEY is set when the app is built, so
 // self-hosted installs send nothing.
-//
-// Session replay is not set up: PostHog does not run it in cookieless mode.
 
 const key = process.env.NEXT_PUBLIC_POSTHOG_KEY
 const host = process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com'
 const declined = () => browserDeclines(navigator) || hasOptedOut(document.cookie)
 
-async function start(projectKey: string) {
+async function start(projectKey: string, pending: string[]) {
   // These parts are bundled with the app rather than fetched from PostHog, so
   // the content security policy does not have to allow remote scripts.
   const [{ default: posthog }] = await Promise.all([
@@ -25,7 +26,10 @@ async function start(projectKey: string) {
 
   posthog.init(projectKey, {
     api_host: host,
-    cookieless_mode: 'always',
+    // Counts without cookies until opt_in_capturing() is called.
+    cookieless_mode: 'on_reject',
+    opt_out_capturing_by_default: true,
+    opt_out_capturing_persistence_type: 'cookie',
     person_profiles: 'never',
     respect_dnt: true,
     capture_pageview: 'history_change',
@@ -45,7 +49,21 @@ async function start(projectKey: string) {
     before_send: (event) => (declined() ? null : filterAnalyticsEvent(event, window.location.origin)),
   })
 
-  window.addEventListener(TRACK_EVENT, (e) => posthog.capture((e as CustomEvent<string>).detail))
+  function applyConsent() {
+    if (cookiesAllowed(document.cookie, navigator)) {
+      if (posthog.get_explicit_consent_status() !== 'granted') posthog.opt_in_capturing({ captureEventName: false })
+    } else if (posthog.get_explicit_consent_status() === 'granted') {
+      // Withdrawn: delete what was stored and go back to counting without cookies.
+      posthog.opt_out_capturing()
+      posthog.clear_opt_in_out_capturing()
+    }
+  }
+  applyConsent()
+  subscribeConsent(applyConsent)
+
+  const send = (name: string) => posthog.capture(name, undefined, { send_instantly: true })
+  pending.splice(0).forEach(send)
+  window.addEventListener(TRACK_EVENT, (e) => send((e as CustomEvent<string>).detail))
   document.addEventListener(
     'click',
     (e) => {
@@ -57,7 +75,11 @@ async function start(projectKey: string) {
 }
 
 if (key && !declined()) {
-  start(key).catch(() => {
+  // A page can report an action before the library has loaded. Hold those.
+  const pending: string[] = []
+  const hold = (e: Event) => pending.push((e as CustomEvent<string>).detail)
+  window.addEventListener(TRACK_EVENT, hold)
+  start(key, pending).then(() => window.removeEventListener(TRACK_EVENT, hold)).catch(() => {
     // Blocked or offline: the site works the same without analytics.
   })
 }

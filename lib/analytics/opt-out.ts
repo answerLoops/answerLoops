@@ -8,18 +8,23 @@ export function hasOptedOut(cookies: string): boolean {
   return cookies.split(';').some((c) => c.trim() === `${OPT_OUT_COOKIE}=1`)
 }
 
-/** The cookie string that records or clears the choice on this host. */
-export function optOutCookie(optedOut: boolean, hostname: string, secure: boolean): string {
+/** A cookie string shared by the website and the app subdomain. An empty value clears it. */
+export function sharedCookie(name: string, value: string, maxAge: number, hostname: string, secure: boolean): string {
   const parent = hostname.replace(/^app\./, '')
   const shareable = parent.includes('.') && !/^[\d.]+$/.test(parent)
   return [
-    `${OPT_OUT_COOKIE}=${optedOut ? '1' : ''}`,
+    `${name}=${value}`,
     'Path=/',
-    `Max-Age=${optedOut ? ONE_YEAR_SECONDS : 0}`,
+    `Max-Age=${value ? maxAge : 0}`,
     'SameSite=Lax',
     ...(shareable ? [`Domain=${parent}`] : []),
     ...(secure ? ['Secure'] : []),
   ].join('; ')
+}
+
+/** The cookie string that records or clears the choice on this host. */
+export function optOutCookie(optedOut: boolean, hostname: string, secure: boolean): string {
+  return sharedCookie(OPT_OUT_COOKIE, optedOut ? '1' : '', ONE_YEAR_SECONDS, hostname, secure)
 }
 
 /** True when the browser itself asks not to be tracked. */

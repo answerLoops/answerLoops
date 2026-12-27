@@ -87,7 +87,10 @@ export function filterAnalyticsEvent<T extends AnalyticsEvent>(event: T | null, 
   if (!event) return null
   if (!SENT_EVENTS.has(event.event)) return null
   const pathname = event.properties.$pathname
-  if (typeof pathname !== 'string' || !isTrackedPath(pathname)) return null
+  // A finished sign-up happens past the public pages. It is counted, and its
+  // address is cleaned like any other private one.
+  const counted = event.event === 'signed_up' || (typeof pathname === 'string' && isTrackedPath(pathname))
+  if (!counted) return null
   return {
     ...event,
     properties: cleanProperties(event.properties, origin),
