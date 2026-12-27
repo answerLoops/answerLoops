@@ -8,6 +8,7 @@ export const TRACKED_EVENTS = [
   'github_clicked',
   'demo_video_clicked',
   'newsletter_signup',
+  'signed_up',
 ] as const
 
 export type TrackedEvent = (typeof TRACKED_EVENTS)[number]
