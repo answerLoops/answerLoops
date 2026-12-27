@@ -35,12 +35,15 @@ export interface DnsRecord {
   name: string
   value: string
   priority: number | null
+  // Whether the provider has found this record in DNS yet. Anything it has
+  // not confirmed (not started, pending, temporary failure) reads as pending.
+  status: 'verified' | 'pending' | 'failed'
 }
 
 const PURPOSE_ORDER: Record<DnsRecord['purpose'], number> = { verify: 0, send: 1, receive: 2 }
 
 export function mapDnsRecords(
-  records: { record: string; type?: string; name: string; value: string; priority?: number }[]
+  records: { record: string; type?: string; name: string; value: string; priority?: number; status?: string }[]
 ): DnsRecord[] {
   return records
     .map((r): DnsRecord => ({
@@ -49,6 +52,7 @@ export function mapDnsRecords(
       name: r.name,
       value: r.value,
       priority: r.type === 'MX' ? (r.priority ?? 10) : null,
+      status: r.status === 'verified' ? 'verified' : r.status === 'failed' ? 'failed' : 'pending',
     }))
     // Array.prototype.sort is stable, so records keep the provider's order
     // within a purpose.
@@ -167,6 +171,14 @@ export async function checkDomainStatus(
       providerDomainId,
     })
     return { status: 'pending', error: 'Domain verification is temporarily unavailable. Please try again later.' }
+  }
+
+  // Reading the domain only returns the last result. Asking for a
+  // verification first makes the provider look up the customer's DNS now,
+  // instead of whenever its own schedule next runs.
+  const verifyResult = await client().domains.verify(providerDomainId)
+  if (verifyResult.error) {
+    logger.warn('Resend domain verification request failed', { module: MOD, providerDomainId, error: verifyResult.error })
   }
 
   const { data, error } = await client().domains.get(providerDomainId)

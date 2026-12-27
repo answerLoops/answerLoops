@@ -80,7 +80,7 @@ In step **1. Receive customer email**, enter the support subdomain that should r
 
 ### 3. Add DNS records and verify
 
-Add every record shown in the setup panel at the domain's DNS host, exactly as shown. Hosts are relative to your root domain, so enter them without the root domain on the end, and use the same priority for MX records. Two records can share a host, such as an MX and a TXT record on `send.help`; that is expected. Keep any existing records that your company already uses; if the root domain's MX records belong to Google Workspace or Microsoft 365, use a support subdomain instead so customer mail is not redirected away from the company's mailbox.
+Add every record shown in the setup panel at the domain's DNS host, exactly as shown. Each record is its own card with a separate Copy button for its type, host, value and, for MX records, priority; copy each into the matching field of your DNS provider's form. The panel checks your DNS automatically every few seconds, marks each record Found as it appears, and switches to "Your support email is connected" once all of them are in place, so there is nothing to confirm yourself. Hosts are relative to your root domain, so enter them without the root domain on the end, and use the same priority for MX records. Two records can share a host, such as an MX and a TXT record on `send.help`; that is expected. Keep any existing records that your company already uses; if the root domain's MX records belong to Google Workspace or Microsoft 365, use a support subdomain instead so customer mail is not redirected away from the company's mailbox.
 
 Click **Check verification status** after DNS propagation. Once the domain is verified, customers can email:
 
@@ -105,7 +105,7 @@ Without domain verification, a raw `From:` override is spoofing from the receivi
 1. Go to **Integrations → Email** and find step **1. Receive customer email**.
 2. Enter the domain you want customers to write to (e.g. `help.yourcompany.com`) and click **Continue**. It has to be a domain your company owns; on the managed service, answerLoops' own domains can't be used. If your company email already runs on Google Workspace or Microsoft 365, use a subdomain so company mail is not redirected.
 3. answerLoops registers the domain with the managed email service and shows the required DKIM, return-path/SPF, and inbound MX records — add them at your domain's DNS host.
-4. Click **Check setup** once the records have propagated (this can take a few minutes to a few hours depending on your DNS host).
+4. Wait for the records to propagate (a few minutes to a few hours depending on your DNS host). The panel checks automatically; you can also click **Check setup** to look right away.
 5. Once verified, customers can send to `support@<your-domain>` and replies automatically send from `noreply@<your-domain>` — no separate toggle or mailbox login is needed. To send replies from your own Gmail or Outlook address instead, connect a mailbox in step 2 below.
 
 Removing a verified domain reverts sending to your connected mailbox if you have one, and otherwise to the platform default (`RESEND_FROM`). Customer email stops arriving until a domain is verified again.

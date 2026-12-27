@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { create, get } = vi.hoisted(() => ({ create: vi.fn(), get: vi.fn() }))
+const { create, get, verify } = vi.hoisted(() => ({ create: vi.fn(), get: vi.fn(), verify: vi.fn() }))
 
 vi.mock('resend', () => ({
   Resend: class {
-    domains = { create, get, remove: vi.fn() }
+    domains = { create, get, verify, remove: vi.fn() }
   },
 }))
 vi.mock('@/lib/mock-mode', () => ({ MOCK_EXTERNALS: false }))
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }))
 
-import { getDomainRecords, mapDnsRecords, registerDomain } from '../../lib/email/domain'
+import { checkDomainStatus, getDomainRecords, mapDnsRecords, registerDomain } from '../../lib/email/domain'
 
 const providerRecords = [
   { record: 'Receiving', type: 'MX', name: 'help', value: 'inbound.example-mail.net', priority: 10, ttl: 'Auto', status: 'not_started' },
@@ -97,5 +97,37 @@ describe('registerDomain error messages', () => {
       const result = (await failWith({ name: 'x', message: 'Resend refused', statusCode })) as { error: string }
       expect(result.error).not.toMatch(/resend/i)
     }
+  })
+})
+
+describe('record status', () => {
+  it('reports each record as found, not matching or still pending', () => {
+    const mapped = mapDnsRecords([
+      { record: 'DKIM', type: 'TXT', name: 'a', value: 'x', status: 'verified' },
+      { record: 'SPF', type: 'MX', name: 'b', value: 'y', status: 'failed' },
+      { record: 'SPF', type: 'TXT', name: 'c', value: 'z', status: 'not_started' },
+      { record: 'Receiving', type: 'MX', name: 'd', value: 'w', status: 'temporary_failure' },
+    ])
+    expect(mapped.map((r) => r.status)).toEqual(['verified', 'failed', 'pending', 'pending'])
+  })
+})
+
+describe('checkDomainStatus', () => {
+  it('asks the email service to look up the DNS again before reading the result', async () => {
+    verify.mockResolvedValue({ data: { id: 'dom_1' }, error: null })
+    get.mockResolvedValue({ data: { status: 'verified' }, error: null })
+
+    const result = await checkDomainStatus('dom_1')
+
+    expect(verify).toHaveBeenCalledWith('dom_1')
+    expect(verify.mock.invocationCallOrder[0]).toBeLessThan(get.mock.invocationCallOrder[0])
+    expect(result).toEqual({ status: 'verified' })
+  })
+
+  it('still reads the status when the re-check request itself fails', async () => {
+    verify.mockResolvedValue({ data: null, error: { name: 'application_error', message: 'busy', statusCode: 429 } })
+    get.mockResolvedValue({ data: { status: 'not_started' }, error: null })
+
+    expect(await checkDomainStatus('dom_1')).toEqual({ status: 'pending' })
   })
 })
