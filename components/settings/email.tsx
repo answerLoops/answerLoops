@@ -92,6 +92,39 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
     null
   )
 
+  // Verification should not need a button press. While records are pending,
+  // check as soon as the panel opens and then every 20 seconds; the check asks
+  // the email service to look up the customer's DNS again. The panel flips to
+  // connected by itself, and a failed attempt is silent because the next one
+  // follows shortly. A single in-flight guard stops overlapping checks.
+  const autoCheckBusy = useRef(false)
+  const isPending = emailDomain?.status === 'pending'
+  useEffect(() => {
+    if (!isPending) return
+    let cancelled = false
+    async function autoCheck() {
+      if (autoCheckBusy.current) return
+      autoCheckBusy.current = true
+      try {
+        const result = await checkEmailDomainVerificationAction(null, new FormData())
+        if (!cancelled && !result?.error) await reload()
+      } catch {
+        // Retried on the next tick.
+      } finally {
+        autoCheckBusy.current = false
+      }
+    }
+    autoCheck()
+    const timer = setInterval(autoCheck, 20_000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+    // reload is redeclared every render; the interval only needs to restart
+    // when the pending state flips.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPending])
+
   // The modal stays mounted while the action runs so its pending state and any
   // error remain visible. On success setEmailDomain(null) unmounts the whole
   // verified-domain block, which takes the modal with it.
@@ -110,6 +143,9 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
     setCopiedField(field)
     setTimeout(() => setCopiedField(null), 2000)
   }
+
+  const records = emailDomain ? setupRecords(emailDomain) : []
+  const verifiedCount = records.filter((r) => r.status === 'verified').length
 
   if (emailDomain === undefined) {
     return (
@@ -160,25 +196,38 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
       {emailDomain?.status === 'pending' && (
         <div className="space-y-2">
           <ReadOnlyRow label="Domain being set up" value={emailDomain.domain} />
-          <div className="rounded-md border border-blue-100 bg-blue-50/60 p-3 space-y-1">
-            <p className="text-xs font-medium text-gray-700">Almost there</p>
-            <p className="text-xs text-gray-600 break-words">
-              Add every record below wherever your DNS is managed (usually your domain registrar), exactly as shown. The
-              values come from our email delivery service. They verify {emailDomain.domain} for sending and route
-              customer emails into your tickets. The host is relative to your root domain, so enter it without the
-              root domain on the end.
-            </p>
+          <div className="rounded-md border border-blue-100 bg-blue-50/60 p-3 space-y-2">
+            <p className="text-xs font-medium text-gray-700">Add {records.length} DNS records</p>
+            <ol className="text-xs text-gray-600 list-decimal pl-4 space-y-1 break-words">
+              <li>
+                Open the DNS settings for your domain wherever it is managed (usually your domain registrar) and add
+                one record for each card below.
+              </li>
+              <li>
+                For each record, copy the Type, Host and Value into the matching columns of your DNS provider&apos;s
+                form. Some providers call Host &ldquo;Name&rdquo; and Value &ldquo;Target&rdquo; or &ldquo;Points to&rdquo;.
+              </li>
+              <li>
+                Enter the Host exactly as shown. It is already relative to your root domain, so do not add the root
+                domain on the end.
+              </li>
+              <li>Leave TTL on automatic, then come back here and select Check setup.</li>
+            </ol>
           </div>
-          {setupRecords(emailDomain).map((record, index) => (
-            <DnsRecordRow
+          <p className="text-xs text-gray-600" aria-live="polite">
+            {verifiedCount} of {records.length} records found
+            {verifiedCount < records.length && ' — records can take a few minutes, sometimes a few hours, to appear'}
+          </p>
+          {records.map((record, index) => (
+            <DnsRecordCard
               key={`${record.purpose}-${record.type}-${record.name}-${index}`}
+              step={index + 1}
+              total={records.length}
               label={RECORD_PURPOSE_LABEL[record.purpose]}
-              type={record.type}
-              name={record.name}
-              value={record.value}
-              priority={record.priority}
-              copied={copiedField === `record-${index}`}
-              onCopy={() => copy(`record-${index}`, record.value)}
+              help={RECORD_PURPOSE_HELP[record.purpose]}
+              record={record}
+              copiedField={copiedField}
+              onCopy={copy}
             />
           ))}
           {emailDomain.dmarc_suggestion && (
@@ -187,7 +236,13 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
               <code className="mt-1 block font-mono break-all">{emailDomain.dmarc_suggestion}</code>
             </details>
           )}
-          <form action={checkAction}>
+          <form action={checkAction} className="space-y-2">
+            <p className="text-xs text-gray-500">
+              We check automatically every few seconds, so you don&apos;t need to do anything after adding the records.
+              You can also select Check setup to look right now. When all {records.length} are found, this panel changes
+              to &ldquo;Your support email is connected&rdquo; and customers can start emailing{' '}
+              <code className="font-mono break-all">support@{emailDomain.domain}</code>.
+            </p>
             <Button type="submit" size="sm" variant="secondary" disabled={checkPending}>
               {checkPending ? 'Checking…' : 'Check setup'}
             </Button>
@@ -195,6 +250,14 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
           {(checkState as { error?: string } | null)?.error && (
             <p className="text-xs text-red-600">{(checkState as { error?: string }).error}</p>
           )}
+          {!(checkState as { error?: string } | null)?.error &&
+            (checkState as { status?: string } | null)?.status &&
+            (checkState as { status?: string }).status !== 'verified' && (
+              <p role="status" className="text-xs text-amber-700">
+                Not connected yet. {verifiedCount} of {records.length} records were found. Check that the unmarked
+                records match the cards above, then try again in a few minutes.
+              </p>
+            )}
         </div>
       )}
 
@@ -408,6 +471,12 @@ const RECORD_PURPOSE_LABEL: Record<DnsRecord['purpose'], string> = {
   receive: 'Receive customer emails',
 }
 
+const RECORD_PURPOSE_HELP: Record<DnsRecord['purpose'], string> = {
+  verify: 'Proves you own this domain and signs the replies we send for you.',
+  send: 'Lets us send replies from your domain so they reach the inbox, not spam.',
+  receive: 'Routes email sent to your domain into your tickets.',
+}
+
 /**
  * The records to show. The live list from the email service is complete; the
  * three fields stored at registration are the fallback when it could not be
@@ -417,10 +486,10 @@ function setupRecords(domain: EmailDomain): DnsRecord[] {
   if (domain.records && domain.records.length > 0) return domain.records
   const fallback: DnsRecord[] = []
   if (domain.dkim_record_name && domain.dkim_record_value) {
-    fallback.push({ purpose: 'verify', type: 'TXT', name: domain.dkim_record_name, value: domain.dkim_record_value, priority: null })
+    fallback.push({ purpose: 'verify', type: 'TXT', name: domain.dkim_record_name, value: domain.dkim_record_value, priority: null, status: 'pending' })
   }
   if (domain.return_path_record_name && domain.return_path_record_value) {
-    fallback.push({ purpose: 'send', type: 'MX', name: domain.return_path_record_name, value: domain.return_path_record_value, priority: 10 })
+    fallback.push({ purpose: 'send', type: 'MX', name: domain.return_path_record_name, value: domain.return_path_record_value, priority: 10, status: 'pending' })
   }
   if (domain.receiving_record_name && domain.receiving_record_value) {
     fallback.push({
@@ -429,46 +498,83 @@ function setupRecords(domain: EmailDomain): DnsRecord[] {
       name: domain.receiving_record_name,
       value: domain.receiving_record_value,
       priority: domain.receiving_record_priority ?? 10,
+      status: 'pending',
     })
   }
   return fallback
 }
 
-function DnsRecordRow({
+function DnsRecordCard({
+  step,
+  total,
   label,
-  type,
-  name,
-  value,
-  priority,
-  copied,
+  help,
+  record,
+  copiedField,
   onCopy,
 }: {
+  step: number
+  total: number
   label: string
-  type: string
-  name: string
-  value: string
-  priority: number | null
-  copied: boolean
-  onCopy: () => void
+  help: string
+  record: DnsRecord
+  copiedField: string | null
+  onCopy: (field: string, value: string) => void
 }) {
+  const key = `record-${step}`
+  const fields: { id: string; name: string; value: string }[] = [
+    { id: 'type', name: 'Type', value: record.type },
+    { id: 'host', name: 'Host', value: record.name },
+    ...(record.priority !== null ? [{ id: 'priority', name: 'Priority', value: String(record.priority) }] : []),
+    { id: 'value', name: 'Value', value: record.value },
+  ]
   return (
-    <div className="space-y-1">
-      <p className="text-xs text-gray-500 break-all">
-        {label} — <span className="font-mono">{type}</span> host <span className="font-mono">{name}</span>
-        {priority !== null && <> · priority <span className="font-mono">{priority}</span></>}
-      </p>
-      <div className="relative">
-        <code className="block text-xs font-mono text-gray-900 bg-white border border-gray-200 rounded px-3 py-2 pr-16 break-all">
-          {value}
-        </code>
-        <button
-          type="button"
-          onClick={onCopy}
-          className="absolute top-2 right-2 rounded px-2 py-1 text-[0.625rem] font-medium bg-white border border-gray-200 text-gray-600 hover:bg-gray-50"
-        >
-          {copied ? '✓ Copied' : 'Copy'}
-        </button>
+    <div
+      role="group"
+      aria-label={`Record ${step} of ${total}: ${label}`}
+      className="rounded-md border border-gray-200 bg-white p-3 space-y-2"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-gray-700">
+            Record {step} of {total} · {label}
+          </p>
+          <p className="text-xs text-gray-500">{help}</p>
+        </div>
+        {record.status === 'verified' ? (
+          <span className="rounded-full bg-green-50 border border-green-100 px-2 py-0.5 text-[0.625rem] font-medium text-green-700">
+            Found
+          </span>
+        ) : record.status === 'failed' ? (
+          <span className="rounded-full bg-red-50 border border-red-100 px-2 py-0.5 text-[0.625rem] font-medium text-red-700">
+            Not matching
+          </span>
+        ) : (
+          <span className="rounded-full bg-gray-50 border border-gray-200 px-2 py-0.5 text-[0.625rem] font-medium text-gray-600">
+            Not found yet
+          </span>
+        )}
       </div>
+      <dl className="space-y-1.5">
+        {fields.map((field) => (
+          <div key={field.id} className="space-y-0.5">
+            <dt className="text-[0.625rem] uppercase tracking-wide text-gray-400">{field.name}</dt>
+            <dd className="flex items-start gap-2">
+              <code className="flex-1 min-w-0 text-xs font-mono text-gray-900 bg-gray-50 border border-gray-200 rounded px-2 py-1.5 break-all">
+                {field.value}
+              </code>
+              <button
+                type="button"
+                aria-label={`Copy ${field.name} for record ${step}`}
+                onClick={() => onCopy(`${key}-${field.id}`, field.value)}
+                className="shrink-0 rounded px-2 py-1 text-[0.625rem] font-medium bg-white border border-gray-200 text-gray-600 hover:bg-gray-50"
+              >
+                {copiedField === `${key}-${field.id}` ? '✓ Copied' : 'Copy'}
+              </button>
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   )
 }

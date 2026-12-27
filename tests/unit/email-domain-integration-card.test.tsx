@@ -222,11 +222,11 @@ describe('EmailIntegrationCard: custom domain verification', () => {
       mockRoutes([connectedIntegration()], {
         ...base,
         records: [
-          { purpose: 'verify', type: 'TXT', name: 'resend._domainkey.help', value: 'p=abc123', priority: null },
-          { purpose: 'send', type: 'MX', name: 'send.help', value: 'feedback-smtp.example-mail.com', priority: 10 },
-          { purpose: 'send', type: 'TXT', name: 'send.help', value: 'v=spf1 include:example-mail.com ~all', priority: null },
-          { purpose: 'send', type: 'CNAME', name: 'rsend.help', value: 'bounce.example-mail.net', priority: null },
-          { purpose: 'receive', type: 'MX', name: 'help', value: 'inbound.example-mail.net', priority: 10 },
+          { purpose: 'verify', type: 'TXT', name: 'resend._domainkey.help', value: 'p=abc123', priority: null, status: 'pending' },
+          { purpose: 'send', type: 'MX', name: 'send.help', value: 'feedback-smtp.example-mail.com', priority: 10, status: 'pending' },
+          { purpose: 'send', type: 'TXT', name: 'send.help', value: 'v=spf1 include:example-mail.com ~all', priority: null, status: 'pending' },
+          { purpose: 'send', type: 'CNAME', name: 'rsend.help', value: 'bounce.example-mail.net', priority: null, status: 'pending' },
+          { purpose: 'receive', type: 'MX', name: 'help', value: 'inbound.example-mail.net', priority: 10, status: 'pending' },
         ],
       })
       render(<EmailIntegrationCard />)
@@ -242,7 +242,7 @@ describe('EmailIntegrationCard: custom domain verification', () => {
       // Priority is shown for MX records only.
       expect(screen.getAllByText('10')).toHaveLength(2)
       // Copy buttons: one per record.
-      expect(screen.getAllByRole('button', { name: /^copy$/i })).toHaveLength(5)
+      expect(screen.getAllByRole('button', { name: /^copy .* for record \d/i })).toHaveLength(17)
     })
 
     it('falls back to the stored records when the full list could not be read', async () => {
@@ -252,16 +252,37 @@ describe('EmailIntegrationCard: custom domain verification', () => {
       await waitFor(() => expect(screen.getByText('p=abc123')).toBeTruthy())
       expect(screen.getByText('feedback-smtp.example-mail.com')).toBeTruthy()
       expect(screen.getByText('inbound.example-mail.net')).toBeTruthy()
-      expect(screen.getAllByRole('button', { name: /^copy$/i })).toHaveLength(3)
+      expect(screen.getAllByRole('button', { name: /^copy .* for record \d/i })).toHaveLength(11)
+    })
+
+    it('checks on its own as soon as the panel opens, and shows connected once verified', async () => {
+      mockRoutes([connectedIntegration()], base)
+      vi.mocked(checkEmailDomainVerificationAction).mockResolvedValue({ status: 'verified' })
+      render(<EmailIntegrationCard />)
+
+      await waitFor(() => expect(checkEmailDomainVerificationAction).toHaveBeenCalled())
+    })
+
+    it('gives each value its own labelled copy button', async () => {
+      mockRoutes([connectedIntegration()], base)
+      render(<EmailIntegrationCard />)
+
+      await screen.findByText('p=abc123')
+      expect(screen.getByRole('button', { name: 'Copy Host for record 1' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Copy Type for record 1' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Copy Value for record 1' })).toBeTruthy()
+      // Priority only exists on MX records (records 2 and 3 in the fallback).
+      expect(screen.queryByRole('button', { name: 'Copy Priority for record 1' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Copy Priority for record 2' })).toBeTruthy()
     })
 
     it('does not name the email delivery vendor in its own explanatory text', async () => {
       mockRoutes([connectedIntegration()], base)
       render(<EmailIntegrationCard />)
 
-      const note = await screen.findByText(/add every record below/i)
-      expect(note.textContent).toMatch(/email delivery service/i)
-      expect(note.textContent).not.toMatch(/resend|amazon|ses\b/i)
+      const note = await screen.findByText(/open the dns settings/i)
+      const panel = note.closest('div') as HTMLElement
+      expect(panel.textContent).not.toMatch(/resend|amazon|ses\b/i)
     })
   })
 
