@@ -50,6 +50,14 @@ The GitHub integration does three things:
 2. **Markdown KB sync** — the `.md`, `.mdx`, and `.txt` files in the docs folders you choose are cleaned and embedded into the Knowledge Base. Syncs automatically on every push to the default branch (when enabled) or manually via **Sync now**. Both queue a background job rather than blocking the request.
 3. **Discussions KB sync** — answered GitHub Discussions become first-class KB articles: the discussion title is the question, the accepted answer is the answer, attributed to the answering user. A discussion syncs the moment it's marked answered, and un-marking an answer removes the article. **Sync now** also backfills every already-answered discussion in the repo.
 
+## Follow an issue into its pull request
+
+When a pull request in the same connected repository references a tracked issue, the original ticket shows it under **Linked pull requests** with its GitHub status. A closing reference such as `Fixes #716` is labeled **Fixes this issue**. A simple reference such as `See #716` is labeled **References this issue**. A pull request closing or merging updates its displayed status while your team keeps control of the ticket status.
+
+New conversation comments and inline review comments from contributors show up in the original ticket’s **Conversation** and in the dashboard’s **New replies** queue. Maintainer comments stay in the conversation for context. Each imported comment links to its exact place on GitHub. Use that link to reply on the pull request. The ticket’s reply box sends to the original issue.
+
+To bring in earlier pull request conversations, open the issue’s ticket and select **Sync GitHub activity**. This checks the issue’s GitHub timeline for linked pull requests in that repository and adds missing comments. Newly imported contributor replies appear in **New replies**. Unrelated pull requests stay out of the ticket queue.
+
 ## Prerequisites
 
 - A GitHub App created under your account or org
@@ -71,6 +79,7 @@ Go to **github.com → Settings → Developer settings → GitHub Apps → New G
 Under **Permissions**, set:
 
 - **Repository → Issues**: Read & write
+- **Repository → Pull requests**: Read-only (for linked pull requests and their review comments)
 - **Repository → Contents**: Read-only (for KB sync)
 - **Repository → Metadata**: Read-only
 - **Repository → Discussions**: Read & write (Read-only is enough to sync answered Discussions into the Knowledge Base, but replies to Discussion tickets need write access)
@@ -83,6 +92,8 @@ Under **Subscribe to events**, tick:
 
 - Issues
 - Issue comments
+- Pull request
+- Pull request review comment
 - Discussions
 - Discussion comments
 - Push (for automatic KB sync on push)

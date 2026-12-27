@@ -17,12 +17,12 @@ faq:
   - question: Do I need to re-upload content after changing the embedding model?
     answer: No. answerLoops re-embeds your content in the background from what you already added, and search keeps working throughout.
   - question: Which knowledge base features need the Pro plan?
-    answer: The Review queue, Flagged answers, and Knowledge gaps need Pro or above. Sources, Knowledge coverage, and Canary questions are available on every plan.
+    answer: The Review queue, Flagged answers, and Knowledge gaps need Pro or above. Sources, Knowledge coverage, and Answer checks are available on every plan.
 ---
 
 The knowledge base is the material answerLoops answers from. When a question arrives, answerLoops searches your articles for the ones closest in meaning and hands them to the AI as reference material for the reply. Better, fresher articles mean more questions the AI can answer on its own.
 
-Open **Knowledge Base** from the **Improve** group in the sidebar. The page has six tabs: **Sources** (add and organize content), **Knowledge coverage** (see what the assistant can answer from), **Review** (turn unanswered questions into articles), **Flagged answers** (see answers visitors marked as wrong), **Knowledge gaps** (the most-asked questions the assistant could not answer well), and **Canary questions** (questions whose answers must stay right, re-checked after every sync). Across the top are four counts (sources, chunks, articles, and questions needing review) and the buttons for adding content: **Write answer**, **Upload file**, **Import URL**, and a **Connect** menu for GitHub and Notion.
+Open **Knowledge Base** from the **Improve** group in the sidebar. The page has six tabs: **Sources** (add and organize content), **Knowledge coverage** (see what the assistant can answer from), **Review** (turn unanswered questions into articles), **Flagged answers** (see answers visitors marked as wrong), **Knowledge gaps** (the most-asked questions the assistant could not answer well), and **Answer checks** (questions whose answers must stay right, re-checked after every sync). Across the top are three counts (sources, articles, and questions needing review) and the buttons for adding content: **Write answer**, **Upload file**, **Import URL**, and a **Connect** menu for GitHub and Notion.
 
 <DemoVideo demo="one-knowledge-base" />
 
@@ -38,7 +38,7 @@ Open **Knowledge Base** from the **Improve** group in the sidebar. The page has 
 />
 
 <Callout type="info">
-  The Sources, Knowledge coverage and Canary questions tabs are available on every plan. The Review queue, Flagged answers and Knowledge gaps need the Pro plan or above. Self-hosted deployments have every feature unlocked.
+  The Sources, Knowledge coverage and Answer checks tabs are available on every plan. The Review queue, Flagged answers and Knowledge gaps need the Pro plan or above. Self-hosted deployments have every feature unlocked.
 </Callout>
 
 ## One knowledge base for every channel
@@ -333,7 +333,7 @@ For example, the question **How long do refunds take?** with **14 days** under *
 
 <Steps>
   <Step>
-    Open the **Canary questions** tab and click **Add question** (**Add your first question** on an empty tab).
+    Open the **Answer checks** tab and click **Add question** (**Add your first question** on an empty tab).
   </Step>
   <Step>
     Type the question the way a customer would ask it. Under **Must include**, put each phrase the answer needs on its own line. Under **Must not include**, optionally put old wording that should be gone. Add a note if it helps your team remember why the canary exists.
@@ -343,7 +343,7 @@ For example, the question **How long do refunds take?** with **14 days** under *
   </Step>
 </Steps>
 
-You can also start from an article you already have. **Pin as canary** appears under each article on the **Sources** tab, under an approved question in the **Review** queue, and on a ticket's page once the ticket is in the knowledge base. It opens the **Canary questions** tab with the add form filled in with that article's question, ready for you to add the phrases that matter.
+You can also start from an article you already have. **Add answer check** appears under each article on the **Sources** tab, under an approved question in the **Review** queue, and on a ticket's page once the ticket is in the knowledge base. It opens the **Answer checks** tab with the add form filled in with that article's question, ready for you to add the phrases that matter.
 
 ### How a canary is checked
 
@@ -369,7 +369,7 @@ A sync's result notice ends with how the canaries did, such as **3 of 4 canary q
 
 When a canary that passed its last check fails after a sync or an embedding change, answerLoops tells you once:
 
-- A notification appears in the bell, and opens the **Canary questions** tab.
+- A notification appears in the bell, and opens the **Answer checks** tab.
 - The next [daily email](/docs/product/daily-email), at 8:45 AM Eastern, counts the canaries that stopped passing, with a link to the tab. The tab shows why each one fails, such as the phrase that's missing or the article that still has the old wording.
 
 You won't be told again about the same canary until it passes and then stops passing again. When it passes, it is cleared from the daily email too, so a later failure is listed again. A canary that has never passed doesn't send anything, and neither does a failure you find with **Check now**, since you're already looking. That canary still reports the next time a sync finds it failing. Editing a canary resets it, so it has to pass again before a failure counts.
@@ -378,7 +378,7 @@ The GitHub and Notion cards on the **Integrations** page also show how the canar
 
 ### Holding automatic replies while a canary fails
 
-On the **Canary questions** tab, owners and admins can turn on **Hold automatic replies while a canary question is failing**. It's off by default.
+On the **Answer checks** tab, owners and admins can turn on **Hold automatic replies while an answer check is failing**. It's off by default.
 
 While it's on and any canary is **Failing**, every answer that would have been sent automatically waits for a person instead, on every channel, even where Automatic replies is on. The customer still gets the usual note that a team member will follow up, but never the held answer itself. The tab says when replies are being held. The ticket's page explains that the answer was held because a canary was failing, so you can approve and send the draft or reply yourself. Automatic replies start again on their own once every canary passes. A canary that only shows **Couldn't check** doesn't hold anything.
 

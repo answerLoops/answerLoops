@@ -20,7 +20,7 @@ interface ReviewNoticeInput {
 export function reviewNoticeFor({ sourcePlatform, autoDeflected, heldReason, sourceIntegration }: ReviewNoticeInput): string | null {
   if (autoDeflected) return null
   if (heldReason === 'canary_failing') {
-    return 'This answer was held because a canary question was failing when it was written, and your workspace holds automatic replies while one fails. Nothing was sent to the customer. Check Knowledge Base → Canary questions, then approve and send the draft below, or reply manually.'
+    return 'This answer was held because a canary question was failing when it was written, and your workspace holds automatic replies while one fails. Nothing was sent to the customer. Check Knowledge Base → Answer checks, then approve and send the draft below, or reply manually.'
   }
   if (heldReason === 'repo_grounded') {
     return 'This answer used code from your connected repositories, so it waits for review instead of being sent automatically. Nothing was sent to the customer. Approve and send the draft below, or reply manually.'

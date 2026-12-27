@@ -41,6 +41,9 @@
   --color-logo-teal: #0787a1;
   /* Solid tile on a logo-navy page, one step lighter so it reads as raised. */
   --color-logo-navy-raised: #0a3c66;
+  /* Brand aqua surface and its border, for panels that sit beside white. */
+  --color-brand-aqua: #eef7f7;
+  --color-brand-aqua-line: #b9e0e5;
 
   /* answerLoops brand blue — Brand Style Guide §2 */
   --color-brand-50:  var(--brand-50, #eff6ff);

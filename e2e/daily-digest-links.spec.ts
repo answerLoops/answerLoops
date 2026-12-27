@@ -42,7 +42,7 @@ test.describe('daily email links, signed in', () => {
     await expect(page).toHaveURL(/\/tickets\?pastTarget=1$/)
     const indicator = page.getByTestId('card-filter-indicator')
     await expect(indicator).toBeVisible()
-    await expect(indicator).toContainText('Past target')
+    await expect(indicator).toContainText('Open or in progress past target')
   })
 
   test('a workspace the person is not a member of shows the no-access page', async ({ page }) => {

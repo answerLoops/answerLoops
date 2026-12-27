@@ -291,7 +291,7 @@ function ReturningSignIn({ errorMessage, idleSignOut, providers, trialHref }: Re
       </div>
 
       <div className="hidden p-4 lg:flex lg:w-1/2">
-        <div className="relative flex w-full items-center justify-center overflow-hidden rounded-3xl bg-logo-navy px-12 py-16">
+        <div className="relative flex w-full items-center justify-center overflow-hidden rounded-3xl bg-brand-aqua px-12 py-16">
           <LoopBackdrop />
           <div className="relative">
             <SignInShowcase />

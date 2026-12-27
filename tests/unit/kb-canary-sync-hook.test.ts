@@ -109,7 +109,7 @@ describe('Notion syncs', () => {
   it('adds the canary summary to the sync detail as "<detail>. <line>"', async () => {
     await run()
     expect(storedDetail()).toBe(`Synced 4 chunks from Notion. ${canarySummaryLine(completed)}`)
-    expect(storedDetail()).toBe('Synced 4 chunks from Notion. 1 of 3 canary questions fails. See Knowledge Base → Canary questions')
+    expect(storedDetail()).toBe('Synced 4 chunks from Notion. 1 of 3 canary questions fails. See Knowledge Base → Answer checks')
     expect(h.finishKbSyncJob).toHaveBeenCalledWith(5, 2, expect.objectContaining({ status: 'succeeded', syncedCount: 4 }), expect.any(Number))
   })
 

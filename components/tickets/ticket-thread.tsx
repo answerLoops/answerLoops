@@ -39,6 +39,20 @@ export function TicketThread({ replies, sourcePlatform = 'discord' }: { replies:
             <div className="break-words">
               <TicketContent content={entry.content} sourcePlatform={sourcePlatform} />
             </div>
+            {sourcePlatform === 'github' && entry.githubPullComment && (
+              <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-gray-600">
+                <span>Pull request #{entry.githubPullComment.number}</span>
+                <a
+                  href={entry.githubPullComment.url}
+                  aria-label={`View on GitHub: comment by ${entry.author} on pull request #${entry.githubPullComment.number}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-11 items-center font-medium text-blue-700 hover:underline"
+                >
+                  View on GitHub
+                </a>
+              </p>
+            )}
           </li>
         ))}
       </ol>

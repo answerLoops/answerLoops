@@ -1,69 +1,36 @@
 ---
 title: Dashboard
-metaTitle: "Support dashboard: replies, drafts, and auto-reply rate"
-description: Use the answerLoops dashboard to see new customer replies, tickets past target, AI drafts awaiting approval, and your auto-reply rate on one home screen.
+metaTitle: "Support dashboard: replies, drafts, and overdue tickets"
+description: Use the answerLoops dashboard to see new customer replies, overdue tickets, and AI drafts awaiting approval in one work list.
 icon: LayoutDashboard
 ---
 
-The answerLoops dashboard is your workspace's home screen. It shows what needs your team's attention right now, such as new customer replies and AI drafts to approve, and how the AI is doing.
+The dashboard is your workspace's home screen.
 
-<Hotspots
-  shot="dashboard"
-  only={['navigation', 'stat-cards', 'auto-answered', 'needs-attention']}
-  notes={{
-    navigation: 'Pages are grouped by the job they support: Monitor, Support, Improve, and Configure.',
-    'stat-cards': 'Live counts for your tickets. Select any card to open the matching filtered list.',
-    'auto-answered': 'Every question the AI resolved automatically, without a person stepping in.',
-    'needs-attention': 'What your team can act on now: tickets past their response target, AI drafts to approve, answers to review, and the oldest open tickets with how long each has been open.',
-  }}
-/>
+## Needs attention
 
-## Activity
+Start here to see the support conversations that need action.
 
-When a customer replies on a ticket your team hasn't opened since, the dashboard shows an **Activity** panel above the stat cards. The panel starts collapsed. Select **Activity** to preview up to five tickets, most recent reply first. Each row shows the ticket number, summary, who wrote, which channel, and when. Select a row to open its ticket. The badge shows **99+** above 99 tickets. **View all** shows the exact total and opens the ticket list filtered to new activity and sorted by latest activity. Once a ticket is opened it leaves the panel, and the panel disappears when nothing is waiting.
+| Row | What it counts | Opens |
+|---|---|---|
+| New replies | Tickets with a customer reply the team hasn't seen | Expand the row to preview replies, or select **View all** to open the queue |
+| Overdue tickets | Open or in-progress tickets past a reply or resolution target | Tickets filtered to overdue work |
+| AI drafts to approve | Draft replies ready for approval | Tickets filtered to pending drafts |
+| Tickets flagged for human review | Open tickets flagged for a person to review | Tickets filtered to human review |
+
+A ticket can appear in more than one queue. Rows with zero tickets are hidden. **No tickets yet** means no conversations have arrived. **You’re caught up** means none of these queues needs attention right now. Select **View all tickets** to see the full ticket list, or open [Analytics](/docs/product/analytics) for trends and time saved.
+
+If connected channels require approval, a banner links to **Integrations**, where each affected channel shows **Replies require approval**.
+
+## New replies
+
+When a community member replies, **New replies** shows tickets your team has yet to open since that reply. Expand the panel to see up to five tickets, most recent reply first. Each row shows the ticket summary, the latest reply, who sent it, the channel, and when it arrived. **View all** shows the exact total and opens the same queue in Tickets. Opening a ticket marks its replies as seen for the whole team and leaves its ticket status in place. The row disappears when there are no unseen replies. On a ticket, choose **Return to New replies** to put it back in the shared queue.
 
 When customer replies span multiple channels, the panel header displays channel chips showing where the replies are coming from (for example, "GitHub 8 • Discord 3 • Email 1"). Selecting a chip opens the tickets list filtered to that channel's unseen replies. If replies are spread across more than four channels, the top three are shown alongside an **Other** chip linking to the full list.
 
 The bell in the top bar shows the same replies as notifications, and a push notification is sent if browser notifications are on. See [Know when a customer replies](/docs/product/tickets#know-when-a-customer-replies).
 
-To clear the backlog, expand **Activity**, select **Mark all as seen**, and confirm. This clears new activity and unread customer-reply notifications for the tickets included in the displayed count, including those outside the preview. Replies that arrive after the dashboard loads stay unseen. The result tells you how many tickets were updated.
-
-## Stat cards
-
-| Card | What it shows | Opens |
-|---|---|---|
-| Auto-Answered | Every question the AI resolved automatically | Tickets filtered to auto-answered |
-| Auto-Reply Rate | Automatically answered questions divided by answered questions | Analytics |
-| Open | Questions that still need attention, with how many of them are in progress | Open tickets |
-| Resolved | Completed support conversations | Resolved tickets |
-
-Select any card to jump to the matching view. The ticket list shows the same tickets the card counts, and a "Filtered by" label appears above the list while a card filter is active. Pressing **Filter** keeps the card filter along with your status, priority, and category choices. Select **Clear card filter** to drop only the card filter.
-
-## Needs attention
-
-Below the stat cards, one list says what to do next. It starts with the counts that need a decision, most urgent first. A count of zero is left out:
-
-| Row | What it counts | Opens |
-|---|---|---|
-| Tickets past the response target | Tickets past their configured response target | Tickets filtered to SLA breaches |
-| AI drafts waiting for approval | Draft replies ready to review | Tickets filtered to pending drafts |
-| Answers waiting for human review | Answers waiting for a human decision | Tickets filtered to needs review |
-
-Under those, **Oldest open tickets** lists up to five open tickets, oldest first, showing how long each has been open so nothing sits unanswered. Select one to open it, or **View all open** for the full list. When there is nothing to do, the list reads **All caught up!**
-
-If connected channels are set to manual review, a banner at the top of the dashboard says so and links to **Integrations**. It only shows on the dashboard. On the Integrations page each affected channel carries a **Manual review** tag instead.
-
-<Callout type="info">
-  The Auto-Reply Rate card uses the same figure as the Analytics page, which leaves out bug reports and feature requests. Auto-Answered counts every automatically answered ticket, so the two numbers won't always line up with each other.
-</Callout>
-
-Tickets marked `duplicate` are left out of every stat card, the auto-reply rate, category breakdown, and SLA figures, so a repeated question is only counted once. Mark a ticket as duplicate from its status form on the ticket page.
-
-## How is the auto-reply rate calculated?
-
-An automatic reply happens when **Automatic replies** is turned on for the channel, the answer fully addresses the question, and its confidence is at or above your threshold (default 0.8). The auto-reply rate is automatically answered questions divided by answered questions. A higher rate means less manual support work.
-
-Tickets classified as `bug` or `feature_request` are left out of this metric entirely. The knowledge base can't contain a fix or feature that doesn't exist yet, so declining to auto-answer those tickets is correct behavior, not a miss. The auto-reply rate reflects how well answerLoops handles questions the knowledge base can actually answer. See [Analytics](/docs/product/analytics) for the daily trend.
+To clear the backlog, expand **New replies**, select **Mark all as seen**, and confirm. This clears new activity and unread customer-reply notifications for the tickets included in the displayed count, including those outside the preview. Replies that arrive after the dashboard loads stay unseen. The result tells you how many tickets were updated.
 
 ## Live updates
 

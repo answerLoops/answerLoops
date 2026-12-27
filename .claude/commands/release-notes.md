@@ -67,11 +67,18 @@ Build the list from PR authors, excluding bots. Identify **new contributors** �
 gh api "repos/answerLoops/answerLoops/releases/generate-notes" -f tag_name=<next-tag> -f previous_tag_name="$PREV" --jq .body
 ```
 
-Copy GitHub's own `## New Contributors` and `**Full Changelog**` sections from that output so the format stays what GitHub renders and links. **Remove every bot** from the copied text — any handle ending in `[bot]` or `app/…` (dependabot, github-actions, etc.). Bots never appear in Contributors, New Contributors, or thank-you lines. If no human new contributors remain, omit the section.
+Copy GitHub's own `## New Contributors` and `**Full Changelog**` sections from that output so the format stays what GitHub renders and links. The one change to make: write the heading as `## ❤️ New Contributors`. **Remove every bot** from the copied text — any handle ending in `[bot]` or `app/…` (dependabot, github-actions, etc.). Bots never appear in Contributors, New Contributors, or thank-you lines. If no human new contributors remain, omit the section.
 
 ### Step 4b — thank people
 
-Credit each PR with `by @handle (#number)`. Thank new contributors by handle in the New Contributors section.
+Contributors are thanked the same way in every release:
+
+- One sentence: `Thanks to @a, @b and @c.` Handles only, with no pull request numbers, links or per-person notes.
+- Maintainers first, then returning contributors, then new contributors.
+- Name every human author in the range, including those whose PRs were left out of the notes as internal noise.
+- New contributors are also listed under `## ❤️ New Contributors`, with their first PR.
+
+Pull request numbers belong on the change bullets above, never in the thanks line. Before showing the draft, compare this section with the previous release (`gh release view "$PREV"`) and match it.
 
 ### Step 5 — write the draft
 
@@ -106,10 +113,10 @@ Use this layout. Omit any section that is empty. Keep each bullet to one or two 
 This release includes security fixes.
 
 ### ⭐️ Contributors
-Thanks to @a, @b.
+Thanks to @a, @b and @c.
 
 ## ❤️ New Contributors
-<verbatim from GitHub>
+<list from GitHub, bots removed>
 
 **Full Changelog**: <verbatim from GitHub>
 ```

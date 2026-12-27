@@ -39,10 +39,10 @@ const PAGE_SIZE = 50
 // and the filter controls carry them along.
 const CARD_FILTERS = [
   { param: 'autoDeflected', label: 'Auto-Answered' },
-  { param: 'needsReview', label: 'Needs Review' },
+  { param: 'needsReview', label: 'Flagged for human review' },
   { param: 'pendingDraft', label: 'AI Drafts Pending' },
   { param: 'slaBreached', label: 'SLA Breaches' },
-  { param: 'pastTarget', label: 'Past target' },
+  { param: 'pastTarget', label: 'Open or in progress past target' },
 ] as const
 
 const TICKET_SORT_PARAMS = new Map<string, TicketFilterOptions['sort']>([
@@ -77,7 +77,10 @@ export default async function TicketsPage(props: { searchParams: Promise<SearchP
   const hasMore = rows.length > PAGE_SIZE
   const tickets = hasMore ? rows.slice(0, PAGE_SIZE) : rows
   const last = tickets[tickets.length - 1]
-  const nextCursor = hasMore && last ? encodeTicketCursor({ createdAt: filters.sort === 'activity' ? last.last_activity_at : last.created_at, id: last.id }) : null
+  const lastSortTime = filters.sort !== 'activity' ? last?.created_at
+    : filters.newActivity ? last?.last_customer_reply_at : last?.last_activity_at
+  const nextCursor = hasMore && last && lastSortTime
+    ? encodeTicketCursor({ createdAt: lastSortTime, id: last.id }) : null
 
   const loadMoreParams = new URLSearchParams()
   if (filters.status) loadMoreParams.set('status', filters.status)

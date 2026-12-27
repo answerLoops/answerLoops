@@ -80,14 +80,14 @@ describe('IntegrationsPage overview', () => {
     vi.stubGlobal('fetch', mockFetchByUrl({}))
   })
 
-  it('lists every integration with a link to its own tab', () => {
+  it('lists every integration with a link to its own tab after the status loads', async () => {
     render(<IntegrationsPage />)
     const expected: Record<string, string> = {
       Discord: 'discord', Slack: 'slack', Telegram: 'telegram', Discourse: 'discourse',
       'Google Chat': 'google-chat', Circle: 'circle', Email: 'email', GitHub: 'github', Notion: 'notion',
     }
     for (const [label, id] of Object.entries(expected)) {
-      expect(within(card(label)).getByRole('link', { name: new RegExp(label) })).toHaveAttribute('href', `/integrations?tab=${id}`)
+      expect(await within(card(label)).findByRole('link', { name: new RegExp(label) })).toHaveAttribute('href', `/integrations?tab=${id}`)
     }
   })
 
@@ -116,7 +116,7 @@ describe('IntegrationsPage overview', () => {
     render(<IntegrationsPage />)
     const discord = card('Discord')
     expect(await within(discord).findByText('Connected')).toBeTruthy()
-    expect(within(discord).queryByText('Manual review')).toBeNull()
+    expect(within(discord).queryByText('Replies require approval')).toBeNull()
     expect(within(discord).getByRole('link', { name: 'Manage Discord' })).toBeTruthy()
     expect(await within(card('Slack')).findByText('Not connected')).toBeTruthy()
     expect(within(card('Slack')).getByRole('link', { name: 'Connect Slack' })).toBeTruthy()
@@ -127,8 +127,21 @@ describe('IntegrationsPage overview', () => {
       '/api/integrations': [{ platform: 'slack', enabled: 1, team_id: null, auto_deflect_enabled: 0 }],
     }))
     render(<IntegrationsPage />)
-    expect(await within(card('Slack')).findByText('Manual review')).toBeTruthy()
+    expect(await within(card('Slack')).findByText('Replies require approval')).toBeTruthy()
     expect(within(card('Slack')).getByText('Connected')).toBeTruthy()
+  })
+
+  it.each([0, 1])('indicates whether connected Email requires approval when automatic replies are %i', async (automatic) => {
+    vi.stubGlobal('fetch', mockFetchByUrl({
+      '/api/integrations': [{ platform: 'email', enabled: 1, team_id: null, auto_deflect_enabled: automatic }],
+      // Email only counts as connected once customer mail can arrive, which
+      // takes a verified support domain.
+      '/api/email-domain': { id: 1, domain: 'help.acme.test', status: 'verified' },
+    }))
+    render(<IntegrationsPage />)
+    const email = within(card('Email'))
+    expect(await email.findByRole('link', { name: 'Manage Email' })).toHaveAttribute('href', '/integrations?tab=email')
+    expect(Boolean(email.queryByText('Replies require approval'))).toBe(automatic === 0)
   })
 
   it('maps the google-chat id to the google_chat platform and needs a paired space', async () => {
@@ -154,7 +167,7 @@ describe('IntegrationsPage overview', () => {
     render(<IntegrationsPage />)
     const circle = card('Circle')
     expect(await within(circle).findByText('Connected')).toBeTruthy()
-    expect(within(circle).getByText('Manual review')).toBeTruthy()
+    expect(within(circle).getByText('Replies require approval')).toBeTruthy()
   })
 
   it('drops manual review for Circle once Automatic Deflections is on', async () => {
@@ -164,7 +177,7 @@ describe('IntegrationsPage overview', () => {
     render(<IntegrationsPage />)
     const circle = card('Circle')
     expect(await within(circle).findByText('Connected')).toBeTruthy()
-    expect(within(circle).queryByText('Manual review')).toBeNull()
+    expect(within(circle).queryByText('Replies require approval')).toBeNull()
   })
 
   it('shows GitHub connected when a repo is added, and manual review when none auto-answer', async () => {
@@ -172,14 +185,14 @@ describe('IntegrationsPage overview', () => {
     render(<IntegrationsPage />)
     const github = card('GitHub')
     expect(await within(github).findByText('Connected')).toBeTruthy()
-    expect(within(github).getByText('Manual review')).toBeTruthy()
+    expect(within(github).getByText('Replies require approval')).toBeTruthy()
   })
 
   it('shows GitHub without the review tag when a repo auto-answers, and not connected with no repos', async () => {
     vi.stubGlobal('fetch', mockFetchByUrl({ '/api/github/repos': [{ auto_deflect_enabled: 1 }] }))
     const { unmount } = render(<IntegrationsPage />)
     expect(await within(card('GitHub')).findByText('Connected')).toBeTruthy()
-    expect(within(card('GitHub')).queryByText('Manual review')).toBeNull()
+    expect(within(card('GitHub')).queryByText('Replies require approval')).toBeNull()
     unmount()
 
     vi.stubGlobal('fetch', mockFetchByUrl({ '/api/github/repos': [] }))
@@ -193,11 +206,24 @@ describe('IntegrationsPage overview', () => {
     expect(await within(card('Notion')).findByText('Connected')).toBeTruthy()
   })
 
-  it('falls back to Not connected rather than staying blank when the status request fails', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))))
+  it('shows a loading state without offering to reconnect an existing channel', async () => {
+    vi.stubGlobal('fetch', mockFetchByUrl({
+      '/api/integrations': [{ platform: 'discord', enabled: 1, team_id: null, auto_deflect_enabled: 0 }],
+    }))
     render(<IntegrationsPage />)
-    expect(await within(card('Discord')).findByText('Not connected')).toBeTruthy()
-    expect(await within(card('Notion')).findByText('Not connected')).toBeTruthy()
+    const discord = within(card('Discord'))
+    expect(discord.getByText('Checking connection…')).toBeTruthy()
+    expect(discord.queryByRole('link', { name: 'Connect Discord' })).toBeNull()
+    expect(await discord.findByRole('link', { name: 'Manage Discord' })).toBeTruthy()
+  })
+
+  it('shows an unavailable status on network and HTTP failures', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => url === '/api/notion'
+      ? Promise.resolve({ ok: false })
+      : Promise.reject(new Error('offline'))))
+    render(<IntegrationsPage />)
+    expect(await within(card('Discord')).findByText('Connection status unavailable')).toBeTruthy()
+    expect(await within(card('Notion')).findByRole('link', { name: 'View settings Notion' })).toBeTruthy()
   })
 })
 

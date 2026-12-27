@@ -1,6 +1,7 @@
 import { eq, and, or, inArray, sql, asc, desc, lt, ne, isNotNull, isNull, gt, gte, getTableColumns, type SQL } from 'drizzle-orm'
 import { isSourcePlatform } from '@/lib/tickets/platform-label'
 import { slaAnyBreachedSql } from '@/lib/sla/breach-sql'
+import { parseSlaDeadline } from '@/lib/sla/deadline'
 import { ticketActivityMessage } from '@/lib/tickets/activity'
 import { getDb } from '../drizzle'
 import { forgetArticleReviewStateCounts } from './kb-list-counts-cache'
@@ -287,13 +288,22 @@ export async function getUnseenActivityTickets(orgId: number, limit = 8): Promis
         ),
         '[]'::json
       )`,
+      // Keep the outer ticket ID qualified. Drizzle strips table names from
+      // interpolated columns in a single-table SELECT projection.
+      latestReply: sql<Ticket['latest_customer_reply']>`(
+        SELECT json_build_object('author', r.staff_name, 'content', left(r.content, 300))
+        FROM ticket_replies r
+        WHERE r.ticket_id = tickets.id AND r.author_role = 'customer'
+        ORDER BY r.id DESC
+        LIMIT 1
+      )`,
     })
     .from(tickets)
     .where(and(eq(tickets.orgId, orgId), condition))
     .orderBy(desc(tickets.lastCustomerReplyAt), desc(tickets.id))
     .limit(limit)
   return {
-    tickets: rows.map(toTicket),
+    tickets: rows.map((row) => ({ ...toTicket(row), latest_customer_reply: row.latestReply })),
     total: rows[0]?.total ?? 0,
     channels: (rows[0]?.channels ?? []) as ChannelActivityCount[],
     snapshot: rows[0]?.snapshot,
@@ -323,6 +333,23 @@ export async function markTicketSeen(ticketId: number, orgId: number): Promise<b
     .set({ read: 1 })
     .where(and(eq(notifications.ticketId, ticketId), eq(notifications.orgId, orgId), eq(notifications.read, 0)))
   return true
+}
+
+/** Return a ticket with a reply to the shared queue without resending alerts. */
+export async function returnTicketToNewReplies(ticketNumber: number, orgId: number): Promise<boolean> {
+  return getDb().transaction(async (tx) => {
+    await lockTicketActivity(tx, orgId, 'shared')
+    const updated = await tx.update(tickets)
+      // Older bulk confirmations must not clear replies returned to the queue after their snapshot.
+      .set({ lastSeenAt: null, lastCustomerReplyXid: sql`pg_current_xact_id()::text` })
+      .where(and(
+        eq(tickets.orgId, orgId),
+        eq(tickets.orgTicketNumber, ticketNumber),
+        isNotNull(tickets.lastCustomerReplyAt),
+      ))
+      .returning({ id: tickets.id })
+    return updated.length > 0
+  }, { isolationLevel: 'read committed' })
 }
 
 export async function markAllTicketsSeen(orgId: number, snapshot: string): Promise<number> {
@@ -374,20 +401,22 @@ export async function getTickets(
   // Strictly after the cursor row in the active (sort key, id) ordering so a
   // page picks up exactly where the previous one stopped regardless of
   // inserts/deletes elsewhere in the table. The cursor's `createdAt` carries
-  // the sort key: created_at, or last_activity_at when sorting by activity.
+  // the sort key: ticket creation, latest activity, or latest customer reply.
   const byActivity = filters.sort === 'activity'
+  const byCustomerReply = byActivity && filters.newActivity === true
+  const activityColumn = byCustomerReply ? tickets.lastCustomerReplyAt : tickets.lastActivityAt
   const oldestFirst = filters.sort === 'oldest'
   const cmp = oldestFirst ? gt : lt
   const dir = oldestFirst ? asc : desc
   if (cursor) {
     if (byActivity) {
-      const at = new Date(cursor.createdAt)
-      conditions.push(
-        or(
-          lt(tickets.lastActivityAt, at),
-          and(eq(tickets.lastActivityAt, at), lt(tickets.id, cursor.id))
-        )!
-      )
+      const date = byCustomerReply ? parseSlaDeadline(cursor.createdAt) : new Date(cursor.createdAt)
+      if (date && !Number.isNaN(date.getTime())) {
+        const at = byCustomerReply ? sql`${cursor.createdAt}::timestamptz` : date
+        conditions.push(
+          or(lt(activityColumn, at), and(eq(activityColumn, at), lt(tickets.id, cursor.id)))!
+        )
+      }
     } else {
       conditions.push(
         or(
@@ -402,17 +431,22 @@ export async function getTickets(
     .select({
       ...getTableColumns(tickets),
       ...(includeActivityState ? { hasNewActivity: sql<boolean>`coalesce(${unseenActivityCondition}, false)` } : {}),
+      ...(byCustomerReply ? {
+        replyCursor: sql<string>`to_char(${tickets.lastCustomerReplyAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      } : {}),
     })
     .from(tickets)
     .where(and(...conditions))
-    .orderBy(...(byActivity ? [desc(tickets.lastActivityAt), desc(tickets.id)] : [dir(tickets.createdAt), dir(tickets.id)]))
+    .orderBy(...(byActivity ? [desc(activityColumn), desc(tickets.id)] : [dir(tickets.createdAt), dir(tickets.id)]))
     .$dynamic()
   if (limit) query = query.limit(limit)
 
   const rows = await query
-  return rows.map((row) => row.hasNewActivity === undefined
-    ? toTicket(row)
-    : { ...toTicket(row), has_new_activity: row.hasNewActivity })
+  return rows.map((row) => ({
+    ...toTicket(row),
+    ...(row.hasNewActivity === undefined ? {} : { has_new_activity: row.hasNewActivity }),
+    ...(row.replyCursor ? { last_customer_reply_at: row.replyCursor } : {}),
+  }))
 }
 
 export async function getTicketById(id: number, orgId: number): Promise<Ticket | null> {
@@ -743,10 +777,10 @@ export async function getTicketStats(orgId: number) {
   const [resolvedRow] = await db
     .select({ n: sql<number>`COUNT(*)::int` })
     .from(tickets)
-    .where(and(eq(tickets.orgId, orgId), inArray(tickets.status, ['resolved', 'closed'])))
+    .where(and(eq(tickets.orgId, orgId), eq(tickets.status, 'resolved')))
 
-  const [slaBreaches, pendingDrafts, needsReview, autoDeflected] = await Promise.all([
-    countTicketsMatching('slaBreached', orgId),
+  const [pastTarget, pendingDrafts, needsReview, autoDeflected] = await Promise.all([
+    countTicketsMatching('pastTarget', orgId),
     countTicketsMatching('pendingDraft', orgId),
     countTicketsMatching('needsReview', orgId),
     countTicketsMatching('autoDeflected', orgId),
@@ -757,7 +791,7 @@ export async function getTicketStats(orgId: number) {
     open: openRow?.n ?? 0,
     inProgress: inProgressRow?.n ?? 0,
     resolved: resolvedRow?.n ?? 0,
-    slaBreaches,
+    pastTarget,
     pendingDrafts,
     needsReview,
     autoDeflected,
@@ -991,6 +1025,8 @@ export interface ThreadMessageInput {
   authorName?: string
   /** The channel's own id for this message; makes a redelivery a no-op. */
   messageId?: string
+  /** The original message time when importing conversation history. */
+  occurredAt?: string
 }
 
 /**
@@ -1023,6 +1059,7 @@ export async function recordCustomerReply(
       content,
       authorRole: 'customer',
       sourceMessageId: input.messageId ?? null,
+      ...(input.occurredAt ? { createdAt: input.occurredAt } : {}),
     }).onConflictDoNothing().returning({ id: ticketReplies.id })
     if (inserted.length === 0) return false
 
@@ -1137,6 +1174,7 @@ export async function recordThreadContext(
       content,
       authorRole: 'context',
       sourceMessageId: input.messageId ?? null,
+      ...(input.occurredAt ? { createdAt: input.occurredAt } : {}),
     })
     .onConflictDoNothing()
     .returning({ id: ticketReplies.id })
@@ -1144,20 +1182,7 @@ export async function recordThreadContext(
   return inserted.length > 0
 }
 
-// Real bug found live: this only ever cleared 3 of the ~9 tables that
-// reference a ticket with no cascade/set-null action at the DB level —
-// notifications, ticket_embeddings, ticket_links (both its ticketId and
-// relatedId columns, since a ticket can be the "related" side too),
-// ticket_feedback, answer_messages, csat_messages, and csat_ratings were
-// all missing. Any ticket that ever had a notification fired (effectively
-// every ticket — one fires on creation alone) failed this call outright
-// with a foreign-key violation, silently, from the dashboard's own Delete
-// button — never actually deletable. Mirrors the dependency-safe order
-// hardPurgeOrg (lib/db/queries/orgs.ts) already uses for org-wide deletion,
-// scoped to a single ticket and wrapped in a transaction so a failure
-// partway through can't leave some dependent rows deleted and others not.
-// kb_articles.source_ticket_id is nullable and represents real KB content
-// this ticket was promoted into — detached (set null), never deleted.
+// Remove dependent records before deleting the ticket.
 export async function deleteTicket(id: number): Promise<void> {
   const db = getDb()
   let orgId: number | null = null

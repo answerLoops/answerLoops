@@ -151,7 +151,7 @@ export function canarySummaryLine(summary: CanaryRunSummary | null): string | nu
   if (notPassing === 0) {
     return `${summary.passed} of ${summary.total} canary question${summary.total === 1 ? ' passes' : 's pass'}`
   }
-  return `${notPassing} of ${summary.total} canary question${summary.total === 1 ? '' : 's'} ${notPassing === 1 ? 'fails' : 'fail'}. See Knowledge Base → Canary questions`
+  return `${notPassing} of ${summary.total} canary question${summary.total === 1 ? '' : 's'} ${notPassing === 1 ? 'fails' : 'fail'}. See Knowledge Base → Answer checks`
 }
 
 // One definition, on the table that stores it (type-only, so nothing is loaded).

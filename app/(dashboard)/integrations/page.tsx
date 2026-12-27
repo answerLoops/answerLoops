@@ -8,7 +8,7 @@ import { GoogleChatIntegrationCard } from '@/components/settings/googlechat'
 import { TelegramIntegrationCard } from '@/components/settings/telegram'
 import { DiscourseIntegrationCard } from '@/components/settings/discourse'
 import { CircleIntegrationCard } from '@/components/settings/circle'
-import { EmailIntegrationCard } from '@/components/settings/email'
+import { EmailIntegrationCard, fetchEmailSetup } from '@/components/settings/email'
 import { GitHubIntegrationCard } from '@/components/settings/github'
 import { NotionIntegrationCard } from '@/components/settings/notion'
 import { INTEGRATIONS, IntegrationsOverview, isIntegrationId, type IntegrationId, type StatusMap } from './overview'
@@ -29,8 +29,8 @@ const PLATFORM: Partial<Record<IntegrationId, string>> = {
 }
 
 // Platforms whose connected state can be "manual review": the automatic-answers
-// switch is off, so answers wait for approval. Email never shows it.
-const HAS_REVIEW_STATE = new Set<IntegrationId>(['discord', 'slack', 'google-chat', 'telegram', 'discourse', 'circle'])
+// switch is off, so answers wait for approval.
+const HAS_REVIEW_STATE = new Set<IntegrationId>(['discord', 'slack', 'google-chat', 'telegram', 'discourse', 'circle', 'email'])
 
 interface IntegrationRow {
   platform: string
@@ -47,14 +47,21 @@ export default function IntegrationsPage() {
 
   // One fetch per source (not per card), so the overview can show every
   // integration's state before anyone opens one.
+  // Refetched whenever the overview is shown again, so a card's changes (a
+  // mailbox connected or removed, say) show up when someone goes back to it.
+  const onOverview = active === null
   useEffect(() => {
+    if (!onOverview) return
     let cancelled = false
     const merge = (patch: StatusMap) => { if (!cancelled) setStatuses((prev) => ({ ...prev, ...patch })) }
     const unknown = (ids: IntegrationId[]): StatusMap =>
-      Object.fromEntries(ids.map((id) => [id, { connected: false, manualReview: false }]))
+      Object.fromEntries(ids.map((id) => [id, { connected: null, manualReview: false }]))
 
     fetch('/api/integrations')
-      .then((res) => (res.ok ? res.json() : []))
+      .then((res) => {
+        if (!res.ok) throw new Error('Could not load connection status')
+        return res.json()
+      })
       .then((rows: IntegrationRow[]) => {
         const patch: StatusMap = {}
         for (const [id, platform] of Object.entries(PLATFORM) as [IntegrationId, string][]) {
@@ -67,11 +74,24 @@ export default function IntegrationsPage() {
           patch[id] = { connected, manualReview: connected && HAS_REVIEW_STATE.has(id) && row.auto_deflect_enabled !== 1 }
         }
         merge(patch)
+
+        // Turning the email channel on is not the same as mail being able to
+        // flow: customer email only arrives through a verified domain, which
+        // is what the Email card itself checks before it says Connected. A
+        // connected mailbox only sends replies.
+        if (patch.email?.connected) {
+          fetchEmailSetup().then(({ receiving }) => {
+            if (!receiving) merge({ email: { connected: false, manualReview: false } })
+          })
+        }
       })
       .catch(() => merge(unknown(Object.keys(PLATFORM) as IntegrationId[])))
 
     fetch('/api/github/repos')
-      .then((res) => (res.ok ? res.json() : []))
+      .then((res) => {
+        if (!res.ok) throw new Error('Could not load connection status')
+        return res.json()
+      })
       .then((repos: { auto_deflect_enabled: number }[]) => {
         const list = Array.isArray(repos) ? repos : []
         merge({ github: { connected: list.length > 0, manualReview: list.length > 0 && !list.some((r) => r.auto_deflect_enabled === 1) } })
@@ -79,12 +99,15 @@ export default function IntegrationsPage() {
       .catch(() => merge(unknown(['github'])))
 
     fetch('/api/notion')
-      .then((res) => (res.ok ? res.json() : { connection: null }))
+      .then((res) => {
+        if (!res.ok) throw new Error('Could not load connection status')
+        return res.json()
+      })
       .then((body: { connection?: unknown }) => merge({ notion: { connected: !!body?.connection, manualReview: false } }))
       .catch(() => merge(unknown(['notion'])))
 
     return () => { cancelled = true }
-  }, [])
+  }, [onOverview])
 
   const activeInfo = INTEGRATIONS.find((i) => i.id === active)
 

@@ -48,6 +48,6 @@ test.describe('auth: authenticated session', () => {
     await expect(page).not.toHaveURL(/\/login/)
     // The page heading is a personalized greeting, not a static "Dashboard"
     // title — assert a stable dashboard element instead.
-    await expect(page.getByText('Auto-Answered')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Needs attention' })).toBeVisible()
   })
 })

@@ -6,7 +6,9 @@ import { Button } from '@/components/ui/button'
 import { DeflectionStatusBadge } from '@/components/ui/badge'
 import { ToggleSwitch } from '@/components/ui/toggle-switch'
 import { useToast, Toast, ReadOnlyRow } from '@/components/settings/shared'
-import { saveEmailIntegrationAction,deleteEmailIntegrationAction,startEmailDomainVerificationAction,checkEmailDomainVerificationAction,removeEmailDomainAction,disconnectOauthAction } from '@/lib/actions/integrations'
+import { isLikelyRootDomain } from '@/lib/email/domain-hints'
+import type { DnsRecord } from '@/lib/email/domain'
+import { saveEmailIntegrationAction,deleteEmailIntegrationAction,startEmailDomainVerificationAction,checkEmailDomainVerificationAction,removeEmailDomainAction,disconnectOauthAction,sendTestEmailAction } from '@/lib/actions/integrations'
 
 interface EmailIntegration {
   id: number
@@ -33,6 +35,10 @@ interface EmailDomain {
   receiving_record_priority: number | null
   dmarc_suggestion: string | null
   status: 'pending' | 'verified' | 'failed'
+  // Every record the domain needs, read live from the email service while
+  // setup is pending. Absent when it could not be read, in which case the
+  // three fields above are shown.
+  records?: DnsRecord[]
 }
 
 // "Use your own domain" section of EmailIntegrationCard — registers a
@@ -42,6 +48,7 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
   const [emailDomain, setEmailDomain] = useState<EmailDomain | null | undefined>(undefined)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [copiedField, setCopiedField] = useState<string | null>(null)
+  const [typedDomain, setTypedDomain] = useState('')
   const [, startRemoveTransition] = useTransition()
 
   async function reload() {
@@ -117,7 +124,9 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
       <p className="text-sm font-medium text-gray-700">Connect your support email</p>
       <p className="text-xs text-gray-500">
         Customers will email <code className="font-mono">support@yourdomain</code>. Their messages will become tickets here,
-        and replies will be sent from <code className="font-mono">noreply@yourdomain</code>.
+        and replies will be sent from <code className="font-mono">noreply@yourdomain</code> unless you connect a mailbox below.
+        We recommend a support subdomain such as <code className="font-mono">help.yourcompany.com</code>: receiving mail
+        points the domain&apos;s mail records at answerLoops, so a subdomain keeps your company mailboxes working.
       </p>
       {loadError && <p className="text-xs text-amber-700">{loadError}</p>}
 
@@ -126,7 +135,10 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
           <input
             name="domain"
             type="text"
-            placeholder="yourcompany.com"
+            value={typedDomain}
+            onChange={(e) => setTypedDomain(e.target.value)}
+            placeholder="help.yourcompany.com"
+            aria-label="Support domain"
             className="flex-1 min-w-[10rem] rounded border border-gray-200 px-3 py-1.5 text-sm font-mono"
           />
           <Button type="submit" size="sm" disabled={startPending}>
@@ -134,46 +146,41 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
           </Button>
         </form>
       )}
+      {emailDomain === null && isLikelyRootDomain(typedDomain) && (
+        <p role="note" className="text-xs text-amber-700 break-words">
+          This looks like a root domain. If anyone at your company already receives email on it, customer mail setup
+          will redirect that mail to answerLoops. Use a subdomain such as{' '}
+          <code className="font-mono break-all">help.{typedDomain.trim().toLowerCase().replace(/^\./, '')}</code> to keep it safe.
+        </p>
+      )}
       {(startState as { error?: string } | null)?.error && (
         <p className="text-xs text-red-600">{(startState as { error?: string }).error}</p>
       )}
 
       {emailDomain?.status === 'pending' && (
         <div className="space-y-2">
+          <ReadOnlyRow label="Domain being set up" value={emailDomain.domain} />
           <div className="rounded-md border border-blue-100 bg-blue-50/60 p-3 space-y-1">
             <p className="text-xs font-medium text-gray-700">Almost there</p>
-            <p className="text-xs text-gray-600">
-              Add these records wherever your DNS is managed (usually your domain registrar). They verify outgoing mail
-              and route customer emails into your tickets.
+            <p className="text-xs text-gray-600 break-words">
+              Add every record below wherever your DNS is managed (usually your domain registrar), exactly as shown. The
+              values come from our email delivery service. They verify {emailDomain.domain} for sending and route
+              customer emails into your tickets. The host is relative to your root domain, so enter it without the
+              root domain on the end.
             </p>
           </div>
-          {emailDomain.dkim_record_name && emailDomain.dkim_record_value && (
+          {setupRecords(emailDomain).map((record, index) => (
             <DnsRecordRow
-              label="Verify outgoing mail"
-              name={emailDomain.dkim_record_name}
-              value={emailDomain.dkim_record_value}
-              copied={copiedField === 'dkim'}
-              onCopy={() => copy('dkim', emailDomain.dkim_record_value!)}
+              key={`${record.purpose}-${record.type}-${record.name}-${index}`}
+              label={RECORD_PURPOSE_LABEL[record.purpose]}
+              type={record.type}
+              name={record.name}
+              value={record.value}
+              priority={record.priority}
+              copied={copiedField === `record-${index}`}
+              onCopy={() => copy(`record-${index}`, record.value)}
             />
-          )}
-          {emailDomain.return_path_record_name && emailDomain.return_path_record_value && (
-            <DnsRecordRow
-              label="Authorize outgoing mail"
-              name={emailDomain.return_path_record_name}
-              value={emailDomain.return_path_record_value}
-              copied={copiedField === 'returnPath'}
-              onCopy={() => copy('returnPath', emailDomain.return_path_record_value!)}
-            />
-          )}
-          {emailDomain.receiving_record_name && emailDomain.receiving_record_value && (
-            <DnsRecordRow
-              label="Receive customer emails"
-              name={emailDomain.receiving_record_name}
-              value={emailDomain.receiving_record_value}
-              copied={copiedField === 'receiving'}
-              onCopy={() => copy('receiving', emailDomain.receiving_record_value!)}
-            />
-          )}
+          ))}
           {emailDomain.dmarc_suggestion && (
             <details className="text-xs text-gray-500">
               <summary className="cursor-pointer">Optional email security record</summary>
@@ -247,6 +254,23 @@ const OAUTH_PROVIDER_LABEL: Record<EmailOauthConnection['provider'], string> = {
   outlook: 'Outlook',
 }
 
+// What a person sees when the provider's consent flow sends them back with an
+// error code. Unknown codes get a generic line instead of the raw code.
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  access_denied: 'Permission was not granted, so nothing was connected.',
+  cancelled: 'The connection was cancelled before it finished.',
+  forbidden: 'Only an owner or admin can connect a mailbox.',
+  invalid_state: 'That connection attempt expired. Please try again.',
+  server_misconfigured: 'Connecting is not available on this deployment yet.',
+  missing_send_permission:
+    'The permission to send email was not ticked on the consent screen. Connect again and leave it ticked.',
+  token_exchange_failed: 'The connection could not be completed. Please try again.',
+}
+
+export function oauthErrorMessage(code: string): string {
+  return OAUTH_ERROR_MESSAGES[code] ?? 'The connection could not be completed. Please try again.'
+}
+
 // "Connect a mailbox" section of EmailIntegrationCard (Phases 2/3 of the
 // email integration redesign) — connect is a real page redirect to the
 // provider's consent screen (app/api/email/gmail|outlook/install), not a
@@ -256,7 +280,7 @@ const OAUTH_PROVIDER_LABEL: Record<EmailOauthConnection['provider'], string> = {
 // buttons for both providers, or the single connected/disconnected state.
 // Reads gmail_connected/gmail_error/outlook_connected/outlook_error query
 // params on mount to surface the callback's result.
-function EmailOauthSection({ onConnected }: { onConnected: () => void }) {
+function EmailOauthSection({ onConnected, onDisconnected }: { onConnected: () => void; onDisconnected: () => void }) {
   const [connection, setConnection] = useState<EmailOauthConnection | null | undefined>(undefined)
   const searchParams = useSearchParams()
   const { toastMessage, showToast } = useToast()
@@ -279,7 +303,7 @@ function EmailOauthSection({ onConnected }: { onConnected: () => void }) {
       const label = OAUTH_PROVIDER_LABEL[provider]
       if (searchParams.get(`${provider}_connected`)) showToast(`${label} connected`)
       const err = searchParams.get(`${provider}_error`)
-      if (err) showToast(`${label} connect failed: ${err.slice(0, 60)}`)
+      if (err) showToast(`${label} connect failed. ${oauthErrorMessage(err)}`)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
@@ -287,11 +311,20 @@ function EmailOauthSection({ onConnected }: { onConnected: () => void }) {
   const [disconnectState, disconnectAction, disconnectPending] = useActionState(
     async (prev: unknown, fd: FormData) => {
       const result = await disconnectOauthAction(prev, fd)
-      if (!result?.error) setConnection(null)
+      if (!result?.error) {
+        setConnection(null)
+        // The card header reads the configured method from the parent, which
+        // only refetches when told to: without this it kept saying Connected
+        // and Active after the mailbox was gone.
+        onDisconnected()
+      }
       return result
     },
     null
   )
+
+  const [testState, testAction, testPending] = useActionState(sendTestEmailAction, null)
+  const [, startTestTransition] = useTransition()
 
   if (connection === undefined) return null
 
@@ -300,9 +333,9 @@ function EmailOauthSection({ onConnected }: { onConnected: () => void }) {
       {toastMessage && <Toast message={toastMessage} />}
       <p className="text-xs font-medium text-gray-600">Connect a mailbox</p>
       <p className="text-xs text-gray-500">
-        Choose the Gmail or Outlook mailbox that should send and receive support replies — not your personal login.
-        It's the quick option, no DNS setup, but depends on the connection staying active. Only one mailbox can be
-        connected at a time.
+        Choose the Gmail or Outlook mailbox that replies should be sent from — not your personal login. answerLoops only sends mail as this mailbox and never reads its inbox,
+        so customer email still needs the domain above to reach answerLoops. It depends on the connection staying active.
+        Only one mailbox can be connected at a time.
       </p>
 
       {connection === null && (
@@ -318,9 +351,28 @@ function EmailOauthSection({ onConnected }: { onConnected: () => void }) {
 
       {connection?.status === 'connected' && (
         <div className="space-y-2">
-          <p className="text-xs font-medium text-green-700">Gmail is connected</p>
+          <p className="text-xs font-medium text-green-700">{OAUTH_PROVIDER_LABEL[connection.provider]} is connected</p>
           <ReadOnlyRow label={`${OAUTH_PROVIDER_LABEL[connection.provider]} mailbox`} value={connection.mailbox_address} />
           <p className="text-xs text-gray-500">Replies will be sent from this mailbox.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={testPending}
+              onClick={() => startTestTransition(() => { testAction(new FormData()) })}
+            >
+              {testPending ? 'Sending…' : 'Send test email'}
+            </Button>
+            <span className="text-xs text-gray-500">Sends a short message from this mailbox to itself.</span>
+          </div>
+          {(testState as { sentTo?: string } | null)?.sentTo && (
+            <p className="text-xs text-green-700">
+              Test email sent to <span className="break-all">{(testState as { sentTo: string }).sentTo}</span>. Check that inbox.
+            </p>
+          )}
+          {(testState as { error?: string } | null)?.error && (
+            <p className="text-xs text-red-600">{(testState as { error: string }).error}</p>
+          )}
           <Button
             size="sm"
             variant="danger"
@@ -350,22 +402,61 @@ function EmailOauthSection({ onConnected }: { onConnected: () => void }) {
   )
 }
 
+const RECORD_PURPOSE_LABEL: Record<DnsRecord['purpose'], string> = {
+  verify: 'Verify the domain',
+  send: 'Authorize outgoing mail',
+  receive: 'Receive customer emails',
+}
+
+/**
+ * The records to show. The live list from the email service is complete; the
+ * three fields stored at registration are the fallback when it could not be
+ * read, and only cover one record per purpose.
+ */
+function setupRecords(domain: EmailDomain): DnsRecord[] {
+  if (domain.records && domain.records.length > 0) return domain.records
+  const fallback: DnsRecord[] = []
+  if (domain.dkim_record_name && domain.dkim_record_value) {
+    fallback.push({ purpose: 'verify', type: 'TXT', name: domain.dkim_record_name, value: domain.dkim_record_value, priority: null })
+  }
+  if (domain.return_path_record_name && domain.return_path_record_value) {
+    fallback.push({ purpose: 'send', type: 'MX', name: domain.return_path_record_name, value: domain.return_path_record_value, priority: 10 })
+  }
+  if (domain.receiving_record_name && domain.receiving_record_value) {
+    fallback.push({
+      purpose: 'receive',
+      type: 'MX',
+      name: domain.receiving_record_name,
+      value: domain.receiving_record_value,
+      priority: domain.receiving_record_priority ?? 10,
+    })
+  }
+  return fallback
+}
+
 function DnsRecordRow({
   label,
+  type,
   name,
   value,
+  priority,
   copied,
   onCopy,
 }: {
   label: string
+  type: string
   name: string
   value: string
+  priority: number | null
   copied: boolean
   onCopy: () => void
 }) {
   return (
     <div className="space-y-1">
-      <p className="text-xs text-gray-500 break-all">{label} — <span className="font-mono">{name}</span></p>
+      <p className="text-xs text-gray-500 break-all">
+        {label} — <span className="font-mono">{type}</span> host <span className="font-mono">{name}</span>
+        {priority !== null && <> · priority <span className="font-mono">{priority}</span></>}
+      </p>
       <div className="relative">
         <code className="block text-xs font-mono text-gray-900 bg-white border border-gray-200 rounded px-3 py-2 pr-16 break-all">
           {value}
@@ -382,149 +473,68 @@ function DnsRecordRow({
   )
 }
 
-type DeliveryMethod = 'domain' | 'mailbox'
-
 /**
- * How inbound mail reaches answerLoops — asked once, as a choice.
+ * The two halves of email support, shown together because they are different
+ * jobs.
  *
- * Only one delivery method is needed, but the choices used to be rendered as
- * stacked panels with no default and no indication of that. The tradeoff copy
- * was already good; it was the shape that made the screen a puzzle.
- *
- * So: pick one, then set that one up. The other stays one click away for
- * anyone who wants to switch, and the choice is remembered by what is actually
- * configured rather than by any stored preference — a verified domain or a
- * connected mailbox *is* the answer to "which method", so there is no separate
- * state that can disagree with reality.
+ * Receiving is the support domain: customers write to an address on it, and
+ * that is the only way their email reaches answerLoops and becomes a ticket.
+ * Sending is where replies come from. It defaults to noreply@ on that domain,
+ * and a connected Gmail or Outlook mailbox replaces it. A mailbox never
+ * brings mail in, so offering it as an alternative to the domain left people
+ * with a connected channel that could not receive a single message.
  */
-function EmailDeliverySection({
-  configured,
-  onChanged,
-}: {
-  configured: DeliveryMethod | null
-  onChanged: () => void
-}) {
-  // Only meaningful before something is configured; once a domain is verified
-  // or a mailbox connected, `configured` decides and this is ignored.
-  const [picked, setPicked] = useState<DeliveryMethod | null>(null)
-  const method = configured ?? picked
-
-  if (method === null) {
-    return (
-      <div className="rounded-lg bg-gray-50 border border-gray-100 p-3 space-y-3">
-        <div>
-          <p className="text-xs font-medium text-gray-600">How should mail reach answerLoops?</p>
-          <p className="text-xs text-gray-500 mt-1">Pick one — you can change it later.</p>
-        </div>
-        <div className="grid gap-2 sm:grid-cols-3">
-          <MethodCard
-            title="Use your own domain"
-            badge="Recommended"
-            body="Receive tickets at your own address and send replies from it. Add the DNS records once; no mailbox login is required."
-            onSelect={() => setPicked('domain')}
-          />
-          <MethodCard
-            title="Connect a mailbox"
-            body="Gmail or Outlook, connected in a couple of clicks. No DNS, but it stops working if the connection lapses."
-            onSelect={() => setPicked('mailbox')}
-          />
-        </div>
-      </div>
-    )
-  }
-
+function EmailSetupSection({ onChanged }: { onChanged: () => void }) {
   return (
-    <div className="space-y-3">
-      {method === 'domain' && <EmailDomainSection onVerified={onChanged} />}
-      {method === 'mailbox' && <EmailOauthSection onConnected={onChanged} />}
-
-      {/* Offered only while nothing is actually set up. Once a domain is
-          verified or a mailbox connected, that section owns its own removal
-          flow — hiding it behind a method switch would strand the only way to
-          undo it. */}
-      {configured === null && (
-        <button
-          type="button"
-          onClick={() => setPicked(null)}
-          className="-mx-2 inline-flex min-h-11 items-center rounded px-2 text-xs font-medium text-blue-600 hover:bg-blue-50 hover:text-blue-700"
-        >
-          ← Use a different method
-        </button>
-      )}
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">1. Receive customer email</p>
+        <EmailDomainSection onVerified={onChanged} />
+      </div>
+      <div className="space-y-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+          2. Send replies from your own mailbox <span className="font-normal normal-case tracking-normal">(optional)</span>
+        </p>
+        <EmailOauthSection onConnected={onChanged} onDisconnected={onChanged} />
+      </div>
     </div>
   )
 }
 
-function MethodCard({
-  title,
-  body,
-  badge,
-  onSelect,
-}: {
-  title: string
-  body: string
-  badge?: string
-  onSelect: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className="flex h-full flex-col rounded-lg border border-gray-200 bg-white p-3 text-left transition hover:border-blue-300 hover:bg-blue-50/40"
-    >
-      {/* Wraps rather than shrinks. In a one-third column at the sm
-          breakpoint the badge stole enough width to break "Use your own
-          domain" onto four lines — the flex row shrank the title instead of
-          overflowing, so it measured as fitting while reading as broken. */}
-      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-xs font-medium text-gray-900">{title}</span>
-        {badge && (
-          <span className="shrink-0 rounded-full bg-blue-50 px-1.5 py-0.5 text-[0.5625rem] font-semibold uppercase tracking-wide text-blue-700">
-            {badge}
-          </span>
-        )}
-      </span>
-      <span className="mt-1 text-xs leading-relaxed text-gray-500">{body}</span>
-    </button>
-  )
-}
-
 async function fetchEmailIntegration(): Promise<EmailIntegration | null> {
-  const data: EmailIntegration[] = await fetch('/api/integrations').then((r) => r.json())
+  const res = await fetch('/api/integrations')
+  if (!res.ok) throw new Error(`integrations request failed (${res.status})`)
+  const data: EmailIntegration[] = await res.json()
+  if (!Array.isArray(data)) throw new Error('integrations response was not a list')
   return data.find((i) => i.platform === 'email') ?? null
 }
 
-// A verified domain or a live mailbox is the only evidence we have that mail
-// can reach us. The webhook path leaves no trace to check — a provider is
-// either posting to the endpoint or it is not — so it is deliberately not
-// inferred here rather than guessed at.
-async function fetchConfiguredMethod(): Promise<{ method: 'domain' | 'mailbox' | null; live: boolean }> {
+export interface EmailSetup {
+  /** A verified support domain: the only way customer email reaches answerLoops. */
+  receiving: boolean
+  /** A connected Gmail or Outlook mailbox that replies are sent from. */
+  mailbox: boolean
+}
+
+// A verified domain is the evidence that mail can arrive; a connected mailbox
+// is the evidence that replies go out from the company's own address. They are
+// separate on purpose: a mailbox on its own cannot bring any email in. The
+// webhook path leaves no trace to check, so it is deliberately not inferred.
+export async function fetchEmailSetup(): Promise<EmailSetup> {
   const [domain, oauth] = await Promise.all([
     fetch('/api/email-domain').then((r) => r.json()).catch(() => null),
     fetch('/api/email-oauth').then((r) => r.json()).catch(() => null),
   ])
-  const domainLive = domain?.status === 'verified'
-  const oauthLive = oauth?.status === 'connected'
-
-  // A live method always wins so a stale row from an earlier setup attempt
-  // can't hide a channel that's actually working. Only fall back to
-  // whichever row merely exists when neither is live.
-  if (domainLive) return { method: 'domain', live: true }
-  if (oauthLive) return { method: 'mailbox', live: true }
-  if (domain) return { method: 'domain', live: false }
-  if (oauth) return { method: 'mailbox', live: false }
-  return { method: null, live: false }
+  return { receiving: domain?.status === 'verified', mailbox: oauth?.status === 'connected' }
 }
 
 export function EmailIntegrationCard() {
   const [integration, setIntegration] = useState<EmailIntegration | null | undefined>(undefined)
   const [editing, setEditing] = useState(false)
-  // Which delivery method is actually set up, as opposed to which one someone
-  // clicked. Drives both the chooser's default and the status badge, because
-  // "enabled" and "mail can actually arrive" are different questions and the
-  // badge used to answer the first while appearing to answer the second.
-  const [configuredMethod, setConfiguredMethod] = useState<DeliveryMethod | null>(null)
-  const [configuredLive, setConfiguredLive] = useState(false)
+  // What is actually set up. Drives the status badge, because "enabled" and
+  // "customer mail can actually arrive" are different questions: the badge
+  // used to answer the first while appearing to answer the second.
+  const [setup, setSetup] = useState<EmailSetup>({ receiving: false, mailbox: false })
   const { toastMessage, showToast } = useToast()
   const [, startDeleteTransition] = useTransition()
   const router = useRouter()
@@ -557,23 +567,44 @@ export function EmailIntegrationCard() {
     setIntegration(await fetchEmailIntegration())
   }
 
-  async function reloadConfiguredMethod() {
-    const { method, live } = await fetchConfiguredMethod()
-    setConfiguredMethod(method)
-    setConfiguredLive(live)
+  async function reloadSetup() {
+    setSetup(await fetchEmailSetup())
   }
+
+  // Without this a failed request left the card on "Loading…" for good, with
+  // nothing to click: the failure was swallowed and no state ever changed.
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([fetchEmailIntegration(), fetchConfiguredMethod()]).then(([row, { method, live }]) => {
-      if (cancelled) return
-      setIntegration(row)
-      setConfiguredMethod(method)
-      setConfiguredLive(live)
-    })
+    Promise.all([fetchEmailIntegration(), fetchEmailSetup()])
+      .then(([row, loaded]) => {
+        if (cancelled) return
+        setLoadFailed(false)
+        setIntegration(row)
+        setSetup(loaded)
+      })
+      .catch(() => {
+        if (!cancelled) setLoadFailed(true)
+      })
     return () => { cancelled = true }
-  }, [])
+  }, [loadAttempt])
 
+  if (integration === undefined && loadFailed) {
+    return (
+      <div className="space-y-2 rounded-lg border border-gray-200 bg-white p-4">
+        <p className="text-sm text-gray-700">We couldn&apos;t load your email settings.</p>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => { setLoadFailed(false); setLoadAttempt((n) => n + 1) }}
+        >
+          Try again
+        </Button>
+      </div>
+    )
+  }
   if (integration === undefined) return <p className="text-sm text-gray-400">Loading…</p>
 
   const connected = integration !== null && integration.enabled === 1
@@ -587,7 +618,7 @@ export function EmailIntegrationCard() {
             <div>
               <p className="text-sm font-medium text-gray-900">Email</p>
               <p className="text-xs text-gray-500">
-                {!connected ? 'Not connected' : configuredLive ? 'Connected' : 'Setup incomplete'}
+                {!connected ? 'Not connected' : setup.receiving ? 'Connected' : setup.mailbox ? 'Sending only, no inbound mail yet' : 'Setup incomplete'}
               </p>
             </div>
           </div>
@@ -600,10 +631,10 @@ export function EmailIntegrationCard() {
                 delivery method is provably in place. */}
             <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                 !connected ? 'bg-gray-100 text-gray-500'
-                : configuredLive ? 'bg-green-100 text-green-700'
+                : setup.receiving ? 'bg-green-100 text-green-700'
                 : 'bg-amber-100 text-amber-700'
             }`}>
-              {!connected ? 'Inactive' : configuredLive ? 'Active' : 'Needs setup'}
+              {!connected ? 'Inactive' : setup.receiving ? 'Active' : 'Needs setup'}
             </span>
             {connected && !editing && (
               <Button
@@ -619,9 +650,8 @@ export function EmailIntegrationCard() {
         </div>
 
         {connected && (
-          <EmailDeliverySection
-            configured={configuredMethod}
-            onChanged={() => { reloadIntegration(); reloadConfiguredMethod() }}
+          <EmailSetupSection
+            onChanged={() => { reloadIntegration(); reloadSetup() }}
           />
         )}
 

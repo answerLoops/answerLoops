@@ -25,6 +25,12 @@ const pct = (n: number) => `${Math.round(n * 100)}%`
 const money = (n: number) => `$${Math.round(n).toLocaleString()}`
 const hours = (n: number) => `${n.toFixed(1)}h`
 
+function responseDuration(minutes: number): string {
+  const rounded = Math.round(minutes)
+  const wholeHours = Math.floor(rounded / 60)
+  return wholeHours > 0 ? `${wholeHours}h ${rounded % 60}m` : `${rounded} min`
+}
+
 // How many documentation gaps to show here. The full list is on the Knowledge gaps tab.
 const DOC_GAP_PREVIEW = 5
 
@@ -65,23 +71,25 @@ export default async function AnalyticsPage(props: { searchParams: Promise<{ ran
         description="See what the support agent resolves, where it hesitates, and the time your team gets back."
       />
 
-      {/* Hero ROI */}
+      <h2 className="text-sm font-semibold text-slate-700">All-time overview</h2>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="relative overflow-hidden rounded-2xl border border-[#375875] bg-[#082e50] p-5 text-white shadow-[0_20px_50px_-28px_rgba(15,23,42,0.3)]">
           <div className="absolute -right-10 -top-16 h-36 w-36 rounded-full bg-blue-400/10 blur-2xl" />
-          <p className="relative text-xs font-medium uppercase tracking-wide text-blue-200">Staff time saved</p>
+          <p className="relative text-xs font-medium uppercase tracking-wide text-blue-200">Estimated time saved</p>
           <p className="relative mt-1 text-3xl font-bold text-white">{hours(savings.hoursSaved)}</p>
-          <p className="relative mt-1 text-xs text-blue-100/80">≈ {money(savings.dollarsSaved)} at {money(savings.hourlyRate)}/hr</p>
+          <p className="relative mt-1 text-xs text-blue-100/80">{savings.minutesPerTicket > 0 && savings.hourlyRate > 0
+              ? `≈ ${money(savings.dollarsSaved)} at ${money(savings.hourlyRate)}/hr`
+              : <Link href="/settings" className="underline">Set your time and cost estimates</Link>}</p>
         </div>
         <div className="rounded-2xl border border-[#c4dfe2] bg-[#dceff0] p-5">
-          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Auto-reply rate</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Resolved automatically</p>
           <p className="mt-1 text-3xl font-bold text-gray-900">{pct(rate)}</p>
-          <p className="text-xs text-gray-500 mt-1">{stats.deflected} of {stats.answered} answered auto-resolved</p>
+          <p className="text-xs text-gray-500 mt-1">{stats.deflected} of {stats.answered} assessed questions</p>
         </div>
         <div className="rounded-2xl border border-gray-200 bg-white p-5">
-          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Questions handled</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Support questions</p>
           <p className="mt-1 text-3xl font-bold text-gray-900">{stats.totalTickets}</p>
-          <p className="text-xs text-gray-500 mt-1">{savings.minutesPerTicket} min saved per automatic reply</p>
+          <p className="text-xs text-gray-500 mt-1">Excludes bugs, feature requests and duplicates</p>
         </div>
       </div>
 
@@ -90,7 +98,7 @@ export default async function AnalyticsPage(props: { searchParams: Promise<{ ran
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Trending topics */}
         <section className={`rounded-2xl border border-slate-200/80 bg-white p-5 ${accuracyByCategory.length === 0 ? 'lg:col-span-2' : ''}`}>
-          <h2 className="text-sm font-semibold text-gray-700 mb-3">Trending topics</h2>
+          <h2 className="text-sm font-semibold text-gray-700 mb-3">Ticket categories · All time</h2>
           <ul className="space-y-2">
             {categories.map((c) => (
               <li key={c.category} className="flex items-center gap-3 text-xs">
@@ -152,10 +160,10 @@ export default async function AnalyticsPage(props: { searchParams: Promise<{ ran
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* SLA attainment */}
         <section className="rounded-2xl border border-slate-200/80 bg-white p-5">
-          <h2 className="text-sm font-semibold text-gray-700 mb-3">SLA & responsiveness</h2>
+          <h2 className="text-sm font-semibold text-gray-700 mb-3">Response and resolution targets · All time</h2>
           <dl className="space-y-2 text-sm">
             <div className="flex justify-between">
-              <dt className="text-gray-500">Response SLA met</dt>
+              <dt className="text-gray-500">Replies within target</dt>
               <dd className="font-medium text-gray-900">
                 {responseTotal > 0 ? pct(sla.responseMet / responseTotal) : '—'}
               </dd>
@@ -163,14 +171,19 @@ export default async function AnalyticsPage(props: { searchParams: Promise<{ ran
             <div className="flex justify-between">
               <dt className="text-gray-500">Avg. time to first response</dt>
               <dd className="font-medium text-gray-900">
-                {sla.avgFirstResponseMinutes != null ? `${Math.round(sla.avgFirstResponseMinutes)} min` : '—'}
+                {sla.avgFirstResponseMinutes != null ? responseDuration(sla.avgFirstResponseMinutes) : '—'}
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-gray-500">SLA breaches</dt>
-              <dd className="font-medium text-gray-900">{sla.responseBreached + sla.resolveBreached}</dd>
+              <dt className="text-gray-500">Missed reply targets</dt>
+              <dd className="font-medium text-gray-900">{sla.responseBreached}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-gray-500">Missed resolution targets</dt>
+              <dd className="font-medium text-gray-900">{sla.resolveBreached}</dd>
             </div>
           </dl>
+          <p className="mt-3 text-xs text-gray-500">Includes missed deadlines on open and completed tickets. <Link href="/settings" className="underline">Edit targets</Link></p>
         </section>
 
         {/* CSAT */}

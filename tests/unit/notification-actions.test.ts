@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   getTicketByOrgTicketNumber: vi.fn(),
   markTicketSeen: vi.fn(),
   markAllTicketsSeen: vi.fn(),
+  returnTicketToNewReplies: vi.fn(),
   refresh: vi.fn(),
   revalidatePath: vi.fn(),
 }))
@@ -16,10 +17,11 @@ vi.mock('@/lib/db/queries/tickets', () => ({
   getTicketByOrgTicketNumber: h.getTicketByOrgTicketNumber,
   markTicketSeen: h.markTicketSeen,
   markAllTicketsSeen: h.markAllTicketsSeen,
+  returnTicketToNewReplies: h.returnTicketToNewReplies,
 }))
 vi.mock('next/cache', () => ({ refresh: h.refresh, revalidatePath: h.revalidatePath }))
 
-import { markAllNotificationsReadAction, markAllTicketsSeenAction, markTicketSeenAction } from '@/lib/actions/notifications'
+import { markAllNotificationsReadAction, markAllTicketsSeenAction, markTicketSeenAction, returnTicketToNewRepliesAction } from '@/lib/actions/notifications'
 import { signActivitySnapshot } from '@/lib/tickets/activity-snapshot'
 
 beforeEach(() => {
@@ -113,5 +115,21 @@ describe('markTicketSeenAction', () => {
     h.markTicketSeen.mockResolvedValue(false)
     expect(await markTicketSeenAction(17)).toEqual({ ok: false })
     expect(h.refresh).not.toHaveBeenCalled()
+  })
+})
+
+describe('returnTicketToNewRepliesAction', () => {
+  it('updates only the caller workspace and refreshes the two queue views', async () => {
+    h.returnTicketToNewReplies.mockResolvedValue(true)
+    expect(await returnTicketToNewRepliesAction(17)).toEqual({ ok: true })
+    expect(h.returnTicketToNewReplies).toHaveBeenCalledWith(17, 3)
+    expect(h.revalidatePath.mock.calls).toEqual([['/dashboard'], ['/tickets']])
+  })
+
+  it('does not change the queue when the caller has no workspace access', async () => {
+    h.requireOrgAccess.mockResolvedValue({ ok: false, error: 'Unauthorized' })
+    expect(await returnTicketToNewRepliesAction(17)).toEqual({ ok: false })
+    expect(h.returnTicketToNewReplies).not.toHaveBeenCalled()
+    expect(h.revalidatePath).not.toHaveBeenCalled()
   })
 })

@@ -43,6 +43,7 @@ vi.mock('@/lib/actions/integrations', () => ({
   checkEmailDomainVerificationAction: vi.fn(),
   removeEmailDomainAction: vi.fn(),
   disconnectOauthAction: vi.fn(),
+  sendTestEmailAction: vi.fn(),
   generateGoogleChatConnectCodeAction: vi.fn(),
   saveGoogleChatSettingsAction: vi.fn(),
   deleteGoogleChatIntegrationAction: vi.fn(),

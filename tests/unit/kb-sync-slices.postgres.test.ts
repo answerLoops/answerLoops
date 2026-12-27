@@ -173,6 +173,15 @@ describe.skipIf(!url)('site import queue on PostgreSQL', () => {
     expect(await getKbSyncJob(replacement)).toMatchObject({ status: 'running', cancel_requested: true })
   })
 
+  it('leaves the queued job that finishes a site removal in place when a stop arrives', async () => {
+    const siteId = await site(orgA, 'docs.example.org', '/')
+    const jobId = await queue(orgA, siteId)
+    await first`UPDATE kb_url_sites SET status = 'deleting' WHERE id = ${siteId}`
+    await expect(requestCancelKbSyncJob(orgA, siteId)).resolves.toBe('requested')
+    expect(await getKbSyncJob(jobId)).toMatchObject({ status: 'queued', cancel_requested: true })
+    expect(await claimNextKbSyncJob('site')).toMatchObject({ id: jobId, cancel_requested: true })
+  })
+
   it('keeps a taken-back sync job in its place and leaves site jobs to go to the back', async () => {
     const [notion] = await first<{ id: number }[]>`
       INSERT INTO kb_sync_jobs (org_id, kind, status, attempts, started_at, heartbeat_at, queued_at)

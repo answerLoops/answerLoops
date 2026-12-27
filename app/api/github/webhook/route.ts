@@ -7,6 +7,13 @@ import { githubThreadId } from '@/lib/ingest/thread-keys'
 import { getTicketByThreadId } from '@/lib/db/queries/tickets'
 import { syncSingleDiscussionToKB } from '@/lib/github/kb-sync'
 import { getInstallationOctokitById } from '@/lib/github/app'
+import {
+  handleGithubPullComment,
+  isGithubMaintainer,
+  linkGithubPullRequest,
+  type GithubPull,
+  type GithubPullComment,
+} from '@/lib/github/pull-request-activity'
 import { readBodyCapped } from '@/lib/http/read-body-capped'
 import { isIngestRateLimited, WEBHOOK_MAX_BODY_BYTES } from '@/lib/ingest/limits'
 import { logger } from '@/lib/logger'
@@ -23,18 +30,6 @@ const GITHUB_MAX_BODY_BYTES = 5 * WEBHOOK_MAX_BODY_BYTES
 // when the window ends; further pushes until then fold into that queued job.
 // A push that arrives while a sync is running queues one follow-up run.
 const PUSH_SYNC_COOLDOWN_MS = 2 * 60 * 1000
-
-// Repo owners/members/collaborators filing an issue are doing work tracking,
-// not asking for help — ingesting those inflates the staff queue and skews
-// the deflection metric with tickets that were never deflectable. GitHub
-// already resolves this per-author on every issue/comment/discussion payload
-// (no extra API call needed), so anyone with write access or org membership
-// is treated as internal and skipped.
-const MAINTAINER_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR'])
-
-function isMaintainerAuthored(authorAssociation: string | undefined): boolean {
-  return !!authorAssociation && MAINTAINER_ASSOCIATIONS.has(authorAssociation)
-}
 
 function verifySignature(body: string, sig: string, secret: string): boolean {
   try {
@@ -139,11 +134,40 @@ export async function POST(req: NextRequest) {
   // ── Ticket events ─────────────────────────────────────────────────────────
   const monitored = dbRepo.monitored_events
 
+  const installation = payload.installation as { id?: number } | undefined
+  const pull = payload.pull_request as GithubPull | undefined
+  const issueOnComment = payload.issue as (Partial<GithubPull> & { pull_request?: { html_url?: string } }) | undefined
+  const isPullComment = event === 'issue_comment' && action === 'created' && !!issueOnComment?.pull_request?.html_url
+  const isReviewComment = event === 'pull_request_review_comment' && action === 'created'
+  const isPullUpdate = event === 'pull_request' && ['opened', 'edited', 'reopened', 'closed'].includes(action ?? '')
+  if (isPullComment || isReviewComment || isPullUpdate) {
+    if (installation?.id !== dbRepo.installation_id) return NextResponse.json({ ok: true })
+
+    try {
+      if (isPullUpdate) {
+        if (pull) await linkGithubPullRequest(dbRepo, pull)
+        return NextResponse.json({ ok: true })
+      }
+
+      const comment = payload.comment as GithubPullComment | undefined
+      const pullNumber = isPullComment ? issueOnComment?.number : pull?.number
+      if (comment && pullNumber) {
+        const captured = await handleGithubPullComment(
+          dbRepo, pullNumber, comment, isReviewComment ? 'discussion_r' : 'issuecomment', pull
+        )
+        if (captured || isReviewComment) return NextResponse.json({ ok: true })
+      }
+    } catch (err) {
+      logger.error('linked GitHub pull request activity failed', { module: MOD, owner, repo: repoName, error: err })
+      return NextResponse.json({ error: 'GitHub activity could not be recorded' }, { status: 502 })
+    }
+  }
+
   if (event === 'issues' && (action === 'opened' || action === 'reopened')) {
     if (monitored !== 'issues' && monitored !== 'both') return NextResponse.json({ ok: true })
     const issue = payload.issue as { number: number; title: string; body: string | null; author_association?: string; user: { login: string; id: number; type?: string } }
     if (issue.user.type === 'Bot') return NextResponse.json({ ok: true })
-    if (isMaintainerAuthored(issue.author_association)) return NextResponse.json({ ok: true })
+    if (isGithubMaintainer(issue.author_association)) return NextResponse.json({ ok: true })
     await handleTicket({
       messageId: `github-issue-${owner}-${repoName}-${issue.number}`,
       content: `${issue.title}\n\n${issue.body ?? ''}`.trim(),
@@ -158,18 +182,18 @@ export async function POST(req: NextRequest) {
     })
   } else if (event === 'issue_comment' && action === 'created') {
     if (monitored !== 'issues' && monitored !== 'both') return NextResponse.json({ ok: true })
-    const issue = payload.issue as { number: number; state: string }
+    const issue = payload.issue as { number: number; state: string; pull_request?: unknown }
     const comment = payload.comment as { id: number; body: string; author_association?: string; user: { login: string; id: number; type?: string } }
     if (comment.user.type === 'Bot') return NextResponse.json({ ok: true })
     const issueThreadId = githubThreadId(owner, repoName, 'issue', issue.number)
-    // A comment on a closed issue still belongs to the conversation: it joins
-    // the issue's ticket (reopening it if staff had resolved it). It never
-    // opens a ticket of its own, so a stray comment on an old issue is ignored.
-    if (issue.state !== 'open' && !(await getTicketByThreadId(issueThreadId, actualOrgId, 'github'))) {
+    // GitHub also sends issue_comment for pull requests. Keep replies on
+    // existing tickets, but don't turn PR review discussion into new tickets.
+    // The same rule applies to comments on closed issues.
+    if ((issue.pull_request || issue.state !== 'open') && !(await getTicketByThreadId(issueThreadId, actualOrgId, 'github'))) {
       return NextResponse.json({ ok: true })
     }
     const issueCommentId = `github-issue-comment-${owner}-${repoName}-${comment.id}`
-    if (isMaintainerAuthored(comment.author_association)) {
+    if (isGithubMaintainer(comment.author_association)) {
       // Never a support request, but part of the conversation staff read.
       await recordThreadContextMessage(
         { messageId: issueCommentId, content: comment.body, authorName: comment.user.login, threadId: issueThreadId, platform: 'github' },
@@ -194,7 +218,7 @@ export async function POST(req: NextRequest) {
     if (monitored !== 'discussions' && monitored !== 'both') return NextResponse.json({ ok: true })
     const discussion = payload.discussion as { number: number; title: string; body: string | null; author_association?: string; user: { login: string; id: number; type?: string } }
     if (discussion.user.type === 'Bot') return NextResponse.json({ ok: true })
-    if (isMaintainerAuthored(discussion.author_association)) return NextResponse.json({ ok: true })
+    if (isGithubMaintainer(discussion.author_association)) return NextResponse.json({ ok: true })
     await handleTicket({
       messageId: `github-discussion-${owner}-${repoName}-${discussion.number}`,
       content: `${discussion.title}\n\n${discussion.body ?? ''}`.trim(),
@@ -211,7 +235,7 @@ export async function POST(req: NextRequest) {
     if (comment.user.type === 'Bot') return NextResponse.json({ ok: true })
     const discussionThreadId = githubThreadId(owner, repoName, 'discussion', discussion.number)
     const discussionCommentId = `github-discussion-comment-${owner}-${repoName}-${comment.id}`
-    if (isMaintainerAuthored(comment.author_association)) {
+    if (isGithubMaintainer(comment.author_association)) {
       await recordThreadContextMessage(
         { messageId: discussionCommentId, content: comment.body, authorName: comment.user.login, threadId: discussionThreadId, platform: 'github' },
         actualOrgId

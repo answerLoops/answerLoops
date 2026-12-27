@@ -1,4 +1,5 @@
 import type { TicketReply, TicketReplyRole } from '@/types'
+import { githubPullCommentLink } from '@/lib/github/pull-request-reference'
 
 export type ThreadEntryRole = TicketReplyRole
 
@@ -8,6 +9,7 @@ export interface ThreadEntry {
   author: string
   content: string
   createdAt: string
+  githubPullComment?: NonNullable<ReturnType<typeof githubPullCommentLink>>
 }
 
 const ROLE_LABEL: Record<ThreadEntryRole, string> = {
@@ -33,11 +35,15 @@ export function buildTicketThread(replies: TicketReply[]): ThreadEntry[] {
       const byTime = Date.parse(a.created_at) - Date.parse(b.created_at)
       return byTime !== 0 && !Number.isNaN(byTime) ? byTime : a.id - b.id
     })
-    .map((r) => ({
-      id: r.id,
-      role: r.author_role,
-      author: r.staff_name,
-      content: r.content,
-      createdAt: r.created_at,
-    }))
+    .map((reply) => {
+      const githubPullComment = githubPullCommentLink(reply.source_message_id)
+      return {
+        id: reply.id,
+        role: reply.author_role,
+        author: reply.staff_name,
+        content: reply.content,
+        createdAt: reply.created_at,
+        ...(githubPullComment ? { githubPullComment } : {}),
+      }
+    })
 }

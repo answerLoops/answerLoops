@@ -35,6 +35,8 @@ vi.mock('@/lib/actions/integrations', () => ({
   startEmailDomainVerificationAction: vi.fn(),
   checkEmailDomainVerificationAction: vi.fn(),
   removeEmailDomainAction: vi.fn(),
+  disconnectOauthAction: vi.fn(),
+  sendTestEmailAction: vi.fn(),
   generateGoogleChatConnectCodeAction: vi.fn(),
   saveGoogleChatSettingsAction: vi.fn(),
   deleteGoogleChatIntegrationAction: vi.fn(),
@@ -96,12 +98,11 @@ function mockRoutes(integrations: unknown[], emailDomain: unknown = null, oauth:
   })
 }
 
-// Delivery method is a choice now: with nothing configured the card asks which
-// one before showing any setup UI. Registering a domain therefore starts by
-// picking "Use your own domain" from the chooser.
+// The domain form is step 1 of the setup and is on screen from the start, so
+// there is nothing to pick first. Kept as a helper so each test still waits for
+// the form to render before it starts typing.
 async function chooseOwnDomain() {
-  const card = await screen.findByRole('button', { name: /^use your own domain/i })
-  fireEvent.click(card)
+  await screen.findByPlaceholderText('help.yourcompany.com')
 }
 
 describe('EmailIntegrationCard: custom domain verification', () => {
@@ -114,7 +115,7 @@ describe('EmailIntegrationCard: custom domain verification', () => {
     render(<EmailIntegrationCard />)
     await chooseOwnDomain()
 
-    await waitFor(() => expect(screen.getByPlaceholderText('yourcompany.com')).toBeTruthy())
+    await waitFor(() => expect(screen.getByPlaceholderText('help.yourcompany.com')).toBeTruthy())
     expect(screen.getByRole('button', { name: /continue/i })).toBeTruthy()
     // the old free-text reply-from field must be gone entirely
     expect(screen.queryByText(/reply-from address/i)).toBeNull()
@@ -143,8 +144,8 @@ describe('EmailIntegrationCard: custom domain verification', () => {
     render(<EmailIntegrationCard />)
     await chooseOwnDomain()
 
-    await waitFor(() => expect(screen.getByPlaceholderText('yourcompany.com')).toBeTruthy())
-    await user.type(screen.getByPlaceholderText('yourcompany.com'), 'acme.com')
+    await waitFor(() => expect(screen.getByPlaceholderText('help.yourcompany.com')).toBeTruthy())
+    await user.type(screen.getByPlaceholderText('help.yourcompany.com'), 'acme.com')
     await user.click(screen.getByRole('button', { name: /continue/i }))
 
     await waitFor(() => expect(screen.getByText('resend._domainkey.acme.com', { exact: false })).toBeTruthy())
@@ -192,5 +193,113 @@ describe('EmailIntegrationCard: custom domain verification', () => {
     await user.click(screen.getByRole('button', { name: /check setup/i }))
 
     await waitFor(() => expect(checkEmailDomainVerificationAction).toHaveBeenCalled())
+  })
+
+  describe('pending setup panel', () => {
+    const base = {
+      id: 1,
+      domain: 'help.acme.com',
+      dkim_record_name: 'resend._domainkey.help',
+      dkim_record_value: 'p=abc123',
+      return_path_record_name: 'send.help',
+      return_path_record_value: 'feedback-smtp.example-mail.com',
+      receiving_record_name: 'help',
+      receiving_record_value: 'inbound.example-mail.net',
+      receiving_record_priority: 10,
+      dmarc_suggestion: null,
+      status: 'pending' as const,
+    }
+
+    it('names the domain that is being set up', async () => {
+      mockRoutes([connectedIntegration()], base)
+      render(<EmailIntegrationCard />)
+
+      await waitFor(() => expect(screen.getByText('Domain being set up')).toBeTruthy())
+      expect(screen.getAllByText('help.acme.com').length).toBeGreaterThan(0)
+    })
+
+    it('lists every record the email service returned, with its type, host and MX priority', async () => {
+      mockRoutes([connectedIntegration()], {
+        ...base,
+        records: [
+          { purpose: 'verify', type: 'TXT', name: 'resend._domainkey.help', value: 'p=abc123', priority: null },
+          { purpose: 'send', type: 'MX', name: 'send.help', value: 'feedback-smtp.example-mail.com', priority: 10 },
+          { purpose: 'send', type: 'TXT', name: 'send.help', value: 'v=spf1 include:example-mail.com ~all', priority: null },
+          { purpose: 'send', type: 'CNAME', name: 'rsend.help', value: 'bounce.example-mail.net', priority: null },
+          { purpose: 'receive', type: 'MX', name: 'help', value: 'inbound.example-mail.net', priority: 10 },
+        ],
+      })
+      render(<EmailIntegrationCard />)
+
+      await waitFor(() => expect(screen.getByText('v=spf1 include:example-mail.com ~all')).toBeTruthy())
+      // Both records that share the host send.help are shown, and the CNAME
+      // that the three stored fields can never carry.
+      expect(screen.getByText('bounce.example-mail.net')).toBeTruthy()
+      expect(screen.getAllByText('send.help')).toHaveLength(2)
+      expect(screen.getAllByText('MX')).toHaveLength(2)
+      expect(screen.getAllByText('TXT')).toHaveLength(2)
+      expect(screen.getByText('CNAME')).toBeTruthy()
+      // Priority is shown for MX records only.
+      expect(screen.getAllByText('10')).toHaveLength(2)
+      // Copy buttons: one per record.
+      expect(screen.getAllByRole('button', { name: /^copy$/i })).toHaveLength(5)
+    })
+
+    it('falls back to the stored records when the full list could not be read', async () => {
+      mockRoutes([connectedIntegration()], base)
+      render(<EmailIntegrationCard />)
+
+      await waitFor(() => expect(screen.getByText('p=abc123')).toBeTruthy())
+      expect(screen.getByText('feedback-smtp.example-mail.com')).toBeTruthy()
+      expect(screen.getByText('inbound.example-mail.net')).toBeTruthy()
+      expect(screen.getAllByRole('button', { name: /^copy$/i })).toHaveLength(3)
+    })
+
+    it('does not name the email delivery vendor in its own explanatory text', async () => {
+      mockRoutes([connectedIntegration()], base)
+      render(<EmailIntegrationCard />)
+
+      const note = await screen.findByText(/add every record below/i)
+      expect(note.textContent).toMatch(/email delivery service/i)
+      expect(note.textContent).not.toMatch(/resend|amazon|ses\b/i)
+    })
+  })
+
+  describe('root domain advice', () => {
+    it('warns, and suggests a subdomain, when a root domain is typed', async () => {
+      mockRoutes([connectedIntegration()], null)
+      const user = userEvent.setup()
+      render(<EmailIntegrationCard />)
+      const input = await screen.findByPlaceholderText('help.yourcompany.com')
+
+      expect(screen.queryByRole('note')).toBeNull()
+      await user.type(input, 'acme.com')
+
+      const note = await screen.findByRole('note')
+      expect(note.textContent).toMatch(/root domain/i)
+      expect(note.textContent).toMatch(/help\.acme\.com/)
+    })
+
+    it('stays quiet for a subdomain', async () => {
+      mockRoutes([connectedIntegration()], null)
+      const user = userEvent.setup()
+      render(<EmailIntegrationCard />)
+      const input = await screen.findByPlaceholderText('help.yourcompany.com')
+
+      await user.type(input, 'help.acme.com')
+      expect(screen.queryByRole('note')).toBeNull()
+    })
+
+    it('still lets a root domain be submitted, since the warning is advice only', async () => {
+      mockRoutes([connectedIntegration()], null)
+      vi.mocked(startEmailDomainVerificationAction).mockResolvedValue(null)
+      const user = userEvent.setup()
+      render(<EmailIntegrationCard />)
+      const input = await screen.findByPlaceholderText('help.yourcompany.com')
+
+      await user.type(input, 'acme.com')
+      await user.click(screen.getByRole('button', { name: /continue/i }))
+      await waitFor(() => expect(startEmailDomainVerificationAction).toHaveBeenCalled())
+    })
   })
 })

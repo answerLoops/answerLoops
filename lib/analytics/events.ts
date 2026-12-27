@@ -4,6 +4,7 @@
 export const TRACKED_EVENTS = [
   'start_trial_clicked',
   'login_clicked',
+  'talk_to_us_clicked',
   'github_clicked',
   'demo_video_clicked',
   'newsletter_signup',
@@ -18,6 +19,16 @@ export function track(name: TrackedEvent): void {
   window.dispatchEvent(new CustomEvent(TRACK_EVENT, { detail: name }))
 }
 
+// The hosted site's buttons go through short links, so their addresses say
+// nothing about where they lead. A unit test keeps these matching the links.
+const SHORT_LINKS: Record<string, TrackedEvent> = {
+  'dub.sh/start-a-trial': 'start_trial_clicked',
+  'dub.sh/sign-in-button': 'login_clicked',
+  'dub.sh/talk-to-us': 'talk_to_us_clicked',
+  'dub.sh/github-community': 'github_clicked',
+  'git.new/answerloops-github': 'github_clicked',
+}
+
 /** The named action a click stands for, if any. */
 export function eventForClick(target: EventTarget | null): TrackedEvent | null {
   if (!(target instanceof Element)) return null
@@ -30,6 +41,8 @@ export function eventForClick(target: EventTarget | null): TrackedEvent | null {
   } catch {
     return null
   }
+  const shortLink = SHORT_LINKS[`${url.hostname}${url.pathname}`]
+  if (shortLink) return shortLink
   if (url.hostname === 'github.com') return 'github_clicked'
   if (url.pathname === '/start-trial' || url.searchParams.has('plan')) return 'start_trial_clicked'
   if (url.pathname === '/login') return 'login_clicked'
