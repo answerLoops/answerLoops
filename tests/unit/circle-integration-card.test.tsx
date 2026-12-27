@@ -375,7 +375,7 @@ describe('CircleIntegrationCard', () => {
       expect(screen.getByText('— (the API token’s admin)')).toBeTruthy()
       expect(screen.getByText('Team member IDs')).toBeTruthy()
       expect(screen.getByText('— (none)')).toBeTruthy()
-      expect(screen.getByText('Automatic Deflections: Off')).toBeTruthy()
+      expect(screen.getByText('Automatic replies: Off')).toBeTruthy()
     })
 
     it('summary shows the saved member email, team member ids, and Automatic Deflections on', async () => {
@@ -386,7 +386,7 @@ describe('CircleIntegrationCard', () => {
 
       await waitFor(() => expect(screen.getByText('support@acme.com')).toBeTruthy())
       expect(screen.getByText('101, 202')).toBeTruthy()
-      expect(screen.getByText('Automatic Deflections: On')).toBeTruthy()
+      expect(screen.getByText('Automatic replies: On')).toBeTruthy()
     })
 
     it('the edit form is filled from the saved values and submits them', async () => {
@@ -436,7 +436,7 @@ describe('CircleIntegrationCard', () => {
       expect(toggle.checked).toBe(false)
 
       await user.click(toggle)
-      expect(screen.getByText('Turn on Automatic Deflections for Circle?')).toBeTruthy()
+      expect(screen.getByText('Turn on Automatic replies for Circle?')).toBeTruthy()
       expect(toggle.checked).toBe(false)
 
       await user.click(screen.getByRole('button', { name: /^turn on$/i }))

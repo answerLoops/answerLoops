@@ -9,7 +9,7 @@ faq:
   - question: Is the AI draft posted publicly when a question is escalated?
     answer: No. The unreviewed draft stays on the ticket for your team to approve or rewrite. The channel only gets a short acknowledgment that a team member will follow up.
   - question: Why was nobody mentioned in the channel when a question needed a person?
-    answer: The mention is part of the automatic reply, so it only appears when Automatic Deflections is on for that channel. With it off, nothing is posted to the channel, but the draft and the in-app notification are still created.
+    answer: The mention is part of the automatic reply, so it only appears when Automatic replies is on for that channel. With it off, nothing is posted to the channel, but the draft and the in-app notification are still created.
   - question: Which plans include human escalation routing?
     answer: Pro and Enterprise, and the self-hosted edition. On Standard, questions that need a person still wait in the ticket queue, but no one is tagged.
 ---
@@ -35,12 +35,12 @@ When a ticket needs a person, answerLoops posts a short acknowledgment in the ch
 
 A ticket needs a person when any of these is true:
 
-- The reviewer's confidence is below the channel's [confidence threshold](/docs/product/ai-deflection#confidence-threshold), or it judged that the draft does not fully answer the question.
+- The reviewer's confidence is below the channel's [confidence threshold](/docs/product/automatic-replies#confidence-threshold), or it judged that the draft does not fully answer the question.
 - The question is a bug report or feature request with no matching earlier ticket or workaround.
-- Automatic Deflections is on, but your plan's monthly allowance of automatic answers is used up.
+- Automatic replies is on, but your plan's monthly allowance of automatic answers is used up.
 
 <Callout type="warn">
-  The channel mention is part of the automatic reply, so it only appears when **Automatic Deflections** is on for that channel. When it is off, neither an answer nor a mention is posted to the channel. The draft and the in-app notification are still created, so check the ticket queue. See [Automatic replies](/docs/product/ai-deflection#automatic-deflections).
+  The channel mention is part of the automatic reply, so it only appears when **Automatic replies** is on for that channel. When it is off, neither an answer nor a mention is posted to the channel. The draft and the in-app notification are still created, so check the ticket queue. See [Automatic replies](/docs/product/automatic-replies#automatic-replies).
 </Callout>
 
 ## Choose who gets notified
@@ -65,7 +65,7 @@ A ticket needs a person when any of these is true:
     The field is optional. Leave it empty to skip the mention.
   </Step>
   <Step title="Test it">
-    Send a question the knowledge base cannot answer, with Automatic Deflections on. Confirm that the ticket appears and the intended person or group is mentioned.
+    Send a question the knowledge base cannot answer, with Automatic replies on. Confirm that the ticket appears and the intended person or group is mentioned.
   </Step>
 </Steps>
 
@@ -94,6 +94,6 @@ Raising the confidence threshold sends more questions to a person. Lowering it l
 
 <Cards>
   <Card icon="Ticket" title="Tickets" href="/docs/product/tickets">Review drafts and reply from the ticket page.</Card>
-  <Card icon="Bot" title="Automatic replies" href="/docs/product/ai-deflection">Tune the threshold and Automatic Deflections.</Card>
+  <Card icon="Bot" title="Automatic replies" href="/docs/product/automatic-replies">Tune the threshold and Automatic replies.</Card>
   <Card icon="BookOpen" title="Knowledge base" href="/docs/product/knowledge-base">Fix the gaps that cause escalations.</Card>
 </Cards>

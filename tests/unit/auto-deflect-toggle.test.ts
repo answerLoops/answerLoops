@@ -198,7 +198,7 @@ describe('runAIAgent: Automatic Deflections toggle', () => {
 
       expect(createNotification).toHaveBeenCalledWith(
         'ai_draft_ready',
-        'Ready to send (95%) — Automatic Deflections is off — ticket #4',
+        'Ready to send (95%) — Automatic replies is off — ticket #4',
         1,
         3
       )
@@ -212,7 +212,7 @@ describe('runAIAgent: Automatic Deflections toggle', () => {
 
       expect(createNotification).toHaveBeenCalledWith(
         'ai_draft_ready',
-        'Ready to send (95%) — Automatic Deflections is off — ticket #4',
+        'Ready to send (95%) — Automatic replies is off — ticket #4',
         1,
         3
       )

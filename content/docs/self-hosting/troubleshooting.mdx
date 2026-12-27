@@ -5,7 +5,7 @@ description: Fix common self-hosted answerLoops problems by symptom, from startu
 icon: LifeBuoy
 faq:
   - question: Why does the answerLoops bot connect but never reply in the channel?
-    answer: Automatic Deflections is off by default. While it is off, answers wait on the dashboard as drafts for your team to approve, edit or dismiss, so nothing is posted on its own. Turn it on for the channel in its integration settings once you trust the answers.
+    answer: Automatic replies is off by default. While it is off, answers wait on the dashboard as drafts for your team to approve, edit or dismiss, so nothing is posted on its own. Turn it on for the channel in its integration settings once you trust the answers.
   - question: Why does my self-hosted sign-in page show no sign-in button?
     answer: The sign-in page only offers a method when both its client ID and client secret are set. Set AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET, or AUTH_GITHUB_ID and AUTH_GITHUB_SECRET, in the .env file and restart the app.
   - question: Why do knowledge-base syncs never finish on a self-hosted install?
@@ -32,7 +32,7 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
 | `redirect_uri_mismatch` | Provider redirect URI does not match `AUTH_URL` | [Sign-in and access](#sign-in-and-access) |
 | No sign-in button | OAuth credentials not set | [Sign-in and access](#sign-in-and-access) |
 | No AI draft on a ticket | No usable AI key | [Answers and AI](#answers-and-ai) |
-| Bot connects but never replies | Automatic Deflections is off | [Channels](#channels) |
+| Bot connects but never replies | Automatic replies is off | [Channels](#channels) |
 | Knowledge-base syncs never finish | Bot service is not running | [Channels](#channels) |
 | No daily email arrives | System email not configured, or bot service not running | [Answers and AI](#answers-and-ai) |
 | Data gone after a restart | Volumes were deleted | [Startup and database](#startup-and-database) |
@@ -136,7 +136,7 @@ If you run the published-image or from-source stack, add `-f docker-compose.ghcr
 
 <Accordions>
   <Accordion title="The bot is connected but never replies in the channel">
-    **Automatic Deflections** is off by default. While it is off, answers are held as drafts on the dashboard for your team to approve, edit, or dismiss, and nothing is posted to the channel on its own. Turn it on for the channel in its integration settings once you trust the answers.
+    **Automatic replies** is off by default. While it is off, answers are held as drafts on the dashboard for your team to approve, edit, or dismiss, and nothing is posted to the channel on its own. Turn it on for the channel in its integration settings once you trust the answers.
   </Accordion>
   <Accordion title="Knowledge-base syncs or re-indexing never finish">
     The **bot** service runs those jobs, whether or not Discord is connected. Check that it is running (`docker compose ps`) and that `BOT_SECRET` is set to the same value on the app and the bot. If the bot and app are on different hosts, set `BOT_TARGET_URL` on the bot to the app's address.

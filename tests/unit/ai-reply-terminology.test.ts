@@ -9,10 +9,8 @@ import { PRICING_FAQ } from '@/lib/marketing/pricing'
  * The allowance used to be called "deflections" in billing and docs, "automated
  * answers" on the pricing page and "AI replies" on the pricing card, which left
  * a reader unable to tell whether they were the same limit. It is now "AI
- * replies". "Deflection" stays only where it names something else: the
- * Automatic Deflections setting, the Analytics deflection rate, the
- * `deflection_limit_reached` API error code, and the one sentence that links
- * the two words for a reader who meets both.
+ * replies". "Deflection" stays only in the `deflection_limit_reached` API error
+ * code, which is an API contract rather than copy.
  */
 
 const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'utf-8')
@@ -41,11 +39,6 @@ const ALLOWANCE_SURFACES = [
 /** What may still say "deflection" on those pages, removed before checking. */
 function withoutAllowedUses(text: string): string {
   return text
-    .replace(/\(Analytics and the \*\*Automatic Deflections\*\* (?:setting )?(?:use the word|call the same thing a) \*deflections?\*[^)]*\)/g, '')
-    .replace(/Automatic Deflections/g, '')
-    // The docs page is still named for the setting, so its link text and path stay.
-    .replace(/\[AI deflection\]/g, '')
-    .replace(/\/docs\/product\/ai-deflection/g, '')
     .replace(/deflection_limit_reached/g, '')
 }
 
@@ -89,12 +82,6 @@ describe('what counts toward the allowance is stated plainly', () => {
   it('the billing docs say drafts held for review do not count', () => {
     for (const file of ['content/docs/reference/billing-plans.mdx', 'content/docs/product/billing.mdx']) {
       expect(read(file), file).toMatch(/Drafts held for your team to review do not count/)
-    }
-  })
-
-  it('the docs link the two words once, for a reader who meets both', () => {
-    for (const file of ['content/docs/reference/billing-plans.mdx', 'content/docs/product/billing.mdx']) {
-      expect(read(file), file).toMatch(/\*\*Automatic Deflections\*\*[^)]*\*deflection\*/)
     }
   })
 })

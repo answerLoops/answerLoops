@@ -10,7 +10,7 @@ On a self-hosted answerLoops deployment, the operator creates the Discord applic
 When you are done, anyone who is an owner or admin of your answerLoops workspace can connect a Discord server from **Integrations → Discord** with one click, without ever seeing a token.
 
 <Callout type="info">
-  **This page is only for the operator.** Everything your team does inside answerLoops once Discord is wired up (choosing channels, escalation role, confidence threshold, Automatic Deflections, forum channels, multiple servers) is covered in the [Discord integration guide](/docs/integrations/discord). The environment variable reference there and the one below describe the same variables.
+  **This page is only for the operator.** Everything your team does inside answerLoops once Discord is wired up (choosing channels, escalation role, confidence threshold, Automatic replies, forum channels, multiple servers) is covered in the [Discord integration guide](/docs/integrations/discord). The environment variable reference there and the one below describe the same variables.
 </Callout>
 
 ## What the operator adds
@@ -20,7 +20,7 @@ When you are done, anyone who is an owner or admin of your answerLoops workspace
 | Create the Discord application and bot token | Click **Add answerLoops to Discord** and pick a server |
 | Turn on the Message Content intent | Choose channels and save them |
 | Register the OAuth redirect URL | Set the escalation role and confidence threshold |
-| Set the Discord environment variables on the `app` and `bot` services | Turn on Automatic Deflections when they trust the answers |
+| Set the Discord environment variables on the `app` and `bot` services | Turn on Automatic replies when they trust the answers |
 
 ## Set up the Discord application
 
@@ -132,7 +132,7 @@ Discord can take up to an hour to show commands registered for all servers. Set 
     The button needs `DISCORD_TOKEN`, `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` on the `app` service, all from the same Discord application, and the redirect URL from the setup steps registered. If you regenerated the token after copying the client ID, make sure `DISCORD_TOKEN` holds the new value.
   </Accordion>
   <Accordion title="The bot joins but never replies">
-    Check that `BOT_TARGET_URL` has no trailing slash (`http://app:3000`, not `http://app:3000/`). Also confirm Message Content Intent is on. Remember that with Automatic Deflections off, answers wait as drafts on your dashboard instead of being posted.
+    Check that `BOT_TARGET_URL` has no trailing slash (`http://app:3000`, not `http://app:3000/`). Also confirm Message Content Intent is on. Remember that with Automatic replies off, answers wait as drafts on your dashboard instead of being posted.
   </Accordion>
   <Accordion title="Channel changes do not reach the bot until a restart">
     The bot is not receiving database notifications. Check the bot logs for a "LISTEN active" line, and if your Postgres is behind a connection pooler, set `DIRECT_DATABASE_URL` as described above.

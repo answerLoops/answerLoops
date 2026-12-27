@@ -176,11 +176,11 @@ describe('an old manual setup on a self-hosted deployment', () => {
     const user = userEvent.setup()
 
     await renderCard()
-    await user.click(await screen.findByRole('button', { name: /Edit channels & deflections/ }))
+    await user.click(await screen.findByRole('button', { name: /Edit channels & reply settings/ }))
 
     expect((screen.getByPlaceholderText('123456789, 987654321') as HTMLInputElement).value).toBe('111')
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(screen.getByRole('button', { name: /Edit channels & deflections/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Edit channels & reply settings/ })).toBeTruthy()
   })
 
   it('disconnects when asked', async () => {

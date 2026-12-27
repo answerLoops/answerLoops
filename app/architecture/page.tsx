@@ -66,7 +66,7 @@ export default async function ArchitecturePage() {
       docs={[
         {
           label: 'Answer review settings',
-          href: '/docs/product/ai-deflection',
+          href: '/docs/product/automatic-replies',
         },
         {
           label: 'Knowledge base',

@@ -66,7 +66,7 @@ export default async function SupportWorkflowPage() {
       docs={[
         {
           label: 'AI configuration',
-          href: '/docs/product/ai-deflection',
+          href: '/docs/product/automatic-replies',
         },
         {
           label: 'Tickets',

@@ -119,6 +119,8 @@ const MERGED_DOC_PAGES: Record<string, string> = {
   'product/widget': 'product/ai-chat',
   // Renamed again when the feature became AI Chat.
   'product/chat-widget': 'product/ai-chat',
+  // Renamed from AI deflection to Automatic replies (issue #716).
+  'product/ai-deflection': 'product/automatic-replies',
 };
 
 // The hand-written API reference page was replaced by a generated,

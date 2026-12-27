@@ -163,7 +163,7 @@ describe('runAIAgent: canary review hold', () => {
     expect(saveAssessment).toHaveBeenCalledWith(expect.objectContaining({ heldReason: null }))
     expect(createNotification).toHaveBeenCalledWith(
       'ai_draft_ready',
-      'Ready to send (95%) — Automatic Deflections is off — ticket #4',
+      'Ready to send (95%) — Automatic replies is off — ticket #4',
       1,
       3
     )

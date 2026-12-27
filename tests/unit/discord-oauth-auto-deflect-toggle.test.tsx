@@ -127,7 +127,7 @@ describe('DiscordIntegrationCard — OAuth-connected auto-deflect toggle', () =>
     render(<IntegrationsPage />)
 
     await waitFor(() => expect(screen.getByText('Not connected')).toBeTruthy())
-    expect(screen.queryByText('Automatic Deflections')).toBeNull()
+    expect(screen.queryByText('Automatic replies')).toBeNull()
   })
 
   it('renders the toggle once at least one OAuth guild is connected', async () => {
@@ -141,7 +141,7 @@ describe('DiscordIntegrationCard — OAuth-connected auto-deflect toggle', () =>
 
     render(<IntegrationsPage />)
 
-    await waitFor(() => expect(screen.getByText('Automatic Deflections')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Automatic replies')).toBeTruthy())
     expect(screen.getByRole('checkbox')).toBeTruthy()
   })
 
@@ -193,7 +193,7 @@ describe('DiscordIntegrationCard — OAuth-connected auto-deflect toggle', () =>
 
     // Confirm modal appears; action has not been called yet.
     expect(await screen.findByRole('dialog')).toBeTruthy()
-    expect(screen.getByText('Turn on Automatic Deflections for Discord?')).toBeTruthy()
+    expect(screen.getByText('Turn on Automatic replies for Discord?')).toBeTruthy()
     expect(updateDiscordAutoDeflectAction).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole('button', { name: 'Turn on' }))

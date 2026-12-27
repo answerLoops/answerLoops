@@ -11,7 +11,7 @@ describe('reviewNoticeFor', () => {
       sourceIntegration: { auto_deflect_enabled: 0 },
     })
     expect(notice).toBe(
-      'Automatic Deflections is off for circle — nothing was sent to the customer. Approve and send the draft below, or reply manually.'
+      'Automatic replies is off for circle — nothing was sent to the customer. Approve and send the draft below, or reply manually.'
     )
   })
 
@@ -26,7 +26,7 @@ describe('reviewNoticeFor', () => {
       sourceIntegration: { auto_deflect_enabled: 0 },
     })
     expect(notice).toBe(
-      'Automatic Deflections is off for slack — nothing was sent to the customer. Approve and send the draft below, or reply manually.'
+      'Automatic replies is off for slack — nothing was sent to the customer. Approve and send the draft below, or reply manually.'
     )
   })
 

@@ -9,6 +9,8 @@ import path from 'path'
 
 const ROOT = process.cwd()
 const DOCS = path.join(ROOT, 'content/docs')
+const BLOG = path.join(ROOT, 'content/blog')
+const APP = path.join(ROOT, 'app')
 
 const MERGED = {
   'self-hosting/ai-providers': 'product/ai-config',
@@ -18,14 +20,26 @@ const MERGED = {
   // point straight at the current page because redirects do not chain.
   'product/widget': 'product/ai-chat',
   'product/chat-widget': 'product/ai-chat',
+  'product/ai-deflection': 'product/automatic-replies',
 } as const
 
-function mdxFiles(dir: string): string[] {
+function collectFiles(dir: string, extensions: string[]): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) return mdxFiles(full)
-    return entry.name.endsWith('.mdx') ? [full] : []
+    if (entry.isDirectory()) return collectFiles(full, extensions)
+    return extensions.some((ext) => entry.name.endsWith(ext)) ? [full] : []
   })
+}
+
+function findRemovedPageLinks(dir: string, extensions: string[]): string[] {
+  const offenders: string[] = []
+  for (const file of collectFiles(dir, extensions)) {
+    const text = fs.readFileSync(file, 'utf-8')
+    for (const from of Object.keys(MERGED)) {
+      if (text.includes(`/docs/${from}`)) offenders.push(`${path.relative(ROOT, file)} -> ${from}`)
+    }
+  }
+  return offenders
 }
 
 describe('merged docs pages', () => {
@@ -35,14 +49,15 @@ describe('merged docs pages', () => {
   })
 
   it('no docs page links to a removed page', () => {
-    const offenders: string[] = []
-    for (const file of mdxFiles(DOCS)) {
-      const text = fs.readFileSync(file, 'utf-8')
-      for (const from of Object.keys(MERGED)) {
-        if (text.includes(`/docs/${from}`)) offenders.push(`${path.relative(ROOT, file)} -> ${from}`)
-      }
-    }
-    expect(offenders).toEqual([])
+    expect(findRemovedPageLinks(DOCS, ['.mdx'])).toEqual([])
+  })
+
+  it('no blog post links to a removed page', () => {
+    expect(findRemovedPageLinks(BLOG, ['.mdx'])).toEqual([])
+  })
+
+  it('no site page links to a removed page', () => {
+    expect(findRemovedPageLinks(APP, ['.ts', '.tsx'])).toEqual([])
   })
 
   it('the self-hosting sidebar does not list removed pages', () => {

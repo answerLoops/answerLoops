@@ -115,14 +115,14 @@ export default async function AnalyticsPage(props: { searchParams: Promise<{ ran
           <section className="rounded-2xl border border-slate-200/80 bg-white p-5">
             <h2 className="text-sm font-semibold text-gray-700 mb-1">Answer quality by category</h2>
             <p className="text-xs text-gray-400 mb-3">
-              👍/👎 feedback on auto-deflected answers, broken down by topic.
+              👍/👎 feedback on automatic replies, broken down by topic.
             </p>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-gray-100 text-gray-400 text-left">
                     <th className="pb-2 font-medium">Category</th>
-                    <th className="pb-2 font-medium text-right">Deflected</th>
+                    <th className="pb-2 font-medium text-right">Auto-replied</th>
                     <th className="pb-2 font-medium text-right">👍</th>
                     <th className="pb-2 font-medium text-right">👎</th>
                     <th className="pb-2 font-medium text-right">Approval</th>

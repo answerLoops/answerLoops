@@ -7,7 +7,7 @@ icon: Mail
 
 The email channel turns messages sent to a support address into tickets, drafts an answer from your knowledge base, and replies in the same email thread. It does not poll an inbox. Instead, an email service tells answerLoops the moment a message arrives.
 
-This page is the **operator** side for a self-hosted deployment: the credentials, the inbound [webhook](/docs/reference/webhooks) and the optional Gmail and Outlook apps. When you are done, mail sent to your support address becomes a ticket. Choosing a sending domain, allowed senders, escalation email and Automatic Deflections are covered in the [Email integration guide](/docs/integrations/email).
+This page is the **operator** side for a self-hosted deployment: the credentials, the inbound [webhook](/docs/reference/webhooks) and the optional Gmail and Outlook apps. When you are done, mail sent to your support address becomes a ticket. Choosing a sending domain, allowed senders, escalation email and Automatic replies are covered in the [Email integration guide](/docs/integrations/email).
 
 ## How an inbound email flows
 
@@ -23,7 +23,7 @@ This page is the **operator** side for a self-hosted deployment: the credentials
   A->>E: Fetch the full message
   A->>A: Filter, remove duplicates and match the thread
   A->>A: Create the ticket and draft an answer
-  alt Confident answer and Automatic Deflections on
+  alt Confident answer and Automatic replies on
     A->>C: Reply in the same email thread
   else Otherwise
     A->>T: Draft waits on the dashboard
@@ -189,7 +189,7 @@ The customer emails your support address and, depending on your settings, either
     The organization went over its limit of 60 inbound messages per minute. Messages that arrive after the limit resets are processed normally.
   </Accordion>
   <Accordion title="A ticket was created but no reply was sent">
-    That is the default. Automatic Deflections is off until you turn it on in **Integrations → Email**, so answers wait as drafts on your dashboard. If it is on, check that the sending domain is verified, or that the connected Gmail or Outlook mailbox is still connected.
+    That is the default. Automatic replies is off until you turn it on in **Integrations → Email**, so answers wait as drafts on your dashboard. If it is on, check that the sending domain is verified, or that the connected Gmail or Outlook mailbox is still connected.
   </Accordion>
   <Accordion title="Gmail or Outlook shows as not connected after consent">
     Make sure the redirect URI registered with Google or Microsoft matches the callback address of this deployment exactly, and that `AUTH_URL` is your public address.
@@ -199,7 +199,7 @@ The customer emails your support address and, depending on your settings, either
 ## Where to go next
 
 <Cards>
-  <Card icon="Mail" title="Email integration guide" href="/docs/integrations/email">Sending domain, allowed senders, escalation and Automatic Deflections.</Card>
+  <Card icon="Mail" title="Email integration guide" href="/docs/integrations/email">Sending domain, allowed senders, escalation and Automatic replies.</Card>
   <Card icon="Settings" title="Environment Variables" href="/docs/self-hosting/environment-variables">Every variable the app and bot read.</Card>
   <Card icon="Ticket" title="Tickets" href="/docs/product/tickets">Review drafts and work email tickets.</Card>
 </Cards>

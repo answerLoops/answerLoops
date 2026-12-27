@@ -64,7 +64,7 @@ export function AIDraftBadge({ status }: { status: AIDraftStatus }) {
 }
 
 export function DeflectionStatusBadge({ enabled }: { enabled: boolean }) {
-  const label = `Automatic Deflections: ${enabled ? 'On' : 'Off'}`
+  const label = `Automatic replies: ${enabled ? 'On' : 'Off'}`
   const className = enabled ? statusColors.resolved : priorityColors.critical
   return <Badge label={label} className={className} />
 }
