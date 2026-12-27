@@ -31,8 +31,7 @@ export function ConsentBanner({ privacyUrl }: { privacyUrl: string }) {
         Help us improve our site
       </h2>
       <p className="mt-2 text-sm leading-relaxed">
-        We&rsquo;d like to use cookies to understand how visitors find us and which pages they visit, so we can make
-        our site better.{' '}
+        We&rsquo;d like to use cookies to see how you use our site.{' '}
         <Link href={privacyUrl} className="underline underline-offset-2 hover:text-blue-700">
           Privacy Policy
         </Link>
