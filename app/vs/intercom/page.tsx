@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { ComparisonPage } from '@/components/marketing/comparison-page'
 import { marketingSiteEnabled } from '@/lib/site'
-import { PLANS } from '@/lib/billing/plans'
+import { annualMonthlyPrice, PLANS } from '@/lib/billing/plans'
 import { formatPrice } from '@/lib/marketing/pricing'
 import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
@@ -49,7 +49,7 @@ export default function Page() {
         },
         {
           feature: `Example: ${EXAMPLE_ANSWERED_QUESTIONS} answered questions a month`,
-          us: `${formatPrice(standard.priceMonthly)} on Standard, which includes an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies. These count AI replies, not confirmed resolutions. Drafts held for your team do not count, and AI usage is included up to a limit.`,
+          us: `${formatPrice(annualMonthlyPrice(standard))} a month billed annually or ${formatPrice(standard.priceMonthly)} month to month on Standard, which includes an estimated ${(standard.deflectionsPerMonth ?? 0).toLocaleString('en-US')} AI replies. These count AI replies, not confirmed resolutions. Drafts held for your team do not count, and AI usage is included up to a limit.`,
           them: `${EXAMPLE_ANSWERED_QUESTIONS} resolutions at ${formatPrice(FIN_CENTS_PER_OUTCOME)} is ${formatPrice(EXAMPLE_ANSWERED_QUESTIONS * FIN_CENTS_PER_OUTCOME)}. If Intercom is your helpdesk, its seats are extra (listed at ${formatPrice(FIN_SEAT_DOLLARS_PER_MONTH * 100)} per seat per month; the plan sets the price). Used with another helpdesk, Fin lists a minimum of ${FIN_MIN_OUTCOMES_OTHER_HELPDESK} outcomes a month.`,
         },
         {

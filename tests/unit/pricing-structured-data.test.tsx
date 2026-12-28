@@ -60,21 +60,23 @@ describe('pricing page subject', () => {
     expect(container.querySelector('.marketing-eyebrow')?.textContent).toBe('answerLoops pricing')
   })
 
-  it('leads with the trial length and the Standard monthly price, read from the plan data', async () => {
+  it('leads with the trial length and the lowest price, and names both billing terms under it', async () => {
     const { container } = await renderPricing()
     const headings = container.querySelectorAll('h1')
     expect(headings).toHaveLength(1)
     const standard = ORDERED_PLANS.find((plan) => plan.id === 'standard')!
-    const entryPrice = formatPrice(standard.priceMonthly)
-    expect(headings[0].textContent).toBe(`Free for ${TRIAL_DAYS} days, then ${entryPrice} a month`)
-    expect(metadata.description).toContain(`free for ${TRIAL_DAYS} days with no card, then ${entryPrice} a month`)
+    const annualPrice = formatPrice(annualMonthlyPrice(standard))
+    const terms = `${annualPrice}/month billed annually or ${formatPrice(standard.priceMonthly)} month to month.`
+    expect(headings[0].textContent).toBe(`Free for ${TRIAL_DAYS} days. Plans starting at ${annualPrice}/month.`)
+    expect(container.querySelector('.marketing-hero')!.textContent).toContain(`No credit card required. ${terms}`)
+    expect(metadata.description).toContain(`free for ${TRIAL_DAYS} days with no card. Standard is ${terms}`)
     expect(metadata.alternates?.canonical).toBe('/pricing')
   })
 
   it('puts the no-card promise and a start-trial button in the hero, before the plan cards', async () => {
     const { container } = await renderPricing()
     const hero = container.querySelector('.marketing-hero')!
-    expect(hero.textContent).toMatch(/No card required/)
+    expect(hero.textContent).toMatch(/No credit card required/)
     const start = [...hero.querySelectorAll('a')].find((a) => /Start your free trial/.test(a.textContent ?? ''))
     expect(start?.getAttribute('href')).toBeTruthy()
     const plans = container.querySelector('#plans')!

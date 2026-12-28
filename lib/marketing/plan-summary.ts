@@ -11,15 +11,17 @@ const standard = PLANS.standard
 /** Advertise the lowest public hosted price, with its billing interval. */
 export const STARTING_ANNUAL_MONTHLY_PRICE = `$${annualMonthlyPrice(standard) / 100}`
 export const STARTING_MONTHLY_PRICE = `$${standard.priceMonthly / 100}`
-export const TRIAL_PRICE_AFTER = `Then from ${STARTING_ANNUAL_MONTHLY_PRICE}/mo (billed annually).`
+/** Both Standard prices together, so no surface quotes one without the other. */
+export const TRIAL_PRICE_AFTER =
+  `${STARTING_ANNUAL_MONTHLY_PRICE}/month billed annually or ${STARTING_MONTHLY_PRICE} month to month.`
 
 /**
  * The line under every "start your trial" button: the no-card promise, the
- * trial length, and the Standard price the trial leads to. The price is read
- * from the plan table, so it changes with it.
+ * trial length, and the Standard prices the trial leads to. The prices are read
+ * from the plan table, so they change with it.
  */
 export const TRIAL_CTA_NOTE =
-  `No card required. Every feature is free for ${TRIAL_DAYS} days. ${TRIAL_PRICE_AFTER}`
+  `No credit card required. Every feature is free for ${TRIAL_DAYS} days. ${TRIAL_PRICE_AFTER}`
 
 /**
  * What included AI usage covers, in the order a buyer asks: what it is, what

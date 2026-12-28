@@ -115,7 +115,7 @@ export function ComparisonPage({
           <Link className="marketing-button marketing-button-hero" href={START_HREF}>Start your free trial <ArrowRight size={18} aria-hidden="true" /></Link>
           <Link className="marketing-button marketing-button-secondary" href="#comparison-details">Compare side by side</Link>
         </div>
-        <p className="marketing-note">Free for {TRIAL_DAYS} days. No card required. Then from {STARTING_ANNUAL_MONTHLY_PRICE}/mo billed annually ({STARTING_MONTHLY_PRICE}/mo billed monthly).</p>
+        <p className="marketing-note">Free for {TRIAL_DAYS} days. No credit card required. {STARTING_ANNUAL_MONTHLY_PRICE}/month billed annually or {STARTING_MONTHLY_PRICE} month to month.</p>
       </PageHero>
       {buyer && (
         <section className="marketing-section comparison-reasons" aria-labelledby="comparison-reasons-title">
