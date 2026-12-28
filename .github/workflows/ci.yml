@@ -21,7 +21,7 @@ name: CI
 # pull_request run still satisfies them.
 on:
   push:
-    branches: [main, verify/community-report-quota]
+    branches: [main]
   pull_request:
     branches: ['**']
 
