@@ -208,7 +208,7 @@ describe('the signup entry point carries the chosen plan', () => {
       path.join(process.cwd(), 'lib/marketing/pricing.ts'),
       'utf-8',
     )
-    expect(pricing).toMatch(/No card is required/)
+    expect(pricing).toMatch(/No credit card is required/)
 
     const login = fs.readFileSync(path.join(process.cwd(), 'app/login/page.tsx'), 'utf-8')
     expect(login).toMatch(/no card required/i)

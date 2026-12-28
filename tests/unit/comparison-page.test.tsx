@@ -37,9 +37,9 @@ describe('comparison conversion and discovery', () => {
       expect(html.indexOf(heading)).toBeGreaterThanOrEqual(0)
       expect(html.indexOf(heading)).toBeLessThan(detailTableIndex)
     }
-    expect(html).toContain('Free for ' + TRIAL_DAYS + ' days. No card required.')
-    expect(html).toContain(STARTING_ANNUAL_MONTHLY_PRICE + '/mo billed annually')
-    expect(html).toContain(STARTING_MONTHLY_PRICE + '/mo billed monthly')
+    expect(html).toContain('Free for ' + TRIAL_DAYS + ' days. No credit card required.')
+    expect(html).toContain(STARTING_ANNUAL_MONTHLY_PRICE + '/month billed annually')
+    expect(html).toContain(STARTING_MONTHLY_PRICE + ' month to month')
     expect(html).toContain('Community teams')
     expect(html).toContain('B2B accounts')
     for (const reason of buyer.reasons) {

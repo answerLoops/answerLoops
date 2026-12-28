@@ -131,7 +131,7 @@ describe('the redirect is scoped to the resume flow, not to /pricing', () => {
     expect(mocks.redirect).not.toHaveBeenCalled()
     expect(
       screen.getByRole('heading', {
-        name: /^Free for \d+ days, then \$\d+ a month$/,
+        name: /^Free for \d+ days\. Plans starting at \$\d+\/month\.$/,
       }),
     ).toBeTruthy()
   })

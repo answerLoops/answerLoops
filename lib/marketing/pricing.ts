@@ -1,5 +1,5 @@
 import { annualMonthlyPrice, ORDERED_PLANS, TRIAL_DAYS, type Plan, type PlanId } from '@/lib/billing/plans'
-import { INCLUDED_AI_SUMMARY, TRIAL_PRICE_AFTER, STARTING_MONTHLY_PRICE } from '@/lib/marketing/plan-summary'
+import { INCLUDED_AI_SUMMARY, TRIAL_PRICE_AFTER } from '@/lib/marketing/plan-summary'
 
 export function formatPrice(cents: number): string {
   return new Intl.NumberFormat('en-US', {
@@ -120,7 +120,7 @@ export const PRICING_FAQ = [
   },
   {
     q: 'What does the trial include?',
-    a: `Every new hosted account gets one free ${TRIAL_DAYS}-day trial with every feature included. ${TRIAL_PRICE_AFTER} Monthly billing starts at ${STARTING_MONTHLY_PRICE}/mo. No card is required and there is no obligation. When it ends you choose a plan and add a card to continue; nothing is charged before then. AI usage is included during the trial, up to a limit, so you can try everything without a provider key.`,
+    a: `Every new hosted account gets one free ${TRIAL_DAYS}-day trial with every feature included. ${TRIAL_PRICE_AFTER} No credit card is required and there is no obligation. When it ends you choose a plan and add a card to continue; nothing is charged before then. AI usage is included during the trial, up to a limit, so you can try everything without a provider key.`,
   },
   {
     q: 'What counts toward my AI reply allowance?',

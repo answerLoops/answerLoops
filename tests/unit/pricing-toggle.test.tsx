@@ -51,36 +51,11 @@ describe('PricingToggle', () => {
     }
   })
 
-  it('opens on monthly billing, so Standard shows the price the trial notes quote', () => {
+  it('opens on annual billing, so Standard shows the starting price the headline quotes', () => {
     render(<PricingToggle plans={ORDERED_PLANS} />)
     expect(
       screen.getByRole('switch', { name: 'Use annual billing' }),
-    ).not.toBeChecked()
-    for (const price of prices) {
-      const cardElement = screen.getByRole('region', {
-        name: `${price.name} plan`,
-      })
-      const card = within(cardElement)
-      expect(card.getByText(price.monthly)).toBeInTheDocument()
-      expect(card.getByText('Billed monthly')).toBeInTheDocument()
-      expect(card.queryByText(/billed annually/i)).not.toBeInTheDocument()
-      expect(cardElement).not.toHaveTextContent(price.annualMonthly)
-      expect(cardElement).not.toHaveTextContent(/\$[\d,]+\.\d{2}/)
-      expect(
-        card.getByRole('link', { name: 'Start 14-day free trial' }),
-      ).toHaveAttribute('href', START_HREF)
-      // The trial terms are stated in the hero and the FAQ. They are not
-      // repeated under every plan's button.
-      expect(card.queryByText(/No card required/)).not.toBeInTheDocument()
-    }
-  })
-
-  it('switches to the annual monthly equivalent and full annual charge, and back', async () => {
-    const user = userEvent.setup()
-    render(<PricingToggle plans={ORDERED_PLANS} />)
-    const toggle = screen.getByRole('switch', { name: 'Use annual billing' })
-    await user.click(toggle)
-    expect(toggle).toBeChecked()
+    ).toBeChecked()
     for (const price of prices) {
       const cardElement = screen.getByRole('region', {
         name: `${price.name} plan`,
@@ -94,11 +69,21 @@ describe('PricingToggle', () => {
         expect(cardElement).not.toHaveTextContent(otherPrice.annualTotal)
       }
       expect(card.queryByText('Billed monthly')).not.toBeInTheDocument()
+      expect(cardElement).not.toHaveTextContent(price.monthly)
+      expect(cardElement).not.toHaveTextContent(/\$[\d,]+\.\d{2}/)
       expect(
         card.getByRole('link', { name: 'Start 14-day free trial' }),
       ).toHaveAttribute('href', START_HREF)
-      expect(card.queryByText(/No card required/)).not.toBeInTheDocument()
+      // The trial terms are stated in the hero and the FAQ. They are not
+      // repeated under every plan's button.
+      expect(card.queryByText(/No (credit )?card required/)).not.toBeInTheDocument()
     }
+  })
+
+  it('switches to the monthly price, and back to annual', async () => {
+    const user = userEvent.setup()
+    render(<PricingToggle plans={ORDERED_PLANS} />)
+    const toggle = screen.getByRole('switch', { name: 'Use annual billing' })
     await user.click(toggle)
     expect(toggle).not.toBeChecked()
     for (const price of prices) {
@@ -112,6 +97,18 @@ describe('PricingToggle', () => {
           card.queryByText(annualPrice.annualTotal, { exact: false }),
         ).not.toBeInTheDocument()
       }
+      expect(
+        card.getByRole('link', { name: 'Start 14-day free trial' }),
+      ).toHaveAttribute('href', START_HREF)
+    }
+    await user.click(toggle)
+    expect(toggle).toBeChecked()
+    for (const price of prices) {
+      const card = within(
+        screen.getByRole('region', { name: `${price.name} plan` }),
+      )
+      expect(card.getByText(price.annualMonthly)).toBeInTheDocument()
+      expect(card.queryByText('Billed monthly')).not.toBeInTheDocument()
     }
   })
 

@@ -2,7 +2,7 @@ import { publicPageMetadata } from '@/lib/marketing/metadata'
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
-import { ORDERED_PLANS, PLANS, TRIAL_DAYS } from '@/lib/billing/plans'
+import { ORDERED_PLANS, TRIAL_DAYS } from '@/lib/billing/plans'
 import { PricingToggle } from '@/components/marketing/pricing-toggle'
 import { PricingComparisonTable } from '@/components/marketing/pricing-comparison-table'
 import {
@@ -14,7 +14,7 @@ import { START_HREF } from '@/components/marketing/nav-shared'
 import { PageSchema } from '@/components/marketing/page-schema'
 import { resolveNavState } from '@/lib/marketing/nav-state'
 import { formatPrice, isCustomPriced, PRICING_FAQ } from '@/lib/marketing/pricing'
-import { INCLUDED_AI_POINTS, TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
+import { INCLUDED_AI_POINTS, STARTING_ANNUAL_MONTHLY_PRICE, TRIAL_CTA_NOTE, TRIAL_PRICE_AFTER } from '@/lib/marketing/plan-summary'
 import { ORGANIZATION_ID, PRODUCT_DESCRIPTION, SOFTWARE_ID } from '@/lib/site-identity'
 import { jsonLdHtml } from '@/lib/marketing/json-ld'
 import { marketingSiteEnabled } from '@/lib/site'
@@ -22,14 +22,12 @@ import { ArrowRight, ShieldCheck } from 'lucide-react'
 import './pricing-page.css'
 export const dynamic = 'force-dynamic'
 // The first screen answers the one question a visitor arrives with: what it
-// costs to start. The entry price is the Standard monthly price, the same
-// figure every "then $X" trial note on the site quotes, read from the plan
-// table so the two cannot drift.
-const ENTRY_PRICE = formatPrice(PLANS.standard.priceMonthly)
-const PRICING_HEADLINE = `Free for ${TRIAL_DAYS} days, then ${ENTRY_PRICE} a month`
+// costs to start. It quotes the same starting price as the trial notes across
+// the site, and the line under it names the billing term for both prices.
+const PRICING_HEADLINE = `Free for ${TRIAL_DAYS} days. Plans starting at ${STARTING_ANNUAL_MONTHLY_PRICE}/month.`
 export const metadata: Metadata = publicPageMetadata({
   title: 'answerLoops pricing: Standard, Pro and Enterprise plans',
-  description: `answerLoops pricing: free for ${TRIAL_DAYS} days with no card, then ${ENTRY_PRICE} a month for Standard. Compare Standard, Pro and Enterprise, included AI replies and model costs.`,
+  description: `answerLoops pricing: free for ${TRIAL_DAYS} days with no card. Standard is ${TRIAL_PRICE_AFTER} Compare Standard, Pro and Enterprise, included AI replies and model costs.`,
   path: '/pricing',
 })
 function PricingStructuredData() {
@@ -117,7 +115,7 @@ export default async function PricingPage({
       <PricingStructuredData />
       <PageHero eyebrow="answerLoops pricing" title={PRICING_HEADLINE} compact>
         <p>
-          No card required. Give your team one place to manage community questions, prepare answers from your own guides, and track every question to resolution. Every feature and AI usage are included while you try it, and nothing is charged until you pick a plan.
+          No credit card required. {TRIAL_PRICE_AFTER} Give your team one place to manage community questions, prepare answers from your own guides, and track every question to resolution. Every feature and AI usage are included while you try it, and nothing is charged until you pick a plan.
         </p>
         <div className="marketing-actions">
           <Link href={START_HREF} className="marketing-button marketing-button-hero">
