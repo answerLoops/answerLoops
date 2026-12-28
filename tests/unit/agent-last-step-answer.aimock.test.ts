@@ -99,7 +99,8 @@ describe('runAIAgent keeps its last model call for the answer', () => {
 
   it('leaves a draft that finishes earlier alone', async () => {
     await run('CASE_ONE_LOOKUP how many attempts?')
-    expect(h.readFile).toHaveBeenCalledTimes(1)
+    // The model named no branch, so none is passed on: GitHub then reads the default one.
+    expect(h.readFile).toHaveBeenCalledExactlyOnceWith('src/retry.ts', 'owner/repo', 1, undefined)
     expect(h.updateTicketAIDraft).toHaveBeenCalledExactlyOnceWith(5, ANSWER)
   })
 })
