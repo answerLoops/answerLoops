@@ -28,7 +28,7 @@ vi.mock('@/lib/db/queries/discord-guilds', () => ({
   deleteDiscordConnection: h.deleteDiscordConnection,
 }))
 vi.mock('@/lib/db/queries/email-domains', () => ({
-  getEmailDomain: vi.fn(async () => null), upsertEmailDomain: vi.fn(), updateEmailDomainStatus: vi.fn(), deleteEmailDomain: vi.fn(),
+  listEmailDomains: vi.fn(async () => []), getEmailDomainById: vi.fn(async () => null), getEmailDomainByDomain: vi.fn(async () => null), insertEmailDomain: vi.fn(), updateEmailDomainStatus: vi.fn(), deleteEmailDomain: vi.fn(), deleteAllEmailDomains: vi.fn(), MAX_EMAIL_DOMAINS_PER_ORG: 5,
 }))
 vi.mock('@/lib/email/domain', () => ({ registerDomain: vi.fn(), checkDomainStatus: vi.fn(), removeDomain: vi.fn() }))
 vi.mock('@/lib/db/queries/email-oauth', () => ({ getEmailOauthConnection: vi.fn(async () => null), deleteEmailOauthConnection: vi.fn() }))

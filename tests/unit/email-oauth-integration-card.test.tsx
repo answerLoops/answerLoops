@@ -85,7 +85,7 @@ function jsonResponse(body: unknown) {
 
 function mockRoutes(opts: { emailDomain?: unknown; oauth?: unknown } = {}) {
   mockFetch.mockImplementation((url: string) => {
-    if (url === '/api/email-domain') return Promise.resolve(jsonResponse(opts.emailDomain ?? null))
+    if (url === '/api/email-domain') return Promise.resolve(jsonResponse(opts.emailDomain ? [opts.emailDomain] : []))
     if (url === '/api/email-oauth') return Promise.resolve(jsonResponse(opts.oauth ?? null))
     return Promise.resolve(jsonResponse([connectedIntegration()]))
   })

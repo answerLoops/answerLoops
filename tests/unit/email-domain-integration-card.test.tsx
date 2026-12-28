@@ -89,7 +89,7 @@ function jsonResponse(body: unknown) {
 // card also hits /api/email-domain for the new "use your own domain" section.
 function mockRoutes(integrations: unknown[], emailDomain: unknown = null, oauth: unknown = null) {
   mockFetch.mockImplementation((url: string) => {
-    if (url === '/api/email-domain') return Promise.resolve(jsonResponse(emailDomain))
+    if (url === '/api/email-domain') return Promise.resolve(jsonResponse(emailDomain ? [emailDomain] : []))
     // Mocked explicitly rather than falling through to the integrations array:
     // the card reads this endpoint to decide which delivery method is already
     // set up, and a truthy array here reads as a connected mailbox.
@@ -168,7 +168,10 @@ describe('EmailIntegrationCard: custom domain verification', () => {
     render(<EmailIntegrationCard />)
 
     await waitFor(() => expect(screen.getByText('acme.com')).toBeTruthy())
-    expect(screen.getByText(/noreply@acme\.com/)).toBeTruthy()
+    const note = screen.getByText(/replies will come from/i)
+    expect(note.textContent).toMatch(/support@acme\.com/)
+    expect(note.textContent).not.toMatch(/noreply/)
+    expect(note.textContent).toMatch(/unless you connect a mailbox/i)
     expect(screen.getByRole('button', { name: /remove domain/i })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /check setup/i })).toBeNull()
   })
@@ -283,6 +286,63 @@ describe('EmailIntegrationCard: custom domain verification', () => {
       const note = await screen.findByText(/open the dns settings/i)
       const panel = note.closest('div') as HTMLElement
       expect(panel.textContent).not.toMatch(/resend|amazon|ses\b/i)
+    })
+  })
+
+  describe('several support domains', () => {
+    const verified = {
+      id: 1, domain: 'help.acme.com', dkim_record_name: null, dkim_record_value: null,
+      return_path_record_name: null, return_path_record_value: null, receiving_record_name: null,
+      receiving_record_value: null, receiving_record_priority: null, dmarc_suggestion: null, status: 'verified' as const,
+    }
+    const pending = {
+      ...verified, id: 2, domain: 'community.acme.com', status: 'pending' as const,
+      dkim_record_name: 'resend._domainkey.community', dkim_record_value: 'p=xyz', records: [
+        { purpose: 'verify', type: 'TXT', name: 'resend._domainkey.community', value: 'p=xyz', priority: null, status: 'pending' },
+      ],
+    }
+
+    function mockTwo() {
+      mockFetch.mockImplementation((url: string) => {
+        if (url === '/api/email-domain') return Promise.resolve(jsonResponse([verified, pending]))
+        if (url === '/api/email-oauth') return Promise.resolve(jsonResponse(null))
+        return Promise.resolve(jsonResponse([connectedIntegration()]))
+      })
+    }
+
+    it('shows each domain in its own state, oldest first', async () => {
+      mockTwo()
+      render(<EmailIntegrationCard />)
+
+      await screen.findByText('Connected domain')
+      expect(screen.getByText('Domain being set up')).toBeTruthy()
+      expect(screen.getAllByText('help.acme.com').length).toBeGreaterThan(0)
+      expect(screen.getAllByText('community.acme.com').length).toBeGreaterThan(0)
+      expect(screen.getByText('p=xyz')).toBeTruthy()
+    })
+
+    it('offers to add another domain below the list', async () => {
+      mockTwo()
+      render(<EmailIntegrationCard />)
+
+      expect(await screen.findByText('Add another support domain')).toBeTruthy()
+      expect(screen.getByRole('button', { name: /add domain/i })).toBeTruthy()
+    })
+
+    it('checks only the domain that is still pending, by its own id', async () => {
+      mockTwo()
+      render(<EmailIntegrationCard />)
+
+      await waitFor(() => expect(checkEmailDomainVerificationAction).toHaveBeenCalled())
+      const sent = vi.mocked(checkEmailDomainVerificationAction).mock.calls.map((c) => (c[1] as FormData).get('domainId'))
+      expect(new Set(sent)).toEqual(new Set(['2']))
+    })
+
+    it('gives each verified domain its own remove button', async () => {
+      mockTwo()
+      render(<EmailIntegrationCard />)
+
+      expect(await screen.findAllByRole('button', { name: /remove domain/i })).toHaveLength(1)
     })
   })
 

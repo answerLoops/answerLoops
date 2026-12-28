@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 const {
   resendSend,
   getIntegration,
-  getEmailDomain,
+  getSendingDomain,
   getEmailOauthConnection,
   markEmailOauthDisconnected,
   getLatestInboundForTicket,
@@ -23,7 +23,7 @@ const {
 } = vi.hoisted(() => ({
   resendSend: vi.fn(),
   getIntegration: vi.fn(),
-  getEmailDomain: vi.fn(),
+  getSendingDomain: vi.fn(),
   getEmailOauthConnection: vi.fn(),
   markEmailOauthDisconnected: vi.fn(),
   getLatestInboundForTicket: vi.fn(),
@@ -41,7 +41,7 @@ vi.mock('resend', () => ({
   },
 }))
 vi.mock('@/lib/db/queries/integrations', () => ({ getIntegration }))
-vi.mock('@/lib/db/queries/email-domains', () => ({ getEmailDomain }))
+vi.mock('@/lib/db/queries/email-domains', () => ({ getSendingDomain }))
 vi.mock('@/lib/db/queries/email-oauth', () => ({ getEmailOauthConnection, markEmailOauthDisconnected }))
 vi.mock('@/lib/db/queries/email-messages', () => ({ getLatestInboundForTicket, recordOutboundEmail }))
 vi.mock('@/lib/email/gmail', () => ({ getValidGmailAccessToken, sendGmail }))
@@ -73,7 +73,7 @@ beforeEach(() => {
   getLatestInboundForTicket.mockResolvedValue(thread)
   // Cleared by hand: clearAllMocks keeps implementations, and a verified domain
   // left over from one case would change which address a later fallback uses.
-  getEmailDomain.mockResolvedValue(null)
+  getSendingDomain.mockResolvedValue(null)
   resendSend.mockResolvedValue({ data: { id: 'resend-id-1' }, error: null })
   getValidGmailAccessToken.mockResolvedValue('<gmail-access-token>')
   sendGmail.mockResolvedValue({ success: true })
@@ -103,10 +103,10 @@ const paths: PathCase[] = [
     name: 'verified custom domain (Resend)',
     setup: () => {
       getIntegration.mockResolvedValue({ enabled: 1, email_send_method: 'domain' })
-      getEmailDomain.mockResolvedValue({ status: 'verified', domain: 'acme.test' })
+      getSendingDomain.mockResolvedValue({ status: 'verified', domain: 'acme.test' })
     },
     sender: () => resendSend,
-    fromAddr: 'noreply@acme.test',
+    fromAddr: 'support@acme.test',
   },
   {
     name: 'connected Gmail mailbox',

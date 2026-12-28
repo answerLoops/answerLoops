@@ -13,10 +13,14 @@ import {
 } from '@/lib/db/queries/integrations'
 import { updateDiscordGuildChannels, removeDiscordGuild, deleteDiscordConnection } from '@/lib/db/queries/discord-guilds'
 import {
-  getEmailDomain,
-  upsertEmailDomain,
+  listEmailDomains,
+  getEmailDomainById,
+  getEmailDomainByDomain,
+  insertEmailDomain,
   updateEmailDomainStatus,
   deleteEmailDomain,
+  deleteAllEmailDomains,
+  MAX_EMAIL_DOMAINS_PER_ORG,
 } from '@/lib/db/queries/email-domains'
 import { registerDomain, checkDomainStatus, removeDomain } from '@/lib/email/domain'
 import { getEmailOauthConnection, deleteEmailOauthConnection, markEmailOauthDisconnected } from '@/lib/db/queries/email-oauth'
@@ -771,9 +775,10 @@ export async function deleteEmailIntegrationAction(
   if (!access.ok) return { error: access.error }
   const orgId = access.orgId
 
-  const domain = await getEmailDomain(orgId)
-  if (domain?.provider_domain_id) await removeDomain(domain.provider_domain_id)
-  if (domain) await deleteEmailDomain(orgId)
+  for (const domain of await listEmailDomains(orgId)) {
+    if (domain.provider_domain_id) await removeDomain(domain.provider_domain_id)
+  }
+  await deleteAllEmailDomains(orgId)
 
   await deleteIntegration(orgId, 'email')
   refresh()
@@ -781,6 +786,16 @@ export async function deleteEmailIntegrationAction(
 }
 
 // ── Email: verified custom domain (Phase 1 of the email integration redesign) ──
+
+const DOMAIN_ADD_MAX = 10
+const DOMAIN_ADD_WINDOW_MS = 60 * 60_000
+const DOMAIN_UNAVAILABLE = "This domain can't be used. Try another, or contact support if you think this is a mistake."
+// A pending panel asks for a check every 20 seconds per open tab; a second
+// check inside this window is answered from the saved status instead of
+// calling the email provider again.
+const DOMAIN_CHECK_MIN_INTERVAL_MS = 8_000
+
+const DomainIdSchema = z.object({ domainId: z.coerce.number().int().positive() })
 
 const StartDomainVerificationSchema = z.object({
   domain: z
@@ -801,21 +816,37 @@ export async function startEmailDomainVerificationAction(
   const parsed = StartDomainVerificationSchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) return { error: parsed.error.issues[0].message }
 
-  // Idempotent on repeat submits — don't re-register an already-registered domain.
-  const existing = await getEmailDomain(orgId)
-  if (existing?.provider_domain_id) {
-    refresh()
-    return null
-  }
-
   const domainName = parsed.data.domain.toLowerCase()
   if (isReservedPlatformDomain(domainName)) {
     return { error: 'This domain belongs to answerLoops. Use your own company domain.' }
   }
+
+  const existing = await listEmailDomains(orgId)
+  // Idempotent on repeat submits — don't re-register a domain this org already has.
+  if (existing.some((d) => d.domain === domainName)) {
+    refresh()
+    return null
+  }
+  if (existing.length >= MAX_EMAIL_DOMAINS_PER_ORG) {
+    return { error: `You can connect up to ${MAX_EMAIL_DOMAINS_PER_ORG} support domains. Remove one to add another.` }
+  }
+
+  // Every registration is a call to the email provider, so it is rate limited
+  // per workspace in addition to the cap above.
+  const limit = await rateLimitShared(`email-domain-add:${orgId}`, DOMAIN_ADD_MAX, DOMAIN_ADD_WINDOW_MS)
+  if (!limit.ok) {
+    const mins = Math.max(1, Math.ceil(limit.retryAfterMs / 60_000))
+    return { error: `Too many domain attempts. Try again in ${mins} minute${mins === 1 ? '' : 's'}.` }
+  }
+
+  // A name another workspace holds gets the same answer whether or not it
+  // exists elsewhere, so the message does not reveal who uses which domain.
+  if (await getEmailDomainByDomain(domainName)) return { error: DOMAIN_UNAVAILABLE }
+
   const result = await registerDomain(domainName)
   if ('error' in result) return { error: result.error }
 
-  await upsertEmailDomain({
+  const inserted = await insertEmailDomain({
     orgId,
     domain: domainName,
     providerDomainId: result.providerDomainId,
@@ -823,6 +854,17 @@ export async function startEmailDomainVerificationAction(
     returnPath: result.returnPath,
     receiving: result.receiving,
   })
+  if (!inserted.ok) {
+    // Registered at the provider but not saved here (limit reached or the
+    // name was taken at the same moment): remove it so it is not left behind.
+    await removeDomain(result.providerDomainId)
+    return {
+      error:
+        inserted.reason === 'limit'
+          ? `You can connect up to ${MAX_EMAIL_DOMAINS_PER_ORG} support domains. Remove one to add another.`
+          : DOMAIN_UNAVAILABLE,
+    }
+  }
 
   refresh()
   return null
@@ -830,23 +872,31 @@ export async function startEmailDomainVerificationAction(
 
 export async function checkEmailDomainVerificationAction(
   _prevState: unknown,
-  _formData: FormData
+  formData: FormData
 ): Promise<{ error?: string; status?: string } | null> {
   const access = await requireOrgAccess(['owner', 'admin'])
   if (!access.ok) return { error: access.error }
   const orgId = access.orgId
 
-  const existing = await getEmailDomain(orgId)
+  const parsedId = DomainIdSchema.safeParse({ domainId: formData.get('domainId') })
+  if (!parsedId.success) return { error: 'No domain registered' }
+
+  const existing = await getEmailDomainById(orgId, parsedId.data.domainId)
   if (!existing?.provider_domain_id) return { error: 'No domain registered' }
+
+  const lastChecked = existing.last_checked_at ? Date.parse(existing.last_checked_at) : NaN
+  if (existing.status !== 'verified' && Number.isFinite(lastChecked) && Date.now() - lastChecked < DOMAIN_CHECK_MIN_INTERVAL_MS) {
+    return { status: existing.status }
+  }
 
   const { status, error } = await checkDomainStatus(existing.provider_domain_id)
   if (error) return { error }
-  await updateEmailDomainStatus(orgId, status)
+  await updateEmailDomainStatus(orgId, existing.id, status)
 
   // Flip the send path over the moment verification succeeds so reply.ts
   // picks it up without a separate action. A mailbox that is already
-  // connected keeps sending replies: verifying the domain adds the way mail
-  // arrives, and must not quietly move replies off the address the company
+  // connected keeps sending replies: verifying a domain adds a way for mail
+  // to arrive, and must not quietly move replies off the address the company
   // chose.
   if (status === 'verified') {
     const mailbox = await getEmailOauthConnection(orgId)
@@ -860,25 +910,33 @@ export async function checkEmailDomainVerificationAction(
 
 export async function removeEmailDomainAction(
   _prevState: unknown,
-  _formData: FormData
+  formData: FormData
 ): Promise<{ error?: string } | null> {
   const access = await requireOrgAccess(['owner', 'admin'])
   if (!access.ok) return { error: access.error }
   const orgId = access.orgId
 
-  const existing = await getEmailDomain(orgId)
-  if (existing?.provider_domain_id) await removeDomain(existing.provider_domain_id)
-  if (existing) await deleteEmailDomain(orgId)
+  const parsedId = DomainIdSchema.safeParse({ domainId: formData.get('domainId') })
+  if (!parsedId.success) return { error: 'No domain registered' }
 
-  // Fall back so reply.ts doesn't dead-end on a 'domain' method with no row
-  // backing it: to the connected mailbox when there is one, else the platform
-  // address.
-  const mailbox = await getEmailOauthConnection(orgId)
-  await upsertIntegration({
-    orgId,
-    platform: 'email',
-    emailSendMethod: mailbox?.status === 'connected' ? 'oauth' : 'platform',
-  })
+  const existing = await getEmailDomainById(orgId, parsedId.data.domainId)
+  if (!existing) return { error: 'No domain registered' }
+  if (existing.provider_domain_id) await removeDomain(existing.provider_domain_id)
+  await deleteEmailDomain(orgId, existing.id)
+
+  // Only when the last verified domain goes does the send path need to change:
+  // fall back so reply.ts doesn't dead-end on a 'domain' method with no
+  // verified row backing it, to the connected mailbox when there is one, else
+  // the platform address.
+  const stillVerified = (await listEmailDomains(orgId)).some((d) => d.status === 'verified')
+  if (!stillVerified) {
+    const mailbox = await getEmailOauthConnection(orgId)
+    await upsertIntegration({
+      orgId,
+      platform: 'email',
+      emailSendMethod: mailbox?.status === 'connected' ? 'oauth' : 'platform',
+    })
+  }
   refresh()
   return null
 }
@@ -908,11 +966,11 @@ export async function disconnectOauthAction(
   // Fall back so reply.ts doesn't dead-end on an 'oauth' method with no row
   // backing it: to the verified domain when there is one, else the platform
   // address.
-  const domain = await getEmailDomain(orgId)
+  const hasVerifiedDomain = (await listEmailDomains(orgId)).some((d) => d.status === 'verified')
   await upsertIntegration({
     orgId,
     platform: 'email',
-    emailSendMethod: domain?.status === 'verified' ? 'domain' : 'platform',
+    emailSendMethod: hasVerifiedDomain ? 'domain' : 'platform',
   })
   refresh()
   return null

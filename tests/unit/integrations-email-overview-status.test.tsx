@@ -97,7 +97,7 @@ describe('Integrations overview: Email status', () => {
   it('does not call Email connected when the channel is on but no mailbox or domain is set up', async () => {
     vi.stubGlobal(
       'fetch',
-      mockFetchByUrl({ '/api/integrations': [emailRow], '/api/email-domain': null, '/api/email-oauth': null })
+      mockFetchByUrl({ '/api/integrations': [emailRow], '/api/email-domain': [], '/api/email-oauth': null })
     )
     render(<IntegrationsPage />)
 
@@ -115,7 +115,7 @@ describe('Integrations overview: Email status', () => {
       'fetch',
       mockFetchByUrl({
         '/api/integrations': [emailRow],
-        '/api/email-domain': null,
+        '/api/email-domain': [],
         '/api/email-oauth': { id: 1, mailbox_address: 'support@gmail.com', provider: 'gmail', status: 'connected' },
       })
     )
@@ -128,7 +128,7 @@ describe('Integrations overview: Email status', () => {
   it('shows Email connected when the domain is verified', async () => {
     vi.stubGlobal(
       'fetch',
-      mockFetchByUrl({ '/api/integrations': [emailRow], '/api/email-domain': { status: 'verified' }, '/api/email-oauth': null })
+      mockFetchByUrl({ '/api/integrations': [emailRow], '/api/email-domain': [{ status: 'verified' }], '/api/email-oauth': null })
     )
     render(<IntegrationsPage />)
 

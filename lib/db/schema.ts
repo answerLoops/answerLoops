@@ -1328,7 +1328,7 @@ export const emailDomains = pgTable(
   'email_domains',
   {
     id: serial('id').primaryKey(),
-    orgId: integer('org_id').notNull().unique().references(() => orgs.id), // one custom domain per org for v1
+    orgId: integer('org_id').notNull().references(() => orgs.id), // an org may register several domains; `domain` is what is unique
     domain: text('domain').notNull(),
     provider: text('provider').notNull().default('resend'),
     providerDomainId: text('provider_domain_id'), // Resend's domain id; needed for get/verify/remove
@@ -1348,7 +1348,7 @@ export const emailDomains = pgTable(
     createdAt: text('created_at').notNull().default(now),
     updatedAt: text('updated_at').notNull().default(now),
   },
-  (t) => [index('idx_email_domains_org').on(t.orgId)]
+  (t) => [index('idx_email_domains_org').on(t.orgId), uniqueIndex('uniq_email_domains_domain').on(t.domain)]
 )
 
 // Send-only Gmail/Outlook OAuth connections (Phase 2/3 of the email

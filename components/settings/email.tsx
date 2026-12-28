@@ -1,6 +1,6 @@
 'use client'
 
-import { useState,useEffect,useActionState,useRef,useTransition } from 'react'
+import { useCallback,useState,useEffect,useActionState,useRef,useTransition } from 'react'
 import { useSearchParams,useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { DeflectionStatusBadge } from '@/components/ui/badge'
@@ -41,52 +41,16 @@ interface EmailDomain {
   records?: DnsRecord[]
 }
 
-// "Use your own domain" section of EmailIntegrationCard — registers a
-// domain, shows the DNS records to add, checks verification status on demand,
-// then hands off to reply.ts once verified.
-function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
-  const [emailDomain, setEmailDomain] = useState<EmailDomain | null | undefined>(undefined)
-  const [loadError, setLoadError] = useState<string | null>(null)
+// One registered support domain: the DNS records to add while it is pending,
+// the connected state once verified, and its own check and remove actions.
+function EmailDomainPanel({ emailDomain, onChanged }: { emailDomain: EmailDomain; onChanged: () => Promise<void> }) {
   const [copiedField, setCopiedField] = useState<string | null>(null)
-  const [typedDomain, setTypedDomain] = useState('')
   const [, startRemoveTransition] = useTransition()
-
-  async function reload() {
-    setLoadError(null)
-    try {
-      const response = await fetch('/api/email-domain')
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      const data: EmailDomain | null = await response.json()
-      setEmailDomain(data)
-      if (data?.status === 'verified') onVerified()
-    } catch {
-      // Keep the setup form usable when the status check is temporarily
-      // unavailable. Previously this left emailDomain undefined forever and
-      // rendered a blank panel, making the first method choice appear broken.
-      setEmailDomain(null)
-      setLoadError('Could not check for an existing domain. You can still try adding one.')
-    }
-  }
-
-  // Mount-only. `reload` is redeclared every render and closes over the
-  // `onVerified` prop, which the parent does not memoize — adding either to the
-  // dep array re-runs this fetch on every parent render rather than once.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { reload() }, [])
-
-  const [startState, startAction, startPending] = useActionState(
-    async (prev: unknown, fd: FormData) => {
-      const result = await startEmailDomainVerificationAction(prev, fd)
-      if (!result?.error) await reload()
-      return result
-    },
-    null
-  )
 
   const [checkState, checkAction, checkPending] = useActionState(
     async (prev: unknown, fd: FormData) => {
       const result = await checkEmailDomainVerificationAction(prev, fd)
-      if (!result?.error) await reload()
+      if (!result?.error) await onChanged()
       return result
     },
     null
@@ -98,7 +62,8 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
   // connected by itself, and a failed attempt is silent because the next one
   // follows shortly. A single in-flight guard stops overlapping checks.
   const autoCheckBusy = useRef(false)
-  const isPending = emailDomain?.status === 'pending'
+  const isPending = emailDomain.status === 'pending'
+  const domainId = emailDomain.id
   useEffect(() => {
     if (!isPending) return
     let cancelled = false
@@ -106,8 +71,10 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
       if (autoCheckBusy.current) return
       autoCheckBusy.current = true
       try {
-        const result = await checkEmailDomainVerificationAction(null, new FormData())
-        if (!cancelled && !result?.error) await reload()
+        const formData = new FormData()
+        formData.set('domainId', String(domainId))
+        const result = await checkEmailDomainVerificationAction(null, formData)
+        if (!cancelled && !result?.error) await onChanged()
       } catch {
         // Retried on the next tick.
       } finally {
@@ -120,19 +87,19 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
       cancelled = true
       clearInterval(timer)
     }
-    // reload is redeclared every render; the interval only needs to restart
-    // when the pending state flips.
+    // onChanged is redeclared every render; the interval only needs to restart
+    // when the pending state or the domain changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPending])
+  }, [isPending, domainId])
 
   // The modal stays mounted while the action runs so its pending state and any
-  // error remain visible. On success setEmailDomain(null) unmounts the whole
-  // verified-domain block, which takes the modal with it.
+  // error remain visible. On success the domain disappears from the list,
+  // which takes the modal with it.
   const [showRemoveDomainModal, setShowRemoveDomainModal] = useState(false)
   const [removeState, removeAction, removePending] = useActionState(
     async (prev: unknown, fd: FormData) => {
       const result = await removeEmailDomainAction(prev, fd)
-      if (!result?.error) setEmailDomain(null)
+      if (!result?.error) await onChanged()
       return result
     },
     null
@@ -144,55 +111,11 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
     setTimeout(() => setCopiedField(null), 2000)
   }
 
-  const records = emailDomain ? setupRecords(emailDomain) : []
+  const records = setupRecords(emailDomain)
   const verifiedCount = records.filter((r) => r.status === 'verified').length
 
-  if (emailDomain === undefined) {
-    return (
-      <div className="rounded-lg bg-gray-50 border border-gray-100 p-3">
-        <p className="text-xs text-gray-500">Loading domain setup…</p>
-      </div>
-    )
-  }
-
   return (
-    <div className="rounded-lg bg-gray-50 border border-gray-100 p-3 space-y-3">
-      <p className="text-sm font-medium text-gray-700">Connect your support email</p>
-      <p className="text-xs text-gray-500">
-        Customers will email <code className="font-mono">support@yourdomain</code>. Their messages will become tickets here,
-        and replies will be sent from <code className="font-mono">noreply@yourdomain</code> unless you connect a mailbox below.
-        We recommend a support subdomain such as <code className="font-mono">help.yourcompany.com</code>: receiving mail
-        points the domain&apos;s mail records at answerLoops, so a subdomain keeps your company mailboxes working.
-      </p>
-      {loadError && <p className="text-xs text-amber-700">{loadError}</p>}
-
-      {emailDomain === null && (
-        <form action={startAction} className="flex flex-wrap items-center gap-2">
-          <input
-            name="domain"
-            type="text"
-            value={typedDomain}
-            onChange={(e) => setTypedDomain(e.target.value)}
-            placeholder="help.yourcompany.com"
-            aria-label="Support domain"
-            className="flex-1 min-w-[10rem] rounded border border-gray-200 px-3 py-1.5 text-sm font-mono"
-          />
-          <Button type="submit" size="sm" disabled={startPending}>
-            {startPending ? 'Starting setup…' : 'Continue'}
-          </Button>
-        </form>
-      )}
-      {emailDomain === null && isLikelyRootDomain(typedDomain) && (
-        <p role="note" className="text-xs text-amber-700 break-words">
-          This looks like a root domain. If anyone at your company already receives email on it, customer mail setup
-          will redirect that mail to answerLoops. Use a subdomain such as{' '}
-          <code className="font-mono break-all">help.{typedDomain.trim().toLowerCase().replace(/^\./, '')}</code> to keep it safe.
-        </p>
-      )}
-      {(startState as { error?: string } | null)?.error && (
-        <p className="text-xs text-red-600">{(startState as { error?: string }).error}</p>
-      )}
-
+    <div className="space-y-2 rounded-lg border border-gray-100 bg-white/60 p-3">
       {emailDomain?.status === 'pending' && (
         <div className="space-y-2">
           <ReadOnlyRow label="Domain being set up" value={emailDomain.domain} />
@@ -237,6 +160,7 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
             </details>
           )}
           <form action={checkAction} className="space-y-2">
+            <input type="hidden" name="domainId" value={emailDomain.id} />
             <p className="text-xs text-gray-500">
               We check automatically every few seconds, so you don&apos;t need to do anything after adding the records.
               You can also select Check setup to look right now. When all {records.length} are found, this panel changes
@@ -268,7 +192,8 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
             <p className="text-xs font-medium text-green-800">Your support email is connected</p>
             <p className="text-xs text-green-700 break-all">
               Customers can email <code className="font-mono">support@{emailDomain.domain}</code>. Tickets will appear here,
-              and replies will come from <code className="font-mono">noreply@{emailDomain.domain}</code>.
+              and replies will come from <code className="font-mono">support@{emailDomain.domain}</code> unless you
+              connect a mailbox below, which sends them instead.
             </p>
           </div>
           <p className="text-xs text-gray-500 max-w-lg">
@@ -295,11 +220,117 @@ function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
               onConfirm={() => {
                 // Left open while the action runs so the pending state and any
                 // error stay visible; closed only once it has actually applied.
-                startRemoveTransition(() => { removeAction(new FormData()) })
+                startRemoveTransition(() => {
+                  const formData = new FormData()
+                  formData.set('domainId', String(emailDomain.id))
+                  removeAction(formData)
+                })
               }}
             />
           )}
         </div>
+      )}
+    </div>
+  )
+}
+
+// "Use your own domain" section of EmailIntegrationCard: lists the support
+// domains the workspace has registered, each with its own setup or connected
+// state, and a form to add another.
+function EmailDomainSection({ onVerified }: { onVerified: () => void }) {
+  const [domains, setDomains] = useState<EmailDomain[] | undefined>(undefined)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [typedDomain, setTypedDomain] = useState('')
+  const previousVerified = useRef(0)
+
+  const reload = useCallback(async () => {
+    setLoadError(null)
+    try {
+      const response = await fetch('/api/email-domain')
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      const data: EmailDomain[] | null = await response.json()
+      const list = Array.isArray(data) ? data : []
+      setDomains(list)
+      // Tell the card when a domain has just become verified, not on every load.
+      const verified = list.filter((d) => d.status === 'verified').length
+      if (verified !== previousVerified.current) {
+        previousVerified.current = verified
+        onVerified()
+      }
+    } catch {
+      // Keep the setup form usable when the status check is temporarily
+      // unavailable. Previously this left the domain unset forever and
+      // rendered a blank panel, making the first method choice appear broken.
+      setDomains((current) => current ?? [])
+      setLoadError('Could not check for an existing domain. You can still try adding one.')
+    }
+  }, [onVerified])
+
+  // Mount-only: later reloads come from the panels after an action.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { reload() }, [])
+
+  const [startState, startAction, startPending] = useActionState(
+    async (prev: unknown, fd: FormData) => {
+      const result = await startEmailDomainVerificationAction(prev, fd)
+      if (!result?.error) {
+        setTypedDomain('')
+        await reload()
+      }
+      return result
+    },
+    null
+  )
+
+  if (domains === undefined) {
+    return (
+      <div className="rounded-lg bg-gray-50 border border-gray-100 p-3">
+        <p className="text-xs text-gray-500">Loading domain setup…</p>
+      </div>
+    )
+  }
+
+  const hasDomains = domains.length > 0
+  return (
+    <div className="rounded-lg bg-gray-50 border border-gray-100 p-3 space-y-3">
+      <p className="text-sm font-medium text-gray-700">Connect your support email</p>
+      <p className="text-xs text-gray-500">
+        Customers will email <code className="font-mono">support@yourdomain</code>. Their messages will become tickets here,
+        and replies will be sent from <code className="font-mono">support@yourdomain</code> unless you connect a mailbox below.
+        We recommend a support subdomain such as <code className="font-mono">help.yourcompany.com</code>: receiving mail
+        points the domain&apos;s mail records at answerLoops, so a subdomain keeps your company mailboxes working.
+        You can connect more than one, for example a separate subdomain for each community.
+      </p>
+      {loadError && <p className="text-xs text-amber-700">{loadError}</p>}
+
+      {domains.map((domain) => (
+        <EmailDomainPanel key={domain.id} emailDomain={domain} onChanged={reload} />
+      ))}
+
+      {hasDomains && <p className="text-xs font-medium text-gray-600">Add another support domain</p>}
+      <form action={startAction} className="flex flex-wrap items-center gap-2">
+        <input
+          name="domain"
+          type="text"
+          value={typedDomain}
+          onChange={(e) => setTypedDomain(e.target.value)}
+          placeholder="help.yourcompany.com"
+          aria-label="Support domain"
+          className="flex-1 min-w-[10rem] rounded border border-gray-200 px-3 py-1.5 text-sm font-mono"
+        />
+        <Button type="submit" size="sm" disabled={startPending}>
+          {startPending ? 'Starting setup…' : hasDomains ? 'Add domain' : 'Continue'}
+        </Button>
+      </form>
+      {isLikelyRootDomain(typedDomain) && (
+        <p role="note" className="text-xs text-amber-700 break-words">
+          This looks like a root domain. If anyone at your company already receives email on it, customer mail setup
+          will redirect that mail to answerLoops. Use a subdomain such as{' '}
+          <code className="font-mono break-all">help.{typedDomain.trim().toLowerCase().replace(/^\./, '')}</code> to keep it safe.
+        </p>
+      )}
+      {(startState as { error?: string } | null)?.error && (
+        <p className="text-xs text-red-600">{(startState as { error?: string }).error}</p>
       )}
     </div>
   )
@@ -585,7 +616,7 @@ function DnsRecordCard({
  *
  * Receiving is the support domain: customers write to an address on it, and
  * that is the only way their email reaches answerLoops and becomes a ticket.
- * Sending is where replies come from. It defaults to noreply@ on that domain,
+ * Sending is where replies come from. It defaults to support@ on that domain,
  * and a connected Gmail or Outlook mailbox replaces it. A mailbox never
  * brings mail in, so offering it as an alternative to the domain left people
  * with a connected channel that could not receive a single message.
@@ -631,7 +662,8 @@ export async function fetchEmailSetup(): Promise<EmailSetup> {
     fetch('/api/email-domain').then((r) => r.json()).catch(() => null),
     fetch('/api/email-oauth').then((r) => r.json()).catch(() => null),
   ])
-  return { receiving: domain?.status === 'verified', mailbox: oauth?.status === 'connected' }
+  const receiving = Array.isArray(domain) && domain.some((d: { status?: string }) => d?.status === 'verified')
+  return { receiving, mailbox: oauth?.status === 'connected' }
 }
 
 export function EmailIntegrationCard() {
@@ -938,8 +970,9 @@ function RemoveDomainModal({
         </div>
         <p className="mt-3 break-all text-sm text-gray-600">
           This deletes the domain from your email provider, not just from answerLoops. Its DKIM and
-          return-path records stop being recognised, and replies immediately fall back to the
-          platform-hosted sending address instead of <code className="font-mono">noreply@{domain}</code>.
+          return-path records stop being recognised, and customer email sent to it no longer becomes
+          tickets. Replies that went out from <code className="font-mono">support@{domain}</code> come from
+          another of your verified domains instead, or from the platform-hosted sending address if this is your only one.
         </p>
         <p className="mt-3 text-sm text-gray-600">
           <span className="font-semibold text-gray-900">This cannot be undone.</span> Adding the domain

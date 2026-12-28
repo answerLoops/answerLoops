@@ -11,7 +11,7 @@ faq:
   - question: Can I keep my company's existing email on the same domain?
     answer: Yes, by using a support subdomain. If your root domain's MX records belong to Google Workspace or Microsoft 365, receive support mail on a subdomain so company mail is not redirected.
   - question: Which address do answerLoops email replies come from?
-    answer: From noreply at your verified domain if you verified one, from your connected Gmail or Outlook mailbox if you connected one, and otherwise from the platform default address. Customer answers still come back to answerLoops, because replies set Reply-To to the address the customer wrote to.
+    answer: From `support@` on your verified domain if you verified one (when you have several, the one the customer wrote to), from your connected Gmail or Outlook mailbox if you connected one, and otherwise from the platform default address. Customer answers still come back to answerLoops, because replies set Reply-To to the address the customer wrote to.
   - question: Why did a customer's reply open a new ticket?
     answer: Threading relies on the In-Reply-To and References headers that most mail clients keep. If a reply cannot be matched to an existing conversation, answerLoops opens a new ticket rather than guessing.
 ---
@@ -106,7 +106,7 @@ Without domain verification, a raw `From:` override is spoofing from the receivi
 2. Enter the domain you want customers to write to (e.g. `help.yourcompany.com`) and click **Continue**. It has to be a domain your company owns; on the managed service, answerLoops' own domains can't be used. If your company email already runs on Google Workspace or Microsoft 365, use a subdomain so company mail is not redirected.
 3. answerLoops registers the domain with the managed email service and shows the required DKIM, return-path/SPF, and inbound MX records — add them at your domain's DNS host.
 4. Wait for the records to propagate (a few minutes to a few hours depending on your DNS host). The panel checks automatically; you can also click **Check setup** to look right away.
-5. Once verified, customers can send to `support@<your-domain>` and replies automatically send from `noreply@<your-domain>` — no separate toggle or mailbox login is needed. To send replies from your own Gmail or Outlook address instead, connect a mailbox in step 2 below.
+5. Once verified, customers can send to `support@<your-domain>` and replies automatically send from `support@<your-domain>`, the same address the customer wrote to, so their answer comes straight back into the same ticket. No separate toggle or mailbox login is needed. You can verify more than one support domain, up to five per workspace, for example a separate subdomain for each community; each one gets its own setup and replies come from the domain the customer wrote to. To send replies from your own Gmail or Outlook address instead, connect a mailbox in step 2 below.
 
 Removing a verified domain reverts sending to your connected mailbox if you have one, and otherwise to the platform default (`RESEND_FROM`). Customer email stops arriving until a domain is verified again.
 

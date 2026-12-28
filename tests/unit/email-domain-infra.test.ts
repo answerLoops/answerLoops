@@ -59,6 +59,18 @@ describe('schema: emailDomains + integrations.emailSendMethod', () => {
     expect(sql).toMatch(/CREATE TABLE IF NOT EXISTS email_domains/)
     expect(sql).toMatch(/org_id INTEGER NOT NULL UNIQUE REFERENCES orgs\(id\)/)
   })
+
+  it('a later migration lets an org hold several domains but never lets two orgs share one', () => {
+    const sql = readSrc('drizzle/0124_email_multiple_domains.sql')
+    expect(sql).toMatch(/DROP CONSTRAINT IF EXISTS email_domains_org_id_key/)
+    expect(sql).toMatch(/CREATE UNIQUE INDEX IF NOT EXISTS uniq_email_domains_domain ON email_domains \(domain\)/)
+  })
+
+  it('the schema matches: org_id is not unique, domain is', async () => {
+    const schemaSrc = readSrc('lib/db/schema.ts')
+    expect(schemaSrc).not.toMatch(/orgId: integer\('org_id'\)\.notNull\(\)\.unique\(\)\.references\(\(\) => orgs\.id\), \/\/ an org may/)
+    expect(schemaSrc).toContain("uniqueIndex('uniq_email_domains_domain').on(t.domain)")
+  })
 })
 
 describe('resend domains wrapper (lib/email/domain.ts)', () => {
@@ -93,7 +105,7 @@ describe('resend domains wrapper (lib/email/domain.ts)', () => {
 describe('email-domains query layer', () => {
   it('exports the CRUD functions', async () => {
     const q = await import('../../lib/db/queries/email-domains')
-    for (const fn of ['getEmailDomain', 'getEmailDomainByDomain', 'upsertEmailDomain', 'updateEmailDomainStatus', 'deleteEmailDomain']) {
+    for (const fn of ['listEmailDomains', 'getEmailDomainById', 'getEmailDomainByDomain', 'getSendingDomain', 'insertEmailDomain', 'updateEmailDomainStatus', 'deleteEmailDomain', 'deleteAllEmailDomains']) {
       expect(typeof (q as Record<string, unknown>)[fn], fn).toBe('function')
     }
   })
@@ -114,16 +126,16 @@ describe('send path: lib/email/reply.ts branches on email_send_method', () => {
   it('uses the verified domain when email_send_method is "domain"', () => {
     const src = readSrc('lib/email/reply.ts')
     expect(src).toContain("integration?.email_send_method === 'domain'")
-    expect(src).toContain('getEmailDomain(orgId)')
-    expect(src).toContain("fromAddress = `noreply@${domainRow.domain}`")
+    expect(src).toContain('getSendingDomain(orgId, wroteTo)')
+    expect(src).toContain("fromAddress = `support@${domainRow.domain}`")
   })
 
   it('falls back to RESEND_FROM when the domain is not verified yet', () => {
     const src = readSrc('lib/email/reply.ts')
     const idx = src.indexOf("let fromAddress = process.env.RESEND_FROM")
-    const body = src.slice(idx, idx + 900)
+    const body = src.slice(idx, idx + 1400)
     expect(body).toContain("process.env.RESEND_FROM ?? 'support@yourdomain.com'")
-    expect(body).toContain("domainRow?.status === 'verified'")
+    expect(body).toContain('if (domainRow)')
   })
 })
 
@@ -151,7 +163,7 @@ describe('server actions: domain verification flow', () => {
     const fnStart = s.indexOf('export async function startEmailDomainVerificationAction')
     const fnEnd = s.indexOf('export async function checkEmailDomainVerificationAction')
     const fnBody = s.slice(fnStart, fnEnd)
-    expect(fnBody).toContain('existing?.provider_domain_id')
+    expect(fnBody).toContain('existing.some((d) => d.domain === domainName)')
   })
 
   it('checkEmailDomainVerificationAction flips emailSendMethod to domain once verified', () => {
@@ -166,15 +178,15 @@ describe('server actions: domain verification flow', () => {
   it('removeEmailDomainAction falls back emailSendMethod to platform', () => {
     const s = src()
     const fnStart = s.indexOf('export async function removeEmailDomainAction')
-    const fnBody = s.slice(fnStart, fnStart + 1200)
+    const fnBody = s.slice(fnStart, fnStart + 2200)
     expect(fnBody).toContain("'platform'")
   })
 })
 
 describe('API route: app/api/email-domain/route.ts', () => {
-  it('requires auth (via requireOrgAccess) and returns the org-scoped domain row', () => {
+  it('requires auth (via requireOrgAccess) and returns the org-scoped domain list', () => {
     const src = readSrc('app/api/email-domain/route.ts')
     expect(src).toContain('await requireOrgAccess()')
-    expect(src).toContain('getEmailDomain(orgId)')
+    expect(src).toContain('listEmailDomains(orgId)')
   })
 })

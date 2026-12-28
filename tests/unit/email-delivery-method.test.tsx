@@ -107,7 +107,7 @@ function jsonResponse(body: unknown) {
 // the chooser — silently turning a chooser test into a configured-state test.
 function mockRoutes(opts: { integrations?: unknown[]; emailDomain?: unknown; oauth?: unknown } = {}) {
   mockFetch.mockImplementation((url: string) => {
-    if (url === '/api/email-domain') return Promise.resolve(jsonResponse(opts.emailDomain ?? null))
+    if (url === '/api/email-domain') return Promise.resolve(jsonResponse(opts.emailDomain ? [opts.emailDomain] : []))
     if (url === '/api/email-oauth') return Promise.resolve(jsonResponse(opts.oauth ?? null))
     return Promise.resolve(jsonResponse(opts.integrations ?? [connectedIntegration()]))
   })
@@ -173,7 +173,8 @@ describe('EmailSetupSection: receiving and sending are two steps shown together'
     await waitFor(() => expect(screen.getByRole('button', { name: /remove domain/i })).toBeTruthy())
     expect(screen.getByText('acme.com')).toBeTruthy()
     await waitFor(() => expect(screen.getByText('support@gmail.com')).toBeTruthy())
-    expect(screen.queryByPlaceholderText(DOMAIN_INPUT)).toBeNull()
+    // The form stays so another support domain can be added.
+    expect(screen.getByRole('button', { name: /add domain/i })).toBeTruthy()
   })
 
   it('keeps the domain form available after a mailbox is connected, since the mailbox cannot receive mail', async () => {

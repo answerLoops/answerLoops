@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 const h = vi.hoisted(() => ({
   resendSend: vi.fn(),
   getIntegration: vi.fn(),
-  getEmailDomain: vi.fn(),
+  getSendingDomain: vi.fn(),
   getEmailOauthConnection: vi.fn(),
   markEmailOauthDisconnected: vi.fn(),
   getLatestInboundForTicket: vi.fn(),
@@ -33,7 +33,7 @@ vi.mock('resend', () => ({
   },
 }))
 vi.mock('@/lib/db/queries/integrations', () => ({ getIntegration: h.getIntegration }))
-vi.mock('@/lib/db/queries/email-domains', () => ({ getEmailDomain: h.getEmailDomain }))
+vi.mock('@/lib/db/queries/email-domains', () => ({ getSendingDomain: h.getSendingDomain }))
 vi.mock('@/lib/db/queries/email-oauth', () => ({
   getEmailOauthConnection: h.getEmailOauthConnection,
   markEmailOauthDisconnected: h.markEmailOauthDisconnected,
@@ -238,21 +238,21 @@ describe('an Outlook reply', () => {
 describe('a mailbox that cannot send, on an org with a verified domain', () => {
   beforeEach(() => {
     viaMailbox(gmail)
-    h.getEmailDomain.mockResolvedValue({ domain: 'help.acme.test', status: 'verified' })
+    h.getSendingDomain.mockResolvedValue({ domain: 'help.acme.test', status: 'verified' })
   })
 
-  it('sends from noreply at the verified domain instead of the platform address', async () => {
+  it('sends from support at the verified domain instead of the platform address', async () => {
     h.sendGmail.mockResolvedValue({ error: 'refused', outcome: 'not_sent' })
 
     const result = await send()
 
     expect(result).not.toBeNull()
-    expect(h.resendSend).toHaveBeenCalledWith(expect.objectContaining({ from: 'noreply@help.acme.test' }))
-    expect(h.recordOutboundEmail).toHaveBeenCalledWith(expect.objectContaining({ fromAddr: 'noreply@help.acme.test' }))
+    expect(h.resendSend).toHaveBeenCalledWith(expect.objectContaining({ from: 'support@help.acme.test' }))
+    expect(h.recordOutboundEmail).toHaveBeenCalledWith(expect.objectContaining({ fromAddr: 'support@help.acme.test' }))
   })
 
   it('still sends from the platform address when the domain is not verified', async () => {
-    h.getEmailDomain.mockResolvedValue({ domain: 'help.acme.test', status: 'pending' })
+    h.getSendingDomain.mockResolvedValue(null)
     h.sendGmail.mockResolvedValue({ error: 'refused', outcome: 'not_sent' })
 
     await send()

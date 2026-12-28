@@ -2,7 +2,7 @@ import { isSafeMessageId, sanitizeSubject } from '@/lib/email/headers'
 import { randomUUID } from 'node:crypto'
 import { Resend } from 'resend'
 import { getIntegration } from '@/lib/db/queries/integrations'
-import { getEmailDomain } from '@/lib/db/queries/email-domains'
+import { getSendingDomain } from '@/lib/db/queries/email-domains'
 import { getEmailOauthConnection, markEmailOauthDisconnected } from '@/lib/db/queries/email-oauth'
 import type { EmailOauthConnection } from '@/lib/db/queries/email-oauth'
 import { getLatestInboundForTicket, recordOutboundEmail } from '@/lib/db/queries/email-messages'
@@ -125,11 +125,17 @@ export async function sendEmailReply(
   // A verified domain is where this org's customer mail arrives, so it is also
   // the right address to send from whenever a connected mailbox is not doing
   // it: a lapsed mailbox falls back to the domain, not to the platform default.
+  // With several domains, the reply comes from the one the customer wrote to,
+  // so the conversation stays on the address they started it with. The sender
+  // is always `support@` on that domain: the customer's own choice of local
+  // part is never copied into the From address. The address is the
+  // subdomain the workspace owner chose, with no display name added.
   let fromAddress = process.env.RESEND_FROM ?? 'support@yourdomain.com'
   if (integration?.email_send_method === 'domain' || integration?.email_send_method === 'oauth') {
-    const domainRow = await getEmailDomain(orgId)
-    if (domainRow?.status === 'verified') {
-      fromAddress = `noreply@${domainRow.domain}`
+    const wroteTo = thread?.to_addr?.split('@')[1]
+    const domainRow = await getSendingDomain(orgId, wroteTo)
+    if (domainRow) {
+      fromAddress = `support@${domainRow.domain}`
     } else if (integration.email_send_method === 'domain') {
       logger.warn('email_send_method is domain but domain is not verified — falling back', {
         module: MOD,
