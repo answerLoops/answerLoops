@@ -15,6 +15,27 @@ const reportInput = z.object({
 }).strict()
 const diagnosticInput = reportInput
 const limited=()=>Response.json({error:'You have reached the preview limit. Try again later.'},{status:429})
+const REPORTS_PER_NETWORK_PER_HOUR = 20
+const REPORTS_PER_DAY = 300
+
+function reportLimited(scope: 'network' | 'site', retryAfterMs: number) {
+  const seconds = Math.max(1, Math.ceil(retryAfterMs / 1000))
+  const totalMinutes = Math.ceil(seconds / 60)
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  const retry = [
+    hours && `${hours} hour${hours === 1 ? '' : 's'}`,
+    minutes && `${minutes} minute${minutes === 1 ? '' : 's'}`,
+  ].filter(Boolean).join(' and ')
+  const message = scope === 'network'
+    ? 'Your network has reached its community report limit.'
+    : 'Community reports have reached the site-wide limit.'
+  return Response.json({ error: `${message} Try again in about ${retry}.` }, {
+    status: 429,
+    headers: { 'Retry-After': String(seconds), 'Cache-Control': 'no-store' },
+  })
+}
+
 async function withinDeadline<T>(signal:AbortSignal,work:()=>Promise<T>):Promise<T>{
   signal.throwIfAborted()
   let abort!:()=>void
@@ -39,7 +60,10 @@ export async function proxyDiagnostic(req:Request,kind:'preview'|'lead') {
     const limit=(key:string,max:number,window:number)=>withinDeadline(signal,()=>rateLimitShared(key,max,window))
     if(kind==='preview'){
       if(!diagnosticInput.safeParse(body).success)return Response.json({error:'Enter a public community URL and choose an analysis period.'},{status:400})
-      if(!(await limit('community-diagnostic-ip:'+ip,5,60*60_000)).ok||!(await limit('community-diagnostic-global',100,24*60*60_000)).ok)return limited()
+      const networkLimit = await limit('community-diagnostic-ip:' + ip, REPORTS_PER_NETWORK_PER_HOUR, 60 * 60_000)
+      if (!networkLimit.ok) return reportLimited('network', networkLimit.retryAfterMs)
+      const siteLimit = await limit('community-diagnostic-global', REPORTS_PER_DAY, 24 * 60 * 60_000)
+      if (!siteLimit.ok) return reportLimited('site', siteLimit.retryAfterMs)
     }else{
       const email=(body as {email?:unknown}).email
       if(typeof email!=='string'||email.length>254||!email.trim())return Response.json({error:'Invalid email.'},{status:400})
