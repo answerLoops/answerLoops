@@ -136,7 +136,7 @@ describe('IntegrationsPage overview', () => {
       '/api/integrations': [{ platform: 'email', enabled: 1, team_id: null, auto_deflect_enabled: automatic }],
       // Email only counts as connected once customer mail can arrive, which
       // takes a verified support domain.
-      '/api/email-domain': { id: 1, domain: 'help.acme.test', status: 'verified' },
+      '/api/email-domain': [{ id: 1, domain: 'help.acme.test', status: 'verified' }],
     }))
     render(<IntegrationsPage />)
     const email = within(card('Email'))

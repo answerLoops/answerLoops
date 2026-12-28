@@ -80,7 +80,7 @@ function jsonResponse(body: unknown) {
 
 function mockRoutes(emailDomain: unknown) {
   mockFetch.mockImplementation((url: string) => {
-    if (url === '/api/email-domain') return Promise.resolve(jsonResponse(emailDomain))
+    if (url === '/api/email-domain') return Promise.resolve(jsonResponse(emailDomain ? [emailDomain] : []))
     return Promise.resolve(
       jsonResponse([
         {
