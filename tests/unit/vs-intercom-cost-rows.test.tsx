@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { PLANS } from '@/lib/billing/plans'
+import { annualMonthlyPrice, PLANS } from '@/lib/billing/plans'
 import { OUR_PRICING_MODEL } from '@/lib/marketing/comparison-pricing'
 
 // The comparison component pulls in the marketing layout, which is not what is
@@ -54,7 +54,7 @@ describe('/vs/intercom pricing rows', () => {
   it('works the 500-question example out from the plan table and from Fin’s per-outcome price', async () => {
     const { rows } = await pageProps()
     const example = row(rows, /^Example: 500 answered questions a month$/)
-    expect(example.us).toContain(`$${PLANS.standard.priceMonthly / 100} on Standard`)
+    expect(example.us).toContain(`$${annualMonthlyPrice(PLANS.standard) / 100} a month billed annually or $${PLANS.standard.priceMonthly / 100} month to month on Standard`)
     expect(example.us).toContain(`estimated ${PLANS.standard.deflectionsPerMonth!.toLocaleString('en-US')} AI replies`)
     expect(example.them).toContain('500 resolutions at $0.99 is $495')
   })
