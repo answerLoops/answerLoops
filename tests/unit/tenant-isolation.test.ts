@@ -57,7 +57,7 @@ describe('GitHub app + agent tools thread orgId', () => {
   it('code-search tools require orgId', () => {
     const src = read('lib/github/tools.ts')
     expect(src).toContain('searchCode(query: string, repo: string, orgId: number)')
-    expect(src).toContain("readFile(path: string, repo: string, orgId: number, ref = 'main')")
+    expect(src).toContain('readFile(path: string, repo: string, orgId: number, ref?: string)')
     expect(src).toContain('listFiles(path: string, repo: string, orgId: number)')
   })
 
