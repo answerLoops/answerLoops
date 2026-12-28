@@ -82,6 +82,7 @@ export function readConfirmSignupRequest(value: unknown): ConfirmSignupRequest |
 export async function completeSignup(
   pending: PendingSignup,
   choices: { marketing: boolean },
+  signupContext?: string,
 ): Promise<{ userId: number; orgId: number }> {
   const account = await provisionUser(
     pending.email,
@@ -89,7 +90,7 @@ export async function completeSignup(
     pending.image,
     pending.provider,
     pending.providerAccountId,
-    { createIfMissing: true },
+    { createIfMissing: true, ...(signupContext ? { signupContext } : {}) },
   )
   const recorded = await recordTermsAndStartTrial({
     userId: account.userId,

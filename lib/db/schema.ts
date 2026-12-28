@@ -1929,3 +1929,11 @@ export const selfHostPromptClicks = pgTable('self_host_prompt_clicks', {
 
 /** The default workspace that owns all data until real auth assigns memberships. */
 export const DEFAULT_ORG_ID = 1
+
+export const signupContextEvents = pgTable('signup_context_events', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  workspaceId: integer('workspace_id').notNull().unique().references(() => orgs.id, { onDelete: 'cascade' }),
+  context: uuid('context').notNull(),
+  emailDigest: text('email_digest').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('signup_context_events_created_idx').on(table.createdAt)]).enableRLS()
