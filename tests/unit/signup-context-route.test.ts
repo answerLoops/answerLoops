@@ -54,7 +54,7 @@ it('redirects signup to the canonical origin and sets a host-scoped cookie only 
   expect(getDb).not.toHaveBeenCalled()
 })
 
-it('rejects unauthenticated event reads and acknowledgements before accessing the database', async () => {
+it('requires consumer credentials for retrieving and acknowledging events', async () => {
   const eventId = randomUUID()
   const read = await GET(request('?workspace=42'))
   const ack = await DELETE(request(`?id=${eventId}`, { method: 'DELETE' }))
