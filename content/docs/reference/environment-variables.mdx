@@ -252,6 +252,12 @@ npx web-push generate-vapid-keys
 | `ALLOW_PRIVATE_OUTBOUND_URLS` | Development only. Set to `true` to let outbound fetches reach private addresses; ignored when `NODE_ENV=production` |
 | `MOCK_EXTERNALS` | Test suites only. Replaces external services with in-process fakes; a production process refuses to run with it set |
 
+## Signup context
+
+| Variable | Description |
+|---|---|
+| `SIGNUP_CONTEXT_KEY` | Optional. A shared server-side credential for an external signup-event consumer. Use a random base64url value with at least 32 characters. Leave unset on deployments without a consumer. See [Signup context events](/docs/reference/signup-context-events). |
+
 ## Billing and deployment mode
 
 <Callout type="warn">

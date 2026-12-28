@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { NextRequest } from 'next/server'
 import type { NextAuthConfig } from 'next-auth'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +12,7 @@ const h = vi.hoisted(() => ({
   config: undefined as NextAuthConfig | undefined,
   provision: vi.fn(),
   completeSignup: vi.fn(),
+  cookie: vi.fn(),
   resolveOrgAccess: vi.fn(),
   resolveOrgIdForSessionUpdate: vi.fn(),
   orgRows: [] as { onboardedAt: string | null }[],
@@ -23,6 +25,7 @@ vi.mock('next-auth', () => ({
     return { handlers: {}, signIn: vi.fn(), signOut: vi.fn(), auth: vi.fn(), unstable_update: vi.fn() }
   },
 }))
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: h.cookie }) }))
 vi.mock('next-auth/providers/google', () => ({ default: {} }))
 vi.mock('@/lib/auth/provision', () => ({ provisionUser: h.provision }))
 vi.mock('@/lib/auth/pending-signup', async (importOriginal) => ({
@@ -69,6 +72,8 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_APP_URL', '')
   h.provision.mockReset()
   h.completeSignup.mockReset()
+  h.cookie.mockReset()
+  vi.stubEnv('SIGNUP_CONTEXT_KEY', '')
   h.resolveOrgAccess.mockReset().mockResolvedValue({ status: 'ok', termsAcceptedAt: '2026-01-01', onboardedAt: '2026-01-01' })
   h.resolveOrgIdForSessionUpdate.mockReset().mockResolvedValue(null)
   h.logError.mockReset()
@@ -158,6 +163,19 @@ describe('jwt callback on a session update while pending', () => {
     expect(h.resolveOrgIdForSessionUpdate).not.toHaveBeenCalled()
     expect(token).toMatchObject({ userId: '52', orgId: 23 })
     expect(token).not.toHaveProperty('onboarded')
+  })
+
+  it('uses the server cookie for signup context and ignores context in the update payload', async () => {
+    vi.stubEnv('SIGNUP_CONTEXT_KEY', randomBytes(32).toString('base64url'))
+    h.cookie.mockReturnValue({ value: '<cookie-context>' })
+    h.completeSignup.mockResolvedValue({ userId: 52, orgId: 23 })
+    await jwt({
+      token: { pendingSignup: pendingIdentity },
+      trigger: 'update',
+      session: { confirmSignup: { marketing: false, signupContext: '<payload-context>' } },
+    })
+    expect(h.cookie).toHaveBeenCalledWith('answerloops-signup-context')
+    expect(h.completeSignup).toHaveBeenCalledWith(pendingIdentity, { marketing: false }, '<cookie-context>')
   })
 
   it('keeps the session pending, logs, and does not throw when creating the account fails', async () => {

@@ -1,0 +1,31 @@
+---
+title: Signup context events
+description: Carry context into new workspace creation and consume signup events from a separate service.
+---
+
+A deployment can connect an external service to new workspace creation. The
+consumer supplies an opaque UUID on a signup entry URL. After the visitor
+confirms a new account and the workspace is created, the consumer can retrieve
+the signup event. Existing accounts and later workspace activity produce no
+signup-context event.
+
+## Configure the consumer
+
+Set `SIGNUP_CONTEXT_KEY` to a random base64url value of at least 32 characters
+on both servers. Use a separate value in each environment and keep it server-side.
+
+1. Send the visitor to the app host at
+   `/api/signup-context?context=<opaque-uuid>`. The visitor continues to normal
+   sign-in. The browser can carry this context for up to 30 days.
+2. Request `GET /api/signup-context` with
+   `Authorization: Bearer <signup-context-key>`. The endpoint returns up to
+   100 events ordered by creation time. Use `?workspace=<workspace-id>` to
+   retrieve the event for a specific workspace.
+3. After your service has durably processed an event, send
+   `DELETE /api/signup-context?id=<event-id>` with the same authentication.
+   Make your processing idempotent by event ID and acknowledge after processing.
+
+Each event contains `id`, `workspaceId`, `context`, `emailDigest`, and
+`createdAt`. The email digest uses HMAC-SHA256 with the shared key over the
+account email after trimming and lowercasing. Unacknowledged events expire
+after 30 days.

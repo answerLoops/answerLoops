@@ -5,6 +5,7 @@
     "---Developers---",
     "api",
     "webhooks",
+    "signup-context-events",
     "---Configuration---",
     "environment-variables",
     "billing-plans",

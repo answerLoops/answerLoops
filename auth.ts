@@ -1,3 +1,5 @@
+import { cookies } from 'next/headers'
+import { SIGNUP_CONTEXT_COOKIE, signupContextEnabled } from '@/lib/auth/signup-context'
 import NextAuth from 'next-auth'
 import { isAllowedSignIn } from '@/lib/auth/signin'
 import { verifyAccountIdentity } from '@/lib/auth/identity'
@@ -28,7 +30,7 @@ import {
   verifyReturningVisitor,
 } from '@/lib/auth/returning-visitor'
 
-const PUBLIC_PATHS = ['/', '/login', '/api/auth', '/api/ingest', '/api/feedback', '/api/slack', '/api/widget', '/widget', '/widget.js', '/api/billing/webhook', '/api/newsletter', '/api/community-diagnostic', '/api/community-diagnostic-lead', '/unsubscribe', '/api/health', '/api/github/webhook', '/api/telegram/webhook', '/api/circle/webhook', '/api/discourse/webhook', '/api/email/ingest', '/api/slash', '/api/mcp', '/api/v1/agent', '/openapi.json', '/.well-known', '/api/google-chat', '/api/nav-state', '/api/kb/sync-jobs/run', '/api/kb/embedding-migration/run', '/api/kb/retitle-imports/run', '/api/kb/docs-reprocess/run', '/api/kb/auto-sync/run', '/api/billing/trial-reminders/run', '/api/billing/overage/run', '/api/digest/run','/vs', '/alternatives', '/about', '/blog', '/changelog', '/pricing', '/agentic-support', '/docs', '/privacy', '/terms', '/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/architecture', '/circle-ai-answers', '/discourse-ai-answers', '/dual-agent-ai-support', '/discord-github-support', '/mcp-support-agents', '/open-source-support', '/self-hosted-ai-support', '/self-hosting-proof', '/support-example', '/support-workflow']
+const PUBLIC_PATHS = ['/', '/login', '/api/signup-context', '/api/auth', '/api/ingest', '/api/feedback', '/api/slack', '/api/widget', '/widget', '/widget.js', '/api/billing/webhook', '/api/newsletter', '/api/community-diagnostic', '/api/community-diagnostic-lead', '/unsubscribe', '/api/health', '/api/github/webhook', '/api/telegram/webhook', '/api/circle/webhook', '/api/discourse/webhook', '/api/email/ingest', '/api/slash', '/api/mcp', '/api/v1/agent', '/openapi.json', '/.well-known', '/api/google-chat', '/api/nav-state', '/api/kb/sync-jobs/run', '/api/kb/embedding-migration/run', '/api/kb/retitle-imports/run', '/api/kb/docs-reprocess/run', '/api/kb/auto-sync/run', '/api/billing/trial-reminders/run', '/api/billing/overage/run', '/api/digest/run','/vs', '/alternatives', '/about', '/blog', '/changelog', '/pricing', '/agentic-support', '/docs', '/privacy', '/terms', '/robots.txt', '/sitemap.xml', '/llms.txt', '/llms-full.txt', '/architecture', '/circle-ai-answers', '/discourse-ai-answers', '/dual-agent-ai-support', '/discord-github-support', '/mcp-support-agents', '/open-source-support', '/self-hosted-ai-support', '/self-hosting-proof', '/support-example', '/support-workflow']
 const ONBOARDING_PATH = '/onboarding'
 const ACCOUNT_DELETED_PATH = '/account-deleted'
 const START_TRIAL_PATH = '/start-trial'
@@ -435,7 +437,10 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
         const request = readConfirmSignupRequest(updateData)
         if (request) {
           try {
-            const created = await completeSignup(pending, request.confirmSignup)
+            const context = signupContextEnabled() ? (await cookies()).get(SIGNUP_CONTEXT_COOKIE)?.value : undefined
+            const created = context
+              ? await completeSignup(pending, request.confirmSignup, context)
+              : await completeSignup(pending, request.confirmSignup)
             token.userId = String(created.userId)
             token.orgId = created.orgId
             delete token.pendingSignup

@@ -1,6 +1,7 @@
 import { and, eq, isNull, ne, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/drizzle'
 import { users, memberships, orgs } from '@/lib/db/schema'
+import { recordSignupContext } from '@/lib/auth/signup-context'
 import { beginTrial } from '@/lib/auth/signup'
 import { hasLegacyGoogleIdentityConflict } from '@/lib/auth/identity'
 import { DEFAULT_WIDGET_LEAD_CAPTURE_MODE } from '@/lib/widget/lead-capture'
@@ -20,6 +21,7 @@ export interface ProvisionOptions {
    * provider's chooser creates nothing. Defaults to true for that confirm step.
    */
   createIfMissing?: boolean
+  signupContext?: string
 }
 
 /**
@@ -330,6 +332,10 @@ export async function provisionUser(
       .insert(memberships)
       .values({ userId: user.id, orgId: newOrg.id, role: 'owner' })
       .onConflictDoNothing()
+
+    if (createIfMissing && options.signupContext && !user.termsAcceptedAt) {
+      await recordSignupContext(tx, options.signupContext, newOrg.id, normalizedEmail)
+    }
 
     return { userId: user.id, orgId: newOrg.id, needsTrial: false }
   })
