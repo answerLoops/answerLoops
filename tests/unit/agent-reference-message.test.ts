@@ -52,6 +52,7 @@ vi.mock('@/lib/kb/usage', () => ({ countArticleUsage: vi.fn(), newAnswerId: () =
 vi.mock('@/lib/kb/support/runner', () => ({ scheduleSourceSupport: vi.fn() }))
 
 import { runAIAgent } from '@/lib/ai/agent'
+import { getConfiguredRepos } from '@/lib/github/app'
 
 const QUESTION = 'How do I reset my password?'
 
@@ -83,5 +84,24 @@ describe('runAIAgent sends prior answers as a reference message', () => {
   it('sends only the question when there are no prior answers', async () => {
     await run([])
     expect(h.messages[0]).toEqual([{ role: 'user', content: QUESTION }])
+  })
+})
+
+describe('runAIAgent asks for the language of the question', () => {
+  // A small model follows an example language as if it were the instruction and
+  // answers English questions in Spanish, so the prompts must not name one.
+  const LANGUAGE = /\b(English|Spanish|French|German|Portuguese|Italian|Dutch|Polish|Russian|Ukrainian|Turkish|Arabic|Hindi|Chinese|Japanese|Korean)\b/i
+
+  it.each([
+    { repos: 'a repository connected', connected: ['acme/app'], prompt: 'Configured repositories: acme/app' },
+    { repos: 'no repository connected', connected: [], prompt: "using the team's prior resolved answers" },
+  ])('with $repos, and names no particular language', async ({ connected, prompt }) => {
+    vi.mocked(getConfiguredRepos).mockResolvedValueOnce(connected)
+    await run([])
+
+    expect(h.instructions).toHaveLength(1)
+    expect(h.instructions[0]).toContain(prompt)
+    expect(h.instructions[0]).toContain('Respond in the same language as the question.')
+    expect(h.instructions[0]).not.toMatch(LANGUAGE)
   })
 })

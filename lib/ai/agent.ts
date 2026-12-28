@@ -390,7 +390,7 @@ Guidelines:
 - Be concise, accurate, and helpful
 - If you cannot find relevant code, say so honestly
 - Format your answer in markdown for Discord
-- Respond in the same language as the question — if the user wrote in Spanish, reply in Spanish; French, reply in French; etc.`
+- Respond in the same language as the question.`
     : `You are a technical support agent for a software project.
 
 Guidelines:
@@ -398,7 +398,7 @@ Guidelines:
 - Do not invent project-specific details (APIs, file names, config options) that are not in the prior answers — if the prior answers don't cover the question, say honestly that a team member will follow up
 - Be concise, accurate, and helpful
 - Format your answer in markdown for Discord
-- Respond in the same language as the question — if the user wrote in Spanish, reply in Spanish; French, reply in French; etc.`
+- Respond in the same language as the question.`
 
   // One id for this generation, so a repeat records the answer once.
   const answerId = newAnswerId()
