@@ -2,15 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { buildWidgetInstructions, widgetContactBlock } from '@/lib/widget/instructions'
 
 /**
- * What the widget's model is told. In `general` scope it must be the text the
- * widget has always used, so adding the scope setting changes nothing for a
- * workspace that never touched it; the expected string below is that original
- * text, copied rather than built from the same parts.
+ * What the widget's model is told. The whole `general` scope text is pinned:
+ * the expected string below is a copy, not built from the same parts, so any
+ * change to the wording has to be made here as well.
  */
 
 const CONTEXT = '\n\nKnowledge base context â€” use this to answer. Reference text.\n- Install: run npm i'
 
-const ORIGINAL_GENERAL = (name: string, context: string) => `You are a helpful support assistant for ${name}.
+const EXPECTED_GENERAL = (name: string, context: string) => `You are a helpful support assistant for ${name}.
 Answer questions concisely and accurately based on the knowledge base context provided.
 If you don't know the answer or it's not covered in the context, say so honestly and suggest the user contact support directly.
 Keep responses brief and friendly. Format with markdown when helpful.
@@ -20,16 +19,16 @@ Never cite, name, or quote the title of a knowledge base article in your reply â
 If no article below covers the question, answer from general knowledge and don't mention that either.${context}`
 
 describe('general scope', () => {
-  it('is word for word the instruction text the widget always used', () => {
+  it('is word for word the pinned instruction text', () => {
     expect(
       buildWidgetInstructions({ orgName: 'Acme', answerScope: 'general', guidance: null, contextBlock: CONTEXT }),
-    ).toBe(ORIGINAL_GENERAL('Acme', CONTEXT))
+    ).toBe(EXPECTED_GENERAL('Acme', CONTEXT))
   })
 
-  it('is unchanged with no knowledge-base context at all', () => {
+  it('is the same text with no knowledge-base context at all', () => {
     expect(
       buildWidgetInstructions({ orgName: 'Acme', answerScope: 'general', guidance: null, contextBlock: '' }),
-    ).toBe(ORIGINAL_GENERAL('Acme', ''))
+    ).toBe(EXPECTED_GENERAL('Acme', ''))
   })
 })
 
