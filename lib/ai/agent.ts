@@ -437,7 +437,7 @@ Guidelines:
             inputSchema: z.object({
               path: z.string().describe('File path relative to repo root, e.g. src/auth/index.ts'),
               repo: z.string().describe(`Repository in owner/repo format. Available: ${repoList}`),
-              ref: z.string().optional().describe('Branch name or commit SHA (default: main)'),
+              ref: z.string().optional().describe('Branch name or commit SHA. Leave out to read the default branch'),
             }),
             execute: async (input) => {
               usedRepository = true

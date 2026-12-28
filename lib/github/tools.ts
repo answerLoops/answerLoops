@@ -45,10 +45,12 @@ export async function searchCode(query: string, repo: string, orgId: number) {
   }
 }
 
-export async function readFile(path: string, repo: string, orgId: number, ref = 'main') {
+export async function readFile(path: string, repo: string, orgId: number, ref?: string) {
   const [owner, name] = repo.split('/')
   try {
     const octokit = await getInstallationOctokit(owner, name, orgId)
+    // With no ref, GitHub reads the repository's default branch, which is not
+    // always called main.
     const { data } = await octokit.rest.repos.getContent({ owner, repo: name, path, ref })
     if ('content' in data && typeof data.content === 'string') {
       const content = Buffer.from(data.content, 'base64').toString('utf8')
