@@ -31,6 +31,9 @@ import { canaryHoldActive } from '@/lib/db/queries/kb-canaries'
 
 const MOD = 'ai/agent'
 
+// Model calls allowed per draft. The last one is kept for writing the answer.
+const MAX_DRAFT_STEPS = 5
+
 // GitHub has no channelId-shaped destination — postReply (lib/channels/
 // post-reply.ts) no-ops for it and expects callers to branch instead. Every
 // call site in this file already has `ticketId` in scope, so look the
@@ -478,7 +481,13 @@ Guidelines:
       tools,
     })
 
-    const { text } = await supportAgent.generate(messages, { maxSteps: 5 })
+    const { text } = await supportAgent.generate(messages, {
+      maxSteps: MAX_DRAFT_STEPS,
+      // Without this, a model still searching on the last step leaves the
+      // draft empty: the run stops on a tool call and nothing is written.
+      prepareStep: ({ stepNumber }) =>
+        stepNumber === MAX_DRAFT_STEPS - 1 ? { toolChoice: 'none' as const } : undefined,
+    })
 
     logger.info('agent answer generated', { module: MOD, ticketId, durationMs: Date.now() - t0 })
     await updateTicketAIDraft(ticketId, text)
