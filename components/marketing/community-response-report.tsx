@@ -32,6 +32,18 @@ function httpsLink(value: string | undefined) {
   } catch { /* A missing or invalid source cannot be a link. */ }
 }
 
+function reportCommunityName(sourceUrl: string) {
+  const link = httpsLink(sourceUrl)
+  if (!link) return 'Community'
+
+  const url = new URL(link)
+  const hostname = url.hostname.replace(/^www\./i, '')
+  if (hostname !== 'github.com') return hostname
+
+  const [owner, repository] = url.pathname.split('/').filter(Boolean)
+  return repository || owner || hostname
+}
+
 function firstReplyDuration(minutes: number | null) {
   if (minutes === null) return 'Unavailable'
   if (minutes < 60) return `${Math.round(minutes)} min`
@@ -68,7 +80,7 @@ export function CommunityResponseReport({ report, onEvidence }: { report: Respon
   return (
     <article className="diagnostic-ticket diagnostic-report" aria-labelledby="response-report-title">
       <div>
-        <h3 id="response-report-title" tabIndex={-1}>Community support report card</h3>
+        <h3 id="response-report-title" tabIndex={-1}>{reportCommunityName(report.sourceUrl)} support report card</h3>
         <p>{REPORT_PERIODS[report.period]} · {date.format(new Date(report.startAt))}–{date.format(new Date(report.endAt))} UTC</p>
         <div className="diagnostic-result-links">
           <button type="button" className="diagnostic-text-button diagnostic-evidence-link" onClick={onEvidence}>View evidence &amp; grading criteria</button>

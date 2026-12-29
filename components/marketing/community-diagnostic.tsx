@@ -58,7 +58,9 @@ export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startH
   const savings = estimate ? estimate.questions * estimate.coverage / 100 * (estimate.manual - estimate.review) / 60 : null
   useEffect(() => {
     bodyRef.current?.scrollTo?.({top:0})
-    bodyRef.current?.querySelector<HTMLElement>('h3')?.focus({preventScroll:true})
+    const heading = bodyRef.current?.querySelector<HTMLElement>('h3')
+    heading?.focus({preventScroll:true})
+    if (panel === 'report') heading?.scrollIntoView?.({block:'nearest'})
   }, [panel])
 
   useEffect(() => () => {
@@ -123,7 +125,7 @@ export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startH
     if (result && !pending) {
       const heading = bodyRef.current?.querySelector<HTMLElement>('#response-report-title')
       heading?.focus({preventScroll:true})
-      bodyRef.current?.scrollTo?.({top:0})
+      heading?.scrollIntoView?.({block:'nearest'})
     }
   }, [result,pending])
 
