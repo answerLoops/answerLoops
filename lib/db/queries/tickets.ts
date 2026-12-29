@@ -225,9 +225,11 @@ export const ticketCardConditions: Record<TicketCardFilter, SQL> = {
     SELECT 1 FROM ai_assessments a
     WHERE a.ticket_id = ${tickets.id} AND a.auto_deflected = 1
   )`,
+  // An automatic answer the channel never confirmed keeps auto_deflected = 1
+  // (its usage was reserved before the send) but its draft is back with a person.
   needsReview: sql`${tickets.status} = 'open' AND EXISTS (
     SELECT 1 FROM ai_assessments a
-    WHERE a.ticket_id = ${tickets.id} AND a.auto_deflected = 0
+    WHERE a.ticket_id = ${tickets.id} AND (a.auto_deflected = 0 OR ${tickets.aiDraftStatus} = 'needs_human')
   )`,
   pendingDraft: sql`${tickets.status} = 'open' AND ${tickets.aiDraftStatus} = 'pending'`,
   // Breached is decided from the deadline as well as the met flags, because

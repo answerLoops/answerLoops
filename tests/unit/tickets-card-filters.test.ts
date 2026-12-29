@@ -63,6 +63,11 @@ describe('getTickets card filters', () => {
     expect(sql).toMatch(/a\.auto_deflected = 0/)
   })
 
+  it('needsReview also keeps an automatic answer whose draft went back to a person', async () => {
+    const { sql } = await whereFor({ needsReview: true })
+    expect(sql).toMatch(/\(a\.auto_deflected = 0 OR "tickets"\."ai_draft_status" = 'needs_human'\)/)
+  })
+
   it('pendingDraft keeps open tickets whose AI draft is pending', async () => {
     const { sql } = await whereFor({ pendingDraft: true })
     expect(sql).toMatch(/"status" = 'open'/)

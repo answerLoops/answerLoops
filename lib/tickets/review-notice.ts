@@ -34,3 +34,15 @@ export function reviewNoticeFor({ sourcePlatform, autoDeflected, heldReason, sou
   }
   return null
 }
+
+export const SEND_UNCONFIRMED_NOTICE =
+  'This answer was sent automatically, but the channel did not confirm it, so it may not have been posted. Check the conversation before you approve and send the draft below.'
+
+/**
+ * True when an automatic answer was attempted and the channel never confirmed
+ * it. The assessment still says auto-deflected, because the plan's usage was
+ * reserved before the send, but the draft went back to a person.
+ */
+export function sendUnconfirmed(autoDeflected: boolean, draftStatus: string): boolean {
+  return autoDeflected && draftStatus === 'needs_human'
+}

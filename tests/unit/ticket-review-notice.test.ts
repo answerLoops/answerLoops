@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reviewNoticeFor } from '@/lib/tickets/review-notice'
+import { reviewNoticeFor, sendUnconfirmed } from '@/lib/tickets/review-notice'
 
 // The line under "needs human review" on a ticket's confidence card. It tells
 // staff why nothing reached the customer.
@@ -106,5 +106,14 @@ describe('reviewNoticeFor', () => {
         reviewNoticeFor({ sourcePlatform: 'slack', autoDeflected: true, heldReason: 'repo_grounded', sourceIntegration: { auto_deflect_enabled: 1 } })
       ).toBeNull()
     })
+  })
+})
+
+describe('sendUnconfirmed', () => {
+  it('is true only for an automatic answer whose draft went back to a person', () => {
+    expect(sendUnconfirmed(true, 'needs_human')).toBe(true)
+    expect(sendUnconfirmed(true, 'posted')).toBe(false)
+    expect(sendUnconfirmed(true, 'approved')).toBe(false)
+    expect(sendUnconfirmed(false, 'needs_human')).toBe(false)
   })
 })

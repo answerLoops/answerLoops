@@ -15,6 +15,7 @@ const {
   getIntegration,
   reserveAutoDeflect,
   updateTicketAIDraftStatus,
+  claimAIDraftTransition,
   generateText,
   assessAnswer,
 } = vi.hoisted(() => ({
@@ -31,6 +32,7 @@ const {
     return true
   }),
   updateTicketAIDraftStatus: vi.fn(),
+  claimAIDraftTransition: vi.fn(async (_id: number, _orgId: number, _from: readonly string[], _to: string): Promise<object | null> => ({ ticket: {} })),
   generateText: vi.fn(async () => ({ text: 'a high-confidence draft answer' })),
   assessAnswer: vi.fn(async () => ({ confidence: 0.95, answered_fully: true, reasoning: 'x' })),
 }))
@@ -51,6 +53,8 @@ vi.mock('@/lib/github/app', () => ({
 vi.mock('@/lib/db/queries/tickets', () => ({
   updateTicketAIDraft: vi.fn(),
   updateTicketAIDraftStatus,
+  claimAIDraftTransition,
+  recordAnswerLoopsReply: vi.fn(async () => true),
   getTicketById: vi.fn(async () => ({ id: 1, source_channel_id: 'C123', source_message_id: 'msg-1' })),
 }))
 vi.mock('@/lib/db/queries/notifications', () => ({ createNotification: vi.fn() }))
@@ -115,6 +119,18 @@ describe.each(CHANNELS)('runAIAgent: an automatic answer on $platform', ({ platf
     expect(mapAnswerMessage).toHaveBeenCalledWith('answer-id', 1)
     expect(mapCsatMessage).toHaveBeenCalledWith('csat-id', 1)
     expect(updateTicketAIDraftStatus).not.toHaveBeenCalled()
+    expect(claimAIDraftTransition).not.toHaveBeenCalled()
+  })
+
+  it('is recorded even when the staff notification cannot be written', async () => {
+    send.mockResolvedValueOnce('answer-id')
+    const { createNotification } = await import('@/lib/db/queries/notifications')
+    vi.mocked(createNotification).mockRejectedValueOnce(new Error('database unavailable'))
+    const { mapAnswerMessage } = await import('@/lib/db/queries/feedback')
+
+    await answer(platform)
+
+    expect(mapAnswerMessage).toHaveBeenCalledWith('answer-id', 1)
   })
 
   it.each([
@@ -134,6 +150,17 @@ describe.each(CHANNELS)('runAIAgent: an automatic answer on $platform', ({ platf
     expect(mapAnswerMessage).not.toHaveBeenCalled()
     expect(mapCsatMessage).not.toHaveBeenCalled()
     // 'needs_human' keeps the draft open for approval, and off "Posted to …".
-    expect(updateTicketAIDraftStatus).toHaveBeenCalledWith(1, 'needs_human')
+    // Only a draft still marked as posted moves.
+    expect(claimAIDraftTransition).toHaveBeenCalledWith(1, 3, ['posted'], 'needs_human')
+    expect(updateTicketAIDraftStatus).not.toHaveBeenCalled()
+  })
+
+  it('leaves a draft alone that a teammate approved or dismissed while the send was failing', async () => {
+    send.mockResolvedValueOnce(null)
+    claimAIDraftTransition.mockResolvedValueOnce(null)
+
+    expect(await answer(platform)).toEqual([])
+
+    expect(updateTicketAIDraftStatus).not.toHaveBeenCalled()
   })
 })
