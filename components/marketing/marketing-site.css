@@ -2344,22 +2344,10 @@
   color: #fff;
 }
 .verify-mock-actions {
-  display: flex;
-  gap: 0.5rem;
+  margin: 0;
   padding: 1rem 1.1rem 1.1rem;
-}
-.verify-mock-actions span {
-  border: 1px solid var(--marketing-border);
-  border-radius: 8px;
-  padding: 0.3rem 0.8rem;
   font-size: 0.875rem;
-  font-weight: 600;
   color: #475569;
-}
-.verify-mock-actions .verify-mock-approve {
-  border-color: var(--marketing-navy);
-  background: var(--marketing-navy);
-  color: #fff;
 }
 .verify-mock-review {
   position: absolute;

@@ -20,7 +20,7 @@ export default function Page() {
     <ComparisonPage
       competitor="Inkeep"
       slug="inkeep"
-      source="https://docs.inkeep.com/pricing"
+      source="https://docs.inkeep.com/cloud/faqs/pricing"
       additionalSources={[
         { label: 'Customer-facing AI documentation', href: 'https://docs.inkeep.com/cloud/overview/ai-for-customers' },
         { label: 'Support team documentation', href: 'https://docs.inkeep.com/cloud/overview/ai-for-support-teams' },

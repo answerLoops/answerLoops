@@ -52,14 +52,14 @@ describe('docs layout changelog link', () => {
     const css = readFileSync('app/docs/docs.css', 'utf8')
 
     for (const href of [
-      '/login',
-      'https://dub.sh/sign-in-button',
-      '/start-trial',
-      'https://dub.sh/start-a-trial',
+      "='/login'",
+      "$='/login?mode=signin'",
+      "='/start-trial'",
+      "$='/start-trial'",
     ]) {
-      expect(css).toContain(`#nd-sidebar a[href='${href}']`)
-      expect(css).toContain(`#nd-sidebar a[href='${href}']:focus-visible`)
-      expect(css).toContain(`#nd-sidebar a[href='${href}']:active`)
+      expect(css).toContain(`#nd-sidebar a[href${href}]`)
+      expect(css).toContain(`#nd-sidebar a[href${href}]:focus-visible`)
+      expect(css).toContain(`#nd-sidebar a[href${href}]:active`)
     }
 
     expect(css).toContain('var(--docs-navy-hover)')

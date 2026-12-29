@@ -1,3 +1,5 @@
+import { BOOKING_URL, MARKETING_URL } from '@/lib/site'
+
 // Shared, component-free constants for the marketing header CTA, split out so
 // the server `Nav` shell (chrome.tsx) and the client `NavCta` island
 // (nav-cta.tsx) can both import them without a server/client import cycle.
@@ -9,27 +11,22 @@ export function navState(loggedIn: boolean, hasAccess: boolean): NavState {
   return hasAccess ? 'active' : 'no-plan'
 }
 
-// Returning users enter through the shared sign-in campaign link in
-// production, tracked by Dub. In local/dev builds NEXT_PUBLIC_APP_URL is
-// unset, so fall back to the in-app route directly — the campaign link
-// always 302s to the production dashboard and can't reach a dev host.
+// On the hosted deployment the app and the website are on different hosts, so
+// these are full addresses there: a relative link to the other host makes
+// Next's client-side navigation stall on a cross-origin redirect (see
+// CHECKOUT_HREF below). Without NEXT_PUBLIC_APP_URL, everything is one site.
 export const SIGNIN_HREF = process.env.NEXT_PUBLIC_APP_URL
-  ? 'https://dub.sh/sign-in-button'
+  ? `${process.env.NEXT_PUBLIC_APP_URL}/login?mode=signin`
   : '/login'
 
-// Public trial buttons share the same campaign entry point.
 export const START_HREF = process.env.NEXT_PUBLIC_APP_URL
-  ? 'https://dub.sh/start-a-trial'
+  ? `${process.env.NEXT_PUBLIC_APP_URL}/start-trial`
   : '/start-trial'
 // Booking link for "Talk to us" buttons. There is no local equivalent, so it
 // is the same address in every environment.
-export const TALK_TO_US_HREF = 'https://dub.sh/talk-to-us'
-export const PRICING_HREF = process.env.NEXT_PUBLIC_APP_URL
-  ? 'https://dub.sh/pricing-page'
-  : '/pricing'
-export const DOCS_HREF = process.env.NEXT_PUBLIC_APP_URL
-  ? 'https://dub.sh/docs-intro'
-  : '/docs'
+export const TALK_TO_US_HREF = BOOKING_URL
+export const PRICING_HREF = process.env.NEXT_PUBLIC_APP_URL ? `${MARKETING_URL}/pricing` : '/pricing'
+export const DOCS_HREF = process.env.NEXT_PUBLIC_APP_URL ? `${MARKETING_URL}/docs/introduction` : '/docs'
 
 // Keep the trial and sign-in labels consistent across desktop and mobile.
 export const START_LABEL = 'Start trial'

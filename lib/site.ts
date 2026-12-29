@@ -14,7 +14,11 @@ import { WIDGET_TOKEN_PATTERN, isWidgetSlug } from '@/lib/widget/slug'
  */
 export const GITHUB_URL = 'https://github.com/answerLoops/answerLoops'
 
-export const GITHUB_SOURCE_URL = 'https://git.new/answerloops-github'
+export const GITHUB_SOURCE_URL = GITHUB_URL
+
+export const GITHUB_DISCUSSIONS_URL = `${GITHUB_URL}/discussions`
+
+export const BOOKING_URL = 'https://cal.com/answerloops/15min'
 
 export const GITHUB_ISSUES_URL = `${GITHUB_URL}/issues`
 

@@ -8,6 +8,7 @@ import {
   BUILDHOP_BADGE_URL,
   BUILDHOP_URL,
   CYCODE_URL,
+  GITHUB_DISCUSSIONS_URL,
   GITHUB_SOURCE_URL,
   X_URL,
 } from '@/lib/site'
@@ -159,7 +160,7 @@ const GROUPS = [
       ['About', '/about'],
       ['Blog', '/blog'],
       ['Changelog', '/changelog'],
-      ['Community', 'https://dub.sh/github-community'],
+      ['Community', GITHUB_DISCUSSIONS_URL],
       ['Contact', 'mailto:hello@answerloops.com'],
     ],
   },
