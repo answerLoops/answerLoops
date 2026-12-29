@@ -116,7 +116,8 @@ export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startH
   }
 
   const reportCard = result?.responseReport ?? progress.find(item => item.stage === 'report')?.report
-  const reportTrialHref = panel === 'report' && reportConnectionLabel(reportCard?.supportLocation) ? startHref : undefined
+  const connection = reportConnectionLabel(reportCard?.supportLocation)
+  const reportTrialHref = panel === 'report' && connection ? startHref : undefined
   const status = 'Reading public questions and replies…'
   useEffect(() => {
     if (result && !pending) {
@@ -259,7 +260,10 @@ export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startH
       <div className="diagnostic-footer">
         {result || reportCard && !pending || privateEstimate ? (
           <>
-            {reportTrialHref && <a href={reportTrialHref} className="diagnostic-cta">Start your free trial <ArrowRight size={17} aria-hidden="true" /></a>}
+            {reportTrialHref && <>
+              <p id="diagnostic-trial-context" className="diagnostic-report-sample">If you manage a {connection}, you can connect it to answerLoops.</p>
+              <a href={reportTrialHref} className="diagnostic-cta" aria-describedby="diagnostic-trial-context">Start your free trial <ArrowRight size={17} aria-hidden="true" /></a>
+            </>}
             {(panel === 'report' || panel === 'evidence') && !reportTrialHref && <button type="button" className="diagnostic-cta" onClick={() => setPanel('estimate')}>Show my estimated time spent <ArrowRight size={17} aria-hidden="true" /></button>}
             {panel === 'estimate' && <button type="button" className="diagnostic-cta" disabled={!estimate} onClick={() => setPanel('savings')}>Calculate time savings <ArrowRight size={17} aria-hidden="true" /></button>}
             {panel === 'savings' && startHref && <a href={startHref} className="diagnostic-cta">Start your free 14-day trial <ArrowRight size={17} aria-hidden="true" /></a>}
