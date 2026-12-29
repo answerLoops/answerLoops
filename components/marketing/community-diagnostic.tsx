@@ -210,7 +210,7 @@ export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startH
                     <input id="diagnostic-email" type="email" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} disabled={leadStatus === 'sending'} placeholder="you@example.com" className="w-full min-w-0 rounded-md border p-2" />
                     {leadStatus === 'error' && <p role="alert">We couldn't send your request. Please try again.</p>}
                     <small>We'll send your report. No newsletter subscription.</small>
-                    <label className="diagnostic-opt-in"><input type="checkbox" checked={followUp} onChange={event => setFollowUp(event.target.checked)} disabled={leadStatus === 'sending'} /> I'd like Nathan to personally review my results and contact me.</label>
+                    <label className="diagnostic-opt-in"><input type="checkbox" checked={followUp} onChange={event => setFollowUp(event.target.checked)} disabled={leadStatus === 'sending'} /> I’d like the answerLoops team to review my report and follow up by email.</label>
                     <a href="https://dub.sh/talk-to-us" target="_blank" rel="noopener noreferrer" className="diagnostic-text-button">Talk to someone at answerLoops ↗</a>
                 <a href="mailto:hello@answerloops.com?subject=Community%20support%20question" className="diagnostic-text-button">Email the team</a>
                   </form>}
