@@ -72,6 +72,13 @@ describe('GET /api/widget/config: resolving the id', () => {
     expect(h.getOrgByWidgetSlug).not.toHaveBeenCalled()
   })
 
+  it('asks for usage totals only for the instance\'s own site chat', async () => {
+    vi.stubEnv('SITE_CHAT_WIDGET_ID', TOKEN)
+    expect((await (await call(TOKEN)).json()).countUsage).toBe(true)
+    expect(await (await call('acme-support')).json()).not.toHaveProperty('countUsage')
+    vi.unstubAllEnvs()
+  })
+
   it('resolves a slug to the workspace\'s current token', async () => {
     const res = await call('acme-support')
     expect(await res.json()).toEqual({ token: NEXT_TOKEN, display: DEFAULTS })

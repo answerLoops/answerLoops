@@ -932,7 +932,7 @@ function WidgetChatBody({
   }, [agent, widgetToken, renderToken, visitorId, isSelfPreview])
 
   const sendMessage = useCallback(
-    (raw: string) => {
+    (raw: string, alreadyReported = false) => {
       const text = raw.trim()
       if (!text || isLoading) return
       // Visual only — leadHandled is untouched, so a later real failure can
@@ -944,6 +944,12 @@ function WidgetChatBody({
       setFailure(null)
       setRetrying(false)
       seedRestored()
+      // Tells the embed script a question was asked, for its usage totals. The
+      // message says only whether it was a starter button, never the text.
+      // A resend after a reload was already reported the first time.
+      if (!alreadyReported && window.parent !== window) {
+        window.parent.postMessage({ type: 'answerloops:question', starter: starterQuestions.includes(text) }, '*')
+      }
       // The visitor's own message always brings the view to the bottom.
       followNow()
       agent.addMessage({ id: crypto.randomUUID(), role: 'user', content: text })
@@ -959,7 +965,7 @@ function WidgetChatBody({
       setMessages([...agent.messages])
       runTurn()
     },
-    [agent, isLoading, seedRestored, followNow, runTurn]
+    [agent, isLoading, seedRestored, followNow, runTurn, starterQuestions]
   )
 
   // Sends the question that failed again. It is still the last message in the
@@ -1007,7 +1013,7 @@ function WidgetChatBody({
   useEffect(() => {
     if (!ready || !stored.pending || resentRef.current) return
     resentRef.current = true
-    sendMessage(stored.pending)
+    sendMessage(stored.pending, true)
   }, [ready, stored, sendMessage])
 
   function handleNewChat() {

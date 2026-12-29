@@ -1937,3 +1937,16 @@ export const signupContextEvents = pgTable('signup_context_events', {
   emailDigest: text('email_digest').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index('signup_context_events_created_idx').on(table.createdAt)]).enableRLS()
+
+// Daily totals of how this instance's own site chat is used (drizzle/0126).
+// No visitor identity or text. See lib/db/queries/widget-usage.ts.
+export const widgetUsageDaily = pgTable(
+  'widget_usage_daily',
+  {
+    day: date('day').notNull(),
+    area: text('area').notNull(),
+    event: text('event').notNull(),
+    count: integer('count').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.area, t.event] })]
+)
