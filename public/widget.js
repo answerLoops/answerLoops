@@ -98,6 +98,26 @@
   var frameLoadedAt = 0;
   // True once the frame's current page has finished loading.
   var frameReady = false;
+  // Set by the lookup for our own site chat only: daily totals of the bubble
+  // being shown, opened and asked. Each step counts once per page view.
+  var countUsage = false;
+  var counted = {};
+  // Fixed at load, so one visit's steps stay together when a site moves between
+  // pages without reloading.
+  var usageArea = /^\/docs(\/|$)/.test(String((window.location && window.location.pathname) || '')) ? 'docs' : 'website';
+
+  function count(step, event) {
+    if (!countUsage || counted[step] || typeof fetch !== 'function') return;
+    counted[step] = true;
+    try {
+      fetch(baseUrl + '/api/widget/usage', {
+        method: 'POST',
+        credentials: 'omit',
+        keepalive: true,
+        body: JSON.stringify({ widgetId: widgetId, event: event, area: usageArea }),
+      }).catch(function () {});
+    } catch (e) {}
+  }
 
   // Rebuilds a color that already passed the #rrggbb check from its three
   // numeric channels, so what reaches the page is made only of digits and
@@ -235,7 +255,13 @@
     if (!iframe || e.source !== iframe.contentWindow) return;
     if (chatOrigin && e.origin !== chatOrigin) return;
     var data = e.data;
-    if (data && typeof data === 'object' && data.type === 'answerloops:close-panel') closePanel();
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 'answerloops:close-panel') closePanel();
+    if (data.type === 'answerloops:question') {
+      // The first question of the page view, then any later one.
+      if (counted.asked) count('followUp', 'follow_up');
+      else count('asked', data.starter === true ? 'asked_starter' : 'asked_typed');
+    }
   }
 
   // Creates the chat frame on first use and (re)loads it. The embedding origin
@@ -317,6 +343,7 @@
   function togglePanel() {
     isOpen = !isOpen;
     if (isOpen) {
+      count('opened', 'opened');
       if (!iframe || Date.now() - frameLoadedAt > FRAME_MAX_AGE_MS) loadFrame();
       setPanelHidden(false);
       panel.classList.add('cp-open');
@@ -339,6 +366,7 @@
     if (typeof config.token === 'string' && TOKEN_PATTERN.test(config.token)) {
       panelToken = config.token;
     }
+    countUsage = config.countUsage === true;
     var display = config.display;
     if (display && typeof display === 'object') {
       if (typeof display.bubbleSide === 'string' && Object.prototype.hasOwnProperty.call(SIDES, display.bubbleSide)) {
@@ -397,6 +425,7 @@
       createStyles();
       createBubble();
       createPanel();
+      count('shown', 'shown');
       if (typeof document.addEventListener === 'function') document.addEventListener('keydown', onKeydown);
       if (typeof window.addEventListener === 'function') window.addEventListener('message', onMessage);
       watchLayout();

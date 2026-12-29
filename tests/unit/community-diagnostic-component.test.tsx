@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CommunityDiagnostic } from '@/components/marketing/community-diagnostic'
 import type { DiagnosticResult, ResponseReport } from '@/lib/marketing/diagnostic/types'
@@ -19,7 +20,7 @@ function setup(overrides: Partial<ResponseReport> = {}, confirmationSent = true)
     url.endsWith('-lead') ? { ok: true, confirmationSent } : { ...result, responseReport: { ...report, ...overrides } }
   ), { headers: { 'Content-Type': 'application/json' } }))
   vi.stubGlobal('fetch', fetch)
-  render(<CommunityDiagnostic startHref="/login" leadEnabled />)
+  render(<CommunityDiagnostic startHref="/login" forumConnectHref="https://app.answerloops.com/integrations?tab=discourse" leadEnabled />)
   return fetch
 }
 function submit(platform = 'discourse', url = communityUrl) {
@@ -108,6 +109,57 @@ describe('community support report', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Analyze another community' }))
     expect(screen.queryByRole('link', { name: 'Start your free trial' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Analyze my community' })).toBeVisible()
+  })
+  it('shows the blocked public forum alongside independently verified GitHub evidence', async () => {
+    const repository = 'https://github.com/example/project'
+    const fetch = setup({
+      sourceUrl: repository, sampledSource: 'github',
+      forumAccess: { url: communityUrl, state: 'blocked' },
+      publicIssueSample: {
+        sourceUrl: `${repository}/issues`, issuesRead: 18, historiesChecked: 12, issuesWithReply: 9,
+        noPublicReply: 3, medianFirstReplyMinutes: 120,
+      },
+    })
+    submit('github', repository)
+
+    const card = within(await screen.findByRole('article', { name: 'project support report card' }))
+    const forum = card.getByRole('region', { name: 'Public forum access is blocked' })
+    expect(within(forum).getByRole('link', { name: 'Visit the support forum' })).toHaveAttribute('href', communityUrl)
+    expect(card.getByText('Public GitHub support grade')).toBeVisible()
+    expect(card.getByLabelText('Response grade C')).toBeVisible()
+    expect(card.getByRole('region', { name: 'Public GitHub issue sample' })).toHaveTextContent(
+      '18 public issues read · 12 reply histories verified · 9 with a first public reply.',
+    )
+    const connect = screen.getByRole('link', { name: 'Connect my forum' })
+    expect(connect).toHaveAttribute('href', 'https://app.answerloops.com/integrations?tab=discourse')
+    expect(connect).toHaveAccessibleDescription(/If you administer this forum/)
+    expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toMatchObject({ platform: 'github', communityUrl: repository })
+  })
+  it('keeps an unreadable direct forum ungraded and clears its notice on a fresh report', async () => {
+    const user = userEvent.setup()
+    const fetch = setup({
+      sampledSource: 'discourse', forumAccess: { url: communityUrl, state: 'blocked' },
+      grade: null, threadsRead: 0, windowsRead: 0, eligible: 0, classificationUnknown: 0,
+      within24h: 0, after24h: 0, noPublicReply: 0, unknown: 0, medianFirstReplyMinutes: null,
+    })
+    submit('discourse')
+
+    const card = within(await screen.findByRole('article', { name: /support report card$/i }))
+    expect(card.getByRole('heading', { name: 'Public forum access is blocked' })).toBeVisible()
+    expect(card.queryByRole('heading', { name: /private support history/i })).toBeNull()
+    expect(card.queryByRole('region', { name: 'Public GitHub issue sample' })).toBeNull()
+    expect(card.queryByLabelText(/response grade/i)).toBeNull()
+    expect(screen.getByRole('link', { name: 'Connect my forum' })).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Analyze another community' }))
+    expect(screen.queryByRole('link', { name: 'Connect my forum' })).toBeNull()
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ ...result, responseReport: { ...report, sampledSource: 'discourse' } }), {
+      headers: { 'Content-Type': 'application/json' },
+    }))
+    submit('discourse')
+    expect(await screen.findByRole('article', { name: /support report card$/i })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'Public forum access is blocked' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Connect my forum' })).toBeNull()
   })
   it('offers a trial for the submitted Discord source without inventing a public sample or official endorsement', async () => {
     const invite = 'https://discord.gg/example'
