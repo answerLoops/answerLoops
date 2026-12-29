@@ -35,7 +35,7 @@ function feedbackEmail(communityUrl: string) {
   return `mailto:hello@answerloops.com?subject=${subject}&body=${body}`
 }
 
-export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startHref?: string; leadEnabled?: boolean } = {}) {
+export function CommunityDiagnostic({ startHref, forumConnectHref = '/integrations?tab=discourse', leadEnabled = false }: { startHref?: string; forumConnectHref?: string; leadEnabled?: boolean } = {}) {
   const activeRun = useRef<ReturnType<typeof createDiagnosticAgent> | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const ready = useSyncExternalStore(noSubscription, () => true, () => false)
@@ -119,6 +119,7 @@ export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startH
 
   const reportCard = result?.responseReport ?? progress.find(item => item.stage === 'report')?.report
   const connection = reportConnectionLabel(reportCard?.supportLocation)
+  const showForumSetup = panel === 'report' && !pending && Boolean(reportCard?.forumAccess)
   const reportTrialHref = panel === 'report' && connection ? startHref : undefined
   const status = 'Reading public questions and replies…'
   useEffect(() => {
@@ -262,16 +263,21 @@ export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startH
       <div className="diagnostic-footer">
         {result || reportCard && !pending || privateEstimate ? (
           <>
-            {reportTrialHref && <>
+            {showForumSetup && <>
+              <p id="diagnostic-forum-setup-context" className="diagnostic-report-sample">If you administer this forum, you can connect it from your answerLoops workspace.</p>
+              <a href={forumConnectHref} className="diagnostic-cta" aria-describedby="diagnostic-forum-setup-context">Connect my forum <ArrowRight size={17} aria-hidden="true" /></a>
+            </>}
+            {reportTrialHref && !showForumSetup && <>
               <p id="diagnostic-trial-context" className="diagnostic-report-sample">If you manage a {connection}, you can connect it to answerLoops.</p>
               <a href={reportTrialHref} className="diagnostic-cta" aria-describedby="diagnostic-trial-context">Start your free trial <ArrowRight size={17} aria-hidden="true" /></a>
             </>}
-            {(panel === 'report' || panel === 'evidence') && !reportTrialHref && <button type="button" className="diagnostic-cta" onClick={() => setPanel('estimate')}>Show my estimated time spent <ArrowRight size={17} aria-hidden="true" /></button>}
+            {(panel === 'report' || panel === 'evidence') && !reportTrialHref && !showForumSetup && <button type="button" className="diagnostic-cta" onClick={() => setPanel('estimate')}>Show my estimated time spent <ArrowRight size={17} aria-hidden="true" /></button>}
             {panel === 'estimate' && <button type="button" className="diagnostic-cta" disabled={!estimate} onClick={() => setPanel('savings')}>Calculate time savings <ArrowRight size={17} aria-hidden="true" /></button>}
             {panel === 'savings' && startHref && <a href={startHref} className="diagnostic-cta">Start your free 14-day trial <ArrowRight size={17} aria-hidden="true" /></a>}
             {panel === 'email' && (leadStatus === 'sent' || leadStatus === 'partial' ? (startHref && <a href={startHref} className="diagnostic-cta">Start your free 14-day trial <ArrowRight size={17} aria-hidden="true" /></a>) : <button form="diagnostic-email-form" type="submit" className="diagnostic-cta" disabled={leadStatus === 'sending'}>{leadStatus === 'sending' ? 'Sending…' : 'Email my report card'}</button>)}
             <div className="diagnostic-result-links">
-              {reportTrialHref && <button type="button" className="diagnostic-text-button" onClick={() => setPanel('estimate')}>Show my estimated time spent</button>}
+              {showForumSetup && reportTrialHref && <a href={reportTrialHref} className="diagnostic-text-button">Start your free trial</a>}
+              {(reportTrialHref || showForumSetup) && <button type="button" className="diagnostic-text-button" onClick={() => setPanel('estimate')}>Show my estimated time spent</button>}
               {panel === 'report' && <button type="button" className="diagnostic-text-button" onClick={resetResult}><ArrowLeft size={14} aria-hidden="true" /> Analyze another community</button>}
               {panel === 'evidence' && <button type="button" className="diagnostic-text-button" onClick={() => setPanel('report')}><ArrowLeft size={14} aria-hidden="true" /> Back to report card</button>}
               {panel === 'estimate' && <button type="button" className="diagnostic-text-button" onClick={() => privateEstimate ? resetResult() : setPanel('report')}><ArrowLeft size={14} aria-hidden="true" /> {privateEstimate ? 'Back to assessment' : 'Back to report card'}</button>}

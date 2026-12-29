@@ -77,6 +77,9 @@ export function CommunityResponseReport({ report, onEvidence }: { report: Respon
   const support = connection ? report.supportLocation : undefined
   const supportSource = httpsLink(support?.sourceUrl)
   const sampledSource = report.sampledSource && sourceNames[report.sampledSource]
+  const forum = report.forumAccess
+  const forumLink = httpsLink(forum?.url)
+  const githubFallback = Boolean(forumLink && report.sampledSource === 'github')
   return (
     <article className="diagnostic-ticket diagnostic-report" aria-labelledby="response-report-title">
       <div>
@@ -87,6 +90,15 @@ export function CommunityResponseReport({ report, onEvidence }: { report: Respon
           <a className="diagnostic-text-button diagnostic-evidence-link" href="mailto:hello@answerloops.com?subject=Community%20report%20question">Contact us</a>
         </div>
       </div>
+      {forum && forumLink && <section aria-labelledby="diagnostic-public-forum-title">
+        <h4 id="diagnostic-public-forum-title" className="font-semibold">
+          {forum.state === 'blocked' ? 'Public forum access is blocked' : 'Public forum could not be measured'}
+        </h4>
+        <p>{forum.state === 'blocked'
+          ? 'The public forum blocked automated requests, so we couldn’t measure its response times.'
+          : 'We found a public forum, but couldn’t verify its response times in this report.'}</p>
+        <a href={forumLink} target="_blank" rel="noreferrer" className="diagnostic-source-link">Visit the support forum</a>
+      </section>}
       {support && <section aria-labelledby="diagnostic-private-support-title">
         <h4 id="diagnostic-private-support-title" className="font-semibold">Private support history · {support.channel}</h4>
         <p>{support.evidence === 'official'
@@ -94,12 +106,12 @@ export function CommunityResponseReport({ report, onEvidence }: { report: Respon
           : `Viewing conversations from this ${support.channel} link requires access.`}</p>
         {supportSource && <a className="diagnostic-source-link" href={supportSource} target="_blank" rel="noreferrer">View the project’s support information</a>}
       </section>}
-      {sampledSource && <p className="diagnostic-report-sample">Support questions in this report come from public {sampledSource} threads.</p>}
-      {!report.grade && <p>There isn’t enough reliable evidence to assign a grade. {report.windowsRead === 0 && (support ? 'We couldn’t measure reply times from public threads for this period.' : 'We couldn’t read the public community history for this report.')} {Boolean(report.classificationUnknown) && 'Some posts could not be reliably identified as support questions.'}</p>}
+      {sampledSource && (!forumLink || report.threadsRead > 0) && <p className="diagnostic-report-sample">Support questions in this report come from public {sampledSource} threads.</p>}
+      {!report.grade && <p>There isn’t enough reliable evidence to assign a grade. {report.windowsRead === 0 && !forumLink && (support ? 'We couldn’t measure reply times from public threads for this period.' : 'We couldn’t read the public community history for this report.')} {Boolean(report.classificationUnknown) && 'Some posts could not be reliably identified as support questions.'}</p>}
       {measured > 0 && (
         <>
           <div className="diagnostic-report-score">
-            {report.grade && <div className="diagnostic-grade-mark"><span>Support grade</span><strong aria-label={`Response grade ${report.grade}`}>{report.grade}</strong><span>{BENCHMARK.find(([grade]) => grade === report.grade)?.[2]}</span></div>}
+            {report.grade && <div className="diagnostic-grade-mark"><span>{githubFallback ? 'Public GitHub support grade' : 'Support grade'}</span><strong aria-label={`Response grade ${report.grade}`}>{report.grade}</strong><span>{BENCHMARK.find(([grade]) => grade === report.grade)?.[2]}</span></div>}
             <div className="diagnostic-grade-rate"><b>{percentage.format(report.within24h / measured)}</b><br />Received a first public reply within 24 hours</div>
           </div>
           <dl className="diagnostic-report-counts">

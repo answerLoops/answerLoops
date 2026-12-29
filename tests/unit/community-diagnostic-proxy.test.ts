@@ -1,10 +1,13 @@
 import {beforeEach,describe,it,expect,vi} from 'vitest'
 import {proxyDiagnostic} from '@/lib/marketing/diagnostic/proxy'
 import {rateLimitShared} from '@/lib/ratelimit'
+import {safeFetch} from '@/lib/http/safe-fetch'
+import type {ResponseReport} from '@/lib/marketing/diagnostic/types'
 vi.mock('@/lib/site',()=>({marketingSiteEnabled:()=>true}))
 vi.mock('@/lib/http/origin-guard',()=>({verifyOriginProxy:()=>null}))
 vi.mock('@/lib/http/client-ip',()=>({clientIp:()=> 'test-ip'}))
 vi.mock('@/lib/ratelimit',()=>({rateLimitShared:vi.fn()}))
+vi.mock('@/lib/http/safe-fetch',()=>({safeFetch:vi.fn()}))
 const token='<local-diagnostic-service-token-for-tests>'
 const input={intent:'report',platform:'discourse',communityUrl:'https://forum.example.org',period:'90d'}
 const request=(body:unknown,site='same-origin')=>new Request('https://example.test/api/community-diagnostic',{method:'POST',headers:{accept:'application/x-ndjson','sec-fetch-site':site},body:JSON.stringify(body)})
@@ -67,4 +70,51 @@ describe('community preview proxy',()=>{
   expect(fetch).toHaveBeenCalledWith('https://service.example.test/api/community-diagnostic-lead',expect.objectContaining({body:JSON.stringify(lead)}))
  })
  it('streams the response without exposing service headers or token',async()=>{vi.mocked(fetch).mockResolvedValue(new Response('{"type":"result"}\n',{headers:{'Content-Type':'application/x-ndjson','X-Internal':'private'}}));const res=await proxyDiagnostic(request(input),'preview');expect(await res.text()).toContain('result');expect(res.headers.get('x-internal')).toBeNull();expect(fetch).toHaveBeenCalledWith('https://service.example.test/api/community-diagnostic',expect.objectContaining({redirect:'error',headers:expect.objectContaining({authorization:'Bearer '+token})}))})
+
+ it('keeps GitHub evidence and adds the blocked forum to the streamed result', async () => {
+  const forumUrl = 'https://forum.project.example.org/'
+  const supportUrl = 'https://project.example.org/support'
+  const communityUrl = 'https://github.com/example/project'
+  const issueSample = {
+   sourceUrl: `${communityUrl}/issues`, issuesRead: 8, historiesChecked: 7,
+   issuesWithReply: 6, noPublicReply: 1, medianFirstReplyMinutes: 48,
+  }
+  const report: ResponseReport = {
+   period: '90d', startAt: '2026-09-30T00:00:00Z', endAt: '2026-12-29T00:00:00Z',
+   sourceUrl: communityUrl, sampledSource: 'github', threadsRead: 11, windowsRead: 2, windowsRequested: 3,
+   eligible: 4, within24h: 3, after24h: 0, noPublicReply: 1, unknown: 0,
+   medianFirstReplyMinutes: 48, grade: null, examples: [], publicIssueSample: issueSample,
+   supportLocation: { channel: 'Discord', evidence: 'official', sourceUrl: supportUrl },
+  }
+  const update = { type: 'progress', progress: { stage: 'report', report } }
+  const result = {
+   type: 'result',
+   result: { intent: 'report', responseReport: report, question: null, questionUrl: null, answer: null,
+    source: null, review: 'no-question', sampled: 11, sampleLabel: 'public threads' },
+  }
+  const updateLine = JSON.stringify(update) + '\n'
+  const resultLine = JSON.stringify(result) + '\n'
+  const encoder = new TextEncoder()
+  const stream = new ReadableStream({
+   start(controller) {
+    controller.enqueue(encoder.encode(updateLine + resultLine.slice(0, 19)))
+    controller.enqueue(encoder.encode(resultLine.slice(19)))
+    controller.close()
+   },
+  })
+  vi.mocked(fetch).mockResolvedValue(new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson' } }))
+  vi.mocked(safeFetch)
+   .mockResolvedValueOnce(new Response(`<a href="${forumUrl}">Community forum</a>`, { headers: { 'Content-Type': 'text/html' } }))
+   .mockResolvedValueOnce(new Response(null, { status: 403 }))
+
+  const response = await proxyDiagnostic(request({ ...input, platform: 'github', communityUrl }), 'preview')
+  expect(response.status).toBe(200)
+  const [progressEvent, terminalEvent] = (await response.text()).trim().split('\n').map(line => JSON.parse(line))
+  expect(progressEvent).toEqual(update)
+  expect(terminalEvent.result.responseReport).toEqual({
+   ...report,
+   forumAccess: { url: forumUrl, state: 'blocked' },
+  })
+  expect(vi.mocked(safeFetch).mock.calls.map(([url]) => String(url))).toEqual([supportUrl, `${forumUrl}latest.json`])
+ })
 })
