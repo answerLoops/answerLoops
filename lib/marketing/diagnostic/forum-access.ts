@@ -3,6 +3,7 @@ import { safeFetch } from '@/lib/http/safe-fetch'
 import { removeElementBlocks, replaceTags } from '@/lib/html/strip-tags'
 import type { DiagnosticReportPlatform, ReportForumAccess, ResponseReport } from './types'
 
+const COVERAGE_TIMEOUT_MS = 4_000
 const MAX_BYTES = 384 * 1024
 const FORUM_ROOT = /^\/(?:[\w-]+\/?){0,2}$/
 const FORUM_LABEL = /\b(?:community|support|help|discussion)\s+forums?\b/i
@@ -54,13 +55,30 @@ async function blockedForum(forum: URL, signal: AbortSignal): Promise<boolean | 
   if (Array.isArray(body?.topic_list?.topics)) return false
 }
 
-export async function resolveReportForumAccess(report: ResponseReport, platform: DiagnosticReportPlatform, signal = new AbortController().signal): Promise<ReportForumAccess | undefined> {
+// A DNS lookup can remain pending after the request deadline. Keep any
+// established forum URL when the optional read runs out of time.
+function beforeDeadline<T>(work: () => Promise<T>, signal: AbortSignal): Promise<T | undefined> {
+  if (signal.aborted) return Promise.resolve(undefined)
+  return new Promise(resolve => {
+    const stop = () => resolve(undefined)
+    signal.addEventListener('abort', stop, { once: true })
+    void work().then(resolve, stop).finally(() => signal.removeEventListener('abort', stop))
+  })
+}
+
+export async function resolveReportForumAccess(
+  report: ResponseReport,
+  platform: DiagnosticReportPlatform,
+  signal?: AbortSignal,
+): Promise<ReportForumAccess | undefined> {
   const direct = platform === 'discourse'
   if (direct ? report.windowsRead > 0 : report.sampledSource === 'discourse' || report.supportLocation?.evidence !== 'official') return
   const source = publicLink(direct ? report.sourceUrl : report.supportLocation?.sourceUrl ?? '')
   if (!source) return
-  const forum = direct ? forumRoot(source) : await linkedForum(source, signal).catch(() => undefined)
+  const deadline = AbortSignal.timeout(COVERAGE_TIMEOUT_MS)
+  const budget = signal ? AbortSignal.any([signal, deadline]) : deadline
+  const forum = direct ? forumRoot(source) : await beforeDeadline(() => linkedForum(source, budget), budget)
   if (!forum) return
-  const blocked = await blockedForum(forum, signal).catch(() => undefined)
+  const blocked = await beforeDeadline(() => blockedForum(forum, budget), budget)
   return { url: forum.href, state: blocked ? 'blocked' : 'unavailable' }
 }
