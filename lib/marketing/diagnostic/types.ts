@@ -22,6 +22,7 @@ export type ReportIssueSample = {
   noPublicReply: number
   medianFirstReplyMinutes: number | null
 }
+export type ReportForumAccess = { url: string; state: 'blocked' | 'unavailable' }
 export type ResponseReport = {
   fixture?: true
   period: ReportPeriod
@@ -42,6 +43,7 @@ export type ResponseReport = {
   examples: ResponseReportQuestion[]
   publicSearch?: PublicCommunitySearch
   supportLocation?: ReportSupportLocation
+  forumAccess?: ReportForumAccess
   publicIssueSample?: ReportIssueSample
   sampledSource?: 'github' | 'discourse' | 'stack-exchange'
 }

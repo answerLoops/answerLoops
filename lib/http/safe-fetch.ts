@@ -1,6 +1,6 @@
 import http from 'node:http'
 import https from 'node:https'
-import { resolvePublicHttpsUrl, UnsafeUrlError, type ResolvedPublicUrl } from '@/lib/http/safe-url'
+import { isNonPublicAddress, resolvePublicHttpsUrl, UnsafeUrlError, type ResolvedPublicUrl } from '@/lib/http/safe-url'
 
 /**
  * fetch() for URLs that a tenant supplied. Each request:
@@ -25,6 +25,7 @@ interface SafeFetchInit {
   signal?: AbortSignal | null
   timeoutMs?: number
   maxBytes?: number
+  publicOnly?: boolean
 }
 
 class ResponseTooLargeError extends Error {
@@ -131,7 +132,13 @@ export async function safeFetch(rawUrl: string | URL, init: SafeFetchInit = {}):
   let current = typeof rawUrl === 'string' ? rawUrl : rawUrl.toString()
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const target = await resolvePublicHttpsUrl(current)
+    signal.throwIfAborted()
+    const target = await resolvePublicHttpsUrl(current, init.publicOnly ? { strict: true } : undefined)
+    signal.throwIfAborted()
+    if (init.publicOnly && (target.url.protocol !== 'https:' || target.url.port ||
+        target.addresses.some(({ address }) => isNonPublicAddress(address)))) {
+      throw new UnsafeUrlError('Only public HTTPS URLs are allowed')
+    }
     const res = await requestOnce(target, method, headers, body, signal, maxBytes)
 
     const location = res.headers.get('location')
