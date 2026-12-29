@@ -105,6 +105,8 @@ function generateMockText(prompt: unknown): string {
     const match = text.match(/<<<BEGIN UNTRUSTED ANSWER>>>\s*([\s\S]*?)\s*<<<END UNTRUSTED ANSWER>>>/i)
     return mockAssess(match?.[1] ?? '')
   }
+  // The language check: every mock text is English.
+  if (/identify the language of a text/i.test(text)) return JSON.stringify({ language: 'English', languages: ['English'] })
   if (/technical writer creating a community faq/i.test(text)) return mockFaq(text)
   if (/technical support agent/i.test(text)) return mockAgentAnswer(text)
   // Agent.generate for the answer agent passes the bare question as the prompt; treat

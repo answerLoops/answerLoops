@@ -1,3 +1,4 @@
+import { checkAnswerLanguage, type AnswerLanguageCheck } from '@/lib/ai/answer-language'
 import { boundText, REASONING_MAX_CHARS } from '@/lib/ai/bounded-text'
 import { Agent } from '@mastra/core/agent'
 import type { MastraModelConfig } from '@mastra/core/llm'
@@ -23,6 +24,8 @@ const AssessmentSchema = z.object({
 interface AnswerAssessment {
   confidence: number
   answered_fully: boolean
+  /** True only when the answer was found to be in the language the customer expects. Always false for a partial answer, which is never sent. */
+  language_confirmed: boolean
   reasoning: string
 }
 
@@ -73,6 +76,14 @@ ${fenceUntrusted('QUESTION', question)}
 ${fenceUntrusted('ANSWER', answer)}`
 }
 
+/** Leads the reasoning, which is what the ticket and the simulation show, so a held answer says why. */
+function languageNote({ confirmed, expected, actual }: AnswerLanguageCheck): string {
+  if (confirmed) return ''
+  return expected && actual
+    ? `Language check: expected ${expected}, the answer is in ${actual}. `
+    : "Language check: could not confirm the answer is in the customer's language. "
+}
+
 /**
  * Judge an AI-generated answer against the original question and the sources
  * the drafter was given. Used as a second pass — a different prompt grading
@@ -106,7 +117,15 @@ export async function assessAnswer(
   // review) runs instead of an undefined assessment reaching shouldAutoDeflect.
   if (!object) throw new EmptyAIResponseError('assessment')
 
-  return { ...object, reasoning: boundText(object.reasoning, REASONING_MAX_CHARS) }
+  // A partial answer always goes to a person, so its language is not worth two
+  // more calls.
+  const language = object.answered_fully ? await checkAnswerLanguage(question, answer, orgId) : null
+
+  return {
+    ...object,
+    language_confirmed: language?.confirmed ?? false,
+    reasoning: boundText((language ? languageNote(language) : '') + object.reasoning, REASONING_MAX_CHARS),
+  }
 }
 
 // `threshold` defaults to the platform-wide constant but callers pass the
@@ -114,5 +133,5 @@ export async function assessAnswer(
 // lib/ai/agent.ts's runAIAgent, which reads it off the integration row
 // already fetched for escalation purposes.
 export function shouldAutoDeflect(a: AnswerAssessment, threshold: number = AUTO_DEFLECT_THRESHOLD): boolean {
-  return a.confidence >= threshold && a.answered_fully
+  return a.confidence >= threshold && a.answered_fully && a.language_confirmed
 }
