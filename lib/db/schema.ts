@@ -1,4 +1,5 @@
 import {
+  bigserial,
   pgTable,
   serial,
   integer,
@@ -1955,3 +1956,13 @@ export const widgetUsageDaily = pgTable(
   },
   (t) => [primaryKey({ columns: [t.day, t.area, t.event] })]
 )
+
+// Proof of what a visitor answered to the analytics banner. No IP address,
+// account or email: consentId is a random value the accepting browser also holds.
+export const consentEvents = pgTable('consent_events', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  consentId: uuid('consent_id'),
+  choice: text('choice').notNull(),
+  noticeVersion: text('notice_version').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index('consent_events_created_idx').on(table.createdAt)]).enableRLS()

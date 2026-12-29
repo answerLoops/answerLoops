@@ -211,7 +211,7 @@ describe('billing page Enterprise card', () => {
     const card = screen.getByText('Custom pricing').closest('div.rounded-xl') as HTMLElement
     expect(card.textContent).not.toMatch(/\$499/)
     const link = screen.getByRole('link', { name: 'Talk to us' }) as HTMLAnchorElement
-    expect(link.href).toBe('https://dub.sh/talk-to-us')
+    expect(link.href).toBe('https://cal.com/answerloops/15min')
     expect(screen.queryByRole('button', { name: /Enterprise/ })).toBeNull()
   })
 
@@ -229,7 +229,7 @@ describe('billing page Enterprise card', () => {
   it('sends a Pro workspace near its limit to Talk to us, not checkout', async () => {
     await renderPage(status({ planId: 'pro', limit: 3000, used: 2700 }))
     const link = screen.getByRole('link', { name: /Talk to us about Enterprise/ }) as HTMLAnchorElement
-    expect(link.href).toBe('https://dub.sh/talk-to-us')
+    expect(link.href).toBe('https://cal.com/answerloops/15min')
     expect(screen.queryByRole('button', { name: 'Upgrade to Enterprise →' })).toBeNull()
   })
 

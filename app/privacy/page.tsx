@@ -12,7 +12,7 @@ export const metadata: Metadata = publicPageMetadata({
   path: '/privacy',
 })
 
-const EFFECTIVE_DATE = 'December 27, 2026'
+const EFFECTIVE_DATE = 'December 29, 2026'
 
 function Section({
   id,
@@ -178,8 +178,22 @@ export default function PrivacyPolicyPage() {
               which pages you went on to visit.
             </p>
             <p>
+              The analytics records for visitors who accept may include your IP
+              address and the approximate location worked out from it.
+            </p>
+            <p>
               We do not add your name, email address, or account to these
               records.
+            </p>
+            <p>
+              <strong>Record of your choice.</strong> When you answer the banner
+              or change your answer, we store the date and time, what you chose,
+              and which version of the banner you saw, so we can show what was
+              agreed. It holds no IP address, name, email address, or account.
+              If you accept, it also holds a random ID, kept in the{' '}
+              <code>al_consent_id</code> cookie for six months, so a later
+              withdrawal can be matched to it. We delete these records after
+              three years.
             </p>
             {process.env.NEXT_PUBLIC_POSTHOG_KEY && (
               <>
