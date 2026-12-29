@@ -108,3 +108,13 @@ describe('reviewNoticeFor', () => {
     })
   })
 })
+
+describe('an automatic answer the channel never confirmed', () => {
+  it('asks for a look at the conversation, although it was sent automatically and whatever the toggle says now', () => {
+    for (const sourceIntegration of [null, { auto_deflect_enabled: 0 }, { auto_deflect_enabled: 1 }]) {
+      expect(reviewNoticeFor({ sourcePlatform: 'discord', autoDeflected: true, heldReason: 'send_unconfirmed', sourceIntegration })).toBe(
+        'This answer was sent automatically, but the channel did not confirm it, so it may not have been posted. Check the conversation before you send anything else.'
+      )
+    }
+  })
+})

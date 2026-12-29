@@ -8,7 +8,7 @@ import { searchCode, readFile, listFiles } from '@/lib/github/tools'
 import { getConfiguredRepos } from '@/lib/github/app'
 import { updateTicketAIDraft } from '@/lib/db/queries/tickets'
 import { createNotification } from '@/lib/db/queries/notifications'
-import { saveAssessment } from '@/lib/db/queries/assessments'
+import { markSendUnconfirmed, saveAssessment } from '@/lib/db/queries/assessments'
 import { mapAnswerMessage } from '@/lib/db/queries/feedback'
 import { mapCsatMessage } from '@/lib/db/queries/csat'
 import { assessAnswer, shouldAutoDeflect, AUTO_DEFLECT_THRESHOLD, ASSESS_MODEL } from '@/lib/ai/assess'
@@ -18,6 +18,7 @@ import { orgHasFeature } from '@/lib/billing/entitlements-server'
 import { captureUnansweredQuestion } from '@/lib/kb/review-capture'
 import { getIntegration } from '@/lib/db/queries/integrations'
 import { updateTicketAIDraftStatus, getTicketById, recordAnswerLoopsReply } from '@/lib/db/queries/tickets'
+import { handOverUnconfirmedAnswer } from '@/lib/tickets/unconfirmed-answer'
 import { logger } from '@/lib/logger'
 import { recordAIDraftFailure } from '@/lib/ai/draft-failure'
 import { countArticleUsage, newAnswerId, recordAnswerSources } from '@/lib/kb/usage'
@@ -552,17 +553,31 @@ Guidelines:
     logger.info('assessment complete', { module: MOD, ticketId, confidence: pct, autoDeflect })
 
     if (autoDeflect) {
-      await createNotification('ai_draft_ready', `Auto-answered (${pct}%) — ticket #${orgTicketNumber}`, ticketId, orgId)
       const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-      const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
-      await recordPostedReply(ticketId, postedMessageId, text)
+      const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId).catch((err) => {
+        logger.warn('automatic answer failed to send', { module: MOD, ticketId, orgId, platform, error: err })
+        return null
+      })
 
-      // Post CSAT prompt as follow-up and store its message ID
-      const csatPrompt = `*How would you rate this answer?*\n1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣\n_(React with a number to rate)_`
-      const csatMessageId = await dispatch(channelId, csatPrompt, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
-      if (csatMessageId) await mapCsatMessage(csatMessageId, ticketId)
+      if (postedMessageId) {
+        await recordPostedReply(ticketId, postedMessageId, text)
+        await createNotification('ai_draft_ready', `Auto-answered (${pct}%) — ticket #${orgTicketNumber}`, ticketId, orgId)
 
-      logger.info('auto-deflected', { module: MOD, ticketId, confidence: pct, platform })
+        // Post CSAT prompt as follow-up and store its message ID
+        const csatPrompt = `*How would you rate this answer?*\n1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣\n_(React with a number to rate)_`
+        const csatMessageId = await dispatch(channelId, csatPrompt, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
+        if (csatMessageId) await mapCsatMessage(csatMessageId, ticketId)
+
+        logger.info('auto-deflected', { module: MOD, ticketId, confidence: pct, platform })
+      } else {
+        // No id back means the answer isn't confirmed as delivered. It may
+        // still have arrived (a timeout, or the first part of a long Discord
+        // answer), so nothing is resent here: the draft goes to a person, who
+        // is asked to look at the conversation before sending it.
+        await markSendUnconfirmed(ticketId)
+        await handOverUnconfirmedAnswer(ticketId, orgId, orgTicketNumber)
+        logger.warn('automatic answer not confirmed as posted — routed to human', { module: MOD, ticketId, orgId, confidence: pct, platform })
+      }
     } else {
       // Two distinct reasons an answer didn't auto-post: it genuinely wasn't
       // confident enough, or it was confident enough but the org hasn't

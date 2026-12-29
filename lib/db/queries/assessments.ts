@@ -55,6 +55,15 @@ export async function saveAssessment(
     })
 }
 
+/**
+ * Records that the automatic answer was sent but the channel never confirmed
+ * it. Kept with the assessment rather than read from the draft, so it still
+ * holds after somebody approves or dismisses the draft.
+ */
+export async function markSendUnconfirmed(ticketId: number): Promise<void> {
+  await getDb().update(aiAssessments).set({ heldReason: 'send_unconfirmed' }).where(eq(aiAssessments.ticketId, ticketId))
+}
+
 export async function getAssessment(ticketId: number): Promise<AIAssessment | null> {
   const [row] = await getDb()
     .select()

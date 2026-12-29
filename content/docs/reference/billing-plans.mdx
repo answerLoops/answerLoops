@@ -8,7 +8,7 @@ faq:
   - question: What happens when I reach my monthly AI reply allowance?
     answer: On Standard, automatic answers pause until the next calendar month and new questions go to your team. On Pro, answers keep going out and the extra replies are billed at $5 per 100. Enterprise has no limit.
   - question: Do drafts my team approves count as AI replies?
-    answer: No. Only answers answerLoops posts on its own, plus high-confidence answers generated through MCP or the Agent API, count. Drafts held for review do not count, even after a team member approves them.
+    answer: No. Only answers answerLoops sends on its own, plus high-confidence answers generated through MCP or the Agent API, count. Drafts held for review do not count, even after a team member approves them.
   - question: Does self-hosting answerLoops cost anything?
     answer: The self-hosted edition is AGPL-3.0 licensed, with every feature unlocked and no AI reply limit. You run the infrastructure and pay your own AI provider.
 icon: Receipt
@@ -16,7 +16,7 @@ icon: Receipt
 
 answerLoops Cloud has three plans: Standard at $39 a month billed annually ($49 month to month) with 500 AI replies, Pro at $119 ($149 month to month) with 3,000, and Enterprise with custom pricing and no limit. Plans are priced by how many questions the AI answers for you, not by seat. This page lists what each plan costs, how many AI replies it includes, and what happens when you reach the limit, so you can pick a plan before you start a trial.
 
-An **AI reply** is an answer answerLoops posts on its own, without a person stepping in. Every plan includes the full AI pipeline; higher tiers add scale, insight and support.
+An **AI reply** is an answer answerLoops sends on its own, without a person stepping in. Every plan includes the full AI pipeline; higher tiers add scale, insight and support.
 
 ## Compare the plans
 
@@ -42,7 +42,7 @@ Annual billing saves at least 20%. The annual charges are **$468 Standard** and 
 
 ## What counts as an AI reply
 
-An automated channel answer counts when it meets the configured confidence threshold without human intervention. High-confidence standalone answers generated through MCP or the Agent API also count. Drafts held for your team to review do not count, including ones a team member later approves or edits.
+An automated channel answer counts when it meets the configured confidence threshold without human intervention. It is counted just before it is sent, so an answer the channel does not confirm as posted still counts, toward overage too. High-confidence standalone answers generated through MCP or the Agent API also count. Drafts held for your team to review do not count, including ones a team member later approves or edits.
 
 Allowances reset each **calendar month**, including on annual subscriptions.
 

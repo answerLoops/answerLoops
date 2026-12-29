@@ -2,7 +2,7 @@ interface ReviewNoticeInput {
   sourcePlatform: string | null
   autoDeflected: boolean
   /** Why a confident answer was held although the channel would have sent it, when recorded. */
-  heldReason?: 'canary_failing' | 'repo_grounded' | 'language_unconfirmed' | null
+  heldReason?: 'canary_failing' | 'repo_grounded' | 'language_unconfirmed' | 'send_unconfirmed' | null
   /** The source channel's integration row, or null when there is none (never connected, or disconnected). */
   sourceIntegration: { auto_deflect_enabled: number } | null
 }
@@ -16,9 +16,16 @@ interface ReviewNoticeInput {
  * case: a channel only gets a notice while its integration has Automatic
  * Deflections off, when the workspace held the answer because a canary
  * question was failing, when the answer used repository code, or when the
- * reviewer could not confirm the draft is in the customer's language.
+ * reviewer could not confirm the draft is in the customer's language. An
+ * automatic answer the channel never confirmed gets one too: it may or may not
+ * have reached the customer.
  */
 export function reviewNoticeFor({ sourcePlatform, autoDeflected, heldReason, sourceIntegration }: ReviewNoticeInput): string | null {
+  // Checked first: this one was sent automatically, so autoDeflected is true.
+  // It also has to read correctly after the draft was approved or dismissed.
+  if (heldReason === 'send_unconfirmed') {
+    return 'This answer was sent automatically, but the channel did not confirm it, so it may not have been posted. Check the conversation before you send anything else.'
+  }
   if (autoDeflected) return null
   if (heldReason === 'canary_failing') {
     return 'This answer was held because a canary question was failing when it was written, and your workspace holds automatic replies while one fails. Nothing was sent to the customer. Check Knowledge Base → Answer checks, then approve and send the draft below, or reply manually.'

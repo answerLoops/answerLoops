@@ -79,6 +79,9 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
         sourceIntegration,
       })
     : null
+  // An automatic answer the channel never confirmed is not shown as answered,
+  // whatever has happened to its draft since.
+  const autoAnswered = assessment?.auto_deflected === 1 && assessment.held_reason !== 'send_unconfirmed'
 
   const failedDelivery = emailMessages.find(
     (m) => m.direction === 'out' && (m.status === 'bounced' || m.status === 'delivery_failed')
@@ -143,7 +146,7 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
               </span>
             )}
             {assessment && (
-              assessment.auto_deflected === 1 ? (
+              autoAnswered ? (
                 <span className="text-xs font-medium text-green-700 bg-green-50 px-2 py-0.5 rounded-full">
                   Auto-answered {Math.round(assessment.confidence * 100)}%
                 </span>
@@ -286,13 +289,13 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
 
           {/* Confidence assessment */}
           {assessment && (
-            <div className={`rounded-lg border px-4 py-3 ${assessment.auto_deflected === 1 ? 'border-green-200 bg-green-50' : 'border-amber-200 bg-amber-50'}`}>
+            <div className={`rounded-lg border px-4 py-3 ${autoAnswered ? 'border-green-200 bg-green-50' : 'border-amber-200 bg-amber-50'}`}>
               <div className="flex items-center justify-between mb-1">
                 <span className="text-xs font-semibold uppercase tracking-wide text-gray-600">
                   AI Confidence
                 </span>
-                <span className={`text-xs font-semibold ${assessment.auto_deflected === 1 ? 'text-green-700' : 'text-amber-700'}`}>
-                  {Math.round(assessment.confidence * 100)}% · {assessment.auto_deflected === 1 ? 'auto-answered' : 'needs human review'}
+                <span className={`text-xs font-semibold ${autoAnswered ? 'text-green-700' : 'text-amber-700'}`}>
+                  {Math.round(assessment.confidence * 100)}% · {autoAnswered ? 'auto-answered' : 'needs human review'}
                 </span>
               </div>
               {reviewNotice && (

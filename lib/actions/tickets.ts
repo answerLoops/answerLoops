@@ -14,6 +14,7 @@ import { notPostedMessage } from '@/lib/channels/not-posted'
 import { getTicketById } from '@/lib/db/queries/tickets'
 import { requireOrgAccess } from '@/lib/auth/org'
 import { logger } from '@/lib/logger'
+import { handOverUnconfirmedAnswer } from '@/lib/tickets/unconfirmed-answer'
 import { firstAnswerPrompt } from '@/lib/self-host-prompts/server'
 import type { PromptMoment } from '@/lib/self-host-prompts/moments'
 
@@ -157,6 +158,18 @@ async function keepPostedAnswer(ticketId: number, text: string, postedMessageId:
 const ACTIONABLE_DRAFT_STATUSES = ['posted', 'needs_human'] as const
 const ALREADY_HANDLED = 'A teammate already handled this draft. Refresh to see the latest.'
 
+// Undoes a claim whose reply was not posted. If the automatic answer to the same
+// question failed while this send was running, nobody has been told yet, so the
+// ticket is handed to the team here.
+async function putDraftBack(claimed: NonNullable<Awaited<ReturnType<typeof claimAIDraftTransition>>>, orgId: number) {
+  const { ticket, previous } = claimed
+  const restored = await restoreAIDraftClaim(ticket.id, orgId, 'approved', previous)
+  if (!restored) return
+  await handOverUnconfirmedAnswer(ticket.id, orgId, ticket.org_ticket_number).catch((err) => {
+    logger.warn('could not hand an unconfirmed automatic answer to the team', { module: 'actions/tickets', ticketId: ticket.id, error: err })
+  })
+}
+
 export async function updateAIDraftAction(
   _prevState: unknown,
   formData: FormData
@@ -203,7 +216,7 @@ export async function updateAIDraftAction(
       })
       await keepPostedAnswer(ticketId, draft, postedMessageId)
       notPosted = notPostedMessage(ticket.source_platform, postedMessageId)
-      if (notPosted) await restoreAIDraftClaim(ticketId, orgId, 'approved', claimed.previous)
+      if (notPosted) await putDraftBack(claimed, orgId)
       if (postedMessageId && !notPosted) {
         prompt = await firstAnswerPrompt({ userId: access.userId, orgId, role: access.role })
       }
@@ -222,7 +235,7 @@ export async function updateAIDraftAction(
     })
     await keepPostedAnswer(ticketId, newDraft, postedMessageId)
     notPosted = notPostedMessage(ticket.source_platform, postedMessageId)
-    if (notPosted) await restoreAIDraftClaim(ticketId, orgId, 'approved', claimed.previous)
+    if (notPosted) await putDraftBack(claimed, orgId)
   }
 
   refresh()
