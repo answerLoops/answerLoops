@@ -532,12 +532,14 @@ export const aiAssessments = pgTable('ai_assessments', {
   // Automatic Deflections switch was on (migration 0103). 'canary_failing'
   // when the workspace holds automatic replies while a canary question fails.
   // 'repo_grounded' when the draft used the configured repositories, which
-  // always waits for review. NULL otherwise.
+  // always waits for review. 'language_unconfirmed' when the reviewer could not
+  // confirm the draft is in the customer's language (recorded whether or not
+  // the channel's switch was on). NULL otherwise.
   heldReason: text('held_reason').$type<AssessmentHeldReason>(),
   createdAt: text('created_at').notNull().default(now),
 })
 
-export type AssessmentHeldReason = 'canary_failing' | 'repo_grounded'
+export type AssessmentHeldReason = 'canary_failing' | 'repo_grounded' | 'language_unconfirmed'
 
 export const kbSources = pgTable(
   'kb_sources',
@@ -1938,6 +1940,19 @@ export const signupContextEvents = pgTable('signup_context_events', {
   emailDigest: text('email_digest').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index('signup_context_events_created_idx').on(table.createdAt)]).enableRLS()
+
+// Daily totals of how this instance's own site chat is used (drizzle/0126).
+// No visitor identity or text. See lib/db/queries/widget-usage.ts.
+export const widgetUsageDaily = pgTable(
+  'widget_usage_daily',
+  {
+    day: date('day').notNull(),
+    area: text('area').notNull(),
+    event: text('event').notNull(),
+    count: integer('count').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.area, t.event] })]
+)
 
 // Proof of what a visitor answered to the analytics banner. No IP address,
 // account or email: consentId is a random value the accepting browser also holds.

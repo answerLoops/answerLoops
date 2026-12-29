@@ -51,7 +51,7 @@ beforeEach(() => {
   h.commitDeflection.mockResolvedValue(true)
   h.countArticleUsage.mockResolvedValue(undefined)
   h.recordAnswerSources.mockResolvedValue(undefined)
-  h.assessAnswer.mockResolvedValue({ confidence: 0.95, answered_fully: true, reasoning: 'ok' })
+  h.assessAnswer.mockResolvedValue({ confidence: 0.95, answered_fully: true, language_confirmed: true, reasoning: 'ok' })
   h.generate.mockResolvedValue({ text: 'Use Settings, then Security.' })
   h.captureUnanswered.mockResolvedValue(undefined)
 

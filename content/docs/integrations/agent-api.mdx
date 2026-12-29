@@ -204,6 +204,8 @@ When no knowledge-base article matches the question, it is added to the [Review 
 { "answer": "...", "confidence": 91, "answered_fully": true, "high_confidence": true, "category": "how_to" }
 ```
 
+`high_confidence` is the field to branch on before showing an answer without a person. It is true when the answer would have been posted automatically on a channel: `confidence` is 80 or more, `answered_fully` is true, and the answer was found to be in the language the question asks for or, when it asks for none, is written in. An answer in another language can therefore come back with a high `confidence` and `high_confidence: false`.
+
 Every question is first classified the same way a ticket is: `bug`, `feature_request`, `documentation`, `how_to` or `general_question`, returned as `category`. A bug report or a feature request is not answered from the knowledge base, because the fix or feature may not exist yet and a confident answer would mislead. For those, `answer` says the team needs to follow up, `confidence` is `0` and `high_confidence` is `false`. The call counts toward the monthly `generate_answer` call limit but never as an AI reply, and the question is not added to the Review queue. Branch on `category` to hand these to a person, for example with `POST /api/v1/agent/tickets`. `category` is `null` if the question could not be classified, and the question is then answered as usual.
 
 ## Errors

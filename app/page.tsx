@@ -22,7 +22,7 @@ import { jsonLdHtml } from '@/lib/marketing/json-ld'
 import { ORDERED_PLANS, TRIAL_DAYS } from '@/lib/billing/plans'
 import { isCustomPriced } from '@/lib/marketing/pricing'
 import { INCLUDED_AI_POINTS, TRIAL_CTA_NOTE, TRIAL_PRICE_AFTER } from '@/lib/marketing/plan-summary'
-import { marketingSiteEnabled } from '@/lib/site'
+import { appOrigin, marketingSiteEnabled } from '@/lib/site'
 import {
   HOME_INTRO,
   ORGANIZATION_ID,
@@ -171,7 +171,7 @@ export default function LandingPage() {
               <p className="outcome-hero-trust"><ShieldCheck size={18} aria-hidden="true" /> Automatic community replies are off by default.</p>
               <p className="marketing-note">{TRIAL_CTA_NOTE}</p>
             </div>
-            {showDiagnostic ? <CommunityDiagnostic startHref="/login" leadEnabled={diagnosticLeadEnabled()} /> : <TimeSavingsCalculator />}
+            {showDiagnostic ? <CommunityDiagnostic startHref="/login" forumConnectHref={`${appOrigin() ?? ''}/integrations?tab=discourse`} leadEnabled={diagnosticLeadEnabled()} /> : <TimeSavingsCalculator />}
           </div>
         </section>
         {/* Right under the hero: every channel it works in, each linking to its

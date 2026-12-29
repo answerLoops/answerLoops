@@ -2,7 +2,7 @@ interface ReviewNoticeInput {
   sourcePlatform: string | null
   autoDeflected: boolean
   /** Why a confident answer was held although the channel would have sent it, when recorded. */
-  heldReason?: 'canary_failing' | 'repo_grounded' | null
+  heldReason?: 'canary_failing' | 'repo_grounded' | 'language_unconfirmed' | null
   /** The source channel's integration row, or null when there is none (never connected, or disconnected). */
   sourceIntegration: { auto_deflect_enabled: number } | null
 }
@@ -15,7 +15,8 @@ interface ReviewNoticeInput {
  * low-confidence or nothing could be sent for it. This line covers the second
  * case: a channel only gets a notice while its integration has Automatic
  * Deflections off, when the workspace held the answer because a canary
- * question was failing, or when the answer used repository code.
+ * question was failing, when the answer used repository code, or when the
+ * reviewer could not confirm the draft is in the customer's language.
  */
 export function reviewNoticeFor({ sourcePlatform, autoDeflected, heldReason, sourceIntegration }: ReviewNoticeInput): string | null {
   if (autoDeflected) return null
@@ -24,6 +25,9 @@ export function reviewNoticeFor({ sourcePlatform, autoDeflected, heldReason, sou
   }
   if (heldReason === 'repo_grounded') {
     return 'This answer used code from your connected repositories, so it waits for review instead of being sent automatically. Nothing was sent to the customer. Approve and send the draft below, or reply manually.'
+  }
+  if (heldReason === 'language_unconfirmed') {
+    return 'The reviewer could not confirm that this draft is in the customer\'s language, so it waits for review. The draft was not sent to the customer. Check the language, then approve, edit or replace the draft below.'
   }
   if (sourceIntegration && sourceIntegration.auto_deflect_enabled !== 1) {
     return `Automatic replies is off for ${sourcePlatform} — nothing was sent to the customer. Approve and send the draft below, or reply manually.`

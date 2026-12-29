@@ -87,6 +87,7 @@ describe('generate_answer when the assessment comes back empty', () => {
     h.generate
       .mockResolvedValueOnce({ text: 'Open Settings, then Security.' })
       .mockResolvedValueOnce({ object: { confidence: 0.9, answered_fully: true, reasoning: 'ok' } })
+      .mockResolvedValue({ object: { language: 'English', languages: ['English'] } }) // the language check
 
     const res = await generate()
 

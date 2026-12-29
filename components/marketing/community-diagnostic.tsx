@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
-import { ArrowLeft, ArrowRight, LoaderCircle, MessageCircle, ShieldCheck } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, LoaderCircle, MessageCircle, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 import type { DiagnosticReportPlatform, DiagnosticProgress, DiagnosticResult, ReportPeriod, ResponseReport } from '@/lib/marketing/diagnostic/types'
 import { createDiagnosticAgent, type DiagnosticAgentState } from './diagnostic-agent'
@@ -35,7 +35,7 @@ function feedbackEmail(communityUrl: string) {
   return `mailto:hello@answerloops.com?subject=${subject}&body=${body}`
 }
 
-export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startHref?: string; leadEnabled?: boolean } = {}) {
+export function CommunityDiagnostic({ startHref, forumConnectHref = '/integrations?tab=discourse', leadEnabled = false }: { startHref?: string; forumConnectHref?: string; leadEnabled?: boolean } = {}) {
   const activeRun = useRef<ReturnType<typeof createDiagnosticAgent> | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const ready = useSyncExternalStore(noSubscription, () => true, () => false)
@@ -45,6 +45,7 @@ export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startH
   const [progress, setProgress] = useState<DiagnosticProgress[]>([])
   const [result, setResult] = useState<DiagnosticResult | null>(null)
   const [pending, setPending] = useState(false)
+  const [moreReportBelow, setMoreReportBelow] = useState(false)
   const [error, setError] = useState('')
   const [email, setEmail] = useState('')
   const [leadStatus, setLeadStatus] = useState<'idle'|'sending'|'sent'|'partial'|'error'>('idle')
@@ -118,7 +119,36 @@ export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startH
   }
 
   const reportCard = result?.responseReport ?? progress.find(item => item.stage === 'report')?.report
+  const isReportBody = panel === 'report' && Boolean(reportCard)
+  useEffect(() => {
+    const body = bodyRef.current
+    if (!isReportBody || !body) return
+    function updateScrollCue() {
+      if (!body) return
+      setMoreReportBelow(body.scrollHeight - body.clientHeight - body.scrollTop > 2)
+    }
+    updateScrollCue()
+    body.addEventListener('scroll', updateScrollCue, { passive: true })
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(updateScrollCue)
+    observer?.observe(body)
+    if (body.firstElementChild) observer?.observe(body.firstElementChild)
+    window.addEventListener('resize', updateScrollCue)
+    return () => {
+      observer?.disconnect()
+      body.removeEventListener('scroll', updateScrollCue)
+      window.removeEventListener('resize', updateScrollCue)
+    }
+  }, [isReportBody, reportCard])
+
+  function scrollReport() {
+    const body = bodyRef.current
+    if (!body) return
+    body.focus({ preventScroll: true })
+    body.scrollBy({ top: Math.max(1, Math.floor(body.clientHeight * 0.8)) })
+  }
+
   const connection = reportConnectionLabel(reportCard?.supportLocation)
+  const showForumSetup = panel === 'report' && !pending && Boolean(reportCard?.forumAccess)
   const reportTrialHref = panel === 'report' && connection ? startHref : undefined
   const status = 'Reading public questions and replies…'
   useEffect(() => {
@@ -170,7 +200,14 @@ export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startH
         </div>
       </div>
 
-      <div className="diagnostic-body ph-no-capture" ref={bodyRef}>
+      <div
+        className="diagnostic-body ph-no-capture"
+        ref={bodyRef}
+        id={isReportBody ? 'diagnostic-report-scroll' : undefined}
+        role={isReportBody ? 'region' : undefined}
+        aria-labelledby={isReportBody ? 'response-report-title' : undefined}
+        tabIndex={isReportBody ? 0 : undefined}
+      >
         {pending || result || reportCard || privateEstimate ? (
           <div className="diagnostic-results" aria-live="polite">
             {reportCard && panel === 'report' && <CommunityResponseReport report={reportCard} onEvidence={() => setPanel('evidence')} />}
@@ -260,18 +297,31 @@ export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startH
       </div>
 
       <div className="diagnostic-footer">
+        {isReportBody && moreReportBelow && <button
+          type="button"
+          className="diagnostic-scroll-cue"
+          aria-controls="diagnostic-report-scroll"
+          onClick={scrollReport}
+        >
+          <ArrowDown size={16} aria-hidden="true" /> Scroll for more
+        </button>}
         {result || reportCard && !pending || privateEstimate ? (
           <>
-            {reportTrialHref && <>
+            {showForumSetup && <>
+              <p id="diagnostic-forum-setup-context" className="diagnostic-report-sample">If you administer this forum, you can connect it from your answerLoops workspace.</p>
+              <a href={forumConnectHref} className="diagnostic-cta" aria-describedby="diagnostic-forum-setup-context">Connect my forum <ArrowRight size={17} aria-hidden="true" /></a>
+            </>}
+            {reportTrialHref && !showForumSetup && <>
               <p id="diagnostic-trial-context" className="diagnostic-report-sample">If you manage a {connection}, you can connect it to answerLoops.</p>
               <a href={reportTrialHref} className="diagnostic-cta" aria-describedby="diagnostic-trial-context">Start your free trial <ArrowRight size={17} aria-hidden="true" /></a>
             </>}
-            {(panel === 'report' || panel === 'evidence') && !reportTrialHref && <button type="button" className="diagnostic-cta" onClick={() => setPanel('estimate')}>Show my estimated time spent <ArrowRight size={17} aria-hidden="true" /></button>}
+            {(panel === 'report' || panel === 'evidence') && !reportTrialHref && !showForumSetup && <button type="button" className="diagnostic-cta" onClick={() => setPanel('estimate')}>Show my estimated time spent <ArrowRight size={17} aria-hidden="true" /></button>}
             {panel === 'estimate' && <button type="button" className="diagnostic-cta" disabled={!estimate} onClick={() => setPanel('savings')}>Calculate time savings <ArrowRight size={17} aria-hidden="true" /></button>}
             {panel === 'savings' && startHref && <a href={startHref} className="diagnostic-cta">Start your free 14-day trial <ArrowRight size={17} aria-hidden="true" /></a>}
             {panel === 'email' && (leadStatus === 'sent' || leadStatus === 'partial' ? (startHref && <a href={startHref} className="diagnostic-cta">Start your free 14-day trial <ArrowRight size={17} aria-hidden="true" /></a>) : <button form="diagnostic-email-form" type="submit" className="diagnostic-cta" disabled={leadStatus === 'sending'}>{leadStatus === 'sending' ? 'Sending…' : 'Email my report card'}</button>)}
             <div className="diagnostic-result-links">
-              {reportTrialHref && <button type="button" className="diagnostic-text-button" onClick={() => setPanel('estimate')}>Show my estimated time spent</button>}
+              {showForumSetup && reportTrialHref && <a href={reportTrialHref} className="diagnostic-text-button">Start your free trial</a>}
+              {(reportTrialHref || showForumSetup) && <button type="button" className="diagnostic-text-button" onClick={() => setPanel('estimate')}>Show my estimated time spent</button>}
               {panel === 'report' && <button type="button" className="diagnostic-text-button" onClick={resetResult}><ArrowLeft size={14} aria-hidden="true" /> Analyze another community</button>}
               {panel === 'evidence' && <button type="button" className="diagnostic-text-button" onClick={() => setPanel('report')}><ArrowLeft size={14} aria-hidden="true" /> Back to report card</button>}
               {panel === 'estimate' && <button type="button" className="diagnostic-text-button" onClick={() => privateEstimate ? resetResult() : setPanel('report')}><ArrowLeft size={14} aria-hidden="true" /> {privateEstimate ? 'Back to assessment' : 'Back to report card'}</button>}

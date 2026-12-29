@@ -4,6 +4,7 @@ import { verifyOriginProxy } from '@/lib/http/origin-guard'
 import { readBodyCapped } from '@/lib/http/read-body-capped'
 import { clientIp } from '@/lib/http/client-ip'
 import { rateLimitShared } from '@/lib/ratelimit'
+import { annotateReportJson, annotateReportStream } from './report-coverage'
 import { communityDiagnosticEnabled, diagnosticLeadEnabled, diagnosticServiceConfig } from './config'
 
 const unavailable=()=>Response.json({error:'The preview is temporarily unavailable.'},{status:503})
@@ -58,8 +59,9 @@ export async function proxyDiagnostic(req:Request,kind:'preview'|'lead') {
     if(!body||typeof body!=='object'||Array.isArray(body))return Response.json({error:'Invalid request.'},{status:400})
     const ip=clientIp(req)
     const limit=(key:string,max:number,window:number)=>withinDeadline(signal,()=>rateLimitShared(key,max,window))
+    const input = kind === 'preview' ? diagnosticInput.safeParse(body) : undefined
     if(kind==='preview'){
-      if(!diagnosticInput.safeParse(body).success)return Response.json({error:'Enter a public community URL and choose an analysis period.'},{status:400})
+      if(!input?.success)return Response.json({error:'Enter a public community URL and choose an analysis period.'},{status:400})
       const networkLimit = await limit('community-diagnostic-ip:' + ip, REPORTS_PER_NETWORK_PER_HOUR, 60 * 60_000)
       if (!networkLimit.ok) return reportLimited('network', networkLimit.retryAfterMs)
       const siteLimit = await limit('community-diagnostic-global', REPORTS_PER_DAY, 24 * 60 * 60_000)
@@ -78,6 +80,12 @@ export async function proxyDiagnostic(req:Request,kind:'preview'|'lead') {
     if(!type.startsWith('application/json')&&!type.startsWith('application/x-ndjson'))return unavailable()
     if(upstream.status>=500||upstream.status===401||upstream.status===403)return unavailable()
     // Stream only the public response contract; never forward upstream headers.
-    return new Response(upstream.body,{status:upstream.status,headers:{'Content-Type':type,'Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'}})
+    let output: BodyInit | null = upstream.body
+    if (input?.success && upstream.ok && upstream.body) {
+      output = type.startsWith('application/x-ndjson')
+        ? annotateReportStream(upstream.body, input.data.platform, signal)
+        : await annotateReportJson(upstream, input.data.platform, signal)
+    }
+    return new Response(output,{status:upstream.status,headers:{'Content-Type':type,'Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'}})
   }catch{return signal.aborted?Response.json({error:'The preview ran out of time.'},{status:504}):unavailable()}
 }

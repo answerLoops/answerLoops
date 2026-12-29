@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({ lookup: vi.fn() }))
 vi.mock('node:dns/promises', () => ({ lookup: h.lookup }))
 
 import { assertPublicHttpsUrl, isNonPublicAddress, UnsafeUrlError } from '@/lib/http/safe-url'
+import { safeFetch } from '@/lib/http/safe-fetch'
 
 function dnsReturns(...addresses: string[]) {
   h.lookup.mockResolvedValue(addresses.map((address) => ({ address, family: address.includes(':') ? 6 : 4 })))
@@ -45,6 +46,21 @@ describe('assertPublicHttpsUrl: self-hosted installs', () => {
 
 afterEach(() => {
   vi.unstubAllEnvs()
+})
+
+describe('safeFetch: public-only reads', () => {
+  it('requires public HTTPS even when the local private-network opt-out is active', async () => {
+    vi.stubEnv('NODE_ENV', 'test')
+    vi.stubEnv('DEPLOYMENT_MODE', 'self-hosted')
+    vi.stubEnv('ALLOW_PRIVATE_OUTBOUND_URLS', 'true')
+    await expect(safeFetch('http://forum.example.com/latest.json', {
+      publicOnly: true, timeoutMs: 250,
+    })).rejects.toBeInstanceOf(UnsafeUrlError)
+    dnsReturns('93.184.216.34', '127.0.0.1')
+    await expect(safeFetch('https://forum.example.com/latest.json', {
+      publicOnly: true, timeoutMs: 250,
+    })).rejects.toBeInstanceOf(UnsafeUrlError)
+  })
 })
 
 describe('assertPublicHttpsUrl: accepted', () => {
