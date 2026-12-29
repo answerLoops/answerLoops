@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { joinSlackChannels } from '@/lib/slack/join-channels'
+import { joinSlackChannels, joinWarning } from '@/lib/slack/join-channels'
 
 // Fix for the real bug found while debugging live Slack ingestion: Slack
 // never auto-adds a bot to a channel just because a scope was granted — a
@@ -84,6 +84,111 @@ describe('joinSlackChannels', () => {
     const { failed } = await joinSlackChannels('xoxb-test-token', ['C1', 'C2', 'C3'])
 
     expect(failed).toEqual([])
+  })
+})
+
+// Against a real workspace, Slack let about 280 joins through at once and then
+// answered 429 with `Retry-After: 10`, letting roughly one a second through.
+describe('joinSlackChannels: large selections and Slack rate limits', () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `C${i + 1}`)
+  const reply = (body: unknown) => new Response(JSON.stringify(body))
+  const limited = () =>
+    new Response(JSON.stringify({ ok: false, error: 'ratelimited' }), { status: 429, headers: { 'Retry-After': '10' } })
+  const channelOf = (init?: RequestInit) => new URLSearchParams(String(init?.body)).get('channel') ?? ''
+
+  // Slack with an allowance of joins that never refills unless a test says so.
+  function fakeSlack(opts: { allowance?: () => number; members?: string[]; listOk?: boolean } = {}) {
+    const joined = new Set(opts.members)
+    const joinCalls: string[] = []
+    let inFlight = 0
+    let mostInFlight = 0
+    const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).endsWith('/conversations.list')) {
+        if (opts.listOk === false) return reply({ ok: false, error: 'missing_scope' })
+        return reply({ ok: true, channels: ids(500).map((id) => ({ id, name: id, is_member: joined.has(id), num_members: 1 })) })
+      }
+      const channel = channelOf(init)
+      joinCalls.push(channel)
+      mostInFlight = Math.max(mostInFlight, ++inFlight)
+      await Promise.resolve()
+      inFlight--
+      if (opts.allowance && joined.size - (opts.members?.length ?? 0) >= opts.allowance()) return limited()
+      joined.add(channel)
+      return reply({ ok: true })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return { joined, joinCalls, mostInFlight: () => mostInFlight }
+  }
+
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+
+  it('runs only a few joins at a time', async () => {
+    const slack = fakeSlack()
+    await joinSlackChannels('xoxb', ids(60))
+    expect(slack.joined.size).toBe(60)
+    expect(slack.mostInFlight()).toBeLessThanOrEqual(5)
+  })
+
+  it('waits for Retry-After and then joins the channel Slack turned away', async () => {
+    const start = Date.now()
+    const slack = fakeSlack({ allowance: () => (Date.now() - start >= 10_000 ? 100 : 3) })
+    const done = joinSlackChannels('xoxb', ids(8))
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(slack.joined.size).toBe(3)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect((await done).failed).toEqual([])
+    expect(slack.joined.size).toBe(8)
+  })
+
+  it('gives up before the save outlasts the request, and reports every channel that is left', async () => {
+    const slack = fakeSlack({ allowance: () => 20 })
+    const start = Date.now()
+    const done = joinSlackChannels('xoxb', ids(300))
+    await vi.advanceTimersByTimeAsync(60_000)
+    const { failed } = await done
+    expect(failed).toHaveLength(280)
+    expect(failed.every((f) => f.error === 'ratelimited')).toBe(true)
+    expect(Date.now() - start).toBeLessThanOrEqual(60_000)
+    // It stops asking once the limit outlasts the budget.
+    expect(slack.joinCalls.length).toBeLessThan(60)
+  })
+
+  it('saving again spends the allowance only on channels the bot is not in yet', async () => {
+    const slack = fakeSlack({ members: ids(280) })
+    const { failed } = await joinSlackChannels('xoxb', ids(300))
+    expect(failed).toEqual([])
+    expect(slack.joinCalls.toSorted()).toEqual(ids(300).slice(280).toSorted())
+  })
+
+  it('still joins everything when the channel list cannot be read', async () => {
+    const slack = fakeSlack({ listOk: false })
+    expect((await joinSlackChannels('xoxb', ids(30))).failed).toEqual([])
+    expect(slack.joined.size).toBe(30)
+  })
+})
+
+describe('joinWarning: asks for a manual invite only where one is needed', () => {
+  it('says nothing when the bot is in every channel', () => {
+    expect(joinWarning(3, [])).toBeUndefined()
+  })
+
+  it('names the private channel and leaves the others out of the invite list', () => {
+    const text = joinWarning(300, [
+      { channelId: 'C-private', error: 'channel_not_found' },
+      { channelId: 'C-late1', error: 'ratelimited' },
+      { channelId: 'C-late2', error: 'ratelimited' },
+      { channelId: 'C-old', error: 'is_archived' },
+    ])!
+    expect(text).toContain('296 of 300')
+    expect(text).toMatch(/manual invite in Slack \([^)]*\): C-private\./)
+    expect(text).toMatch(/2 still have to wait\. Save again/)
+    expect(text).toContain('C-old (is_archived)')
+    expect(text).not.toContain('C-late')
+  })
+
+  it('does not mention private channels when only the rate limit got in the way', () => {
+    expect(joinWarning(300, [{ channelId: 'C1', error: 'ratelimited' }])).not.toMatch(/private/i)
   })
 })
 

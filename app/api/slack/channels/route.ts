@@ -1,17 +1,14 @@
 import type { NextRequest } from 'next/server'
 import { requireOrgAccess } from '@/lib/auth/org'
 import { getIntegration } from '@/lib/db/queries/integrations'
+import { listPublicChannels } from '@/lib/slack/web-api'
 import { logger } from '@/lib/logger'
 import { getRequestId } from '@/lib/request-id'
 
 const MOD = 'api/slack/channels'
 
-interface SlackChannel {
-  id: string
-  name: string
-  is_member: boolean
-  num_members: number
-}
+// Long enough to page through a large workspace and sit out a short rate limit.
+const LIST_BUDGET_MS = 30_000
 
 export const dynamic = 'force-dynamic'
 
@@ -26,15 +23,10 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const res = await fetch(
-      'https://slack.com/api/conversations.list?types=public_channel&exclude_archived=true&limit=200',
-      { headers: { Authorization: `Bearer ${integration.bot_token}` }, signal: AbortSignal.timeout(10_000) }
-    )
-    const data = await res.json() as { ok: boolean; channels?: SlackChannel[]; error?: string }
+    const list = await listPublicChannels(integration.bot_token, Date.now() + LIST_BUDGET_MS)
+    if (!list.ok) return Response.json({ error: list.error }, { status: 400 })
 
-    if (!data.ok) return Response.json({ error: data.error ?? 'slack_api_error' }, { status: 400 })
-
-    const channels = (data.channels ?? [])
+    const channels = list.channels
       .map((c) => ({ id: c.id, name: c.name, is_member: c.is_member, num_members: c.num_members }))
       .sort((a, b) => a.name.localeCompare(b.name))
 

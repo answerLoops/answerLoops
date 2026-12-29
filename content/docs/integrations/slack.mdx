@@ -103,11 +103,17 @@ On managed cloud the Slack app already exists. On your own deployment **you** cr
 
 Slack never adds a bot to a channel just because a scope was granted, so answerLoops joins the bot to every selected channel when you click **Save**, whether you're editing channels after connecting or finishing manual setup. Picking a channel and saving is enough to make it work right away. There's no separate "invite the bot" step for public channels.
 
-**Private channels are the one exception.** Slack doesn't let any bot self-join a private channel — this is a platform limit, not something answerLoops works around. If a save includes a private channel, the join call fails with `not_in_channel`-adjacent errors and the UI shows a warning like:
+**Private channels are the one exception.** Slack doesn't let any bot self-join a private channel — this is a platform limit, not something answerLoops works around. If a save includes a private channel, the join call fails and the UI shows a warning like:
 
-> Joined 2/3 channels automatically. Private channels need a manual invite in Slack (Channel → Integrations → Add apps): C09876ZYXWV
+> The bot is in 2 of 3 selected channels. Private channels need a manual invite in Slack (Channel → Integrations → Add apps): C09876ZYXWV.
 
 You still need to `/invite @answerLoops` (or add the app via that channel's **Integrations → Add apps**) for any private channel yourself.
+
+**A few hundred channels can take more than one save.** Slack lets a bot join a few hundred channels at once and then slows it to about one a second. answerLoops waits for up to 40 seconds, saves your selection either way, and tells you how many channels are left:
+
+> The bot is in 280 of 400 selected channels. Slack limits how fast a bot can join, so 120 still have to wait. Save again in a few minutes to finish.
+
+The next save skips the channels the bot is already in.
 
 ---
 
