@@ -1,0 +1,140 @@
+name: Diagnostic report scrolling preflight
+on:
+  push:
+    branches: [verify/diagnostic-report-scroll]
+permissions: {}
+jobs:
+  verify:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [unit-1, unit-2, unit-3, build, mobile]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          version: 11
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: startsWith(matrix.check, 'unit-')
+        env:
+          CHECK: ${{ matrix.check }}
+        run: pnpm test --shard="${CHECK#unit-}/3"
+      - if: matrix.check == 'build'
+        run: pnpm build
+      - if: matrix.check == 'mobile'
+        run: |
+          set -eu
+          pnpm exec playwright install --with-deps chromium
+          sh .claude/skills/verify/start.sh > "$RUNNER_TEMP/diagnostic-report-scroll-web.log" 2>&1 &
+          app_pid=$!
+          cleanup() {
+            kill "$app_pid" 2>/dev/null || true
+            sh .claude/skills/verify/start.sh stop
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 75); do
+            if curl --silent --fail --max-time 5 http://localhost:3210/ -o /dev/null; then break; fi
+            sleep 2
+          done
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import { chromium, expect } from '@playwright/test'
+
+          const forumUrl = 'https://forum.example.org/'
+          const repoUrl = 'https://github.com/example/Project'
+          const browser = await chromium.launch()
+          try {
+            for (const width of [375, 1440]) {
+              const page = await browser.newPage({ viewport: { width, height: 812 } })
+              await page.route('**/api/community-diagnostic', route => {
+                const { communityUrl, platform } = route.request().postDataJSON()
+                const github = platform === 'github'
+                return route.fulfill({ json: { responseReport: {
+                  period: '90d', startAt: '2026-09-29T00:00:00Z', endAt: '2026-12-28T00:00:00Z',
+                  sourceUrl: communityUrl, threadsRead: github ? 48 : 0, windowsRead: github ? 3 : 0,
+                  windowsRequested: 3, eligible: github ? 9 : 0, within24h: github ? 7 : 0,
+                  after24h: github ? 1 : 0, noPublicReply: github ? 1 : 0, unknown: 0,
+                  medianFirstReplyMinutes: github ? 1686 : null, grade: github ? 'C' : null, examples: [],
+                  forumAccess: { url: forumUrl, state: 'blocked' },
+                  sampledSource: github ? 'github' : 'discourse',
+                  ...(github ? {
+                    supportLocation: { channel: 'Discord', evidence: 'official', sourceUrl: 'https://example.org/support' },
+                    publicIssueSample: { sourceUrl: repoUrl + '/issues', issuesRead: 48, historiesChecked: 12,
+                      issuesWithReply: 9, noPublicReply: 3, medianFirstReplyMinutes: 2880 },
+                  } : {}),
+                } } })
+              })
+              await page.goto('http://localhost:3210/#community-diagnostic')
+              const section = page.locator('#community-diagnostic')
+              async function runReport(platform, url) {
+                await section.getByLabel('Community platform').selectOption({ label: platform })
+                await section.getByLabel(/community URL/i).fill(url)
+                await section.getByRole('button', { name: 'Analyze my community' }).click()
+                await section.getByRole('heading', { name: 'Public forum access is blocked', exact: true }).waitFor()
+                assert.equal(await section.getByRole('link', { name: 'Visit the support forum', exact: true }).getAttribute('href'), forumUrl)
+                const cta = section.getByRole('link', { name: 'Connect my forum', exact: true })
+                const destination = new URL(await cta.getAttribute('href'), page.url())
+                const integration = new URL(destination.searchParams.get('callbackUrl') ?? destination.href, destination)
+                assert.equal(integration.pathname, '/integrations')
+                assert.equal(integration.searchParams.get('tab'), 'discourse')
+                assert.match(await section.innerText(), /if you administer this forum/i)
+                await cta.scrollIntoViewIfNeeded()
+                const box = await cta.boundingBox()
+                assert(box && box.x >= 0 && box.x + box.width <= width, 'The forum setup link must fit the viewport')
+                assert(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
+                  'The report must not widen the page')
+              }
+              const scrollRegion = section.locator('#diagnostic-report-scroll')
+              const scrollCue = section.getByRole('button', { name: 'Scroll for more', exact: true })
+              const readScrollPosition = () => scrollRegion.evaluate(el => el.scrollTop)
+              await runReport('GitHub', repoUrl)
+              await expect(scrollCue).toBeVisible()
+              await expect(scrollCue).toHaveAttribute('aria-controls', 'diagnostic-report-scroll')
+              await expect(scrollRegion).toHaveAttribute('tabindex', '0')
+              assert(await scrollRegion.evaluate(el =>
+                el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY === 'auto' && el.scrollWidth <= el.clientWidth + 1
+              ), 'The long report must scroll vertically without widening its scroll region')
+              assert.equal(await scrollRegion.getByRole('link', { name: 'Connect my forum' }).count(), 0,
+                'The forum setup action must stay outside the scrolling report body')
+              await scrollCue.focus()
+              await expect(scrollCue).toBeFocused()
+              const originalPosition = await readScrollPosition()
+              await scrollCue.press('Enter')
+              await expect.poll(readScrollPosition).toBeGreaterThan(originalPosition)
+              await expect(scrollRegion).toBeFocused()
+              await scrollRegion.press('End')
+              await expect.poll(() => scrollRegion.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(2)
+              await expect(scrollCue).toBeHidden()
+              await scrollRegion.press('Home')
+              await expect.poll(readScrollPosition).toBe(0)
+              await expect(scrollCue).toBeVisible()
+              await section.getByRole('heading', { name: 'Project support report card', exact: true }).waitFor()
+              await section.getByText('Public GitHub support grade', { exact: true }).waitFor()
+              assert.match(await section.getByRole('region', { name: 'Public GitHub issue sample' }).innerText(), /2.0 days/)
+              await section.getByRole('button', { name: 'Show my estimated time spent' }).click()
+              await section.getByRole('heading', { name: 'Estimate your support workload' }).waitFor()
+              await section.getByRole('button', { name: 'Back to report card' }).click()
+              await section.getByRole('button', { name: 'Analyze another community' }).click()
+              await runReport('Discourse', forumUrl)
+              await expect.poll(() => scrollRegion.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(2)
+              await expect(scrollCue).toBeHidden()
+              assert.equal(await section.getByRole('region', { name: 'Public GitHub issue sample' }).count(), 0)
+              assert.equal(await section.getByText('Public GitHub support grade', { exact: true }).count(), 0)
+              await page.close()
+              console.log('Report overflow, keyboard scrolling, scroll cue, short report and footer actions passed at ' + width + 'px.')
+            }
+          } finally {
+            await browser.close()
+          }
+          JS
