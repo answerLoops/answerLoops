@@ -46,8 +46,9 @@ export function VerifiedAnswerSteps() {
 
 /**
  * A static picture of one ticket after both agents have run: the member's
- * question, the cited draft, the Review agent's checks, and the
- * Approve / Edit / Dismiss actions the ticket page offers. The content depicts
+ * question, the cited draft, the Review agent's checks, and what the team can
+ * do next. That last part is a sentence, not buttons, so nobody tries to click
+ * the picture. The content depicts
  * a fictional membership community, not customer data.
  */
 export function VerifiedAnswerMock() {
@@ -91,11 +92,7 @@ export function VerifiedAnswerMock() {
             </ul>
           </div>
 
-          <div className="verify-mock-actions">
-            <span className="verify-mock-approve">Approve</span>
-            <span>Edit</span>
-            <span>Dismiss</span>
-          </div>
+          <p className="verify-mock-actions">Your team can approve, edit or dismiss this draft.</p>
         </div>
 
         <div className="verify-mock-review">

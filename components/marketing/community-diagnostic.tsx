@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, LoaderCircle, MessageCircle, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
+import { BOOKING_URL } from '@/lib/site'
 import type { DiagnosticReportPlatform, DiagnosticProgress, DiagnosticResult, ReportPeriod, ResponseReport } from '@/lib/marketing/diagnostic/types'
 import { createDiagnosticAgent, type DiagnosticAgentState } from './diagnostic-agent'
 
@@ -245,7 +246,7 @@ export function CommunityDiagnostic({ startHref, forumConnectHref = '/integratio
                 <div className="diagnostic-proof-links">
                   {privateEstimate && <a href="/docs/integrations" target="_blank" rel="noopener noreferrer" className="diagnostic-text-button">Check whether your platform is supported ↗</a>}
                   <a href="/support-example" target="_blank" rel="noopener noreferrer" className="diagnostic-text-button">See a sample reviewed answer ↗</a>
-                  <a href="https://dub.sh/talk-to-us" target="_blank" rel="noopener noreferrer" className="diagnostic-text-button">Talk to someone at answerLoops ↗</a>
+                  <a href={BOOKING_URL} target="_blank" rel="noopener noreferrer" className="diagnostic-text-button">Talk to someone at answerLoops ↗</a>
                   <a href="mailto:hello@answerloops.com?subject=Community%20support%20question" className="diagnostic-text-button">Email the team</a>
                 </div>
               </section>
@@ -261,7 +262,7 @@ export function CommunityDiagnostic({ startHref, forumConnectHref = '/integratio
                     {leadStatus === 'error' && <p role="alert">We couldn't send your request. Please try again.</p>}
                     <small>We'll send your report. No newsletter subscription.</small>
                     <label className="diagnostic-opt-in"><input type="checkbox" checked={followUp} onChange={event => setFollowUp(event.target.checked)} disabled={leadStatus === 'sending'} /> I’d like the answerLoops team to review my report and follow up by email.</label>
-                    <a href="https://dub.sh/talk-to-us" target="_blank" rel="noopener noreferrer" className="diagnostic-text-button">Talk to someone at answerLoops ↗</a>
+                    <a href={BOOKING_URL} target="_blank" rel="noopener noreferrer" className="diagnostic-text-button">Talk to someone at answerLoops ↗</a>
                 <a href="mailto:hello@answerloops.com?subject=Community%20support%20question" className="diagnostic-text-button">Email the team</a>
                   </form>}
               </div>

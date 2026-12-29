@@ -291,7 +291,7 @@ describe('community support report', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Calculate time savings' }))
     expect(screen.getByText('30 hrs/mo')).toBeVisible()
     expect(screen.getByRole('link', {name:/See a sample reviewed answer/})).toHaveAttribute('href','/support-example')
-    expect(screen.getByRole('link', {name:/Talk to someone at answerLoops/})).toHaveAttribute('href','https://dub.sh/talk-to-us')
+    expect(screen.getByRole('link', {name:/Talk to someone at answerLoops/})).toHaveAttribute('href','https://cal.com/answerloops/15min')
     expect(fetch).not.toHaveBeenCalled()
   })
 

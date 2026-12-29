@@ -11,11 +11,11 @@ afterEach(() => {
 })
 
 describe('DOCS_HREF', () => {
-  it('uses the tracked short link in a production build, so nav clicks are counted', async () => {
+  it('points at the website docs when the app is on its own host', async () => {
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.example.com')
     const { DOCS_HREF } = await import('@/components/marketing/nav-shared')
 
-    expect(DOCS_HREF).toBe('https://dub.sh/docs-intro')
+    expect(DOCS_HREF).toBe('https://answerloops.com/docs/introduction')
   })
 
   it('stays the in-app docs route when no app host is configured, so self-hosted and local builds never leave the site', async () => {
