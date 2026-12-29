@@ -9,6 +9,19 @@ export type ResponseReportQuestion = {
 }
 export type PublicSearchFinding = { title: string; url: string; postedAt: string; replySeenAt?: string }
 export type PublicCommunitySearch = { state: 'checked' | 'unavailable'; findings: PublicSearchFinding[]; gradeMinimum: number }
+export type ReportSupportLocation = {
+  channel: 'Discord' | 'Slack' | 'Circle' | 'Telegram' | 'Email' | 'Google Chat'
+  evidence: 'official' | 'submitted'
+  sourceUrl?: string
+}
+export type ReportIssueSample = {
+  sourceUrl: string
+  issuesRead: number
+  historiesChecked: number
+  issuesWithReply: number
+  noPublicReply: number
+  medianFirstReplyMinutes: number | null
+}
 export type ResponseReport = {
   fixture?: true
   period: ReportPeriod
@@ -28,6 +41,9 @@ export type ResponseReport = {
   grade: ReportGrade | null
   examples: ResponseReportQuestion[]
   publicSearch?: PublicCommunitySearch
+  supportLocation?: ReportSupportLocation
+  publicIssueSample?: ReportIssueSample
+  sampledSource?: 'github' | 'discourse' | 'stack-exchange'
 }
 export type DiagnosticPreviewPlatform = 'github' | 'discourse'
 export type DiagnosticReportPlatform = DiagnosticPreviewPlatform | 'other'

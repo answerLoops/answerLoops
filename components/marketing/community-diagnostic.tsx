@@ -6,7 +6,7 @@ import Link from 'next/link'
 import type { DiagnosticReportPlatform, DiagnosticProgress, DiagnosticResult, ReportPeriod, ResponseReport } from '@/lib/marketing/diagnostic/types'
 import { createDiagnosticAgent, type DiagnosticAgentState } from './diagnostic-agent'
 
-import { CommunityResponseReport, CommunityReportEvidence, REPORT_PERIODS } from './community-response-report'
+import { CommunityResponseReport, CommunityReportEvidence, reportConnectionLabel, REPORT_PERIODS } from './community-response-report'
 
 type Estimate = { questions: number; coverage: number; manual: number; review: number }
 const ESTIMATE_FIELDS = [
@@ -116,6 +116,7 @@ export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startH
   }
 
   const reportCard = result?.responseReport ?? progress.find(item => item.stage === 'report')?.report
+  const reportTrialHref = panel === 'report' && reportConnectionLabel(reportCard?.supportLocation) ? startHref : undefined
   const status = 'Reading public questions and replies…'
   useEffect(() => {
     if (result && !pending) {
@@ -138,7 +139,16 @@ export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startH
           ...(estimate ? { estimate } : {}),
           report: { period: report.period, eligible: report.eligible, within24h: report.within24h,
             after24h: report.after24h, noPublicReply: report.noPublicReply, unknown: report.unknown, classificationUnknown: report.classificationUnknown,
-            grade: report.grade, medianFirstReplyMinutes: report.medianFirstReplyMinutes },
+            grade: report.grade, medianFirstReplyMinutes: report.medianFirstReplyMinutes,
+            supportChannel: report.supportLocation?.channel,
+            publicIssueSample: report.publicIssueSample && {
+              issuesRead: report.publicIssueSample.issuesRead,
+              historiesChecked: report.publicIssueSample.historiesChecked,
+              issuesWithReply: report.publicIssueSample.issuesWithReply,
+              noPublicReply: report.publicIssueSample.noPublicReply,
+              medianFirstReplyMinutes: report.publicIssueSample.medianFirstReplyMinutes,
+            },
+          },
         }),
       })
       const body = await response.json()
@@ -249,11 +259,13 @@ export function CommunityDiagnostic({ startHref, leadEnabled = false }: { startH
       <div className="diagnostic-footer">
         {result || reportCard && !pending || privateEstimate ? (
           <>
-            {(panel === 'report' || panel === 'evidence') && <button type="button" className="diagnostic-cta" onClick={() => setPanel('estimate')}>Show my estimated time spent <ArrowRight size={17} aria-hidden="true" /></button>}
+            {reportTrialHref && <a href={reportTrialHref} className="diagnostic-cta">Start your free trial <ArrowRight size={17} aria-hidden="true" /></a>}
+            {(panel === 'report' || panel === 'evidence') && !reportTrialHref && <button type="button" className="diagnostic-cta" onClick={() => setPanel('estimate')}>Show my estimated time spent <ArrowRight size={17} aria-hidden="true" /></button>}
             {panel === 'estimate' && <button type="button" className="diagnostic-cta" disabled={!estimate} onClick={() => setPanel('savings')}>Calculate time savings <ArrowRight size={17} aria-hidden="true" /></button>}
             {panel === 'savings' && startHref && <a href={startHref} className="diagnostic-cta">Start your free 14-day trial <ArrowRight size={17} aria-hidden="true" /></a>}
             {panel === 'email' && (leadStatus === 'sent' || leadStatus === 'partial' ? (startHref && <a href={startHref} className="diagnostic-cta">Start your free 14-day trial <ArrowRight size={17} aria-hidden="true" /></a>) : <button form="diagnostic-email-form" type="submit" className="diagnostic-cta" disabled={leadStatus === 'sending'}>{leadStatus === 'sending' ? 'Sending…' : 'Email my report card'}</button>)}
             <div className="diagnostic-result-links">
+              {reportTrialHref && <button type="button" className="diagnostic-text-button" onClick={() => setPanel('estimate')}>Show my estimated time spent</button>}
               {panel === 'report' && <button type="button" className="diagnostic-text-button" onClick={resetResult}><ArrowLeft size={14} aria-hidden="true" /> Analyze another community</button>}
               {panel === 'evidence' && <button type="button" className="diagnostic-text-button" onClick={() => setPanel('report')}><ArrowLeft size={14} aria-hidden="true" /> Back to report card</button>}
               {panel === 'estimate' && <button type="button" className="diagnostic-text-button" onClick={() => privateEstimate ? resetResult() : setPanel('report')}><ArrowLeft size={14} aria-hidden="true" /> {privateEstimate ? 'Back to assessment' : 'Back to report card'}</button>}

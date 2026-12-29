@@ -1,4 +1,4 @@
-import type { ReportPeriod, ResponseReport } from '@/lib/marketing/diagnostic/types'
+import type { ReportIssueSample, ReportPeriod, ReportSupportLocation, ResponseReport } from '@/lib/marketing/diagnostic/types'
 
 export const REPORT_PERIODS: Record<ReportPeriod, string> = { '30d': '30 days', '60d': '60 days', '90d': '90 days' }
 
@@ -14,11 +14,57 @@ const date = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', yea
 const timestamp = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
 const percentage = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 })
 
+const sourceNames = { github: 'GitHub', discourse: 'Discourse', 'stack-exchange': 'Stack Exchange' } as const
+const connectionLabels: Record<ReportSupportLocation['channel'], string> = {
+  Discord: 'Discord server', Slack: 'Slack workspace', Circle: 'Circle community', Telegram: 'Telegram group',
+  Email: 'support inbox', 'Google Chat': 'Google Chat space',
+}
+
+export function reportConnectionLabel(support: ReportSupportLocation | undefined) {
+  return support && Object.hasOwn(connectionLabels, support.channel) ? connectionLabels[support.channel] : undefined
+}
+
+function httpsLink(value: string | undefined) {
+  if (!value) return
+  try {
+    const url = new URL(value)
+    if (url.protocol === 'https:' && !url.username && !url.password) return url.href
+  } catch { /* A missing or invalid source cannot be a link. */ }
+}
+
+function firstReplyDuration(minutes: number | null) {
+  if (minutes === null) return 'Unavailable'
+  if (minutes < 60) return `${Math.round(minutes)} min`
+  if (minutes < 1440) return `${(minutes / 60).toFixed(1)} hrs`
+  return `${(minutes / 1440).toFixed(1)} days`
+}
+
+function IssueSample({ sample }: { sample: ReportIssueSample }) {
+  const link = httpsLink(sample.sourceUrl)
+  return (
+    <section aria-labelledby="diagnostic-issue-sample-title">
+      <h4 id="diagnostic-issue-sample-title" className="font-semibold">Public GitHub issue sample</h4>
+      <p className="diagnostic-report-sample">
+        {sample.issuesRead} public issues read · {sample.historiesChecked} reply histories verified · {sample.issuesWithReply} with a first public reply.
+      </p>
+      {sample.issuesWithReply > 0
+        ? <p>Median first public reply: <strong>{firstReplyDuration(sample.medianFirstReplyMinutes)}</strong>.</p>
+        : <p>First reply timing is unavailable for this issue sample.</p>}
+      {sample.noPublicReply > 0 && <p className="diagnostic-report-sample">{sample.noPublicReply} issues with no public reply observed.</p>}
+      {link && <a className="diagnostic-source-link" href={link} target="_blank" rel="noreferrer">View public issues</a>}
+    </section>
+  )
+}
+
 export function CommunityResponseReport({ report, onEvidence }: { report: ResponseReport; onEvidence: () => void }) {
   const measured = report.within24h + report.after24h + report.noPublicReply
   const missed = report.after24h + report.noPublicReply
   const needed = Math.max(0, Math.ceil(measured * 9 / 10) - report.within24h)
   const median = report.medianFirstReplyMinutes
+  const connection = reportConnectionLabel(report.supportLocation)
+  const support = connection ? report.supportLocation : undefined
+  const supportSource = httpsLink(support?.sourceUrl)
+  const sampledSource = report.sampledSource && sourceNames[report.sampledSource]
   return (
     <article className="diagnostic-ticket diagnostic-report" aria-labelledby="response-report-title">
       <div>
@@ -29,7 +75,15 @@ export function CommunityResponseReport({ report, onEvidence }: { report: Respon
           <a className="diagnostic-text-button diagnostic-evidence-link" href="mailto:hello@answerloops.com?subject=Community%20report%20question">Contact us</a>
         </div>
       </div>
-      {!report.grade && <p>There isn’t enough reliable evidence to assign a grade. {report.windowsRead === 0 && 'We couldn’t read the public community history for this report.'} {Boolean(report.classificationUnknown) && 'Some posts could not be reliably identified as support questions.'}</p>}
+      {support && <section aria-labelledby="diagnostic-private-support-title">
+        <h4 id="diagnostic-private-support-title" className="font-semibold">Private support history · {support.channel}</h4>
+        <p>{support.evidence === 'official'
+          ? `The project lists ${support.channel} as a support channel. Viewing those conversations requires access.`
+          : `Viewing conversations from this ${support.channel} link requires access.`}</p>
+        {supportSource && <a className="diagnostic-source-link" href={supportSource} target="_blank" rel="noreferrer">View the project’s support information</a>}
+      </section>}
+      {sampledSource && <p className="diagnostic-report-sample">Support questions in this report come from public {sampledSource} threads.</p>}
+      {!report.grade && <p>There isn’t enough reliable evidence to assign a grade. {report.windowsRead === 0 && (support ? 'We couldn’t measure reply times from public threads for this period.' : 'We couldn’t read the public community history for this report.')} {Boolean(report.classificationUnknown) && 'Some posts could not be reliably identified as support questions.'}</p>}
       {measured > 0 && (
         <>
           <div className="diagnostic-report-score">
@@ -57,7 +111,8 @@ export function CommunityResponseReport({ report, onEvidence }: { report: Respon
         {Boolean(report.classificationUnknown) && <> Support intent could not be determined for {report.classificationUnknown} sampled posts.</>}
         {report.unknown > 0 && <> Reply timing was unavailable for {report.unknown} {report.unknown === 1 ? 'question' : 'questions'}. {report.unknown === 1 ? 'It was' : 'They were'} excluded from the grade.</>}
       </p>
-
+      {report.publicIssueSample && <IssueSample sample={report.publicIssueSample} />}
+      {support && <p>answerLoops supports private {support.channel === 'Email' ? 'support inboxes' : `${support.channel} communities`}. If you manage one, you can connect your {connection}.</p>}
     </article>
   )
 }
