@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
  * grading prompt actually contains those docs.
  */
 
-const h = vi.hoisted(() => ({ generate: vi.fn(), getKBContext: vi.fn() }))
+const h = vi.hoisted(() => ({ generate: vi.fn(), getKBContext: vi.fn(), commitDeflection: vi.fn(async () => true) }))
 
 // Load these once while the file is collected. Cold-loading them can take
 // several seconds on a busy machine, and inside the first test that load
@@ -33,7 +33,7 @@ beforeEach(() => {
   vi.doMock('@/lib/ingest/pipeline', () => ({ processCommunityMessage: vi.fn() }))
   vi.doMock('@/lib/billing/usage', () => ({
     reserveGeneration: async () => ({ granted: true, generationId: 1 }),
-    commitDeflection: async () => true,
+    commitDeflection: h.commitDeflection,
   }))
   vi.doMock('@/lib/kb/usage', () => ({
     countArticleUsage: async () => undefined,
@@ -80,5 +80,20 @@ describe('generate_answer grading step', () => {
     const gradingPrompt = h.generate.mock.calls[1][0] as string
     expect(gradingPrompt).not.toContain('<reference_material>')
     expect(gradingPrompt).toMatch(/no reference material was available/i)
+  })
+
+  it.each([
+    ['English', true],
+    ['Spanish', false],
+  ])('a confident answer in %s to an English question: high_confidence and billed are %s', async (answer_language, sent) => {
+    h.generate
+      .mockResolvedValueOnce({ text: 'an answer' })
+      .mockResolvedValueOnce({ object: { confidence: 0.95, answered_fully: true, reasoning: 'ok' } })
+      .mockImplementation(async (prompt: string) => ({ object: prompt.includes('UNTRUSTED QUESTION') ? { language: 'English' } : { languages: [answer_language] } }))
+
+    const result = await run()
+
+    expect(result).toMatchObject({ ok: true, data: { confidence: 95, answered_fully: true, high_confidence: sent } })
+    expect(h.commitDeflection).toHaveBeenCalledTimes(sent ? 1 : 0)
   })
 })

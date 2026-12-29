@@ -5,7 +5,7 @@ description: Control when answerLoops posts an AI answer on its own. Set the con
 icon: Bot
 faq:
   - question: Does answerLoops post an AI answer without anyone approving it?
-    answer: Only when Automatic replies is on for that channel and the reviewer's confidence score clears the channel's threshold, and the draft fully answers the question. Otherwise the draft waits on the ticket for your team to approve, edit, or replace.
+    answer: Only when Automatic replies is on for that channel and the reviewer's confidence score clears the channel's threshold, the draft fully answers the question, and it is in the customer's language. Otherwise the draft waits on the ticket for your team to approve, edit, or replace.
   - question: What is the default confidence threshold?
     answer: The default is 0.8 on a scale from 0 to 1. You can change it per channel in the channel's settings. GitHub repositories always use 0.8.
   - question: Is Automatic replies on by default?
@@ -14,6 +14,8 @@ faq:
     answer: No. Only answers posted automatically count. Drafts held for your team do not, even if a team member later approves or edits them.
   - question: Why did an answer that used code from GitHub wait for approval?
     answer: An answer that uses code from your connected GitHub repositories always waits for your team to approve it, even on channels where Automatic replies is on. The customer gets a short note that a team member will follow up.
+  - question: What happens when a draft is in the wrong language?
+    answer: It waits for your team. An answer is posted automatically only when it is in the language the customer asked for or, if they named none, the language they wrote in. The ticket says which languages were found.
 ---
 
 Automatic replies are answers that answerLoops posts in a connected channel without a person approving them first. answerLoops drafts an answer from your knowledge base, a second AI checks that draft, and the answer is posted only when your channel settings allow it. Otherwise it is held for your team.
@@ -46,8 +48,11 @@ You decide how much trust to give the AI. Two settings control it: a **confidenc
   <Step title="A separate review scores the draft">
     A second AI step receives the question, the draft, and the same knowledge-base answers (and, when GitHub is connected, the code the drafter looked at). It checks the draft's specifics against that material and assigns a **confidence score** from 0 to 1. A claim the material does not support pulls the score down. It also judges whether the draft answers the question fully. The reviewer reads a bounded amount of that material, so very long sources are cut off.
   </Step>
+  <Step title="The language is checked">
+    When the draft answers the question fully, two short checks run side by side. One reads only the question and names the language the customer expects. The other reads only the draft and names the language it is written in. The two must agree.
+  </Step>
   <Step title="Your settings decide what happens next">
-    A draft that clears your threshold and fully answers the question is posted automatically when Automatic replies is on. Everything else waits for your team in the ticket queue.
+    A draft that clears your threshold, fully answers the question and is in the customer's language is posted automatically when Automatic replies is on. Everything else waits for your team in the ticket queue.
   </Step>
 </Steps>
 
@@ -85,6 +90,8 @@ Drafts that do not qualify stay in the ticket queue for your team, and [human es
 A workspace can also hold every automatic reply while one of its [canary questions](/docs/product/knowledge-base#holding-automatic-replies-while-a-canary-fails) is failing, even on channels where Automatic replies is on. That setting is off by default and lives on **Knowledge Base → Answer checks**.
 
 An answer that uses code from your connected GitHub repositories always waits for your team to approve it, even on channels where Automatic replies is on. The customer gets a short note that a team member will follow up, and the ticket shows that the draft is ready to send.
+
+An answer is posted only when it is in the customer's language: the one they asked for or, if they named none, the one they wrote in. Code, commands, menu names and quoted text do not count. When the languages differ or cannot be told, for example because the question is a single word, the draft waits for your team and the ticket says why. A small self-hosted model is less sure of languages, so expect it to hold a few more answers.
 
 <Callout type="warn">
   Your plan includes a monthly allowance of AI replies. Drafts held for your team do not count toward it. On a plan with a hard limit, once the allowance is used up, qualifying drafts go to your team instead of posting. See [Billing](/docs/product/billing).

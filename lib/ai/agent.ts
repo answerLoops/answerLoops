@@ -503,7 +503,7 @@ Guidelines:
       ])
     } catch (err) {
       logger.error('assessment failed — defaulting to human review', { module: MOD, ticketId, error: err })
-      assessment = { confidence: 0, answered_fully: false, reasoning: 'Assessment failed; routed to human review.' }
+      assessment = { confidence: 0, answered_fully: false, language_confirmed: false, reasoning: 'Assessment failed; routed to human review.' }
     }
 
     // autoDeflectEnabled is computed once at the top of runAIAgent — see the
@@ -511,6 +511,10 @@ Guidelines:
     // so it always falls back to the platform-wide AUTO_DEFLECT_THRESHOLD.
     const threshold = integration?.confidence_threshold ?? AUTO_DEFLECT_THRESHOLD
     const meetsConfidenceBar = shouldAutoDeflect(assessment, threshold)
+    // Good enough to send, except that the reviewer could not confirm it is in
+    // the customer's language. Recorded even when the channel would not have
+    // sent it, because it is about the draft a person is about to approve.
+    const heldForLanguage = !meetsConfidenceBar && shouldAutoDeflect({ ...assessment, language_confirmed: true }, threshold)
     // Held for review: confident, and the channel would have sent it, but the
     // draft used repository code.
     const heldForRepository = meetsConfidenceBar && autoDeflectEnabled && usedRepository
@@ -527,7 +531,9 @@ Guidelines:
         ? ('canary_failing' as const)
         : heldForRepository
           ? ('repo_grounded' as const)
-          : null,
+          : heldForLanguage
+            ? ('language_unconfirmed' as const)
+            : null,
     }
 
     // Only the auto-deflect path counts against the plan's monthly limit, so
@@ -571,7 +577,9 @@ Guidelines:
           : `Ready to send (${pct}%) — Automatic replies is off — ticket #${orgTicketNumber}`
         : heldForRepository
           ? `Ready to send (${pct}%) — used repository code, so it waits for review — ticket #${orgTicketNumber}`
-          : `Needs human review (${pct}%) — ticket #${orgTicketNumber}`
+          : heldForLanguage
+            ? `Needs human review (${pct}%) — the draft may be in the wrong language — ticket #${orgTicketNumber}`
+            : `Needs human review (${pct}%) — ticket #${orgTicketNumber}`
       await createNotification('ai_draft_ready', notificationText, ticketId, orgId)
       await postNeedsHumanReview(
         ticketId,
@@ -594,7 +602,7 @@ Guidelines:
         undefined,
         replyToMessageId
       )
-      logger.info('routed to human review — draft held for approval, generic ack sent instead', { module: MOD, ticketId, confidence: pct, platform, escalated: !!escalationRoleId, heldByToggleOnly, heldForRepository })
+      logger.info('routed to human review — draft held for approval, generic ack sent instead', { module: MOD, ticketId, confidence: pct, platform, escalated: !!escalationRoleId, heldByToggleOnly, heldForRepository, heldForLanguage })
     }
 
     // The draft was recorded as generated above and the reply (or the hold for

@@ -25,7 +25,10 @@ vi.mock('@/lib/ai/models', async (orig) => ({
 vi.mock('@mastra/core/agent', () => ({
   Agent: class { generate = (...a: unknown[]) => h.generate(...a) },
 }))
-vi.mock('@/lib/ai/assess', () => ({ assessAnswer: (...a: unknown[]) => h.assessAnswer(...a), AUTO_DEFLECT_THRESHOLD: 0.8 }))
+vi.mock('@/lib/ai/assess', async (orig) => ({
+  ...(await orig<typeof import('@/lib/ai/assess')>()),
+  assessAnswer: (...a: unknown[]) => h.assessAnswer(...a),
+}))
 vi.mock('@/lib/ai/embed', () => ({ embedText: async () => [0.1] }))
 vi.mock('@/lib/db/queries/kb', () => ({ searchArticles: async () => [] }))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
@@ -42,7 +45,7 @@ async function run(count: number) {
 beforeEach(() => {
   h.rows = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, content: `question ${i + 1}`, category: 'how_to', status: 'open', aiDraftStatus: 'pending' }))
   h.generate.mockReset().mockResolvedValue({ text: 'an answer' })
-  h.assessAnswer.mockReset().mockResolvedValue({ confidence: 0.9, answered_fully: true, reasoning: 'ok' })
+  h.assessAnswer.mockReset().mockResolvedValue({ confidence: 0.9, answered_fully: true, language_confirmed: true, reasoning: 'ok' })
   h.chatModel.mockReset()
 })
 
@@ -82,10 +85,19 @@ describe('simulation on included usage', () => {
   it('a grading call that runs out of budget also stops the run', async () => {
     const err = new PlatformBudgetExhaustedError(7, 'chat', 'plan')
     h.chatModel.mockResolvedValue({ id: 'model' })
-    h.assessAnswer.mockResolvedValueOnce({ confidence: 0.9, answered_fully: true, reasoning: 'ok' }).mockRejectedValue(err)
+    h.assessAnswer.mockResolvedValueOnce({ confidence: 0.9, answered_fully: true, language_confirmed: true, reasoning: 'ok' }).mockRejectedValue(err)
     const events = await run(10)
     expect(h.generate.mock.calls.length).toBeLessThanOrEqual(2)
     expect(events.at(-1)).toEqual({ type: 'error', message: err.userMessage })
+  })
+
+  it('does not count an answer in the wrong language as one it would send', async () => {
+    h.chatModel.mockResolvedValue({ id: 'model' })
+    h.assessAnswer.mockResolvedValueOnce({ confidence: 0.95, answered_fully: true, language_confirmed: false, reasoning: 'Language check: expected English, the answer is in Spanish.' })
+    const events = await run(10)
+    const done = events.find((e) => e.type === 'done') as unknown as { results: { simWouldDeflect: boolean; simReasoning: string }[] }
+    expect(done.results.map((r) => r.simWouldDeflect)).toEqual([false, ...Array(9).fill(true)])
+    expect(done.results[0].simReasoning).toContain('expected English, the answer is in Spanish')
   })
 
   it('other per-ticket errors still record an error row and carry on', async () => {
