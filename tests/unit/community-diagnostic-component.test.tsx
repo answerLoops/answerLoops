@@ -36,7 +36,7 @@ describe('community support report', () => {
     expect(period).toHaveValue('90d')
     expect(period).toHaveTextContent('30 days60 days90 days')
     submit()
-    const card = await screen.findByRole('article', { name: 'Community support report card' })
+    const card = await screen.findByRole('article', { name: /support report card$/i })
     expect(card).toHaveTextContent('70%')
     expect(card).toHaveTextContent('8.4 hrs')
     expect(card).toHaveTextContent('Questions measured10')
@@ -52,10 +52,24 @@ describe('community support report', () => {
     expect(screen.getByRole('link', { name: 'Start your free 14-day trial' })).toHaveAttribute('href', '/login')
     expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toEqual({ intent: 'report', platform: 'discourse', communityUrl, period: '60d' })
   })
+  it('names the selected GitHub community and updates the headline on the next report', async () => {
+    const fetch = setup({ sourceUrl: 'https://github.com/CopilotKit/CopilotKit' })
+    submit('github', 'https://github.com/copilotkit/copilotkit')
+    const copilot = await screen.findByRole('article', { name: 'CopilotKit support report card' })
+    expect(within(copilot).getByRole('heading', { name: 'CopilotKit support report card' })).toBeVisible()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze another community' }))
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify({
+      ...result, responseReport: { ...report, sourceUrl: 'https://github.com/appwrite/appwrite' },
+    }), { headers: { 'Content-Type': 'application/json' } }))
+    submit('github', 'https://github.com/appwrite/appwrite')
+    expect(await screen.findByRole('heading', { name: 'appwrite support report card' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'CopilotKit support report card' })).toBeNull()
+  })
   it('keeps feedback and lead capture available for an ungraded platform', async () => {
     setup({ grade: null, within24h: 0, after24h: 0, noPublicReply: 0, eligible: 0, unknown: 0, medianFirstReplyMinutes: null, windowsRead: 0, classificationUnknown: 0 })
     submit('other')
-    const card = await screen.findByRole('article', { name: 'Community support report card' })
+    const card = await screen.findByRole('article', { name: /support report card$/i })
     expect(card).toHaveTextContent('There isn’t enough reliable evidence to assign a grade.')
     expect(card).toHaveTextContent('We couldn’t read the public community history for this report.')
     expect(within(card).queryByRole('heading', { name: /private support history/i })).toBeNull()
@@ -76,7 +90,7 @@ describe('community support report', () => {
       },
     })
     submit('github', sourceUrl)
-    const card = within(await screen.findByRole('article', { name: 'Community support report card' }))
+    const card = within(await screen.findByRole('article', { name: /support report card$/i }))
     const privateHistory = card.getByRole('region', { name: 'Private support history · Slack' })
     expect(privateHistory).toHaveTextContent('The project lists Slack as a support channel. Viewing those conversations requires access.')
     expect(within(privateHistory).getByRole('link', { name: 'View the project’s support information' })).toHaveAttribute('href', supportPage)
@@ -103,7 +117,7 @@ describe('community support report', () => {
       supportLocation: { channel: 'Discord', evidence: 'submitted' },
     })
     submit('other', invite)
-    const card = within(await screen.findByRole('article', { name: 'Community support report card' }))
+    const card = within(await screen.findByRole('article', { name: /support report card$/i }))
     expect(card.getByRole('region', { name: 'Private support history · Discord' })).toHaveTextContent(
       'Viewing conversations from this Discord link requires access.',
     )
@@ -123,7 +137,7 @@ describe('community support report', () => {
   it('withholds the score when classification cannot identify support questions', async () => {
     setup({ grade: null, eligible: 0, within24h: 0, after24h: 0, noPublicReply: 0, unknown: 0, medianFirstReplyMinutes: null, classificationUnknown: 15 })
     submit()
-    const card = await screen.findByRole('article', { name: 'Community support report card' })
+    const card = await screen.findByRole('article', { name: /support report card$/i })
     expect(card).toHaveTextContent('Some posts could not be reliably identified as support questions.')
     expect(card).toHaveTextContent('Support intent could not be determined for 15 sampled posts.')
     expect(within(card).queryByText('Received a first public reply within 24 hours')).toBeNull()
@@ -131,7 +145,7 @@ describe('community support report', () => {
   it('sends a report-only request with the report metrics', async () => {
     const fetch = setup()
     submit()
-    await screen.findByRole('article', { name: 'Community support report card' })
+    await screen.findByRole('article', { name: /support report card$/i })
     fireEvent.click(screen.getByRole('button', { name: 'Show my estimated time spent' }))
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Support questions per month' }), { target: { value: '500' } })
     fireEvent.click(screen.getByRole('button', { name: 'Calculate time savings' }))
@@ -146,7 +160,7 @@ describe('community support report', () => {
   it.each([false, true])('respects personal follow-up consent in partial delivery messaging (%s)', async followUp => {
     const fetch = setup({}, false)
     submit()
-    await screen.findByRole('article', { name: 'Community support report card' })
+    await screen.findByRole('article', { name: /support report card$/i })
     fireEvent.click(screen.getByRole('button', { name: 'Email my report card' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Your email address' }), { target: { value: 'review@example.org' } })
     const reviewOptIn = screen.getByRole('checkbox', { name: 'I’d like the answerLoops team to review my report and follow up by email.' })
@@ -161,12 +175,12 @@ describe('community support report', () => {
   it('keeps evidence visible in a separate panel and backs out without changing the report', async () => {
     setup()
     submit()
-    await screen.findByRole('article', { name: 'Community support report card' })
+    await screen.findByRole('article', { name: /support report card$/i })
     fireEvent.click(screen.getByRole('button', { name: 'View evidence & grading criteria' }))
     expect(screen.getByText('We use the answerLoops 24-hour response target, not an industry average.')).toBeVisible()
     expect(screen.getByText('No verified question examples are available for this sample.')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Back to report card' }))
-    expect(screen.getByRole('article', { name: 'Community support report card' })).toBeVisible()
+    expect(screen.getByRole('article', { name: /support report card$/i })).toBeVisible()
   })
   it('offers a calculator to private communities without running a public assessment', async () => {
     const fetch=setup()
