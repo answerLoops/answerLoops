@@ -22,10 +22,10 @@ function setup(overrides: Partial<ResponseReport> = {}, confirmationSent = true)
   render(<CommunityDiagnostic startHref="/login" leadEnabled />)
   return fetch
 }
-function submit(platform = 'discourse') {
+function submit(platform = 'discourse', url = communityUrl) {
   fireEvent.change(screen.getByRole('combobox', { name: 'Community platform' }), { target: { value: platform } })
   fireEvent.change(screen.getByRole('combobox', { name: 'Analysis period' }), { target: { value: '60d' } })
-  fireEvent.change(screen.getByRole('textbox', { name: 'Public community URL' }), { target: { value: communityUrl } })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Public community URL' }), { target: { value: url } })
   fireEvent.submit(document.querySelector('#diagnostic-form')!)
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -57,8 +57,68 @@ describe('community support report', () => {
     submit('other')
     const card = await screen.findByRole('article', { name: 'Community support report card' })
     expect(card).toHaveTextContent('There isn’t enough reliable evidence to assign a grade.')
+    expect(card).toHaveTextContent('We couldn’t read the public community history for this report.')
+    expect(within(card).queryByRole('heading', { name: /private support history/i })).toBeNull()
+    expect(within(card).queryByRole('link', { name: 'Start your free trial' })).toBeNull()
     expect(screen.getByRole('link', { name: 'Request platform support by email' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Email my report card' })).toBeVisible()
+  })
+  it('keeps a verified Slack location separate from public issue timing and the support grade', async () => {
+    const sourceUrl = 'https://github.com/example/project'
+    const supportPage = 'https://project.example.org/support'
+    const fetch = setup({
+      sourceUrl, sampledSource: 'github', grade: null, threadsRead: 48, eligible: 0, classificationUnknown: 0,
+      within24h: 0, after24h: 0, noPublicReply: 0, unknown: 0, medianFirstReplyMinutes: null,
+      supportLocation: { channel: 'Slack', evidence: 'official', sourceUrl: supportPage },
+      publicIssueSample: {
+        sourceUrl: sourceUrl + '/issues', issuesRead: 48, historiesChecked: 12, issuesWithReply: 9,
+        noPublicReply: 3, medianFirstReplyMinutes: 2880,
+      },
+    })
+    submit('github', sourceUrl)
+    const card = within(await screen.findByRole('article', { name: 'Community support report card' }))
+    const privateHistory = card.getByRole('region', { name: 'Private support history · Slack' })
+    expect(privateHistory).toHaveTextContent('The project lists Slack as a support channel. Viewing those conversations requires access.')
+    expect(within(privateHistory).getByRole('link', { name: 'View the project’s support information' })).toHaveAttribute('href', supportPage)
+    const issueSample = card.getByRole('region', { name: 'Public GitHub issue sample' })
+    expect(issueSample).toHaveTextContent('48 public issues read · 12 reply histories verified · 9 with a first public reply.')
+    expect(issueSample).toHaveTextContent('Median first public reply: 2.0 days.')
+    expect(card.queryByLabelText(/response grade/i)).toBeNull()
+    expect(card.queryByText('Received a first public reply within 24 hours')).toBeNull()
+    expect(card.getByText('answerLoops supports private Slack communities.')).toBeVisible()
+    const trial = screen.getByRole('link', { name: 'Start your free trial' })
+    expect(trial).toHaveAttribute('href', '/login')
+    expect(trial).toHaveAccessibleDescription('If you manage a Slack workspace, you can connect it to answerLoops.')
+    expect(screen.getByRole('button', { name: 'Show my estimated time spent' })).toBeVisible()
+    expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toMatchObject({ platform: 'github', communityUrl: sourceUrl })
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze another community' }))
+    expect(screen.queryByRole('link', { name: 'Start your free trial' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Analyze my community' })).toBeVisible()
+  })
+  it('offers a trial for the submitted Discord source without inventing a public sample or official endorsement', async () => {
+    const invite = 'https://discord.gg/example'
+    setup({
+      sourceUrl: invite, threadsRead: 0, windowsRead: 0, eligible: 0, classificationUnknown: 0,
+      within24h: 0, after24h: 0, noPublicReply: 0, unknown: 0, grade: null, medianFirstReplyMinutes: null,
+      supportLocation: { channel: 'Discord', evidence: 'submitted' },
+    })
+    submit('other', invite)
+    const card = within(await screen.findByRole('article', { name: 'Community support report card' }))
+    expect(card.getByRole('region', { name: 'Private support history · Discord' })).toHaveTextContent(
+      'Viewing conversations from this Discord link requires access.',
+    )
+    expect(card.queryByRole('link', { name: 'View the project’s support information' })).toBeNull()
+    expect(card.queryByRole('region', { name: 'Public GitHub issue sample' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Start your free trial' })).toHaveAttribute('href', '/login')
+  })
+  it('leaves the report form usable without implying a private channel when the request fails', async () => {
+    const fetch = setup()
+    fetch.mockRejectedValueOnce(new TypeError('Network error'))
+    submit('github', 'https://github.com/example/project')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Please try again.')
+    expect(screen.getByRole('textbox', { name: 'Public community URL' })).toHaveValue('https://github.com/example/project')
+    expect(screen.queryByRole('link', { name: 'Start your free trial' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Analyze my community' })).toBeEnabled()
   })
   it('withholds the score when classification cannot identify support questions', async () => {
     setup({ grade: null, eligible: 0, within24h: 0, after24h: 0, noPublicReply: 0, unknown: 0, medianFirstReplyMinutes: null, classificationUnknown: 15 })
