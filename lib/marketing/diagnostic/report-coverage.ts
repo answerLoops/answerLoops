@@ -22,6 +22,8 @@ async function annotateReport(result: DiagnosticResult, platform: DiagnosticRepo
 }
 
 export function annotateReportStream(body: ReadableStream<Uint8Array>, platform: DiagnosticReportPlatform, signal: AbortSignal) {
+  const decoder = new TextDecoder()
+  const encoder = new TextEncoder()
   let pending = ''
   let passthrough = false
   async function annotateLine(line: string) {
@@ -33,22 +35,24 @@ export function annotateReportStream(body: ReadableStream<Uint8Array>, platform:
       return result === event.result ? line : JSON.stringify({ ...event, result })
     } catch { return line }
   }
-  return body.pipeThrough(new TextDecoderStream()).pipeThrough(new TransformStream<string, string>({
+  return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
     async transform(chunk, controller) {
-      if (passthrough) { controller.enqueue(chunk); return }
-      const lines = (pending + chunk).split('\n')
+      const decoded = decoder.decode(chunk, { stream: true })
+      if (passthrough) { controller.enqueue(encoder.encode(decoded)); return }
+      const lines = (pending + decoded).split('\n')
       pending = lines.pop() ?? ''
-      for (const line of lines) controller.enqueue(await annotateLine(line) + '\n')
+      for (const line of lines) controller.enqueue(encoder.encode(await annotateLine(line) + '\n'))
       if (pending.length > MAX_EVENT_LENGTH) {
-        controller.enqueue(pending)
+        controller.enqueue(encoder.encode(pending))
         passthrough = true
         pending = ''
       }
     },
     async flush(controller) {
-      if (pending) controller.enqueue(await annotateLine(pending))
+      const rest = pending + decoder.decode()
+      if (rest) controller.enqueue(encoder.encode(passthrough ? rest : await annotateLine(rest)))
     },
-  })).pipeThrough(new TextEncoderStream())
+  }))
 }
 
 export async function annotateReportJson(upstream: Response, platform: DiagnosticReportPlatform, signal: AbortSignal) {
