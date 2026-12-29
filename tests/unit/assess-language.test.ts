@@ -72,6 +72,15 @@ describe('language check in the answer review', () => {
     ['Brazilian Portuguese', ['pt-BR']],
     ['Chinese', ['Simplified Chinese']],
     ['en', ['English', 'English (US)']],
+    ['Bengali', ['bn']],
+    ['Bengali', ['Bangla']],
+    ['Farsi', ['Persian']],
+    ['Mandarin', ['Chinese']],
+    ['Mandarin Chinese', ['Chinese (Simplified)']],
+    ['Norwegian', ['Norwegian Bokmål']],
+    ['nb', ['Norwegian (Bokmål)']],
+    ['French (fr)', ['French']],
+    ['German (DE)', ['de']],
   ])('reads %j and %j as the same language', async (expected, actual) => {
     languages(expected, actual)
     expect(shouldAutoDeflect(await review())).toBe(true)
@@ -85,6 +94,12 @@ describe('language check in the answer review', () => {
     ['part of the answer could not be named', 'English', ['English', 'Unknown']],
     ['the reviewer listed nothing', 'English', []],
     ['the reviewer wrote a sentence', 'I am not sure', ['I am not sure']],
+    ['the answer is named as two languages in one string', 'Spanish', ['English and Spanish']],
+    ['the second language is in brackets', 'English', ['English (and Spanish)']],
+    ['the code in brackets is another language', 'English', ['English (es)']],
+    ['the reviewer says what the language is not', 'English', ['not English']],
+    ['the reviewer hedges', 'English', ['mostly English']],
+    ['the expected language is named as two', 'English or Spanish', ['Spanish']],
     ['the reviewer left them empty', '', ['']],
     ['the reviewer left them out', undefined, undefined],
   ])('sends the answer to a person when %s', async (_why, expected, actual) => {
@@ -139,9 +154,12 @@ describe('language check in the answer review', () => {
     expect(logger.warn).toHaveBeenCalled()
   })
 
-  it('passes on running out of AI usage, which callers stop on', async () => {
+  it('keeps the score and holds the answer when AI usage runs out after the grade', async () => {
     readLanguage.mockRejectedValue(new PlatformBudgetExhaustedError(7, 'chat', 'plan'))
-    await expect(review()).rejects.toBeInstanceOf(PlatformBudgetExhaustedError)
+    const a = await review()
+    expect(a).toMatchObject({ confidence: 0.95, answered_fully: true, language_confirmed: false })
+    expect(a.reasoning).toContain('Matches the article.')
+    expect(shouldAutoDeflect(a)).toBe(false)
   })
 
   it('keeps the language reason when the reasoning is trimmed', async () => {

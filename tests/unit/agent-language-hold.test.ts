@@ -200,6 +200,23 @@ describe('runAIAgent: an answer in the wrong language waits for review', () => {
     expect(createNotification).toHaveBeenCalledWith('ai_draft_ready', 'Needs human review (30%) — ticket #4', 1, 3)
   })
 
+  it("uses the channel's own threshold to decide whether language is what held the answer", async () => {
+    // 0.7 is below the default of 0.8, but this channel would have sent it.
+    getIntegration.mockResolvedValue({ auto_deflect_enabled: 1, confidence_threshold: 0.6 })
+    grade('English', 'Spanish', { confidence: 0.7 })
+    await run()
+    expect(saveAssessment).toHaveBeenLastCalledWith(expect.objectContaining({ heldReason: 'language_unconfirmed', autoDeflected: false }))
+    expect(createNotification.mock.lastCall?.[1]).toContain('the draft may be in the wrong language')
+
+    // 0.9 is above the default, but this channel would have held it for its score.
+    getIntegration.mockResolvedValue({ auto_deflect_enabled: 1, confidence_threshold: 0.95 })
+    grade('English', 'Spanish', { confidence: 0.9 })
+    await run()
+    expect(saveAssessment).toHaveBeenLastCalledWith(expect.objectContaining({ heldReason: null, autoDeflected: false }))
+    expect(createNotification.mock.lastCall?.[1]).toBe('Needs human review (90%) — ticket #4')
+    for (const [, sent] of sendToSlackChannel.mock.calls) expect(sent).not.toContain(DRAFT)
+  })
+
   it('keeps the score but holds the answer when the language check fails', async () => {
     readLanguage.mockRejectedValue(new Error('boom'))
     await run()

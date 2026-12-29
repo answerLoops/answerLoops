@@ -1,7 +1,7 @@
 import { Agent } from '@mastra/core/agent'
 import type { MastraModelConfig } from '@mastra/core/llm'
 import { z } from 'zod'
-import { EmptyAIResponseError, NoAIProviderConfiguredError } from '@/lib/ai/errors'
+import { EmptyAIResponseError } from '@/lib/ai/errors'
 import { DEFAULT_FAST_MODEL } from '@/lib/ai/model-defaults'
 import { chatModel } from '@/lib/ai/models'
 import { fenceUntrusted } from '@/lib/ai/untrusted'
@@ -50,28 +50,66 @@ Give the name of the language in English, such as English or Spanish. List a sec
 }
 
 const displayNames = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' })
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' })
 
-/** English name, keyed in lower case, of every language with a two-letter code. */
+/** Everyday names the standard list does not use. It says Bangla, Persian, Chinese and Filipino instead. */
+const EVERYDAY_NAMES: Record<string, string> = {
+  bengali: 'bn',
+  farsi: 'fa',
+  mandarin: 'zh',
+  'mandarin chinese': 'zh',
+  tagalog: 'tl',
+  flemish: 'nl',
+  castilian: 'es',
+  bokmål: 'nb',
+  'norwegian bokmal': 'nb',
+}
+
+// "Brazilian Portuguese", "Simplified Chinese": still one language.
+const VARIETIES = ['pt-BR', 'pt-PT', 'en-US', 'en-GB', 'en-AU', 'en-CA', 'es-ES', 'es-MX', 'es-419', 'fr-CA', 'fr-CH', 'de-AT', 'zh-Hans', 'zh-Hant', 'ar-001']
+
+/** Norwegian and Norwegian Bokmål are one language here: a reply in one is right for a reader of the other. */
+const nameOfCode = (code: string) => displayNames.of(code === 'nb' ? 'no' : code) ?? null
+
+/** Every name that is read as a language, in lower case, with the name it stands for. */
 const LANGUAGE_NAMES = new Map<string, string>()
+/** What may stand in brackets after a language without making it a second one: "Portuguese (Brazil)". */
+const QUALIFIERS = new Set(['us', 'uk', 'usa', 'gb', 'br', 'mx', 'latin america', 'cyrillic', 'latin', 'bokmål'])
+
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz'
 for (const a of LETTERS) {
   for (const b of LETTERS) {
     const name = displayNames.of(a + b)
-    if (name) LANGUAGE_NAMES.set(name.toLowerCase(), name)
+    if (name) LANGUAGE_NAMES.set(name.toLowerCase(), nameOfCode(a + b)!)
+    const region = regionNames.of((a + b).toUpperCase())
+    if (region) QUALIFIERS.add(region.toLowerCase())
   }
+}
+for (const [name, code] of Object.entries(EVERYDAY_NAMES)) LANGUAGE_NAMES.set(name, nameOfCode(code)!)
+for (const tag of VARIETIES) {
+  const language = nameOfCode(tag.slice(0, 2))!
+  const variety = displayNames.of(tag)?.toLowerCase()
+  if (!variety) continue
+  LANGUAGE_NAMES.set(variety, language)
+  QUALIFIERS.add(variety.replace(language.toLowerCase(), '').trim())
 }
 
 /**
- * The language a model named, or null when it did not name one. Region and
- * script are dropped, so "Portuguese (Brazil)", "Brazilian Portuguese" and
- * "pt-BR" are all Portuguese.
+ * The language a model named, or null unless it clearly named exactly one.
+ * The whole text has to be a language: "English and Spanish", "not English"
+ * and "mostly English" are all null. Region and script are dropped, so
+ * "Portuguese (Brazil)", "Brazilian Portuguese" and "pt-BR" are Portuguese.
  */
 export function languageName(value: unknown): string | null {
   if (typeof value !== 'string') return null
-  const text = value.replace(/\(.*?\)/g, ' ').trim().toLowerCase()
+  const text = value.trim().toLowerCase()
   const code = text.match(/^([a-z]{2})(?:[-_][a-z0-9_-]+)?$/)?.[1]
-  if (code) return displayNames.of(code) ?? null
-  return LANGUAGE_NAMES.get(text) ?? LANGUAGE_NAMES.get(text.split(/\s+/).at(-1) ?? '') ?? null
+  if (code) return nameOfCode(code)
+  const [, name, qualifier] = text.match(/^([^()]+?)\s*(?:\(([^()]*)\))?$/) ?? []
+  const language = LANGUAGE_NAMES.get(name?.replace(/\s+/g, ' ') ?? '') ?? null
+  if (qualifier === undefined || QUALIFIERS.has(qualifier.trim())) return language
+  // "French (fr)" repeats itself; "French (es)" names two.
+  return languageName(qualifier) === language ? language : null
 }
 
 async function ask<T>(prompt: string, schema: z.ZodType<T>, orgId: number | undefined): Promise<T> {
@@ -105,9 +143,9 @@ export interface AnswerLanguageCheck {
 }
 
 /**
- * Never confirms on doubt: a language that could not be read, or a failed
- * call, comes back unconfirmed so the answer waits for a person. Only running
- * out of AI usage is thrown, because callers stop on it.
+ * Never confirms on doubt, and never throws: a language that could not be
+ * read, a failed call, or AI usage running out all come back unconfirmed, so
+ * the answer waits for a person and keeps the score it was already given.
  */
 export async function checkAnswerLanguage(
   question: string,
@@ -118,7 +156,6 @@ export async function checkAnswerLanguage(
     const [expected, actual] = await Promise.all([readExpectedLanguage(question, orgId), readAnswerLanguage(answer, orgId)])
     return { confirmed: expected !== null && expected === actual, expected, actual }
   } catch (err) {
-    if (err instanceof NoAIProviderConfiguredError) throw err
     logger.warn('language check failed, the answer waits for review', { module: MOD, orgId, error: err })
     return { confirmed: false, expected: null, actual: null }
   }
