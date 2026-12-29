@@ -552,17 +552,36 @@ Guidelines:
     logger.info('assessment complete', { module: MOD, ticketId, confidence: pct, autoDeflect })
 
     if (autoDeflect) {
-      await createNotification('ai_draft_ready', `Auto-answered (${pct}%) — ticket #${orgTicketNumber}`, ticketId, orgId)
       const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-      const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
-      await recordPostedReply(ticketId, postedMessageId, text)
+      const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId).catch((err) => {
+        logger.warn('automatic answer failed to send', { module: MOD, ticketId, orgId, platform, error: err })
+        return null
+      })
 
-      // Post CSAT prompt as follow-up and store its message ID
-      const csatPrompt = `*How would you rate this answer?*\n1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣\n_(React with a number to rate)_`
-      const csatMessageId = await dispatch(channelId, csatPrompt, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
-      if (csatMessageId) await mapCsatMessage(csatMessageId, ticketId)
+      if (postedMessageId) {
+        await createNotification('ai_draft_ready', `Auto-answered (${pct}%) — ticket #${orgTicketNumber}`, ticketId, orgId)
+        await recordPostedReply(ticketId, postedMessageId, text)
 
-      logger.info('auto-deflected', { module: MOD, ticketId, confidence: pct, platform })
+        // Post CSAT prompt as follow-up and store its message ID
+        const csatPrompt = `*How would you rate this answer?*\n1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣\n_(React with a number to rate)_`
+        const csatMessageId = await dispatch(channelId, csatPrompt, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
+        if (csatMessageId) await mapCsatMessage(csatMessageId, ticketId)
+
+        logger.info('auto-deflected', { module: MOD, ticketId, confidence: pct, platform })
+      } else {
+        // No id back means the answer isn't confirmed as delivered. It may
+        // still have arrived (a timeout, or the first part of a long Discord
+        // answer), so nothing is resent here: the draft goes to a person, who
+        // is asked to look at the conversation before sending it.
+        await updateTicketAIDraftStatus(ticketId, 'needs_human')
+        await createNotification(
+          'ai_draft_ready',
+          `Automatic answer (${pct}%) may not have been posted. Check the conversation, then reply — ticket #${orgTicketNumber}`,
+          ticketId,
+          orgId
+        )
+        logger.warn('automatic answer not confirmed as posted — routed to human', { module: MOD, ticketId, orgId, confidence: pct, platform })
+      }
     } else {
       // Two distinct reasons an answer didn't auto-post: it genuinely wasn't
       // confident enough, or it was confident enough but the org hasn't

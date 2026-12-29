@@ -1,0 +1,139 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+// An automatic answer counts as given only once the channel confirms it. Until
+// then the customer may have seen nothing, so no rating prompt may follow and
+// staff must not be told it was answered. This reuses the AI-mock harness from
+// agent-auto-deflect-automated-flag.test.ts and mocks only the leaf senders, so
+// the real lib/channels/post-reply.ts dispatch sits in between.
+
+const {
+  sendToChannel,
+  postToDiscourseTopic,
+  sendToTelegramChat,
+  sendEmailReply,
+  sendToGoogleChatSpace,
+  getIntegration,
+  reserveAutoDeflect,
+  updateTicketAIDraftStatus,
+  generateText,
+  assessAnswer,
+} = vi.hoisted(() => ({
+  sendToChannel: vi.fn(async (_channelId: string, _content: string, _orgId: number): Promise<string | null> => 'posted-id'),
+  postToDiscourseTopic: vi.fn(async (_topicId: string, _content: string, _orgId: number): Promise<string | null> => 'posted-id'),
+  sendToTelegramChat: vi.fn(async (_chatId: string, _content: string, _orgId: number) => 'posted-id'),
+  sendEmailReply: vi.fn(
+    async (_to: string, _content: string, _orgId: number, _ticketId?: number, _automated?: boolean) => 'posted-id'
+  ),
+  sendToGoogleChatSpace: vi.fn(async (_spaceId: string, _content: string, _orgId: number) => 'posted-id'),
+  getIntegration: vi.fn(async () => null as { auto_deflect_enabled: number; confidence_threshold: number | null } | null),
+  reserveAutoDeflect: vi.fn(async (_orgId: number, cb: (tx: unknown, allowed: boolean) => Promise<void>) => {
+    await cb({}, true)
+    return true
+  }),
+  updateTicketAIDraftStatus: vi.fn(),
+  generateText: vi.fn(async () => ({ text: 'a high-confidence draft answer' })),
+  assessAnswer: vi.fn(async () => ({ confidence: 0.95, answered_fully: true, reasoning: 'x' })),
+}))
+
+vi.mock('@/lib/kb/review-capture', () => ({ captureUnansweredQuestion: vi.fn(async () => {}) }))
+vi.mock('@/lib/discord/send', () => ({ sendToChannel }))
+vi.mock('@/lib/discourse/send', () => ({ postToDiscourseTopic }))
+vi.mock('@/lib/slack/send', () => ({ sendToSlackChannel: vi.fn() }))
+vi.mock('@/lib/telegram/send', () => ({ sendToTelegramChat }))
+vi.mock('@/lib/email/reply', () => ({ sendEmailReply }))
+vi.mock('@/lib/google-chat/send', () => ({ sendToGoogleChatSpace }))
+vi.mock('@/lib/db/queries/integrations', () => ({ getIntegration }))
+vi.mock('@/lib/db/queries/github', () => ({ getRepoByOwnerAndName: vi.fn(async () => null) }))
+vi.mock('@/lib/github/app', () => ({
+  getConfiguredRepos: vi.fn(async () => []),
+  getInstallationOctokitById: vi.fn(),
+}))
+vi.mock('@/lib/db/queries/tickets', () => ({
+  updateTicketAIDraft: vi.fn(),
+  updateTicketAIDraftStatus,
+  getTicketById: vi.fn(async () => ({ id: 1, source_channel_id: 'C123', source_message_id: 'msg-1' })),
+}))
+vi.mock('@/lib/db/queries/notifications', () => ({ createNotification: vi.fn() }))
+vi.mock('@/lib/db/queries/assessments', () => ({ saveAssessment: vi.fn(async () => {}) }))
+vi.mock('@/lib/db/queries/feedback', () => ({ mapAnswerMessage: vi.fn(), mapCsatMessage: vi.fn() }))
+vi.mock('@/lib/db/queries/csat', () => ({ mapCsatMessage: vi.fn() }))
+vi.mock('@/lib/ai/assess', () => ({
+  assessAnswer,
+  shouldAutoDeflect: (a: { confidence: number; answered_fully: boolean }, threshold = 0.8) => a.confidence >= threshold && a.answered_fully,
+  AUTO_DEFLECT_THRESHOLD: 0.8,
+  ASSESS_MODEL: 'test-model',
+}))
+vi.mock('@/lib/billing/usage', () => ({ reserveAutoDeflect }))
+vi.mock('@/lib/billing/entitlements-server', () => ({ orgHasFeature: vi.fn(async () => false) }))
+vi.mock('@/lib/github/tools', () => ({ searchCode: vi.fn(), readFile: vi.fn(), listFiles: vi.fn() }))
+vi.mock('@mastra/core/agent', () => ({
+  Agent: class {
+    async generate(..._args: unknown[]) {
+      return generateText()
+    }
+  },
+}))
+vi.mock('@/lib/ai/models', () => ({
+  chatModel: vi.fn(async () => 'mock-model'),
+  DEFAULT_CHAT_MODEL: 'gpt-4o',
+  NoAIProviderConfiguredError: class extends Error {},
+}))
+
+// Load these once while the file is collected. Cold-loading them can take
+// several seconds on a busy machine, and inside the first test that load
+// counts against the test's 5s timeout. Later imports in this file reuse the
+// packages loaded here.
+await import('@/lib/ai/agent')
+
+const CHANNELS = [
+  { platform: 'discord' as const, send: sendToChannel },
+  { platform: 'discourse' as const, send: postToDiscourseTopic },
+]
+
+async function answer(platform: 'discord' | 'discourse') {
+  const { runAIAgent } = await import('@/lib/ai/agent')
+  await runAIAgent(1, 'a question', '42', [], 3, platform, 'general_question', [], 7)
+  const { createNotification } = await import('@/lib/db/queries/notifications')
+  return vi.mocked(createNotification).mock.calls.map((c) => String(c[1]))
+}
+
+describe.each(CHANNELS)('runAIAgent: an automatic answer on $platform', ({ platform, send }) => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    getIntegration.mockResolvedValue({ auto_deflect_enabled: 1, confidence_threshold: null })
+  })
+
+  it('is recorded, rated and announced once when the channel confirms it', async () => {
+    send.mockResolvedValueOnce('answer-id').mockResolvedValueOnce('csat-id')
+    const { mapAnswerMessage } = await import('@/lib/db/queries/feedback')
+    const { mapCsatMessage } = await import('@/lib/db/queries/csat')
+
+    expect(await answer(platform)).toEqual(['Auto-answered (95%) — ticket #7'])
+
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1][1]).toContain('How would you rate this answer?')
+    expect(mapAnswerMessage).toHaveBeenCalledWith('answer-id', 1)
+    expect(mapCsatMessage).toHaveBeenCalledWith('csat-id', 1)
+    expect(updateTicketAIDraftStatus).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['returns no message id', () => send.mockResolvedValueOnce(null)],
+    ['throws', () => send.mockRejectedValueOnce(new Error('timed out'))],
+  ])('goes to a person, with no rating prompt, when the sender %s', async (_name, fail) => {
+    fail()
+    const { mapAnswerMessage } = await import('@/lib/db/queries/feedback')
+    const { mapCsatMessage } = await import('@/lib/db/queries/csat')
+
+    expect(await answer(platform)).toEqual([
+      'Automatic answer (95%) may not have been posted. Check the conversation, then reply — ticket #7',
+    ])
+
+    // One attempt: no rating prompt, and no second try at the answer.
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(mapAnswerMessage).not.toHaveBeenCalled()
+    expect(mapCsatMessage).not.toHaveBeenCalled()
+    // 'needs_human' keeps the draft open for approval, and off "Posted to …".
+    expect(updateTicketAIDraftStatus).toHaveBeenCalledWith(1, 'needs_human')
+  })
+})
