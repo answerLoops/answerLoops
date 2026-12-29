@@ -13,6 +13,7 @@ import {
 } from '@/lib/widget/display-settings'
 import { WIDGET_TOKEN_PATTERN, isWidgetSlug } from '@/lib/widget/slug'
 import { logger } from '@/lib/logger'
+import { siteChatWidgetId } from '@/lib/site'
 
 const MOD = 'api/widget/config'
 
@@ -40,6 +41,8 @@ interface ConfigBody {
   /** The widget token the script should load the chat panel with, when the id named a live widget. */
   token: string | null
   display: WidgetDisplaySettings
+  /** Set only for this instance's own site chat, which counts how it is used. */
+  countUsage?: true
 }
 
 function respond(body: ConfigBody, cacheControl: string, status = 200): NextResponse {
@@ -94,8 +97,11 @@ export async function GET(request: Request): Promise<Response> {
     // else gets the default look.
     const customization = await orgHasFeature(org.id, 'white_label_widget')
     const logo = customization ? await getWidgetLogoVersion(org.id) : null
+    // The page sends the id it was mounted with, which is what the usage route compares.
+    const countUsage = siteChatWidgetId() === id
     return respond(
       {
+        ...(countUsage ? { countUsage: true as const } : {}),
         token: org.widget_token,
         display: resolveWidgetDisplay(
           {
