@@ -6,6 +6,22 @@ import { discourseFetch } from '@/lib/discourse/client'
 const MOD = 'discourse/send'
 
 /**
+ * Discourse refuses a post when the same ordinary (non-staff) account posted
+ * the same text anywhere on the forum in the last 5 minutes (its
+ * `unique_posts_mins` setting). Our review acknowledgments are fixed text, so
+ * without this the second person to get one in that window would hear nothing.
+ *
+ * The line is an HTML comment: it makes the text differ between topics and
+ * readers don't see it. It names the topic only, never the attempt, so a
+ * repeated send stays identical and Discourse can still recognize it as one.
+ * It goes first because after a code block that was never closed it would
+ * show up as part of the code.
+ */
+function withTopicMarker(content: string, topicId: string): string {
+  return `<!-- answerloops:topic-${topicId} -->\n\n${content}`
+}
+
+/**
  * Post a reply into a Discourse topic as the configured bot user. `topicId`
  * is the numeric topic id — `lib/channels/post-reply.ts` always passes the
  * topic id here (every caller resolves `threadId ?? channelId`, and the
@@ -40,7 +56,7 @@ export async function postToDiscourseTopic(
     res = await discourseFetch(
       { siteUrl, apiKey, apiUsername },
       '/posts.json',
-      { method: 'POST', body: JSON.stringify({ topic_id: Number(topicId), raw: content }) }
+      { method: 'POST', body: JSON.stringify({ topic_id: Number(topicId), raw: withTopicMarker(content, topicId) }) }
     )
   } catch (err) {
     logger.error('failed to reach Discourse site', { module: MOD, orgId, topicId, error: err })
