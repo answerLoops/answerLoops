@@ -112,7 +112,7 @@ export function CommunityResponseReport({ report, onEvidence }: { report: Respon
         {report.unknown > 0 && <> Reply timing was unavailable for {report.unknown} {report.unknown === 1 ? 'question' : 'questions'}. {report.unknown === 1 ? 'It was' : 'They were'} excluded from the grade.</>}
       </p>
       {report.publicIssueSample && <IssueSample sample={report.publicIssueSample} />}
-      {support && <p>answerLoops supports private {support.channel === 'Email' ? 'support inboxes' : `${support.channel} communities`}. If you manage one, you can connect your {connection}.</p>}
+      {support && <p>answerLoops supports private {support.channel === 'Email' ? 'support inboxes' : `${support.channel} communities`}.</p>}
     </article>
   )
 }
