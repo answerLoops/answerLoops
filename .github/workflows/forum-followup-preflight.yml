@@ -1,0 +1,41 @@
+name: Forum follow-up preflight
+on:
+  push:
+    branches: [verify/forum-notice-timeouts]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [unit-1, unit-2, unit-3, build, live-baseline]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        if: matrix.task != 'live-baseline'
+        with:
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        if: matrix.task != 'live-baseline'
+        with:
+          node-version: 22
+          cache: pnpm
+      - if: matrix.task != 'live-baseline'
+        run: pnpm install --frozen-lockfile
+      - if: startsWith(matrix.task, 'unit-')
+        env:
+          TASK: ${{ matrix.task }}
+        run: pnpm test --shard="${TASK#unit-}/3"
+      - if: matrix.task == 'build'
+        run: pnpm build
+      - if: matrix.task == 'live-baseline'
+        run: |
+          for target in github discourse; do
+            url=https://github.com/home-assistant/core
+            if [ "$target" = discourse ]; then url=https://community.home-assistant.io/; fi
+            jq -nc --arg platform "$target" --arg url "$url" '{intent:"report",platform:$platform,communityUrl:$url,period:"90d"}' |
+              curl -fsS --max-time 35 -H 'Origin: https://answerloops.com' -H 'Sec-Fetch-Site: same-origin' -H 'Content-Type: application/json' -H 'Accept: application/x-ndjson' --data-binary @- https://answerloops.com/api/community-diagnostic |
+              jq -c 'select(.type=="progress" and .progress.stage=="report" or .type=="result") | {type, report:(.progress.report // .result.responseReport | {sourceUrl,sampledSource,windowsRead,threadsRead,supportLocation,forumAccess})}'
+          done
