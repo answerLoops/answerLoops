@@ -1,0 +1,87 @@
+name: Community coverage preflight
+on:
+  push:
+    branches: [verify/community-report-source-coverage]
+permissions: {}
+jobs:
+  verify:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [unit-1, unit-2, unit-3, build, mobile]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          version: 11
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: startsWith(matrix.check, 'unit-')
+        env:
+          CHECK: ${{ matrix.check }}
+        run: pnpm test --shard="${CHECK#unit-}/3"
+      - if: matrix.check == 'build'
+        run: pnpm build
+      - if: matrix.check == 'mobile'
+        run: |
+          set -eu
+          pnpm exec playwright install --with-deps chromium
+          sh .claude/skills/verify/start.sh > "$RUNNER_TEMP/report-coverage-web.log" 2>&1 &
+          app_pid=$!
+          cleanup() {
+            kill "$app_pid" 2>/dev/null || true
+            sh .claude/skills/verify/start.sh stop
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 75); do
+            if curl --silent --fail --max-time 5 http://localhost:3210/ -o /dev/null; then break; fi
+            sleep 2
+          done
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import { chromium } from '@playwright/test'
+          const browser = await chromium.launch()
+          try {
+            const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
+            const sourceUrl = 'https://github.com/example/project'
+            await page.route('**/api/community-diagnostic', route => route.fulfill({ json: {
+              responseReport: {
+                period:'90d', startAt:'2026-09-29T00:00:00Z', endAt:'2026-12-28T00:00:00Z',
+                sourceUrl, threadsRead:48, windowsRead:3, windowsRequested:3, eligible:0,
+                within24h:0, after24h:0, noPublicReply:0, unknown:0, medianFirstReplyMinutes:null, grade:null, examples:[],
+                supportLocation:{ channel:'Slack', evidence:'official', sourceUrl:'https://example.org/support' },
+                sampledSource:'github',
+                publicIssueSample:{ sourceUrl:sourceUrl+'/issues', issuesRead:48, historiesChecked:12,
+                  issuesWithReply:9, noPublicReply:3, medianFirstReplyMinutes:2880 },
+              },
+            } }))
+            await page.goto('http://localhost:3210/#community-diagnostic')
+            await page.getByLabel('Community platform').selectOption({ label: 'GitHub' })
+            await page.getByLabel('Public community URL').fill(sourceUrl)
+            await page.getByRole('button', { name: 'Analyze my community' }).click()
+            await page.getByRole('heading', { name: 'Private support history · Slack' }).waitFor()
+            assert.match(await page.getByRole('region', { name: 'Public GitHub issue sample' }).innerText(), /2.0 days/)
+            const cta = page.getByRole('link', { name: 'Start your free trial' })
+            assert.equal(await cta.getAttribute('href'), '/login')
+            await cta.scrollIntoViewIfNeeded()
+            const box = await cta.boundingBox()
+            assert(box && box.x >= 0 && box.x + box.width <= 375)
+            assert(await cta.evaluate(element => Boolean(element.closest('.diagnostic-footer'))))
+            assert(await page.evaluate(() => document.documentElement.scrollWidth <= 375))
+            await page.getByRole('button', { name: 'Show my estimated time spent' }).click()
+            await page.getByRole('heading', { name: 'Estimate your support workload' }).waitFor()
+            console.log('Private source, measured issue evidence, trial, and the existing calculator work at 375px.')
+          } finally {
+            await browser.close()
+          }
+          JS
