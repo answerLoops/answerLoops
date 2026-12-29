@@ -2,15 +2,16 @@ name: Forum follow-up preflight
 on:
   push:
     branches: [verify/forum-notice-timeouts]
-permissions:
-  contents: read
+permissions: {}
 jobs:
   verify:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        task: [unit-3]
+        task: [unit-1, unit-3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -30,7 +31,9 @@ jobs:
       - if: startsWith(matrix.task, 'unit-')
         env:
           TASK: ${{ matrix.task }}
-        run: pnpm test --shard="${TASK#unit-}/3"
+        run: |
+          rm .github/workflows/forum-followup-preflight.yml
+          pnpm test --shard="${TASK#unit-}/3"
       - if: matrix.task == 'build'
         run: pnpm build
       - if: matrix.task == 'live-baseline'
