@@ -16,6 +16,7 @@ const {
   reserveAutoDeflect,
   updateTicketAIDraftStatus,
   claimAIDraftTransition,
+  markSendUnconfirmed,
   generateText,
   assessAnswer,
 } = vi.hoisted(() => ({
@@ -33,6 +34,7 @@ const {
   }),
   updateTicketAIDraftStatus: vi.fn(),
   claimAIDraftTransition: vi.fn(async (_id: number, _orgId: number, _from: readonly string[], _to: string): Promise<object | null> => ({ ticket: {} })),
+  markSendUnconfirmed: vi.fn(async (_ticketId: number) => {}),
   generateText: vi.fn(async () => ({ text: 'a high-confidence draft answer' })),
   assessAnswer: vi.fn(async () => ({ confidence: 0.95, answered_fully: true, reasoning: 'x' })),
 }))
@@ -58,7 +60,11 @@ vi.mock('@/lib/db/queries/tickets', () => ({
   getTicketById: vi.fn(async () => ({ id: 1, source_channel_id: 'C123', source_message_id: 'msg-1' })),
 }))
 vi.mock('@/lib/db/queries/notifications', () => ({ createNotification: vi.fn() }))
-vi.mock('@/lib/db/queries/assessments', () => ({ saveAssessment: vi.fn(async () => {}) }))
+vi.mock('@/lib/db/queries/assessments', () => ({
+  saveAssessment: vi.fn(async () => {}),
+  markSendUnconfirmed,
+  getAssessment: vi.fn(async () => ({ confidence: 0.95, held_reason: markSendUnconfirmed.mock.calls.length ? 'send_unconfirmed' : null })),
+}))
 vi.mock('@/lib/db/queries/feedback', () => ({ mapAnswerMessage: vi.fn(), mapCsatMessage: vi.fn() }))
 vi.mock('@/lib/db/queries/csat', () => ({ mapCsatMessage: vi.fn() }))
 vi.mock('@/lib/ai/assess', () => ({
@@ -120,6 +126,7 @@ describe.each(CHANNELS)('runAIAgent: an automatic answer on $platform', ({ platf
     expect(mapCsatMessage).toHaveBeenCalledWith('csat-id', 1)
     expect(updateTicketAIDraftStatus).not.toHaveBeenCalled()
     expect(claimAIDraftTransition).not.toHaveBeenCalled()
+    expect(markSendUnconfirmed).not.toHaveBeenCalled()
   })
 
   it('is recorded even when the staff notification cannot be written', async () => {
@@ -152,15 +159,19 @@ describe.each(CHANNELS)('runAIAgent: an automatic answer on $platform', ({ platf
     // 'needs_human' keeps the draft open for approval, and off "Posted to …".
     // Only a draft still marked as posted moves.
     expect(claimAIDraftTransition).toHaveBeenCalledWith(1, 3, ['posted'], 'needs_human')
+    // Saved before the draft moves: a teammate's own failed send looks for it.
+    expect(markSendUnconfirmed).toHaveBeenCalledWith(1)
+    expect(markSendUnconfirmed.mock.invocationCallOrder[0]).toBeLessThan(claimAIDraftTransition.mock.invocationCallOrder[0])
     expect(updateTicketAIDraftStatus).not.toHaveBeenCalled()
   })
 
-  it('leaves a draft alone that a teammate approved or dismissed while the send was failing', async () => {
+  it('leaves a draft alone that a teammate approved or dismissed meanwhile, but still records the answer as unconfirmed', async () => {
     send.mockResolvedValueOnce(null)
     claimAIDraftTransition.mockResolvedValueOnce(null)
 
     expect(await answer(platform)).toEqual([])
 
+    expect(markSendUnconfirmed).toHaveBeenCalledWith(1)
     expect(updateTicketAIDraftStatus).not.toHaveBeenCalled()
   })
 })

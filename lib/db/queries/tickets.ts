@@ -220,16 +220,18 @@ export type TicketCardFilter = 'autoDeflected' | 'needsReview' | 'pendingDraft' 
 // shows. Each condition is written against the tickets table. The daily
 // email's "past target" line (lib/digest/lines.ts) counts with the same
 // pastTarget condition its link opens.
+//
+// An automatic answer the channel never confirmed keeps auto_deflected = 1 (its
+// usage was reserved before the send), so held_reason decides which card it is
+// on: needs review, not auto-answered.
 export const ticketCardConditions: Record<TicketCardFilter, SQL> = {
   autoDeflected: sql`${tickets.status} != 'duplicate' AND EXISTS (
     SELECT 1 FROM ai_assessments a
-    WHERE a.ticket_id = ${tickets.id} AND a.auto_deflected = 1
+    WHERE a.ticket_id = ${tickets.id} AND a.auto_deflected = 1 AND a.held_reason IS DISTINCT FROM 'send_unconfirmed'
   )`,
-  // An automatic answer the channel never confirmed keeps auto_deflected = 1
-  // (its usage was reserved before the send) but its draft is back with a person.
   needsReview: sql`${tickets.status} = 'open' AND EXISTS (
     SELECT 1 FROM ai_assessments a
-    WHERE a.ticket_id = ${tickets.id} AND (a.auto_deflected = 0 OR ${tickets.aiDraftStatus} = 'needs_human')
+    WHERE a.ticket_id = ${tickets.id} AND (a.auto_deflected = 0 OR a.held_reason = 'send_unconfirmed')
   )`,
   pendingDraft: sql`${tickets.status} = 'open' AND ${tickets.aiDraftStatus} = 'pending'`,
   // Breached is decided from the deadline as well as the met flags, because

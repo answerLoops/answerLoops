@@ -34,7 +34,7 @@ import { getEmailMessagesForTicket } from '@/lib/db/queries/email-messages'
 import { TicketContent } from '@/components/tickets/ticket-content'
 import { TicketThread } from '@/components/tickets/ticket-thread'
 import { parseAttachmentLines } from '@/lib/slack/attachment-lines'
-import { reviewNoticeFor, sendUnconfirmed, SEND_UNCONFIRMED_NOTICE } from '@/lib/tickets/review-notice'
+import { reviewNoticeFor } from '@/lib/tickets/review-notice'
 import { isSafeExternalUrl } from '@/lib/url/safe-external'
 
 // Always reflect the latest ticket state (drafts, assessments, feedback).
@@ -71,21 +71,17 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
   // The confidence assessment card shows "needs human review" whether the
   // answer was genuinely low-confidence or nothing could be sent for it
   // (Automatic Deflections is off). This line tells the second case apart. See lib/tickets/review-notice.ts.
-  // An automatic answer the channel never confirmed gets its own line: it may
-  // or may not have reached the customer.
-  const deflected = assessment?.auto_deflected === 1
-  const unconfirmed = sendUnconfirmed(deflected, ticket.ai_draft_status)
-  const autoAnswered = deflected && !unconfirmed
-  const reviewNotice = unconfirmed
-    ? SEND_UNCONFIRMED_NOTICE
-    : assessment
-      ? reviewNoticeFor({
-          sourcePlatform: ticket.source_platform,
-          autoDeflected: deflected,
-          heldReason: assessment.held_reason,
-          sourceIntegration,
-        })
-      : null
+  const reviewNotice = assessment
+    ? reviewNoticeFor({
+        sourcePlatform: ticket.source_platform,
+        autoDeflected: assessment.auto_deflected === 1,
+        heldReason: assessment.held_reason,
+        sourceIntegration,
+      })
+    : null
+  // An automatic answer the channel never confirmed is not shown as answered,
+  // whatever has happened to its draft since.
+  const autoAnswered = assessment?.auto_deflected === 1 && assessment.held_reason !== 'send_unconfirmed'
 
   const failedDelivery = emailMessages.find(
     (m) => m.direction === 'out' && (m.status === 'bounced' || m.status === 'delivery_failed')

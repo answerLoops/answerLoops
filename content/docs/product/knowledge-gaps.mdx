@@ -35,7 +35,7 @@ A ticket shows up here when it matches one of the rules below and no knowledge b
 
 | Reason | What happened | Rule |
 |---|---|---|
-| **Needs human** | The ticket was routed to a person. The AI flagged the question as needing a human (for example account-specific, billing, or policy questions), or it is a bug report or feature request. | The ticket's AI draft status is `needs_human` |
+| **Needs human** | The ticket was routed to a person. The AI flagged the question as needing a human (for example account-specific, billing, or policy questions), or it is a bug report or feature request. An automatic answer the channel did not confirm as posted also shows up here until someone handles its draft. That is a delivery problem, so it does not mean an article is missing. | The ticket's AI draft status is `needs_human` |
 | **Low AI confidence** | The AI searched the knowledge base but was not confident enough in any result, and did not answer automatically. | Confidence score below `0.6` |
 | **Missing KB article** | A how-to or documentation question was resolved or closed by a person, but no article covers the topic, so the next person with the same question gets the same poor result. | Resolved or closed `how_to` or `documentation` ticket with no linked article |
 

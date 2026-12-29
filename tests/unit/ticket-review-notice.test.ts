@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reviewNoticeFor, sendUnconfirmed } from '@/lib/tickets/review-notice'
+import { reviewNoticeFor } from '@/lib/tickets/review-notice'
 
 // The line under "needs human review" on a ticket's confidence card. It tells
 // staff why nothing reached the customer.
@@ -109,11 +109,12 @@ describe('reviewNoticeFor', () => {
   })
 })
 
-describe('sendUnconfirmed', () => {
-  it('is true only for an automatic answer whose draft went back to a person', () => {
-    expect(sendUnconfirmed(true, 'needs_human')).toBe(true)
-    expect(sendUnconfirmed(true, 'posted')).toBe(false)
-    expect(sendUnconfirmed(true, 'approved')).toBe(false)
-    expect(sendUnconfirmed(false, 'needs_human')).toBe(false)
+describe('an automatic answer the channel never confirmed', () => {
+  it('asks for a look at the conversation, although it was sent automatically and whatever the toggle says now', () => {
+    for (const sourceIntegration of [null, { auto_deflect_enabled: 0 }, { auto_deflect_enabled: 1 }]) {
+      expect(reviewNoticeFor({ sourcePlatform: 'discord', autoDeflected: true, heldReason: 'send_unconfirmed', sourceIntegration })).toBe(
+        'This answer was sent automatically, but the channel did not confirm it, so it may not have been posted. Check the conversation before you send anything else.'
+      )
+    }
   })
 })

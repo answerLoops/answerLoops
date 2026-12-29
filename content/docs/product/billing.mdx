@@ -5,7 +5,7 @@ description: Compare answerLoops plans, track AI replies against your monthly li
 icon: CreditCard
 faq:
   - question: What counts as an AI reply?
-    answer: An AI reply is an answer answerLoops posts on its own, without a person stepping in. Drafts held for your team do not count, even if a team member later approves or edits them. High-confidence standalone answers from the MCP server or Agent API count too.
+    answer: An AI reply is an answer answerLoops sends on its own, without a person stepping in. It counts even when the channel does not confirm that it was posted. Drafts held for your team do not count, even if a team member later approves or edits them. High-confidence standalone answers from the MCP server or Agent API count too.
   - question: What happens when the Standard plan reaches its monthly limit?
     answer: Standard has a hard cap of 500 AI replies a month. At the limit, automatic answering pauses until the next calendar month (UTC) and new questions go to your human queue. There is no overage charge on Standard.
   - question: How much does overage cost on Pro?
@@ -43,7 +43,7 @@ All hosted plans include the full AI pipeline and begin with a 14-day trial. Hig
 | Pro | $119/mo | $149/mo | 3,000 | Soft cap: answers keep going out, $5 per 100 over |
 | Enterprise | Custom pricing | Custom pricing | Unlimited | No limit to reach |
 
-An **AI reply** is an answer answerLoops posts on its own, with confidence above your threshold, without a person stepping in. Drafts held for your team to review do not count, including ones a team member later approves or edits. High-confidence standalone answers generated through the MCP server or Agent API count too. Annual prices and the full feature comparison are in [Billing plans](/docs/reference/billing-plans) and on the public [pricing page](https://answerloops.com/pricing).
+An **AI reply** is an answer answerLoops sends on its own, with confidence above your threshold, without a person stepping in. It is counted just before it is sent, so an answer the channel does not confirm as posted still counts toward your limit and any overage. Drafts held for your team to review do not count, including ones a team member later approves or edits. High-confidence standalone answers generated through the MCP server or Agent API count too. Annual prices and the full feature comparison are in [Billing plans](/docs/reference/billing-plans) and on the public [pricing page](https://answerloops.com/pricing).
 
 ## Track your usage
 
