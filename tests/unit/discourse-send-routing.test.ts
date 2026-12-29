@@ -83,7 +83,31 @@ describe('postToDiscourseTopic', () => {
     expect(headers.get('Api-Key')).toBe('a-discourse-admin-api-key')
     expect(headers.get('Api-Username')).toBe('support-bot')
     const body = JSON.parse(init.body as string)
-    expect(body).toEqual({ topic_id: 42, raw: 'the answer' })
+    expect(body).toEqual({ topic_id: 42, raw: '<!-- answerloops:topic-42 -->\n\nthe answer' })
+  })
+
+  // Discourse refuses the same text from the same ordinary account for 5
+  // minutes, in any topic, and the review acknowledgment is always the same text.
+  it('sends an identical reply as different text in two topics, with the reply and mention untouched', async () => {
+    const { postToDiscourseTopic } = await import('@/lib/discourse/send')
+    const reply = 'Thanks for reaching out — a team member will follow up shortly.\n\n@lead this question needs human review'
+
+    await postToDiscourseTopic('42', reply, 3)
+    await postToDiscourseTopic('43', reply, 3)
+
+    const [first, second] = safeFetch.mock.calls.map(([, init]) => JSON.parse(init.body as string).raw as string)
+    expect(first).not.toBe(second)
+    for (const raw of [first, second]) expect(raw.replace(/^<!-- [^>]* -->\n\n/, '')).toBe(reply)
+  })
+
+  it('sends exactly the same payload when a reply to the same topic is repeated', async () => {
+    const { postToDiscourseTopic } = await import('@/lib/discourse/send')
+
+    await postToDiscourseTopic('42', 'the answer', 3)
+    await postToDiscourseTopic('42', 'the answer', 3)
+
+    const [first, again] = safeFetch.mock.calls.map(([, init]) => init.body as string)
+    expect(again).toBe(first)
   })
 
   it('returns null when Discourse rejects the write', async () => {

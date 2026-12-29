@@ -94,8 +94,12 @@ curl -X POST "https://forum.example.com/posts.json" \
   -H "Api-Key: <your-discourse-api-key>" \
   -H "Api-Username: <your-bot-username>" \
   -H "Content-Type: application/json" \
-  -d '{"topic_id": 123, "raw": "Here is how to fix that..."}'
+  -d '{"topic_id": 123, "raw": "<!-- answerloops:topic-123 -->\n\nHere is how to fix that..."}'
 ```
+
+Every reply starts with a hidden line that names its topic, `<!-- answerloops:topic-123 -->`. Discourse refuses the same text from a regular account for five minutes (its **unique posts mins** setting), even in a different topic. Some replies are fixed text, such as the note that a team member will follow up, so without the line the second person to get one in that time would get no reply.
+
+Readers don't see the line. It does show in the post's raw source, for example when someone opens the post to edit it.
 
 A `200` response with an `id` means the post went up. A `403` usually means the key lacks **topics → write** or the bot account can't post in that category.
 
