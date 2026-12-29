@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          ref: fca390551d051e5658030bc466487c22d593d47c
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
         if: matrix.task != 'live-baseline'
         with:
@@ -32,7 +33,6 @@ jobs:
         env:
           TASK: ${{ matrix.task }}
         run: |
-          rm .github/workflows/forum-followup-preflight.yml
           pnpm test --shard="${TASK#unit-}/3"
       - if: matrix.task == 'build'
         run: pnpm build
