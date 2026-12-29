@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
-import { CONSENT_COOKIE, consentCookie, cookiesAllowed, readConsent } from '@/lib/analytics/consent'
+import { CONSENT_COOKIE, consentCookie, cookiesAllowed, readConsent, saveConsent } from '@/lib/analytics/consent'
 import { ConsentBanner } from '@/components/analytics/consent-banner'
 import { ConsentChoice } from '@/components/marketing/consent-choice'
 import { filterAnalyticsEvent } from '@/lib/analytics/web'
@@ -9,8 +9,10 @@ import { filterAnalyticsEvent } from '@/lib/analytics/web'
 const path = vi.hoisted(() => ({ value: '/pricing' }))
 vi.mock('next/navigation', () => ({ usePathname: () => path.value }))
 
+vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })))
+
 const clear = () => {
-  for (const name of [CONSENT_COOKIE, 'al_analytics_off']) document.cookie = `${name}=; Max-Age=0; Path=/`
+  for (const name of [CONSENT_COOKIE, 'al_consent_id', 'al_analytics_off']) document.cookie = `${name}=; Max-Age=0; Path=/`
 }
 
 afterEach(() => {
@@ -70,6 +72,23 @@ describe('analytics consent', () => {
     expect(readConsent(document.cookie)).toBe('granted')
     fireEvent.click(screen.getByRole('button', { name: 'Withdraw' }))
     expect(readConsent(document.cookie)).toBe('denied')
+  })
+
+  it('records each answer, with an ID only for someone who accepted', () => {
+    const send = vi.fn(async () => new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', send)
+    const sent = () => send.mock.calls.map((call) => JSON.parse((call as unknown as [string, RequestInit])[1].body as string))
+
+    saveConsent('denied')
+    saveConsent('granted')
+    saveConsent('denied')
+
+    const [declined, accepted, withdrawn] = sent()
+    expect(declined).toMatchObject({ choice: 'declined', consentId: null })
+    expect(accepted.choice).toBe('accepted')
+    expect(accepted.consentId).toBeTruthy()
+    expect(withdrawn).toMatchObject({ choice: 'withdrawn', consentId: accepted.consentId })
+    vi.unstubAllGlobals()
   })
 
   it('counts a finished sign-up without naming the private page', () => {

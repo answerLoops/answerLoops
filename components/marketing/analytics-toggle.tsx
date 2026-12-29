@@ -1,6 +1,6 @@
 'use client'
 import { useSyncExternalStore } from 'react'
-import { CONSENT_CHANGE } from '@/lib/analytics/consent'
+import { CONSENT_CHANGE, logConsent, readConsent } from '@/lib/analytics/consent'
 import { browserDeclines, hasOptedOut, optOutCookie } from '@/lib/analytics/opt-out'
 
 type State = 'loading' | 'on' | 'off' | 'browser'
@@ -33,6 +33,8 @@ export function AnalyticsToggle() {
   const on = state === 'on'
   function toggle() {
     document.cookie = optOutCookie(on, window.location.hostname, window.location.protocol === 'https:')
+    // For someone who had accepted, the switch withdraws or restores that.
+    if (readConsent(document.cookie) === 'granted') logConsent(on ? 'withdrawn' : 'accepted')
     listeners.forEach((listener) => listener())
     window.dispatchEvent(new Event(CONSENT_CHANGE))
   }
