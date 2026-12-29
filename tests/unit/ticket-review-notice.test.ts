@@ -46,6 +46,14 @@ describe('reviewNoticeFor', () => {
     ).toBeNull()
   })
 
+  it('asks for a language check when the reviewer could not confirm the language, whatever the toggle says', () => {
+    for (const auto_deflect_enabled of [0, 1]) {
+      const notice = reviewNoticeFor({ sourcePlatform: 'slack', autoDeflected: false, heldReason: 'language_unconfirmed', sourceIntegration: { auto_deflect_enabled } })
+      expect(notice).toMatch(/could not confirm that this draft is in the customer's language/)
+      expect(notice).toMatch(/The draft was not sent to the customer/)
+    }
+  })
+
   describe('held while a canary question was failing', () => {
     const CANARY = 'This answer was held because a canary question was failing when it was written, and your workspace holds automatic replies while one fails. Nothing was sent to the customer. Check Knowledge Base → Answer checks, then approve and send the draft below, or reply manually.'
 

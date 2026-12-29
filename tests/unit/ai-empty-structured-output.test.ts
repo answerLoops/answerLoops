@@ -34,11 +34,13 @@ beforeEach(() => {
 
 describe('assessAnswer', () => {
   it('returns the structured assessment when the model produced one', async () => {
-    h.generate.mockResolvedValue({ object: { confidence: 0.9, answered_fully: true, reasoning: 'ok' } })
+    h.generate
+      .mockResolvedValueOnce({ object: { confidence: 0.9, answered_fully: true, reasoning: 'ok' } })
+      .mockResolvedValue({ object: { language: 'English', languages: ['English'] } }) // the language check
 
     const a = await assessAnswer('How do I reset?', 'Open settings.', 1, [])
 
-    expect(a).toEqual({ confidence: 0.9, answered_fully: true, reasoning: 'ok' })
+    expect(a).toEqual({ confidence: 0.9, answered_fully: true, language_confirmed: true, reasoning: 'ok' })
     expect(shouldAutoDeflect(a)).toBe(true)
   })
 

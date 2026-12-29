@@ -531,12 +531,14 @@ export const aiAssessments = pgTable('ai_assessments', {
   // Automatic Deflections switch was on (migration 0103). 'canary_failing'
   // when the workspace holds automatic replies while a canary question fails.
   // 'repo_grounded' when the draft used the configured repositories, which
-  // always waits for review. NULL otherwise.
+  // always waits for review. 'language_unconfirmed' when the reviewer could not
+  // confirm the draft is in the customer's language (recorded whether or not
+  // the channel's switch was on). NULL otherwise.
   heldReason: text('held_reason').$type<AssessmentHeldReason>(),
   createdAt: text('created_at').notNull().default(now),
 })
 
-export type AssessmentHeldReason = 'canary_failing' | 'repo_grounded'
+export type AssessmentHeldReason = 'canary_failing' | 'repo_grounded' | 'language_unconfirmed'
 
 export const kbSources = pgTable(
   'kb_sources',

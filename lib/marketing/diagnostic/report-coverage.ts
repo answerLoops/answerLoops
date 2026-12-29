@@ -2,23 +2,13 @@ import { readBodyCapped } from '@/lib/http/read-body-capped'
 import { resolveReportForumAccess } from './forum-access'
 import type { DiagnosticReportPlatform, DiagnosticResult } from './types'
 
-const COVERAGE_TIMEOUT_MS = 2_500
 const MAX_EVENT_LENGTH = 128 * 1024
 
 async function annotateReport(result: DiagnosticResult, platform: DiagnosticReportPlatform, signal: AbortSignal) {
   const report = result?.responseReport
   if (!report) return result
-  const budget = AbortSignal.any([signal, AbortSignal.timeout(COVERAGE_TIMEOUT_MS)])
-  if (budget.aborted) return result
-  // DNS resolution can outlive an abort. Preserve the report when the optional
-  // coverage lookup runs over budget, even if the network operation lingers.
-  return new Promise<DiagnosticResult>(resolve => {
-    const done = () => resolve(result)
-    budget.addEventListener('abort', done, { once: true })
-    void resolveReportForumAccess(report, platform, budget).then(forumAccess => {
-      resolve(forumAccess ? { ...result, responseReport: { ...report, forumAccess } } : result)
-    }, done).finally(() => budget.removeEventListener('abort', done))
-  })
+  const forumAccess = await resolveReportForumAccess(report, platform, signal)
+  return forumAccess ? { ...result, responseReport: { ...report, forumAccess } } : result
 }
 
 export function annotateReportStream(body: ReadableStream<Uint8Array>, platform: DiagnosticReportPlatform, signal: AbortSignal) {

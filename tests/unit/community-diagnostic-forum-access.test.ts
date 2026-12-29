@@ -58,6 +58,35 @@ describe('diagnostic forum access', () => {
     expect(lookups()).toEqual([`${forum}latest.json`])
   })
 
+  it('keeps the submitted forum and neutral notice when the access check stalls', async () => {
+    const abort = new AbortController()
+    vi.mocked(safeFetch).mockImplementation(() => new Promise(() => {}))
+
+    const coverage = resolveReportForumAccess(report, 'discourse', abort.signal)
+    abort.abort()
+    await expect(coverage).resolves.toEqual({ url: forum, state: 'unavailable' })
+  })
+
+  it('keeps the discovered forum after a slow access check', async () => {
+    const abort = new AbortController()
+    vi.mocked(safeFetch)
+      .mockResolvedValueOnce(new Response(`<a href="${forum}">community forum</a>`, {
+        headers: { 'Content-Type': 'text/html' },
+      }))
+      .mockImplementationOnce(() => {
+        abort.abort()
+        return new Promise(() => {})
+      })
+
+    await expect(resolveReportForumAccess({
+      ...report,
+      sourceUrl: repo,
+      sampledSource: 'github',
+      supportLocation: { channel: 'Discord', evidence: 'official', sourceUrl: supportPage },
+    }, 'github', abort.signal)).resolves.toEqual({ url: forum, state: 'unavailable' })
+    expect(lookups()).toEqual([supportPage, `${forum}latest.json`])
+  })
+
   it('leaves an already measured forum report alone', async () => {
     await expect(resolveReportForumAccess({ ...report, windowsRead: 2, threadsRead: 8 }, 'discourse')).resolves.toBeUndefined()
     expect(safeFetch).not.toHaveBeenCalled()

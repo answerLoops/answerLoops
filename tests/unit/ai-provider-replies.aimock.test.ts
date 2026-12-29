@@ -50,6 +50,8 @@ beforeAll(async () => {
 
   mock = new LLMock({ port: 0 })
 
+  // First, because the language check's prompt also carries the case tag.
+  mock.on({ userMessage: 'Give the name of the language in English' }, { content: JSON.stringify({ language: 'English', languages: ['English'] }) })
   mock.on({ userMessage: 'CASE_TRIAGE_OK' }, { content: TRIAGE })
   mock.on({ userMessage: 'CASE_TRIAGE_EMPTY' }, { content: '' })
   mock.on({ userMessage: 'CASE_TRIAGE_BAD_CATEGORY' }, { content: TRIAGE.replace('how_to', 'nonsense') })
@@ -106,7 +108,7 @@ describe('assessAnswer over HTTP', () => {
   }
 
   it('parses a valid reply', async () => {
-    await expect(grade('CASE_ASSESS_OK')).resolves.toEqual({ confidence: 0.9, answered_fully: true, reasoning: 'r' })
+    await expect(grade('CASE_ASSESS_OK')).resolves.toEqual({ confidence: 0.9, answered_fully: true, language_confirmed: true, reasoning: 'r' })
   })
 
   it('rejects with a named error when the reply is empty', async () => {

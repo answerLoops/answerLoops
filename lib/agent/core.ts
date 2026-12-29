@@ -490,7 +490,7 @@ export async function generateAnswerCore(
 
   const assessment = await assessAnswer(question, text, orgId, gradingSources).catch((e) => {
     logger.error('generate_answer assessment failed', { module: MOD, orgId, error: e })
-    return { confidence: 0, answered_fully: false, reasoning: 'Assessment failed.' }
+    return { confidence: 0, answered_fully: false, language_confirmed: false, reasoning: 'Assessment failed.' }
   })
 
   const highConfidence = shouldAutoDeflect(assessment)
