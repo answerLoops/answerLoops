@@ -91,9 +91,9 @@ A workspace can also hold every automatic reply while one of its [canary questio
 
 An answer that uses code from your connected GitHub repositories always waits for your team to approve it, even on channels where Automatic replies is on. The customer gets a short note that a team member will follow up, and the ticket shows that the draft is ready to send.
 
-Before an answer is posted, its language is checked against the one the customer asked for or, if they named none, the one they wrote in. When the two differ or cannot be told, for example because the question is a single word, the draft waits for your team and the ticket says why. A small self-hosted model is less sure of languages, so expect it to hold a few more answers.
+Before an answer is posted, its language is checked against the one the customer asked for or, if they named none, the one they wrote in. When the two differ or cannot be told, the draft waits for your team and the ticket says why. A small self-hosted model is less sure of languages, so expect it to hold a few more answers.
 
-The check is made by an AI model and can be wrong. The cases most likely to get through are a question that asks for a reply in a different language than it is written in, and a question that includes a long error message in another language. The automated replies for bug reports and feature requests are not checked for language.
+The check is made by an AI model and can be wrong. The cases most likely to get through are a question that asks for a reply in a different language than it is written in, and a question that includes a long error message in another language. Only the beginning and the end of a very long message are read. The automated replies for bug reports and feature requests are not checked for language.
 
 <Callout type="warn">
   Your plan includes a monthly allowance of AI replies. Drafts held for your team do not count toward it. On a plan with a hard limit, once the allowance is used up, qualifying drafts go to your team instead of posting. See [Billing](/docs/product/billing).
