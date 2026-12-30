@@ -4,6 +4,7 @@ import { getIntegration, parseChannelIds } from '../db/queries/integrations'
 import { isIgnoredSlackSubtype } from './message-filters'
 import { getSlackPermalink } from './permalink'
 import { getSlackDisplayName } from './user-info'
+import { retryAfterMs } from './web-api'
 import { logger } from '../logger'
 
 const MOD = 'slack-poller'
@@ -136,7 +137,7 @@ async function fetchHistoryPage(
       signal: AbortSignal.timeout(10_000),
     })
     if (res.status === 429) {
-      return { kind: 'rate_limited', retryAfterMs: retryAfterMs(res) }
+      return { kind: 'rate_limited', retryAfterMs: retryAfterMs(res, DEFAULT_RATE_LIMIT_BACKOFF_MS) }
     }
     const data = await res.json() as {
       ok: boolean
@@ -146,7 +147,7 @@ async function fetchHistoryPage(
       error?: string
     }
     if (!data.ok) {
-      if (data.error === 'ratelimited') return { kind: 'rate_limited', retryAfterMs: retryAfterMs(res) }
+      if (data.error === 'ratelimited') return { kind: 'rate_limited', retryAfterMs: retryAfterMs(res, DEFAULT_RATE_LIMIT_BACKOFF_MS) }
       return { kind: 'error', error: data.error }
     }
     return {
@@ -160,12 +161,6 @@ async function fetchHistoryPage(
   } catch (err) {
     return { kind: 'error', error: err }
   }
-}
-
-function retryAfterMs(res: Response): number {
-  const header = res.headers?.get?.('retry-after')
-  const seconds = header ? Number(header) : NaN
-  return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : DEFAULT_RATE_LIMIT_BACKOFF_MS
 }
 
 function noteRateLimit(orgId: number, channelId: string, retryMs: number): void {

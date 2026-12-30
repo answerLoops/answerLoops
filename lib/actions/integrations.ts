@@ -36,7 +36,7 @@ import { planRequiredFor } from '@/lib/billing/entitlements'
 import { orgHasFeature } from '@/lib/billing/entitlements-server'
 import { getDeploymentMode, type DeploymentMode } from '@/lib/billing/plans'
 import { logger } from '@/lib/logger'
-import { joinSlackChannels } from '@/lib/slack/join-channels'
+import { joinSlackChannels, joinWarning } from '@/lib/slack/join-channels'
 
 /** Settings is a client component and can't read server env vars directly. */
 export async function getCurrentDeploymentMode(): Promise<DeploymentMode> {
@@ -273,13 +273,6 @@ export async function saveSlackIntegrationAction(
     if (!verified.ok) return { error: verified.error }
   }
 
-  const { failed } = await joinSlackChannels(botToken, channelIdList)
-  const warning = failed.length > 0
-    ? `Joined ${channelIdList.length - failed.length}/${channelIdList.length} channels automatically. ` +
-      `Private channels need a manual invite in Slack (Channel → Integrations → Add apps): ` +
-      failed.map((f) => f.channelId).join(', ')
-    : undefined
-
   // bot_secret authenticates this org's own traffic to /api/ingest (the
   // Slack poller's HTTP forward) — never generated here before, same gap
   // as the OAuth callback. Preserve an existing secret across re-saves,
@@ -303,6 +296,11 @@ export async function saveSlackIntegrationAction(
     if (isUniqueViolation(err)) return { error: 'That Slack workspace is already connected to another answerLoops workspace.' }
     throw err
   }
+
+  // After the save: joining many channels can take a while, and a request cut
+  // short must not lose the settings.
+  const { failed } = await joinSlackChannels(botToken, channelIdList)
+  const warning = joinWarning(new Set(channelIdList).size, failed)
 
   refresh()
   return warning ? { warning } : null
@@ -363,16 +361,6 @@ export async function saveSlackChannelsAction(
   const autoDeflectEnabled = formData.get('autoDeflectEnabled') === 'on'
 
   const existing = await getIntegration(orgId, 'slack')
-  let warning: string | undefined
-  if (existing?.bot_token) {
-    const { failed } = await joinSlackChannels(existing.bot_token, channelIds)
-    if (failed.length > 0) {
-      warning = `Joined ${channelIds.length - failed.length}/${channelIds.length} channels automatically. ` +
-        `Private channels need a manual invite in Slack (Channel → Integrations → Add apps): ` +
-        failed.map((f) => f.channelId).join(', ')
-    }
-  }
-
   await upsertIntegration({
     orgId,
     platform: 'slack',
@@ -381,6 +369,13 @@ export async function saveSlackChannelsAction(
     confidenceThreshold: isNaN(confidenceThreshold) ? null : confidenceThreshold,
     autoDeflectEnabled,
   })
+
+  // After the save, for the same reason as in saveSlackIntegrationAction.
+  let warning: string | undefined
+  if (existing?.bot_token) {
+    const { failed } = await joinSlackChannels(existing.bot_token, channelIds)
+    warning = joinWarning(new Set(channelIds).size, failed)
+  }
 
   refresh()
   return warning ? { warning } : null
