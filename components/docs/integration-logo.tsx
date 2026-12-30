@@ -1,4 +1,4 @@
-import { ClipboardCheck, Code, FileUp, Globe, Mail, MessagesSquare, PenLine, TicketCheck } from 'lucide-react'
+import { ClipboardCheck, Code, FileUp, Globe, Mail, MessagesSquare, PenLine, TicketCheck, type LucideIcon } from 'lucide-react'
 import { SLACK_LOGO } from '@/lib/marketing/slack-logo'
 import { LOGO_GLYPHS } from './integration-logo-data'
 
@@ -31,7 +31,7 @@ const NAMES: Record<string, string> = {
   'review-queue': 'Review queue',
 }
 
-const PICTOGRAMS = {
+const PICTOGRAMS: Partial<Record<string, LucideIcon>> = {
   email: Mail,
   channels: MessagesSquare,
   'agent-api': Code,
@@ -65,7 +65,7 @@ export function IntegrationLogo({
   const key = normalize(name)
   const label = NAMES[key] ?? name
   const glyph = LOGO_GLYPHS[key]
-  const Pictogram = PICTOGRAMS[key as keyof typeof PICTOGRAMS]
+  const Pictogram = PICTOGRAMS[key]
   const inner = Math.round(size * 0.58)
 
   return (
