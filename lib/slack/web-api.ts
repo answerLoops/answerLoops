@@ -17,17 +17,21 @@ export interface SlackChannel {
   num_members: number
 }
 
-function retryAfterMs(res: Response): number {
+/** How long Slack asks to wait, or `fallbackMs` when the header is missing or unusable. */
+export function retryAfterMs(res: Response, fallbackMs = DEFAULT_RETRY_AFTER_MS): number {
   const header = res.headers?.get?.('retry-after')
   const seconds = header ? Number(header) : NaN
-  return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : DEFAULT_RETRY_AFTER_MS
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : fallbackMs
 }
 
 /**
- * Calls a Slack Web API method and, when Slack answers `ratelimited`, waits as
- * long as Slack asks and tries again. Gives up with `ratelimited` when that wait
- * would end after `deadline` (ms since epoch), because the caller is a person
- * looking at a spinner. Network errors reject, like `fetch`.
+ * Calls a Slack Web API method. The caller is a person looking at a spinner, so
+ * nothing here outlasts `deadline` (ms since epoch):
+ * - `ratelimited`: waits as long as Slack asks and tries again, unless that wait
+ *   would end after the deadline.
+ * - `out_of_time`: the deadline came before Slack answered, or before the call
+ *   could start. Slack may still have done what was asked.
+ * Any other network error rejects, like `fetch`.
  */
 export async function slackApi<T extends SlackResponse>(
   botToken: string,
@@ -36,21 +40,39 @@ export async function slackApi<T extends SlackResponse>(
   deadline: number
 ): Promise<T> {
   for (;;) {
-    const res = await fetch(`https://slack.com/api/${method}`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${botToken}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams(params),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    })
-    const data = await res.json().catch(() => null) as T | null
+    const left = deadline - Date.now()
+    if (left <= 0) return { ok: false, error: 'out_of_time' } as T
+
+    const abort = new AbortController()
+    const timer = setTimeout(() => abort.abort(new Error('Slack did not answer in time')), Math.min(left, REQUEST_TIMEOUT_MS))
+    let res: Response
+    let data: T | null
+    try {
+      res = await fetch(`https://slack.com/api/${method}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${botToken}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: new URLSearchParams(params),
+        signal: abort.signal,
+      })
+      // A proxy in front of Slack can answer with an HTML error page.
+      data = await res.json().catch((err) => {
+        if (abort.signal.aborted) throw err
+        return null
+      }) as T | null
+    } catch (err) {
+      if (Date.now() >= deadline) return { ok: false, error: 'out_of_time' } as T
+      throw err
+    } finally {
+      clearTimeout(timer)
+    }
     if (res.status !== 429 && data?.error !== 'ratelimited') {
       return data ?? ({ ok: false, error: `http_${res.status}` } as T)
     }
     const waitMs = retryAfterMs(res)
-    if (Date.now() + waitMs > deadline) return { ok: false, error: 'ratelimited' } as T
+    if (Date.now() + waitMs >= deadline) return { ok: false, error: 'ratelimited' } as T
     await new Promise((resolve) => setTimeout(resolve, waitMs))
   }
 }

@@ -103,13 +103,13 @@ On managed cloud the Slack app already exists. On your own deployment **you** cr
 
 Slack never adds a bot to a channel just because a scope was granted, so answerLoops joins the bot to every selected channel when you click **Save**, whether you're editing channels after connecting or finishing manual setup. Picking a channel and saving is enough to make it work right away. There's no separate "invite the bot" step for public channels.
 
-**Private channels are the one exception.** Slack doesn't let any bot self-join a private channel — this is a platform limit, not something answerLoops works around. If a save includes a private channel, the join call fails and the UI shows a warning like:
+**Private channels are the one exception.** Slack doesn't let any bot self-join a private channel — this is a platform limit, not something answerLoops works around. Invite the bot yourself with `/invite @answerLoops`, or add the app via that channel's **Integrations → Add apps**. If a save includes a private channel the bot isn't in, the UI shows a warning like:
 
-> The bot is in 2 of 3 selected channels. Private channels need a manual invite in Slack (Channel → Integrations → Add apps): C09876ZYXWV.
+> The bot is in 2 of 3 selected channels. Slack couldn't find these for the bot. If a channel is private, invite the bot in Slack (Channel → Integrations → Add apps), then save again: C09876ZYXWV.
 
-You still need to `/invite @answerLoops` (or add the app via that channel's **Integrations → Add apps**) for any private channel yourself.
+Reading a private channel also takes the `groups:history` scope, which isn't in the list above. Without it the invited bot can post there but can't see any messages, and the save says so.
 
-**A few hundred channels can take more than one save.** Slack lets a bot join a few hundred channels at once and then slows it to about one a second. answerLoops waits for up to 40 seconds, saves your selection either way, and tells you how many channels are left:
+**A few hundred channels can take more than one save.** Slack lets a bot join a few hundred channels at once and then slows it to about one a second. answerLoops saves your selection first, joins for up to 40 seconds, and tells you how many channels are left:
 
 > The bot is in 280 of 400 selected channels. Slack limits how fast a bot can join, so 120 still have to wait. Save again in a few minutes to finish.
 
@@ -205,7 +205,10 @@ Add `{AUTH_URL}/api/slack/callback` to your Slack app's **OAuth & Permissions �
 
 <AccordionGroup>
   <Accordion title="A selected channel never produces tickets ('not_in_channel')">
-    Saving a channel selection calls `conversations.join` for every public channel automatically, so this usually means the channel is **private**. Slack doesn't allow any bot to self-join a private channel — invite it manually with `/invite @answerLoops` or via that channel's **Integrations → Add apps**, then re-save the channel list so the poller or webhook path picks it up.
+    Saving a channel selection calls `conversations.join` for every public channel automatically, so there are two usual reasons:
+
+    - **The channel is still waiting for Slack's rate limit.** After a large selection, the save says how many channels are left. Open the channel list and save it again; channels the bot is already in are skipped.
+    - **The channel is private.** Slack doesn't allow any bot to self-join a private channel — invite it manually with `/invite @answerLoops` or via that channel's **Integrations → Add apps**, then save the channel list again. The Slack app also needs the `groups:history` scope to read it.
   </Accordion>
   <Accordion title="Tickets show a raw Slack ID (like U0BMB9H6SFQ) instead of a name">
     The `users:read` scope resolves user IDs to display names via `users.info`. It was added after some workspaces first connected, and OAuth grants aren't retroactive — a workspace that authorized before this scope existed keeps its old-scoped token. Disconnect and reconnect Slack (**Integrations → Slack → Disconnect**, then **Add to Slack** again) to pick up the new scope.

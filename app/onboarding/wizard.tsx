@@ -626,7 +626,7 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected }: 
   )
 }
 
-function SlackFlow({ onDone, onSkip, onBack, slackConnected }: { onDone: () => void; onSkip: () => void; onBack: () => void; slackConnected?: boolean }) {
+export function SlackFlow({ onDone, onSkip, onBack, slackConnected }: { onDone: () => void; onSkip: () => void; onBack: () => void; slackConnected?: boolean }) {
   const [connecting, setConnecting] = useState(false)
   const [connectError, setConnectError] = useState<string | null>(null)
   const [channels, setChannels] = useState<{ id: string; name: string }[]>([])
@@ -637,6 +637,7 @@ function SlackFlow({ onDone, onSkip, onBack, slackConnected }: { onDone: () => v
   const [fetchError, setFetchError] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [saveWarning, setSaveWarning] = useState('')
 
   // Just returned from 1-click Slack OAuth — workspace is authorized but no
   // channels are monitored yet. Land straight on the channel picker (same
@@ -677,11 +678,14 @@ function SlackFlow({ onDone, onSkip, onBack, slackConnected }: { onDone: () => v
 
   async function save() {
     if (selectedChannels.size === 0) return
-    setSaving(true); setSaveError('')
+    setSaving(true); setSaveError(''); setSaveWarning('')
     const fd = new FormData()
     fd.set('channelIds', [...selectedChannels].join(','))
-    const result = await saveSlackChannelsAction(null, fd) as { error?: string } | null
+    const result = await saveSlackChannelsAction(null, fd)
     if (result?.error) { setSaveError(result.error); setSaving(false); return }
+    // The selection is saved, but the bot can't hear every channel yet. Stay on
+    // this step so that gets read.
+    if (result?.warning) { setSaveWarning(result.warning); setSaving(false); return }
     onDone()
   }
 
@@ -744,12 +748,18 @@ function SlackFlow({ onDone, onSkip, onBack, slackConnected }: { onDone: () => v
         </div>
       )}
       {saveError && <p className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{saveError}</p>}
+      {saveWarning && (
+        <div role="status" className="text-xs text-amber-800 bg-amber-50 rounded-lg px-3 py-2 space-y-1 break-words">
+          <p className="font-medium">Your channels are saved.</p>
+          <p>{saveWarning}</p>
+        </div>
+      )}
       <button type="button" onClick={save} disabled={saving || selectedChannels.size === 0}
         className="w-full rounded-lg bg-[#4A154B] hover:bg-[#3d1040] disabled:opacity-50 px-4 py-3 text-sm font-semibold text-white transition-all">
-        {saving ? 'Connecting…' : `Connect ${selectedChannels.size > 0 ? `${selectedChannels.size} channel${selectedChannels.size > 1 ? 's' : ''}` : 'channels'}`}
+        {saving ? 'Connecting…' : saveWarning ? 'Save again' : `Connect ${selectedChannels.size > 0 ? `${selectedChannels.size} channel${selectedChannels.size > 1 ? 's' : ''}` : 'channels'}`}
       </button>
-      <button type="button" onClick={onSkip} className="w-full text-center text-xs text-ink-400 hover:text-ink-600 transition-colors">
-        Skip — I&apos;ll pick channels later in Integrations
+      <button type="button" onClick={saveWarning ? onDone : onSkip} disabled={saving} className="w-full text-center text-xs text-ink-400 hover:text-ink-600 transition-colors">
+        {saveWarning ? 'Continue' : <>Skip — I&apos;ll pick channels later in Integrations</>}
       </button>
     </div>
   )
