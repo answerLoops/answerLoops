@@ -615,8 +615,6 @@
 .marketing-site .outcome-hero h1 em { color: #0e7c8f; font-weight: 600; font-style: normal; }
 .marketing-site .outcome-hero .marketing-intro { font-size: 1.18rem; line-height: 1.6; max-width: 33rem; margin-top: 1.4rem; }
 .marketing-site .outcome-hero .marketing-actions { margin-top: 1.75rem; display: flex; flex-wrap: wrap; gap: 0.7rem; }
-.outcome-hero-trust { display: flex; align-items: center; gap: 0.5rem; margin-top: 1.45rem; font-weight: 600; font-size: 0.95rem; color: #154b59; }
-.outcome-hero-trust svg { flex-shrink: 0; color: #0e7c8f; }
 .marketing-site .outcome-hero .marketing-note { margin-top: 0.45rem; font-size: 0.9rem; }
 .savings-calculator { background: white; color: var(--marketing-navy); border: 1px solid #d5e4e8; border-radius: 18px; box-shadow: 0 20px 60px #082e5014; min-width: 0; padding: clamp(1.05rem, 1.8vw, 1.5rem); }
 .savings-heading { display: flex; align-items: center; gap: 0.6rem; }
@@ -692,7 +690,6 @@
   .marketing-site .outcome-hero h1 { font-size: clamp(2.5rem, 3.9vw, 3.75rem); }
   .marketing-site .outcome-hero .marketing-intro { margin-top: .9rem; line-height: 1.5; }
   .marketing-site .outcome-hero .marketing-actions { margin-top: 1rem; }
-  .outcome-hero-trust { margin-top: .85rem; }
   .savings-calculator { padding: 1rem; }
   .savings-tabs { margin-block: .6rem; }
   .savings-inputs { gap: .55rem .85rem; }

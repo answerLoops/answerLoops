@@ -21,7 +21,7 @@ import { PageSchema } from '@/components/marketing/page-schema'
 import { jsonLdHtml } from '@/lib/marketing/json-ld'
 import { ORDERED_PLANS, TRIAL_DAYS } from '@/lib/billing/plans'
 import { isCustomPriced } from '@/lib/marketing/pricing'
-import { INCLUDED_AI_POINTS, TRIAL_CTA_NOTE, TRIAL_PRICE_AFTER } from '@/lib/marketing/plan-summary'
+import { INCLUDED_AI_POINTS, TRIAL_PRICE_AFTER } from '@/lib/marketing/plan-summary'
 import { appOrigin, marketingSiteEnabled } from '@/lib/site'
 import {
   HOME_INTRO,
@@ -30,7 +30,7 @@ import {
   PRODUCT_HEADLINE,
   SOFTWARE_ID,
 } from '@/lib/site-identity'
-import { ArrowRight, MessageCircle, Terminal, Users, GraduationCap, Headphones, Palette, MessagesSquare, HeartHandshake, BookOpen, MessageSquarePlus, Lightbulb, ShieldCheck, Megaphone, TrendingUp, Handshake, Share2 } from 'lucide-react'
+import { ArrowRight, MessageCircle, Terminal, Users, GraduationCap, Headphones, Palette, MessagesSquare, HeartHandshake, BookOpen, MessageSquarePlus, Lightbulb, Megaphone, TrendingUp, Handshake, Share2 } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
 // Names the product and what it does, so the title, description and schema
@@ -165,13 +165,11 @@ export default function LandingPage() {
               <h1>{PRODUCT_HEADLINE_BEFORE}{' '}<br /><em>{PRODUCT_HEADLINE_AFTER}</em></h1>
               <p className="marketing-intro">{HOME_INTRO}</p>
               <div className="marketing-actions">
-                <a href={showDiagnostic ? "#community-diagnostic" : "#time-savings"} className="marketing-button marketing-button-hero">{showDiagnostic ? "Get your response report" : "Calculate your time savings"} <ArrowRight size={18} aria-hidden="true" /></a>
-                <Link href={START_HREF} className="marketing-button marketing-button-secondary">Start your free trial</Link>
+                <Link href={START_HREF} className="marketing-button marketing-button-hero">Start free trial <ArrowRight size={18} aria-hidden="true" /></Link>
               </div>
-              <p className="outcome-hero-trust"><ShieldCheck size={18} aria-hidden="true" /> Automatic community replies are off by default.</p>
-              <p className="marketing-note">{TRIAL_CTA_NOTE}</p>
+              <p className="marketing-note">{TRIAL_DAYS} days free. No credit card required.</p>
             </div>
-            {showDiagnostic ? <CommunityDiagnostic startHref="/login" forumConnectHref={`${appOrigin() ?? ''}/integrations?tab=discourse`} leadEnabled={diagnosticLeadEnabled()} /> : <TimeSavingsCalculator />}
+            {showDiagnostic ? <CommunityDiagnostic startHref={START_HREF} forumConnectHref={`${appOrigin() ?? ''}/integrations?tab=discourse`} leadEnabled={diagnosticLeadEnabled()} /> : <TimeSavingsCalculator />}
           </div>
         </section>
         {/* Right under the hero: every channel it works in, each linking to its

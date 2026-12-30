@@ -3,35 +3,10 @@ import { describe, it, expect } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Nav, type NavState } from '@/components/marketing/chrome'
-import { DOCS_HREF, PRICING_HREF, SIGNIN_HREF, START_HREF } from '@/components/marketing/nav-shared'
-
-/**
- * The marketing header has two navigation surfaces, and only one of them is
- * visible on a phone. Below `md` the desktop nav is hidden and below `sm` the
- * "Log in" button is hidden too, so on a 375px screen the hamburger drawer is
- * not a convenience — it is the entire navigation.
- *
- * That asymmetry is what makes the drawer worth its own test file. A regression
- * in it is invisible to every check that looks at the header: drop the drawer's
- * sign-in entry and the desktop header still renders two perfectly weighted
- * buttons, the screenshots still look right, and a phone visitor who already
- * has an account has no way into the product at all.
- *
- * tests/unit/marketing-nav-cta.test.tsx covers the header's own CTAs and the
- * navState mapping; tests/unit/mobile-drawer.test.tsx covers the drawer
- * primitive's open/close mechanics. Neither one looks at what the marketing
- * header actually puts inside the drawer, which is what follows.
- */
+import { DOCS_HREF, PRICING_HREF, GET_STARTED_HREF } from '@/components/marketing/nav-shared'
 
 const ALL_STATES: NavState[] = ['anonymous', 'no-plan', 'active']
 
-/**
- * The drawer renders nothing until it is opened, and it portals into
- * document.body — so `screen` sees the header and the drawer at once. Almost
- * every assertion here needs one or the other in isolation (both surfaces carry
- * a "Log in" link when anonymous), hence the scoped queries rather than bare
- * `screen` lookups.
- */
 async function openDrawer(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Open navigation' }))
   const panel = screen.getByRole('button', { name: 'Close menu' }).closest('div.fixed')
@@ -39,44 +14,13 @@ async function openDrawer(user: ReturnType<typeof userEvent.setup>) {
   return { panel: panel as HTMLElement, drawer: within(panel as HTMLElement) }
 }
 
-describe('the drawer is the only navigation a phone gets', () => {
-  it('carries both halves of the anonymous pair, since the header hides one below sm', async () => {
-    // "Log in" is `hidden … sm:flex` in the header. At 375px it is gone, so
-    // the drawer copy is the only sign-in affordance on the whole page for a
-    // returning visitor whose session expired. Losing it does not break any
-    // layout and does not remove anything a desktop reviewer would notice.
+describe('the mobile navigation drawer', () => {
+  it('leaves the shared auth entry in the top bar', async () => {
     const user = userEvent.setup()
     render(<Nav state="anonymous" />)
     const { drawer } = await openDrawer(user)
-
-    const signIn = drawer.getByRole('link', { name: /^log in$/i })
-    expect(
-      signIn.getAttribute('href'),
-      'the drawer must use the sign-in framing, not "Create your account"',
-    ).toBe(SIGNIN_HREF)
-
-    const trial = drawer.getByRole('link', { name: /^start trial$/i })
-    expect(trial).toHaveTextContent(/^Start trial$/)
-    expect(
-      trial.getAttribute('href'),
-      'mobile trial buttons use the same campaign entry point',
-    ).toBe(START_HREF)
-  })
-
-  it('offers no auth actions to somebody who is already signed in', async () => {
-    // Both drawer auth links are gated on `state === 'anonymous'`. If that gate
-    // is dropped, a signed-in visitor is invited to log in again — and on a
-    // phone the drawer is the only place they would see it, so the confusion
-    // lands exactly where it is hardest to notice in review.
-    for (const state of ['no-plan', 'active'] as const) {
-      const user = userEvent.setup()
-      const { unmount } = render(<Nav state={state} />)
-      const { drawer } = await openDrawer(user)
-
-      expect(drawer.queryByRole('link', { name: /^log in$/i }), `${state} drawer`).toBeNull()
-      expect(drawer.queryByRole('link', { name: /start trial/i }), `${state} drawer`).toBeNull()
-      unmount()
-    }
+    expect(drawer.queryByRole('link', { name: /^(get started|log in|start trial)$/i })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Get started' }).getAttribute('href')).toBe(GET_STARTED_HREF)
   })
 
   it('always carries the primary nav links, in every state', async () => {
@@ -124,24 +68,16 @@ describe('the drawer is the only navigation a phone gets', () => {
   })
 })
 
-/**
- * Each state's CTA is rendered by its own `state === …` guard, so a wrong or
- * missing guard shows up as an extra button rather than a crash. Two CTAs side
- * by side look deliberate; the header is designed to hold two. The existing CTA
- * test asserts the dashboard link is absent in the other states — this covers
- * the rest of the matrix, with the drawer open so both surfaces are checked at
- * once.
- */
 describe('each state renders its own CTA and nobody else’s', () => {
   const CTAS = {
     dashboard: /go to dashboard/i,
     choosePlan: /choose a plan/i,
-    trial: /start trial/i,
+    getStarted: /^get started$/i,
     signIn: /^log in$/i,
   } as const
 
   const EXPECTED: Record<NavState, (keyof typeof CTAS)[]> = {
-    anonymous: ['trial', 'signIn'],
+    anonymous: ['getStarted'],
     'no-plan': ['choosePlan'],
     active: ['dashboard'],
   }
@@ -155,7 +91,7 @@ describe('each state renders its own CTA and nobody else’s', () => {
       for (const [key, pattern] of Object.entries(CTAS) as [keyof typeof CTAS, RegExp][]) {
         const found = screen.queryAllByRole('link', { name: pattern })
         if (EXPECTED[state].includes(key)) {
-          expect(found.length, `${state} should offer ${key}`).toBeGreaterThan(0)
+          expect(found, `${state} should offer ${key} once`).toHaveLength(1)
         } else {
           expect(found, `${state} must not offer ${key}`).toHaveLength(0)
         }

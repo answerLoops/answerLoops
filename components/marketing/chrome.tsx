@@ -85,7 +85,7 @@ export function Nav({ state }: { state?: NavState }) {
           ))}
         </nav>
         <div className="flex shrink-0 items-center gap-3">
-          <NavCta variant="header" initialState={state} />
+          <NavCta initialState={state} />
           <MobileDrawer
             triggerLabel="Open navigation"
             triggerClassName="xl:hidden"
@@ -103,7 +103,6 @@ export function Nav({ state }: { state?: NavState }) {
                   {label}
                 </Link>
               ))}
-              <NavCta variant="drawer" initialState={state} />
             </nav>
           </MobileDrawer>
         </div>

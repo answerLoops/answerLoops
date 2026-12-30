@@ -158,7 +158,7 @@ describe('community support report', () => {
     expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toMatchObject({ platform: 'github', communityUrl: sourceUrl })
     fireEvent.click(screen.getByRole('button', { name: 'Analyze another community' }))
     expect(screen.queryByRole('link', { name: 'Start your free trial' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Analyze my community' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Get my response report' })).toBeVisible()
   })
   it('shows the blocked public forum alongside independently verified GitHub evidence', async () => {
     const repository = 'https://github.com/example/project'
@@ -234,7 +234,7 @@ describe('community support report', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Please try again.')
     expect(screen.getByRole('textbox', { name: 'Public community URL' })).toHaveValue('https://github.com/example/project')
     expect(screen.queryByRole('link', { name: 'Start your free trial' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Analyze my community' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Get my response report' })).toBeEnabled()
   })
   it('withholds the score when classification cannot identify support questions', async () => {
     setup({ grade: null, eligible: 0, within24h: 0, after24h: 0, noPublicReply: 0, unknown: 0, medianFirstReplyMinutes: null, classificationUnknown: 15 })
