@@ -342,3 +342,9 @@ html:has([data-widget-root]) body {
 .text-on-brand {
   color: var(--brand-on, #ffffff);
 }
+
+/* Our docs chat assistant, after the visitor has left the docs (see SiteChatPresence). */
+html[data-site-chat='away'] #cp-widget-bubble,
+html[data-site-chat='away'] #cp-widget-panel {
+  display: none;
+}
