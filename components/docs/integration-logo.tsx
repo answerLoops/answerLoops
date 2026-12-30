@@ -1,4 +1,4 @@
-import { Code, Mail, MessagesSquare } from 'lucide-react'
+import { ClipboardCheck, Code, FileUp, Globe, Mail, MessagesSquare, PenLine, TicketCheck, type LucideIcon } from 'lucide-react'
 import { SLACK_LOGO } from '@/lib/marketing/slack-logo'
 import { LOGO_GLYPHS } from './integration-logo-data'
 
@@ -24,6 +24,22 @@ const NAMES: Record<string, string> = {
   stripe: 'Stripe',
   channels: 'Your channels',
   'agent-api': 'Agent API',
+  'web-import': 'Web import',
+  'file-upload': 'File upload',
+  'manual-answer': 'Written answer',
+  'resolved-ticket': 'Resolved ticket',
+  'review-queue': 'Review queue',
+}
+
+const PICTOGRAMS: Partial<Record<string, LucideIcon>> = {
+  email: Mail,
+  channels: MessagesSquare,
+  'agent-api': Code,
+  'web-import': Globe,
+  'file-upload': FileUp,
+  'manual-answer': PenLine,
+  'resolved-ticket': TicketCheck,
+  'review-queue': ClipboardCheck,
 }
 
 /** Accept 'Google Chat', 'google-chat' or 'googlechat' alike. */
@@ -49,25 +65,18 @@ export function IntegrationLogo({
   const key = normalize(name)
   const label = NAMES[key] ?? name
   const glyph = LOGO_GLYPHS[key]
+  const Pictogram = PICTOGRAMS[key]
   const inner = Math.round(size * 0.58)
 
   return (
     <span
       role="img"
       aria-label={`${label} logo`}
-      className={`docs-integration-logo ${key === 'groq' || key === 'agent-api' || key === 'email' || key === 'channels' ? 'docs-integration-logo-generic' : ''} inline-flex shrink-0 items-center justify-center rounded-xl border border-fd-border bg-white shadow-sm ${className}`}
+      className={`docs-integration-logo ${key === 'groq' || Pictogram ? 'docs-integration-logo-generic' : ''} inline-flex shrink-0 items-center justify-center rounded-xl border border-fd-border bg-white shadow-sm ${className}`}
       style={{ width: size, height: size }}
     >
-      {key === 'email' || key === 'channels' || key === 'agent-api' ? (
-        // Email and "your channels" have no single brand, so they get a plain
-        // pictogram instead of borrowing one provider's mark.
-        key === 'email' ? (
-          <Mail width={inner} height={inner} className="text-black" aria-hidden="true" />
-        ) : key === 'agent-api' ? (
-          <Code width={inner} height={inner} className="text-black" aria-hidden="true" />
-        ) : (
-          <MessagesSquare width={inner} height={inner} className="text-black" aria-hidden="true" />
-        )
+      {Pictogram ? (
+        <Pictogram width={inner} height={inner} className="text-black" aria-hidden="true" />
       ) : key === 'slack' ? (
         <svg width={inner} height={inner} viewBox={SLACK_LOGO.viewBox} aria-hidden="true">
           {SLACK_LOGO.paths.map((p) => (
