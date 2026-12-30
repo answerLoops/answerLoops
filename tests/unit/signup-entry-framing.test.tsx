@@ -24,26 +24,6 @@ const GOOGLE = [{ id: 'google' as const, label: 'Google' }]
 
 const read = (rel: string) => readFileSync(path.join(process.cwd(), rel), 'utf-8')
 
-describe('the marketing header speaks to someone with no account', () => {
-  it('offers a way to start and a way back in, not just one of them', () => {
-    // "anonymous" covers a brand-new visitor and a returning one whose session
-    // expired, and nothing can tell them apart before they authenticate. A
-    // single button therefore has to guess, and misleads whichever half it
-    // guessed wrong about. The header offers both instead. The CTA markup moved
-    // into the NavCta client island (so the marketing pages can stay static);
-    // marketing-nav-cta.test.tsx renders it and asserts the behaviour — this
-    // is the source-level backstop that both labels still exist. The literal
-    // strings live in nav-shared.ts (START_LABEL / SIGNIN_LABEL) so the header
-    // and drawer can't drift; nav-cta.tsx references them by name.
-    const shared = read('components/marketing/nav-shared.ts')
-    expect(shared, 'the new visitor needs the trial').toContain('Start trial')
-    expect(shared, 'the returning visitor needs the way back in').toMatch(/SIGNIN_LABEL = 'Log in'/)
-    const src = read('components/marketing/nav-cta.tsx')
-    expect(src, 'the trial label is wired into the CTA').toContain('START_LABEL')
-    expect(src, 'the sign-in label is wired into the CTA').toContain('SIGNIN_LABEL')
-  })
-})
-
 describe('the login form is one sign-in for everyone', () => {
   it('says sign in, whoever is looking at it', () => {
     render(<LoginForm providers={GOOGLE} />)

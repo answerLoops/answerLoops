@@ -12,6 +12,7 @@ import { AnswerLoopOverview } from '@/components/marketing/answer-loop-overview'
 import { TrialCta } from '@/components/docs/trial-cta'
 import { Mermaid } from '@/components/docs/mermaid'
 import { IntegrationLogo } from '@/components/docs/integration-logo'
+import { IntegrationsMap } from '@/components/docs/integrations-map'
 import { LoopIllustration } from '@/components/docs/loop-illustration'
 import { Screenshot } from '@/components/docs/screenshot'
 import { SetupTour, TourStep } from '@/components/docs/setup-tour'
@@ -106,6 +107,7 @@ export function getMDXComponents(components?: MDXComponents): MDXComponents {
     // The trial button for docs pages (components/docs/trial-cta.tsx).
     TrialCta,
     IntegrationLogo,
+    IntegrationsMap,
     LoopIllustration,
     // The interactive answer loop, with its two worked examples.
     AnswerLoopOverview,

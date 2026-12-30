@@ -45,6 +45,7 @@ export default async function DocPage({
   // first entry is this page is its walkthrough and gets a box at the top;
   // every one is listed under "From the blog" at the end.
   const posts = getPostsForDocsPage(page.url)
+  const walkthroughs = page.url === '/docs/integrations' ? [] : posts.primary
   // The blog and FAQ sections are rendered here, not in the MDX, so add them
   // to the page's table of contents by hand.
   const toc = [
@@ -70,7 +71,7 @@ export default async function DocPage({
           default bottom margin would double the gap above the body. */}
       <DocsDescription className="mb-2">{page.data.description}</DocsDescription>
       <DocsBody>
-        {posts.primary.map((post) => (
+        {walkthroughs.map((post) => (
           <Callout key={post.url} type="info" title="Read the walkthrough">
             <p>
               <Link href={post.url}>{post.title}</Link>

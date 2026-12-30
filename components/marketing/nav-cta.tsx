@@ -6,11 +6,7 @@ import { ArrowRight } from 'lucide-react'
 import {
   type NavState,
   CTA_CLASS,
-  SECONDARY_CTA_CLASS,
-  SIGNIN_HREF,
-  SIGNIN_LABEL,
-  START_HREF,
-  START_LABEL,
+  GET_STARTED_HREF,
   CHECKOUT_HREF,
   DASHBOARD_HREF,
 } from '@/components/marketing/nav-shared'
@@ -29,10 +25,8 @@ import {
  * happens — the output is identical to the old server-rendered header.
  */
 export function NavCta({
-  variant,
   initialState,
 }: {
-  variant: 'header' | 'drawer'
   initialState?: NavState
 }) {
   const [state, setState] = useState<NavState>(initialState ?? 'anonymous')
@@ -64,30 +58,6 @@ export function NavCta({
     }
   }, [initialState])
 
-  if (variant === 'drawer') {
-    // The drawer only carries the anonymous sign-in pair — the header hides
-    // those below sm, so without them a phone has no way to sign in at all.
-    if (state !== 'anonymous') return null
-    return (
-      <>
-        <Link
-          href={SIGNIN_HREF}
-          className="rounded-lg px-3 py-3 text-[0.91875rem] font-medium text-ink-600 hover:bg-gray-100"
-        >
-          {SIGNIN_LABEL}
-        </Link>
-        <Link
-          href={START_HREF}
-          className="mt-1 rounded-lg bg-[#082e50] px-3 py-3 text-center text-[0.91875rem] font-semibold !text-white shadow-sm"
-        >
-          <span style={{ color: '#fff', WebkitTextFillColor: '#fff' }}>
-            {START_LABEL}
-          </span>
-        </Link>
-      </>
-    )
-  }
-
   if (state === 'active') {
     return (
       <Link href={DASHBOARD_HREF} className={CTA_CLASS}>
@@ -115,21 +85,16 @@ export function NavCta({
   }
 
   return (
-    <>
-      <Link href={SIGNIN_HREF} className={SECONDARY_CTA_CLASS}>
-        {SIGNIN_LABEL}
-      </Link>
-      <Link href={START_HREF} className={`${CTA_CLASS} group gap-1.5`}>
-        <span className="!text-white" style={{ color: '#fff', WebkitTextFillColor: '#fff' }}>
-          {START_LABEL}
-        </span>
-        <ArrowRight
-          size={15}
-          strokeWidth={2.25}
-          aria-hidden="true"
-          className="hidden text-white transition-transform group-hover:translate-x-0.5 sm:block"
-        />
-      </Link>
-    </>
+    <Link href={GET_STARTED_HREF} className={`${CTA_CLASS} group gap-1.5`}>
+      <span className="!text-white" style={{ color: '#fff', WebkitTextFillColor: '#fff' }}>
+        Get started
+      </span>
+      <ArrowRight
+        size={15}
+        strokeWidth={2.25}
+        aria-hidden="true"
+        className="hidden text-white transition-transform group-hover:translate-x-0.5 sm:block"
+      />
+    </Link>
   )
 }
