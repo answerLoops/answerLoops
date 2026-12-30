@@ -30,6 +30,11 @@ const groups: { title: string; description: string; items: readonly Integration[
     items: [
       { name: 'GitHub', href: '/docs/integrations/github' },
       { name: 'Notion', href: '/docs/integrations/notion' },
+      { name: 'Web pages and sites', href: '/docs/product/knowledge-base#add-content', logo: 'web-import' },
+      { name: 'File uploads', href: '/docs/product/knowledge-base#add-content', logo: 'file-upload' },
+      { name: 'Written answers', href: '/docs/product/knowledge-base#write-an-answer-by-hand', logo: 'manual-answer' },
+      { name: 'Resolved tickets', href: '/docs/product/knowledge-base#promote-a-resolved-ticket', logo: 'resolved-ticket' },
+      { name: 'Review queue (Pro+)', href: '/docs/product/knowledge-base#review-queue', logo: 'review-queue' },
     ],
   },
 ]
@@ -45,7 +50,7 @@ export function IntegrationsMap() {
               <p className="mt-0.5 text-xs text-fd-muted-foreground">{description}</p>
               <ul className="mt-2 flex flex-wrap gap-x-1 gap-y-1.5" aria-label={`${title} setup guides`}>
                 {items.map(({ name, href, logo }) => (
-                  <li key={href}>
+                  <li key={name}>
                     <Link href={href} className="flex min-h-11 flex-col items-center gap-1 rounded-lg px-1.5 py-1 text-center text-[0.6875rem] font-medium leading-tight text-fd-foreground hover:bg-fd-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-ring">
                       <span aria-hidden="true"><IntegrationLogo name={logo ?? name} size={32} /></span>
                       {name}
