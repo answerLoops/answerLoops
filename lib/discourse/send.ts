@@ -2,6 +2,7 @@ import { MOCK_EXTERNALS } from '@/lib/mock-mode'
 import { getIntegration } from '@/lib/db/queries/integrations'
 import { logger } from '@/lib/logger'
 import { discourseFetch } from '@/lib/discourse/client'
+import { failedWithError, failedWithStatus, REJECTED, sentAs, type SendResult } from '@/lib/channels/send-result'
 
 const MOD = 'discourse/send'
 
@@ -25,16 +26,15 @@ function withTopicMarker(content: string, topicId: string): string {
  * Post a reply into a Discourse topic as the configured bot user. `topicId`
  * is the numeric topic id — `lib/channels/post-reply.ts` always passes the
  * topic id here (every caller resolves `threadId ?? channelId`, and the
- * ingest route sets `threadId` to the topic id). Returns the new post id on
- * success, or null if the integration is not fully configured or Discourse
- * rejects the write.
+ * ingest route sets `threadId` to the topic id). A success without a post id is
+ * 'unknown': Discourse took the reply but there is no post to point at.
  */
 export async function postToDiscourseTopic(
   topicId: string,
   content: string,
   orgId: number
-): Promise<string | null> {
-  if (MOCK_EXTERNALS) return `mock-discourse-${topicId}`
+): Promise<SendResult> {
+  if (MOCK_EXTERNALS) return sentAs(`mock-discourse-${topicId}`)
 
   const integration = await getIntegration(orgId, 'discourse')
   const apiKey = integration?.bot_token
@@ -48,7 +48,7 @@ export async function postToDiscourseTopic(
       hasSite: !!siteUrl,
       hasUsername: !!apiUsername,
     })
-    return null
+    return REJECTED
   }
 
   let res: Response
@@ -60,14 +60,15 @@ export async function postToDiscourseTopic(
     )
   } catch (err) {
     logger.error('failed to reach Discourse site', { module: MOD, orgId, topicId, error: err })
-    return null
+    return failedWithError(err)
   }
 
   if (!res.ok) {
     logger.error('failed to post Discourse reply', { module: MOD, orgId, topicId, status: res.status })
-    return null
+    return failedWithStatus(res.status)
   }
 
-  const data = (await res.json()) as { id?: number }
-  return data.id != null ? String(data.id) : null
+  const data = (await res.json().catch(() => null)) as { id?: number } | null
+  if (data?.id == null) logger.warn('Discourse accepted the reply but returned no post id', { module: MOD, orgId, topicId, status: res.status })
+  return sentAs(data?.id)
 }

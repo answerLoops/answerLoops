@@ -1,6 +1,7 @@
 import { MOCK_EXTERNALS } from '@/lib/mock-mode'
 import { getIntegration } from '@/lib/db/queries/integrations'
 import { logger } from '@/lib/logger'
+import { failedWithStatus, REJECTED, sendInParts, sentAs, type SendResult } from '@/lib/channels/send-result'
 
 const MOD = 'telegram/send'
 const TELEGRAM_API = 'https://api.telegram.org'
@@ -26,24 +27,21 @@ export async function sendToTelegramChat(
   content: string,
   orgId: number,
   replyToMessageId?: string
-): Promise<string | null> {
-  if (MOCK_EXTERNALS) return `mock-tg-${chatId}`
+): Promise<SendResult> {
+  if (MOCK_EXTERNALS) return sentAs(`mock-tg-${chatId}`)
 
   // Messages go out through the org's own connected bot only.
   const integration = await getIntegration(orgId, 'telegram')
   const token = integration && integration.enabled === 1 ? integration.bot_token : null
   if (!token) {
     logger.warn('no connected Telegram bot for this org — skipping send', { module: MOD, orgId })
-    return null
+    return REJECTED
   }
 
-  const chunks = splitMessage(content)
-  let lastMessageId: string | null = null
-
-  for (let i = 0; i < chunks.length; i++) {
+  return sendInParts(splitMessage(content), async (text, i) => {
     const body: Record<string, unknown> = {
       chat_id: chatId,
-      text: chunks[i],
+      text,
       parse_mode: 'Markdown',
     }
     // Only reply to the original on the first chunk
@@ -59,14 +57,12 @@ export async function sendToTelegramChat(
     })
 
     if (!res.ok) {
-      const err = await res.text()
+      const err = await res.text().catch(() => '')
       logger.error('failed to send Telegram message', { module: MOD, chatId, orgId, status: res.status, err })
-      return null
+      return failedWithStatus(res.status)
     }
 
-    const data = await res.json() as { result?: { message_id: number } }
-    lastMessageId = String(data.result?.message_id ?? '')
-  }
-
-  return lastMessageId
+    const data = await res.json() as { result?: { message_id?: number } }
+    return sentAs(data.result?.message_id)
+  })
 }

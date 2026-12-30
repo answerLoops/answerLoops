@@ -1,6 +1,7 @@
 import { MOCK_EXTERNALS } from '@/lib/mock-mode'
 import { getIntegration } from '@/lib/db/queries/integrations'
 import { logger } from '@/lib/logger'
+import { failedWithStatus, REJECTED, sendInParts, sentAs, type SendResult } from '@/lib/channels/send-result'
 
 const MOD = 'discord/send'
 
@@ -17,21 +18,18 @@ async function resolveToken(orgId: number): Promise<string | null> {
  * message, so it shows under the customer's question; if that message is gone
  * it is still posted, just not as a reply.
  */
-export async function sendToChannel(channelId: string, content: string, orgId: number, replyToMessageId?: string): Promise<string | null> {
+export async function sendToChannel(channelId: string, content: string, orgId: number, replyToMessageId?: string): Promise<SendResult> {
   if (MOCK_EXTERNALS) {
-    return `mock-msg-${channelId}`
+    return sentAs(`mock-msg-${channelId}`)
   }
 
   const token = await resolveToken(orgId)
   if (!token) {
     logger.warn('no bot token — skipping send', { module: MOD, orgId })
-    return null
+    return REJECTED
   }
 
-  const chunks = splitMessage(content)
-  let lastMessageId: string | null = null
-
-  for (const [i, chunk] of chunks.entries()) {
+  return sendInParts(splitMessage(content), async (chunk, i) => {
     // No mention in the text notifies anyone; the reply's own ping to the asker stays on.
     const message: Record<string, unknown> = { content: chunk, allowed_mentions: { parse: [], replied_user: true } }
     if (i === 0 && replyToMessageId) message.message_reference = { message_id: replyToMessageId, fail_if_not_exists: false }
@@ -46,16 +44,14 @@ export async function sendToChannel(channelId: string, content: string, orgId: n
     })
 
     if (!res.ok) {
-      const body = await res.text()
+      const body = await res.text().catch(() => '')
       logger.error('failed to send message', { module: MOD, channelId, orgId, status: res.status, body })
-      return null
+      return failedWithStatus(res.status)
     }
 
-    const data = await res.json() as { id: string }
-    lastMessageId = data.id
-  }
-
-  return lastMessageId
+    const data = await res.json() as { id?: string }
+    return sentAs(data.id)
+  })
 }
 
 function splitMessage(content: string, maxLen = 1990): string[] {

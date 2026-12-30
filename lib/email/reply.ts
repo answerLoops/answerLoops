@@ -12,9 +12,13 @@ import { getValidOutlookAccessToken, sendOutlook } from '@/lib/email/outlook'
 import { notifyAdminsOauthDisconnected } from '@/lib/email/send'
 import { isReservedPlatformDomain } from '@/lib/email/platform-domains'
 import type { TokenFailure } from '@/lib/email/send-outcome'
+import { failedWithError, failedWithStatus, REJECTED, sentAs, UNKNOWN, type SendResult } from '@/lib/channels/send-result'
 import { logger } from '@/lib/logger'
 
 const MOD = 'email/reply'
+
+// Resend's client has no timeout of its own.
+const RESEND_TIMEOUT_MS = 20_000
 const DEFAULT_DOMAIN = 'inbox.answerloops.app'
 
 function newMessageId(domain: string): string {
@@ -70,19 +74,19 @@ export async function sendEmailReply(
   ticketId?: number,
   /** True when answerLoops sends this by itself, not a team member sending or approving it. */
   automated = false
-): Promise<string | null> {
+): Promise<SendResult> {
   const [fallbackToAddress] = channelId.split('|')
 
   // Replies are only sent for orgs that have connected their own email channel.
   const integration = await getIntegration(orgId, 'email')
   if (!integration || integration.enabled !== 1) {
     logger.warn('no connected email integration for this org — skipping reply', { module: MOD, orgId })
-    return null
+    return REJECTED
   }
 
   const thread = ticketId ? await getLatestInboundForTicket(ticketId, orgId) : null
   const toAddress = thread?.from_addr ?? fallbackToAddress
-  if (!toAddress || !SIMPLE_EMAIL_RE.test(toAddress)) return null
+  if (!toAddress || !SIMPLE_EMAIL_RE.test(toAddress)) return REJECTED
 
   const subjectBase = sanitizeSubject(thread?.subject ?? '').replace(/^\s*re:\s*/i, '').trim() || 'Your support request'
   const subject = sanitizeSubject(`Re: ${subjectBase}`)
@@ -101,16 +105,16 @@ export async function sendEmailReply(
       if (sent === 'stop') {
         // The mailbox may already have delivered it. Sending it again from the
         // platform address could reach the customer twice, so this reply is
-        // reported as not sent and left for a person to check.
+        // reported as unknown and left for a person to check.
         logger.error('connected mailbox did not confirm the reply — not resending from another address', {
           module: MOD,
           orgId,
           ticketId,
           provider: connection.provider,
         })
-        return null
+        return UNKNOWN
       }
-      if (sent !== 'fallback') return sent.rfcMessageId
+      if (sent !== 'fallback') return sentAs(sent.rfcMessageId)
     } else {
       logger.warn('email_send_method is oauth but no connected mailbox — falling back', { module: MOD, orgId })
     }
@@ -119,7 +123,7 @@ export async function sendEmailReply(
   const apiKey = process.env.RESEND_API_KEY
   if (!apiKey) {
     logger.warn('RESEND_API_KEY not set — cannot send email reply', { module: MOD, orgId })
-    return null
+    return REJECTED
   }
 
   // A verified domain is where this org's customer mail arrives, so it is also
@@ -147,6 +151,7 @@ export async function sendEmailReply(
   const { rfcMessageId, headers, references } = buildThreadingHeaders(fromDomain, thread)
   const replyTo = replyToAddress(thread, fromAddress)
 
+  let accepted = false
   try {
     const resend = new Resend(apiKey)
     const { data, error } = await resend.emails.send({
@@ -156,12 +161,14 @@ export async function sendEmailReply(
       text: content,
       headers,
       ...(replyTo ? { replyTo } : {}),
-    })
+    }, { signal: AbortSignal.timeout(RESEND_TIMEOUT_MS) })
 
     if (error) {
       logger.error('Resend reply failed', { module: MOD, orgId, ticketId, error })
-      return null
+      // No status means Resend was never heard from: a timeout or a dropped connection.
+      return error.statusCode ? failedWithStatus(error.statusCode) : UNKNOWN
     }
+    accepted = true
 
     if (ticketId) {
       await recordOutboundEmail({
@@ -178,10 +185,11 @@ export async function sendEmailReply(
       })
     }
 
-    return rfcMessageId
+    return sentAs(rfcMessageId)
   } catch (err) {
     logger.error('email reply threw', { module: MOD, orgId, ticketId, error: err })
-    return null
+    // The email is out; only keeping a record of it failed.
+    return accepted ? sentAs(rfcMessageId) : failedWithError(err)
   }
 }
 

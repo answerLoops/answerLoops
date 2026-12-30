@@ -1,6 +1,7 @@
 import { MOCK_EXTERNALS } from '@/lib/mock-mode'
 import { getGoogleChatAccessToken } from '@/lib/google-chat/auth'
 import { logger } from '@/lib/logger'
+import { failedWithStatus, REJECTED, sendInParts, sentAs, type SendResult } from '@/lib/channels/send-result'
 
 const MOD = 'google-chat/send'
 const CHAT_API = 'https://chat.googleapis.com/v1'
@@ -36,21 +37,18 @@ export async function sendToGoogleChatSpace(
   spaceName: string,
   content: string,
   threadName?: string
-): Promise<string | null> {
+): Promise<SendResult> {
   if (MOCK_EXTERNALS) {
-    return `mock-google-chat-${spaceName}`
+    return sentAs(`mock-google-chat-${spaceName}`)
   }
 
   const token = await getGoogleChatAccessToken()
   if (!token) {
     logger.warn('no access token — skipping send', { module: MOD, spaceName })
-    return null
+    return REJECTED
   }
 
-  const chunks = splitMessage(content)
-  let lastMessageName: string | null = null
-
-  for (const text of chunks) {
+  return sendInParts(splitMessage(content), async (text) => {
     const url = threadName
       ? `${CHAT_API}/${spaceName}/messages?messageReplyOption=REPLY_MESSAGE_OR_FAIL`
       : `${CHAT_API}/${spaceName}/messages`
@@ -65,14 +63,12 @@ export async function sendToGoogleChatSpace(
     })
 
     if (!res.ok) {
-      const errBody = await res.text()
+      const errBody = await res.text().catch(() => '')
       logger.error('Chat messages.create failed', { module: MOD, spaceName, status: res.status, errBody })
-      return null
+      return failedWithStatus(res.status)
     }
 
     const data = await res.json() as { name?: string }
-    lastMessageName = data.name ?? null
-  }
-
-  return lastMessageName
+    return sentAs(data.name)
+  })
 }

@@ -1,9 +1,13 @@
 import { MOCK_EXTERNALS } from '@/lib/mock-mode'
 import { getIntegration } from '@/lib/db/queries/integrations'
 import { logger } from '@/lib/logger'
+import { failedWithStatus, REJECTED, sendInParts, sentAs, UNKNOWN, type SendResult } from '@/lib/channels/send-result'
 
 const MOD = 'slack/send'
 const SLACK_API = 'https://slack.com/api'
+
+// Slack failed while handling the call, so the message may still be up.
+const SLACK_SERVER_ERRORS = new Set(['internal_error', 'fatal_error', 'request_timeout', 'service_unavailable'])
 
 async function resolveToken(orgId: number): Promise<string | null> {
   const integration = await getIntegration(orgId, 'slack')
@@ -20,22 +24,19 @@ export async function sendToSlackChannel(
   // stand in for the channel. Passing a thread's ts as if it were the
   // channel (the bug this parameter fixes) fails with channel_not_found.
   threadTs?: string
-): Promise<string | null> {
+): Promise<SendResult> {
   if (MOCK_EXTERNALS) {
-    return `mock-slack-${channelId}`
+    return sentAs(`mock-slack-${channelId}`)
   }
 
   const token = await resolveToken(orgId)
   if (!token) {
     logger.warn('no bot token — skipping send', { module: MOD, orgId })
-    return null
+    return REJECTED
   }
 
   // Slack messages max 3000 chars per block — split if needed
-  const chunks = splitMessage(content)
-  let lastTs: string | null = null
-
-  for (const text of chunks) {
+  return sendInParts(splitMessage(content), async (text) => {
     const res = await fetch(`${SLACK_API}/chat.postMessage`, {
       method: 'POST',
       headers: {
@@ -46,15 +47,19 @@ export async function sendToSlackChannel(
       signal: AbortSignal.timeout(10_000),
     })
 
+    // Slack answers a refusal with 200 and ok: false. A server error may have
+    // no JSON body, and says nothing about whether the message went out.
+    if (res.status >= 500) {
+      logger.error('chat.postMessage failed', { module: MOD, channelId, orgId, status: res.status })
+      return failedWithStatus(res.status)
+    }
     const data = await res.json() as { ok: boolean; ts?: string; error?: string }
     if (!data.ok) {
       logger.error('chat.postMessage failed', { module: MOD, channelId, orgId, slackError: data.error })
-      return null
+      return data.error && SLACK_SERVER_ERRORS.has(data.error) ? UNKNOWN : REJECTED
     }
-    lastTs = data.ts ?? null
-  }
-
-  return lastTs
+    return sentAs(data.ts)
+  })
 }
 
 function splitMessage(content: string, maxLen = 2990): string[] {

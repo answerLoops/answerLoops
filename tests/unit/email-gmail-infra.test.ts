@@ -112,10 +112,10 @@ describe('send path: lib/email/reply.ts branches on email_send_method === oauth'
     const oauthBlockStart = src.indexOf("integration?.email_send_method === 'oauth'")
     const oauthBlockEnd = src.indexOf('const apiKey = process.env.RESEND_API_KEY')
     const oauthBlock = src.slice(oauthBlockStart, oauthBlockEnd)
-    // The only early return of null is the 'stop' case; 'fallback' falls through.
-    expect(oauthBlock.match(/return null/g)).toHaveLength(1)
-    expect(oauthBlock.indexOf("if (sent === 'stop')")).toBeLessThan(oauthBlock.indexOf('return null'))
-    expect(oauthBlock).toContain("if (sent !== 'fallback') return sent.rfcMessageId")
+    // The only early return of UNKNOWN is the 'stop' case; 'fallback' falls through.
+    expect(oauthBlock.match(/return UNKNOWN/g)).toHaveLength(1)
+    expect(oauthBlock.indexOf("if (sent === 'stop')")).toBeLessThan(oauthBlock.indexOf('return UNKNOWN'))
+    expect(oauthBlock).toContain("if (sent !== 'fallback') return sentAs(sent.rfcMessageId)")
   })
 })
 

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { SendResult } from '@/lib/channels/send-result'
 
 // An automatic answer counts as given only once the channel confirms it. Until
 // then the customer may have seen nothing, so no rating prompt may follow and
@@ -20,13 +21,12 @@ const {
   generateText,
   assessAnswer,
 } = vi.hoisted(() => ({
-  sendToChannel: vi.fn(async (_channelId: string, _content: string, _orgId: number): Promise<string | null> => 'posted-id'),
-  postToDiscourseTopic: vi.fn(async (_topicId: string, _content: string, _orgId: number): Promise<string | null> => 'posted-id'),
-  sendToTelegramChat: vi.fn(async (_chatId: string, _content: string, _orgId: number) => 'posted-id'),
+  sendToChannel: vi.fn(async (_channelId: string, _content: string, _orgId: number): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'posted-id' })),
+  postToDiscourseTopic: vi.fn(async (_topicId: string, _content: string, _orgId: number): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'posted-id' })),
+  sendToTelegramChat: vi.fn(async (_chatId: string, _content: string, _orgId: number): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'posted-id' })),
   sendEmailReply: vi.fn(
-    async (_to: string, _content: string, _orgId: number, _ticketId?: number, _automated?: boolean) => 'posted-id'
-  ),
-  sendToGoogleChatSpace: vi.fn(async (_spaceId: string, _content: string, _orgId: number) => 'posted-id'),
+    async (_to: string, _content: string, _orgId: number, _ticketId?: number, _automated?: boolean): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'posted-id' })),
+  sendToGoogleChatSpace: vi.fn(async (_spaceId: string, _content: string, _orgId: number): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'posted-id' })),
   getIntegration: vi.fn(async () => null as { auto_deflect_enabled: number; confidence_threshold: number | null } | null),
   reserveAutoDeflect: vi.fn(async (_orgId: number, cb: (tx: unknown, allowed: boolean) => Promise<void>) => {
     await cb({}, true)
@@ -114,7 +114,7 @@ describe.each(CHANNELS)('runAIAgent: an automatic answer on $platform', ({ platf
   })
 
   it('is recorded, rated and announced once when the channel confirms it', async () => {
-    send.mockResolvedValueOnce('answer-id').mockResolvedValueOnce('csat-id')
+    send.mockResolvedValueOnce({ outcome: 'sent' as const, messageId: 'answer-id' }).mockResolvedValueOnce({ outcome: 'sent' as const, messageId: 'csat-id' })
     const { mapAnswerMessage } = await import('@/lib/db/queries/feedback')
     const { mapCsatMessage } = await import('@/lib/db/queries/csat')
 
@@ -130,7 +130,7 @@ describe.each(CHANNELS)('runAIAgent: an automatic answer on $platform', ({ platf
   })
 
   it('is recorded even when the staff notification cannot be written', async () => {
-    send.mockResolvedValueOnce('answer-id')
+    send.mockResolvedValueOnce({ outcome: 'sent' as const, messageId: 'answer-id' })
     const { createNotification } = await import('@/lib/db/queries/notifications')
     vi.mocked(createNotification).mockRejectedValueOnce(new Error('database unavailable'))
     const { mapAnswerMessage } = await import('@/lib/db/queries/feedback')
@@ -141,7 +141,7 @@ describe.each(CHANNELS)('runAIAgent: an automatic answer on $platform', ({ platf
   })
 
   it.each([
-    ['returns no message id', () => send.mockResolvedValueOnce(null)],
+    ['returns no message id', () => send.mockResolvedValueOnce({ outcome: 'rejected' })],
     ['throws', () => send.mockRejectedValueOnce(new Error('timed out'))],
   ])('goes to a person, with no rating prompt, when the sender %s', async (_name, fail) => {
     fail()
@@ -166,7 +166,7 @@ describe.each(CHANNELS)('runAIAgent: an automatic answer on $platform', ({ platf
   })
 
   it('leaves a draft alone that a teammate approved or dismissed meanwhile, but still records the answer as unconfirmed', async () => {
-    send.mockResolvedValueOnce(null)
+    send.mockResolvedValueOnce({ outcome: 'rejected' })
     claimAIDraftTransition.mockResolvedValueOnce(null)
 
     expect(await answer(platform)).toEqual([])

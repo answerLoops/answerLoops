@@ -1,8 +1,9 @@
-import { eq, and, or, inArray, sql, asc, desc, lt, ne, isNotNull, isNull, gt, gte, getTableColumns, type SQL } from 'drizzle-orm'
+import { eq, and, or, inArray, notInArray, sql, asc, desc, lt, ne, isNotNull, isNull, gt, gte, getTableColumns, type SQL } from 'drizzle-orm'
 import { isSourcePlatform } from '@/lib/tickets/platform-label'
 import { slaAnyBreachedSql } from '@/lib/sla/breach-sql'
 import { parseSlaDeadline } from '@/lib/sla/deadline'
 import { ticketActivityMessage } from '@/lib/tickets/activity'
+import { currentDraftStatus, IN_DELIVERY_STATUSES } from '@/lib/tickets/draft-delivery'
 import { getDb } from '../drizzle'
 import { forgetArticleReviewStateCounts } from './kb-list-counts-cache'
 import { lockTicketActivity } from '../locks'
@@ -42,7 +43,7 @@ function toTicket(row: typeof tickets.$inferSelect): Ticket {
     ai_summary: row.aiSummary,
     ai_suggested_priority: row.aiSuggestedPriority as Ticket['ai_suggested_priority'],
     ai_draft: row.aiDraft,
-    ai_draft_status: row.aiDraftStatus as Ticket['ai_draft_status'],
+    ai_draft_status: currentDraftStatus(row.aiDraftStatus, row.aiDraftSendingStartedAt ?? null),
     ai_draft_skip_reason: (row.aiDraftSkipReason ?? null) as Ticket['ai_draft_skip_reason'],
     ai_draft_posted_at: row.aiDraftPostedAt,
     priority: row.priority as Ticket['priority'],
@@ -554,13 +555,20 @@ export async function getTicketByThreadId(threadId: string, orgId: number, platf
   return row ? toTicket(row) : null
 }
 
-export async function updateTicketAIDraft(id: number, draft: string): Promise<void> {
+/**
+ * Saves a drafted answer. Returns false, and changes nothing, while a person's
+ * send of the current draft is running or unconfirmed: that draft may already
+ * be in front of the customer.
+ */
+export async function updateTicketAIDraft(id: number, draft: string): Promise<boolean> {
   const now = new Date().toISOString()
   const db = getDb()
-  await db
+  const saved = await db
     .update(tickets)
     .set({ aiDraft: draft, aiDraftStatus: 'posted', aiDraftPostedAt: now, updatedAt: now })
-    .where(eq(tickets.id, id))
+    .where(and(eq(tickets.id, id), notInArray(tickets.aiDraftStatus, [...IN_DELIVERY_STATUSES])))
+    .returning({ id: tickets.id })
+  if (saved.length === 0) return false
 
   await db.insert(ticketEvents).values({
     ticketId: id,
@@ -568,6 +576,7 @@ export async function updateTicketAIDraft(id: number, draft: string): Promise<vo
     newValue: 'posted',
     actor: 'system',
   })
+  return true
 }
 
 /**
@@ -575,6 +584,7 @@ export async function updateTicketAIDraft(id: number, draft: string): Promise<vo
  * person with no draft. An explicit reason is stored as given; otherwise the
  * stored reason is cleared when the status moves off needs_human, and kept
  * when it stays needs_human so a later status write cannot erase it.
+ * Changes nothing while a person's send is running or unconfirmed.
  */
 export async function updateTicketAIDraftStatus(
   id: number,
@@ -594,7 +604,7 @@ export async function updateTicketAIDraftStatus(
           : {}),
       updatedAt: new Date().toISOString(),
     })
-    .where(eq(tickets.id, id))
+    .where(and(eq(tickets.id, id), notInArray(tickets.aiDraftStatus, [...IN_DELIVERY_STATUSES])))
 }
 
 /** What a draft looked like before a person's action claimed it. */
@@ -610,7 +620,10 @@ export interface AIDraftSnapshot {
  * row is locked while its status is checked and changed, and the second caller
  * sees the first one's result and gets null.
  *
- * The change only happens while the draft is still in one of `fromStatuses`.
+ * The change only happens while the draft is still in one of `fromStatuses`,
+ * where a send older than the cutoff counts as 'unconfirmed'. Claiming it as
+ * 'sending' starts a send attempt: `sendingSince` identifies it, and only
+ * finishAIDraftSend or restoreAIDraftClaim called with the same value can end it.
  * Returns the ticket as claimed (with `newDraft` applied when given) and the
  * draft as it was before, which `restoreAIDraftClaim` needs to undo the claim.
  * Null always means "don't act": the ticket is gone, belongs to another org,
@@ -622,19 +635,23 @@ export async function claimAIDraftTransition(
   fromStatuses: readonly string[],
   toStatus: string,
   newDraft?: string
-): Promise<{ ticket: Ticket; previous: AIDraftSnapshot } | null> {
+): Promise<{ ticket: Ticket; previous: AIDraftSnapshot; sendingSince: Date | null } | null> {
   return getDb().transaction(async (tx) => {
     const [current] = await tx
       .select()
       .from(tickets)
       .where(and(eq(tickets.id, id), eq(tickets.orgId, orgId)))
       .for('update')
-    if (!current || !fromStatuses.includes(current.aiDraftStatus)) return null
+    if (!current) return null
+    const currentStatus = currentDraftStatus(current.aiDraftStatus, current.aiDraftSendingStartedAt)
+    if (!fromStatuses.includes(currentStatus)) return null
+    const sendingSince = toStatus === 'sending' ? new Date() : null
 
     const [row] = await tx
       .update(tickets)
       .set({
         aiDraftStatus: toStatus,
+        aiDraftSendingStartedAt: sendingSince,
         ...(newDraft !== undefined ? { aiDraft: newDraft } : {}),
         ...(toStatus !== 'needs_human' ? { aiDraftSkipReason: null } : {}),
         updatedAt: new Date().toISOString(),
@@ -644,35 +661,64 @@ export async function claimAIDraftTransition(
     return {
       ticket: toTicket(row),
       previous: {
-        status: current.aiDraftStatus,
+        status: currentStatus,
         draft: current.aiDraft,
         skipReason: current.aiDraftSkipReason,
       },
+      sendingSince,
     }
   })
 }
 
+// The one send attempt that `sendingSince` identifies, while it is still running.
+const sendAttempt = (id: number, orgId: number, sendingSince: Date) => and(
+  eq(tickets.id, id),
+  eq(tickets.orgId, orgId),
+  eq(tickets.aiDraftStatus, 'sending'),
+  eq(tickets.aiDraftSendingStartedAt, sendingSince)
+)
+
+/**
+ * Records how a send ended. Returns false, and changes nothing, when this
+ * attempt is no longer the current one: it outlived the cutoff and a person
+ * has settled the draft or sent it again since.
+ */
+export async function finishAIDraftSend(
+  id: number,
+  orgId: number,
+  sendingSince: Date,
+  status: 'approved' | 'unconfirmed'
+): Promise<boolean> {
+  const rows = await getDb()
+    .update(tickets)
+    .set({ aiDraftStatus: status, aiDraftSendingStartedAt: null, updatedAt: new Date().toISOString() })
+    .where(sendAttempt(id, orgId, sendingSince))
+    .returning({ id: tickets.id })
+  return rows.length > 0
+}
+
 /**
  * Undoes a claim whose reply never reached the customer, so the draft goes
- * back to where it was and a person can try again. Only applies while the
- * draft is still in the state the claim left it in; if anyone has acted on it
- * since, it is left alone. Returns true when the draft was restored.
+ * back to where it was and a person can try again. Only applies to the send
+ * attempt the claim started; if anyone has acted on the draft since, it is
+ * left alone. Returns true when the draft was restored.
  */
 export async function restoreAIDraftClaim(
   id: number,
   orgId: number,
-  claimedStatus: string,
+  sendingSince: Date,
   previous: AIDraftSnapshot
 ): Promise<boolean> {
   const rows = await getDb()
     .update(tickets)
     .set({
       aiDraftStatus: previous.status,
+      aiDraftSendingStartedAt: null,
       aiDraft: previous.draft,
       aiDraftSkipReason: previous.skipReason,
       updatedAt: new Date().toISOString(),
     })
-    .where(and(eq(tickets.id, id), eq(tickets.orgId, orgId), eq(tickets.aiDraftStatus, claimedStatus)))
+    .where(sendAttempt(id, orgId, sendingSince))
     .returning({ id: tickets.id })
   return rows.length > 0
 }

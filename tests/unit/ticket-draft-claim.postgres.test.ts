@@ -3,8 +3,15 @@ import { getTableColumns } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { tickets } from '@/lib/db/schema'
-import { claimAIDraftTransition, restoreAIDraftClaim } from '@/lib/db/queries/tickets'
+import { ticketEvents, tickets } from '@/lib/db/schema'
+import {
+  claimAIDraftTransition,
+  finishAIDraftSend,
+  getTicketById,
+  restoreAIDraftClaim,
+  updateTicketAIDraft,
+  updateTicketAIDraftStatus,
+} from '@/lib/db/queries/tickets'
 
 // The guarantee that two people acting on one AI draft cannot both go through
 // lives in claimAIDraftTransition's row lock, so it is checked against real
@@ -38,6 +45,10 @@ describe.skipIf(!url)('claiming an AI draft on PostgreSQL', () => {
       return `"${column.name}" ${column.getSQLType()}`
     })
     await client.unsafe(`CREATE TABLE tickets (${columns.join(', ')})`)
+    const eventColumns = Object.values(getTableColumns(ticketEvents)).map((column) =>
+      column.name === 'id' ? 'id serial primary key' : `"${column.name}" ${column.getSQLType()}`
+    )
+    await client.unsafe(`CREATE TABLE ticket_events (${eventColumns.join(', ')})`)
   })
 
   afterAll(async () => {
@@ -49,7 +60,7 @@ describe.skipIf(!url)('claiming an AI draft on PostgreSQL', () => {
   })
 
   beforeEach(async () => {
-    await client`TRUNCATE tickets RESTART IDENTITY CASCADE`
+    await client`TRUNCATE tickets, ticket_events RESTART IDENTITY CASCADE`
   })
 
   async function seed(status: string, org = 1, draft: string | null = 'the draft', skipReason: string | null = null) {
@@ -126,30 +137,98 @@ describe.skipIf(!url)('claiming an AI draft on PostgreSQL', () => {
 
   it('restores the draft exactly as it was, including the skip reason', async () => {
     const id = await seed('needs_human', 1, 'held draft', 'low_confidence')
-    const claimed = await claimAIDraftTransition(id, 1, ACTIONABLE, 'approved', 'edited draft')
-    expect(await restoreAIDraftClaim(id, 1, 'approved', claimed!.previous)).toBe(true)
+    const claimed = await claimAIDraftTransition(id, 1, ACTIONABLE, 'sending', 'edited draft')
+    expect(await restoreAIDraftClaim(id, 1, claimed!.sendingSince!, claimed!.previous)).toBe(true)
     expect(await read(id)).toEqual({ status: 'needs_human', draft: 'held draft', reason: 'low_confidence' })
   })
 
   it('lets a restored draft be claimed again', async () => {
     const id = await seed('posted')
-    const first = await claimAIDraftTransition(id, 1, ACTIONABLE, 'approved')
-    await restoreAIDraftClaim(id, 1, 'approved', first!.previous)
-    expect(await claimAIDraftTransition(id, 1, ACTIONABLE, 'approved')).not.toBeNull()
+    const first = await claimAIDraftTransition(id, 1, ACTIONABLE, 'sending')
+    await restoreAIDraftClaim(id, 1, first!.sendingSince!, first!.previous)
+    expect(await claimAIDraftTransition(id, 1, ACTIONABLE, 'sending')).not.toBeNull()
   })
 
   it('leaves a draft alone when someone has acted on it since the claim', async () => {
     const id = await seed('posted')
-    const claimed = await claimAIDraftTransition(id, 1, ACTIONABLE, 'approved')
+    const claimed = await claimAIDraftTransition(id, 1, ACTIONABLE, 'sending')
     await client`UPDATE tickets SET ai_draft_status = 'overridden' WHERE id = ${id}`
-    expect(await restoreAIDraftClaim(id, 1, 'approved', claimed!.previous)).toBe(false)
+    expect(await restoreAIDraftClaim(id, 1, claimed!.sendingSince!, claimed!.previous)).toBe(false)
     expect((await read(id)).status).toBe('overridden')
   })
 
   it("does not restore another org's ticket", async () => {
     const id = await seed('posted', 2)
-    const claimed = await claimAIDraftTransition(id, 2, ACTIONABLE, 'approved')
-    expect(await restoreAIDraftClaim(id, 1, 'approved', claimed!.previous)).toBe(false)
-    expect((await read(id)).status).toBe('approved')
+    const claimed = await claimAIDraftTransition(id, 2, ACTIONABLE, 'sending')
+    expect(await restoreAIDraftClaim(id, 1, claimed!.sendingSince!, claimed!.previous)).toBe(false)
+    expect((await read(id)).status).toBe('sending')
+  })
+
+  const MINUTE = 60_000
+  const startedAgo = (id: number, ms: number) =>
+    client`UPDATE tickets SET ai_draft_sending_started_at = ${new Date(Date.now() - ms).toISOString()} WHERE id = ${id}`
+
+  it('records when a send started, and clears it once the send has ended', async () => {
+    const id = await seed('posted')
+    const claimed = await claimAIDraftTransition(id, 1, ACTIONABLE, 'sending')
+    expect(claimed?.sendingSince).toBeInstanceOf(Date)
+    expect(await finishAIDraftSend(id, 1, claimed!.sendingSince!, 'approved')).toBe(true)
+    const [row] = await client`SELECT ai_draft_status, ai_draft_sending_started_at FROM tickets WHERE id = ${id}`
+    expect(row).toMatchObject({ ai_draft_status: 'approved', ai_draft_sending_started_at: null })
+  })
+
+  it('shows a send older than the cutoff as unconfirmed, and a newer one as sending', async () => {
+    const id = await seed('sending')
+    await startedAgo(id, 1 * MINUTE)
+    expect((await getTicketById(id, 1))?.ai_draft_status).toBe('sending')
+    await startedAgo(id, 3 * MINUTE)
+    expect((await getTicketById(id, 1))?.ai_draft_status).toBe('unconfirmed')
+  })
+
+  it.each(['approved', 'sending'] as const)('lets exactly one of two clicks settle a stale send as %s', async (to) => {
+    for (let round = 0; round < 10; round++) {
+      const id = await seed('sending')
+      await startedAgo(id, 3 * MINUTE)
+      const results = await Promise.all([
+        claimAIDraftTransition(id, 1, ['unconfirmed'], to),
+        claimAIDraftTransition(id, 1, ['unconfirmed'], to),
+      ])
+      expect(results.filter(Boolean)).toHaveLength(1)
+      expect(results.find(Boolean)?.previous.status).toBe('unconfirmed')
+      expect((await read(id)).status).toBe(to)
+    }
+  })
+
+  it('cannot settle a send that is still running', async () => {
+    const id = await seed('posted')
+    await claimAIDraftTransition(id, 1, ACTIONABLE, 'sending')
+    expect(await claimAIDraftTransition(id, 1, ['unconfirmed'], 'sending')).toBeNull()
+    expect(await claimAIDraftTransition(id, 1, ACTIONABLE, 'overridden')).toBeNull()
+  })
+
+  it('a slow first send cannot overwrite a newer one', async () => {
+    const id = await seed('sending')
+    await startedAgo(id, 3 * MINUTE)
+    const [{ first }] = await client<{ first: string }[]>`SELECT ai_draft_sending_started_at AS first FROM tickets WHERE id = ${id}`
+    const second = await claimAIDraftTransition(id, 1, ['unconfirmed'], 'sending')
+
+    expect(await finishAIDraftSend(id, 1, new Date(first), 'unconfirmed')).toBe(false)
+    expect(await restoreAIDraftClaim(id, 1, new Date(first), { status: 'posted', draft: 'x', skipReason: null })).toBe(false)
+    expect(await read(id)).toMatchObject({ status: 'sending', draft: 'the draft' })
+    expect(await finishAIDraftSend(id, 1, second!.sendingSince!, 'approved')).toBe(true)
+  })
+
+  it.each(['sending', 'unconfirmed'])('background drafting leaves a draft that is %s alone', async (status) => {
+    const id = await seed(status)
+    expect(await updateTicketAIDraft(id, 'a new draft')).toBe(false)
+    await updateTicketAIDraftStatus(id, 'needs_human')
+    expect(await read(id)).toEqual({ status, draft: 'the draft', reason: null })
+    expect(await client`SELECT 1 FROM ticket_events`).toHaveLength(0)
+  })
+
+  it('background drafting still saves a draft nobody is sending', async () => {
+    const id = await seed('pending', 1, null)
+    expect(await updateTicketAIDraft(id, 'a new draft')).toBe(true)
+    expect(await read(id)).toMatchObject({ status: 'posted', draft: 'a new draft' })
   })
 })

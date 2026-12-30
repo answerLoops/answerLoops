@@ -9,6 +9,7 @@ import { sendToGoogleChatSpace } from '@/lib/google-chat/send'
 import { postToDiscourseTopic } from '@/lib/discourse/send'
 import { postToCirclePost } from '@/lib/circle/send'
 import { circleMessageId } from '@/lib/circle/client'
+import { failedWithError, failedWithStatus, REJECTED, sentAs, type SendResult } from '@/lib/channels/send-result'
 
 const MOD = 'channels/post-reply'
 
@@ -42,7 +43,7 @@ export async function postReply(
   // team member sending or approving it. Email records it, so its automated
   // reply limit counts only these.
   automated = false
-): Promise<string | null> {
+): Promise<SendResult> {
   if (platform === 'slack') return sendToSlackChannel(slackChannelId ?? channelId, content, orgId, slackThreadTs ?? replyToMessageId)
   if (platform === 'google_chat') {
     // channelId here is "thread id if in a thread, else space id" (the
@@ -68,15 +69,15 @@ export async function postReply(
   // MCP-created tickets have no live channel to post into — the draft is
   // saved separately and surfaced via the ticket itself (get_tickets tool /
   // dashboard), not pushed anywhere.
-  if (platform === 'mcp') return null
+  if (platform === 'mcp') return REJECTED
   // channelId here is the Circle post id (the webhook sets threadId to the
   // post id), so a reply is a new comment on that post. The comment id comes
   // back in the webhook's own message id form: callers store it on the ticket,
   // and that is how the webhook recognises the comment when Circle sends it
   // back through the "Posted a comment" Workflow.
   if (platform === 'circle') {
-    const commentId = await postToCirclePost(channelId, content, orgId)
-    return commentId ? circleMessageId('comment', commentId) : null
+    const result = await postToCirclePost(channelId, content, orgId)
+    return result.outcome === 'sent' ? sentAs(circleMessageId('comment', result.messageId)) : result
   }
   // GitHub has no channelId-shaped destination (it needs owner/repo/issue
   // number, not a channel id + optional thread) — callers must branch to
@@ -85,7 +86,7 @@ export async function postReply(
   // Discord-specific and would either silently no-op (no Discord
   // integration configured) or 404 against Discord's API using an
   // "owner/repo" string as a channel id.
-  if (platform === 'github') return null
+  if (platform === 'github') return REJECTED
   return sendToChannel(channelId, content, orgId, replyToMessageId)
 }
 
@@ -124,29 +125,37 @@ export async function sendKeepAlive(platform: Platform, channelId: string, orgId
 // its issue, pull request or discussion through its thread id, never through
 // the comment's own id. Issues and pull requests take the comment through the
 // REST issues API; discussions only through GraphQL, which needs the app's
-// Discussions permission to be Read & write. Returns null when nothing was
-// posted, so the caller can tell staff.
+// Discussions permission to be Read & write.
 export async function postReplyToGithub(
   ticket: { source_channel_id: string | null; source_message_id: string | null; source_thread_id?: string | null },
   body: string,
   orgId: number
-): Promise<string | null> {
+): Promise<SendResult> {
   const target = githubReference(ticket)
-  if (!target) return null
+  if (!target) return REJECTED
   const { owner, repo, number } = target
 
+  // Set right before the request that posts: a failure on the way there
+  // (finding the repository, getting a token) posted nothing.
+  let posting = false
   try {
     const { getRepoByOwnerAndName } = await import('@/lib/db/queries/github')
     const { getInstallationOctokitById } = await import('@/lib/github/app')
     const repoRecord = await getRepoByOwnerAndName(owner, repo)
-    if (!repoRecord || repoRecord.org_id !== orgId) return null
+    if (!repoRecord || repoRecord.org_id !== orgId) return REJECTED
     const octokit = await getInstallationOctokitById(repoRecord.installation_id)
-    if (target.kind === 'discussion') return await postDiscussionComment(octokit, owner, repo, number, body)
+    if (target.kind === 'discussion') {
+      const discussionId = await findDiscussionId(octokit, owner, repo, number)
+      if (!discussionId) return REJECTED
+      posting = true
+      return await postDiscussionComment(octokit, discussionId, body)
+    }
+    posting = true
     const { data } = await octokit.rest.issues.createComment({ owner, repo, issue_number: number, body })
-    return String(data.id)
+    return sentAs(data.id)
   } catch (err) {
     logger.warn('failed to post to github', { module: MOD, kind: target.kind, error: err })
-    return null
+    return posting ? githubFailure(err) : REJECTED
   }
 }
 
@@ -162,26 +171,33 @@ const ADD_DISCUSSION_COMMENT = `
   }
 `
 
-async function postDiscussionComment(
-  octokit: Awaited<ReturnType<typeof import('@/lib/github/app').getInstallationOctokitById>>,
-  owner: string,
-  repo: string,
-  number: number,
-  body: string
-): Promise<string | null> {
+type InstallationOctokit = Awaited<ReturnType<typeof import('@/lib/github/app').getInstallationOctokitById>>
+
+/**
+ * Octokit's errors carry a status. It uses 500 when there was no response at
+ * all (a timeout, a dropped connection), which is 'unknown' like a real 500.
+ */
+function githubFailure(err: unknown): SendResult {
+  const status = (err as { status?: unknown } | null)?.status
+  return typeof status === 'number' ? failedWithStatus(status) : failedWithError(err)
+}
+
+async function findDiscussionId(octokit: InstallationOctokit, owner: string, repo: string, number: number): Promise<string | null> {
   const { githubGraphql } = await import('@/lib/github/graphql')
   const found = await githubGraphql<{ repository: { discussion: { id: string } | null } | null }>(octokit, DISCUSSION_ID_QUERY, {
     owner,
     repo,
     number,
   })
-  const discussionId = found.repository?.discussion?.id
-  if (!discussionId) return null
+  return found.repository?.discussion?.id ?? null
+}
+
+async function postDiscussionComment(octokit: InstallationOctokit, discussionId: string, body: string): Promise<SendResult> {
+  const { githubGraphql } = await import('@/lib/github/graphql')
   const added = await githubGraphql<{ addDiscussionComment: { comment: { databaseId: number } | null } | null }>(
     octokit,
     ADD_DISCUSSION_COMMENT,
     { discussionId, body }
   )
-  const id = added.addDiscussionComment?.comment?.databaseId
-  return id === undefined ? null : String(id)
+  return sentAs(added.addDiscussionComment?.comment?.databaseId)
 }

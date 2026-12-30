@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { SendResult } from '@/lib/channels/send-result'
 
 // lib/actions/tickets.ts's postReplyAction and updateAIDraftAction's
 // approve/edit branches all route through one shared sendReply() helper
@@ -21,22 +22,24 @@ const {
   getTicketById,
   claimAIDraftTransition,
   restoreAIDraftClaim,
+  finishAIDraftSend,
   recordAnswerLoopsReply,
   auth,
   githubGraphql,
 } = vi.hoisted(() => ({
-  sendToSlackChannel: vi.fn(async (_channel: string, _content: string, _orgId: number, _threadTs?: string) => 'slack-msg-id'),
-  sendToTelegramChat: vi.fn(async (_channelId: string, _content: string, _orgId: number) => 'telegram-msg-id'),
-  sendEmailReply: vi.fn(async (_channelId: string, _content: string, _orgId: number, _ticketId?: number) => 'email-msg-id'),
-  sendToChannel: vi.fn(async (_channelId: string, _content: string, _orgId: number) => 'discord-msg-id'),
-  postToDiscourseTopic: vi.fn(async (_topicId: string, _content: string, _orgId: number) => 'discourse-post-id'),
-  postToCirclePost: vi.fn(async (_postId: string, _content: string, _orgId: number): Promise<string | null> => '777'),
+  sendToSlackChannel: vi.fn(async (_channel: string, _content: string, _orgId: number, _threadTs?: string): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'slack-msg-id' })),
+  sendToTelegramChat: vi.fn(async (_channelId: string, _content: string, _orgId: number): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'telegram-msg-id' })),
+  sendEmailReply: vi.fn(async (_channelId: string, _content: string, _orgId: number, _ticketId?: number): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'email-msg-id' })),
+  sendToChannel: vi.fn(async (_channelId: string, _content: string, _orgId: number): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'discord-msg-id' })),
+  postToDiscourseTopic: vi.fn(async (_topicId: string, _content: string, _orgId: number): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'discourse-post-id' })),
+  postToCirclePost: vi.fn(async (_postId: string, _content: string, _orgId: number): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: '777' })),
   createComment: vi.fn(async (_params: { owner: string; repo: string; issue_number: number; body: string }) => ({ data: { id: 999 } })),
   getRepoByOwnerAndName: vi.fn(async () => ({ id: 1, org_id: 3, installation_id: 42 })),
   githubGraphql: vi.fn(),
   getTicketById: vi.fn(),
   claimAIDraftTransition: vi.fn(),
   restoreAIDraftClaim: vi.fn(async () => true),
+  finishAIDraftSend: vi.fn(async () => true),
   recordAnswerLoopsReply: vi.fn(async (_ticketId: number, _content: string, _input?: { messageId?: string }) => true),
   auth: vi.fn(async () => ({ orgId: 3, user: { id: '1' } })),
 }))
@@ -63,6 +66,7 @@ vi.mock('@/lib/db/queries/tickets', () => ({
   updateTicketStatus: vi.fn(),
   claimAIDraftTransition,
   restoreAIDraftClaim,
+  finishAIDraftSend,
   recordAnswerLoopsReply,
 }))
 vi.mock('next/cache', () => ({ refresh: vi.fn() }))
@@ -97,11 +101,12 @@ describe('updateAIDraftAction: approve now sends on every platform, not just Git
   beforeEach(() => {
     vi.clearAllMocks()
     // The claim hands back the ticket as it stood when the action won it.
-    claimAIDraftTransition.mockImplementation(async (_id: number, _org: number, _from: readonly string[], _to: string, newDraft?: string) => {
+    claimAIDraftTransition.mockImplementation(async (_id: number, _org: number, _from: readonly string[], to: string, newDraft?: string) => {
       const current = await getTicketById()
       return {
         ticket: newDraft !== undefined ? { ...current, ai_draft: newDraft } : current,
         previous: { status: 'posted', draft: current?.ai_draft ?? null, skipReason: null },
+        sendingSince: to === 'sending' ? new Date() : null,
       }
     })
   })
@@ -165,7 +170,7 @@ describe('updateAIDraftAction: approve now sends on every platform, not just Git
 
     expect(sendToSlackChannel).not.toHaveBeenCalled()
     expect(sendToChannel).not.toHaveBeenCalled()
-    expect(claimAIDraftTransition).toHaveBeenCalledWith(1, 3, ['posted', 'needs_human'], 'approved', undefined)
+    expect(claimAIDraftTransition).toHaveBeenCalledWith(1, 3, ['posted', 'needs_human'], 'sending', undefined)
   })
 
   it('approve posts the real draft as a comment on the Circle post (routes channelId = source_thread_id)', async () => {
@@ -178,7 +183,7 @@ describe('updateAIDraftAction: approve now sends on every platform, not just Git
 
     expect(postToCirclePost).toHaveBeenCalledWith('55', 'the approved answer', 3)
     expect(sendToChannel).not.toHaveBeenCalled()
-    expect(claimAIDraftTransition).toHaveBeenCalledWith(1, 3, ['posted', 'needs_human'], 'approved', undefined)
+    expect(claimAIDraftTransition).toHaveBeenCalledWith(1, 3, ['posted', 'needs_human'], 'sending', undefined)
     // Kept under the same id the Circle webhook gives the comment when it
     // comes back, so the echo is recognised as answerLoops's own.
     expect(recordAnswerLoopsReply).toHaveBeenCalledWith(1, 'the approved answer', { messageId: 'circle-comment-777' })
@@ -490,12 +495,12 @@ describe('a reply that did not reach the person is never shown as sent', () => {
   })
 
   it('tells staff when an approved or edited draft could not be posted', async () => {
-    createComment.mockRejectedValueOnce(new Error('Not Found'))
+    createComment.mockRejectedValueOnce(Object.assign(new Error('Not Found'), { status: 404 }))
     getTicketById.mockResolvedValue(ticket({ source_platform: 'github', source_channel_id: 'owner/repo', source_message_id: 'github-issue-owner-repo-42' }))
     const { updateAIDraftAction } = await import('@/lib/actions/tickets')
     const approved = await updateAIDraftAction(null, formData({ ticketId: '1', action: 'approve' }))
     expect(approved?.error).toMatch(/could not be posted to GitHub/)
-    createComment.mockRejectedValueOnce(new Error('Not Found'))
+    createComment.mockRejectedValueOnce(Object.assign(new Error('Not Found'), { status: 404 }))
     const edited = await updateAIDraftAction(null, formData({ ticketId: '1', action: 'edit', newDraft: 'better answer' }))
     expect(edited?.error).toMatch(/could not be posted to GitHub/)
     // Overriding a draft sends nothing, so there is nothing to warn about.

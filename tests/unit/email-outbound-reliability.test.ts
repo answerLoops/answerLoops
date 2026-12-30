@@ -1,3 +1,4 @@
+import { confirmedMessageId } from '@/lib/channels/send-result'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // How sendEmailReply behaves when a connected mailbox cannot send, and which
@@ -108,7 +109,7 @@ describe.each([
 
     const result = await send()
 
-    expect(result).not.toBeNull()
+    expect(result.outcome).toBe('sent')
     expect(h.resendSend).toHaveBeenCalledTimes(1)
     expect(h.recordOutboundEmail).toHaveBeenCalledTimes(1)
     expect(h.recordOutboundEmail).toHaveBeenCalledWith(expect.objectContaining({ fromAddr: 'support@answerloops.app' }))
@@ -119,7 +120,7 @@ describe.each([
 
     const result = await send()
 
-    expect(result).toBeNull()
+    expect(result).toEqual({ outcome: 'unknown' })
     expect(sender()).toHaveBeenCalledTimes(1)
     expect(h.resendSend).not.toHaveBeenCalled()
     expect(h.recordOutboundEmail).not.toHaveBeenCalled()
@@ -133,7 +134,7 @@ describe.each([
     expect(h.markEmailOauthDisconnected).toHaveBeenCalledWith(ORG_ID)
     expect(h.notifyAdminsOauthDisconnected).toHaveBeenCalledWith(ORG_ID, provider.toLowerCase())
     expect(sender()).not.toHaveBeenCalled()
-    expect(result).not.toBeNull()
+    expect(result.outcome).toBe('sent')
     expect(h.resendSend).toHaveBeenCalledTimes(1)
   })
 
@@ -145,7 +146,7 @@ describe.each([
     expect(h.markEmailOauthDisconnected).not.toHaveBeenCalled()
     expect(h.notifyAdminsOauthDisconnected).not.toHaveBeenCalled()
     expect(sender()).not.toHaveBeenCalled()
-    expect(result).not.toBeNull()
+    expect(result.outcome).toBe('sent')
     expect(h.resendSend).toHaveBeenCalledTimes(1)
   })
 })
@@ -219,10 +220,10 @@ describe('an Outlook reply', () => {
     expect(params.references).toBe('<first@example.com> <inbound-1@example.com>')
     // Exchange assigns the real Message-ID; the placeholder sits on the
     // reserved .invalid domain so it can never match a real one.
-    expect(result).toMatch(/^<[0-9a-f-]{36}@outlook\.invalid>$/)
+    expect(result).toEqual({ outcome: 'sent', messageId: expect.stringMatching(/^<[0-9a-f-]{36}@outlook\.invalid>$/) })
     expect(h.recordOutboundEmail).toHaveBeenCalledWith(
       expect.objectContaining({
-        rfcMessageId: result,
+        rfcMessageId: confirmedMessageId(result),
         providerMessageId: null,
         inReplyTo: '<inbound-1@example.com>',
         references: '<first@example.com> <inbound-1@example.com>',
@@ -246,8 +247,8 @@ describe('a mailbox that cannot send, on an org with a verified domain', () => {
 
     const result = await send()
 
-    expect(result).not.toBeNull()
-    expect(h.resendSend).toHaveBeenCalledWith(expect.objectContaining({ from: 'support@help.acme.test' }))
+    expect(result.outcome).toBe('sent')
+    expect(h.resendSend).toHaveBeenCalledWith(expect.objectContaining({ from: 'support@help.acme.test' }), expect.anything())
     expect(h.recordOutboundEmail).toHaveBeenCalledWith(expect.objectContaining({ fromAddr: 'support@help.acme.test' }))
   })
 
@@ -257,6 +258,6 @@ describe('a mailbox that cannot send, on an org with a verified domain', () => {
 
     await send()
 
-    expect(h.resendSend).toHaveBeenCalledWith(expect.objectContaining({ from: 'support@answerloops.app' }))
+    expect(h.resendSend).toHaveBeenCalledWith(expect.objectContaining({ from: 'support@answerloops.app' }), expect.anything())
   })
 })

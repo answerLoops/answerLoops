@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { SendResult } from '@/lib/channels/send-result'
 
 // The canary review hold (#712): a workspace can hold every automatic reply
 // for review while one of its canary questions is failing. runAIAgent asks
@@ -25,8 +26,8 @@ const {
   canaryHoldActive,
   logger,
 } = vi.hoisted(() => ({
-  sendToSlackChannel: vi.fn(async (_channel: string, _content: string, _orgId: number, _threadTs?: string) => 'posted-ts'),
-  sendToChannel: vi.fn(async (_channelId: string, _content: string, _orgId: number) => 'posted-id'),
+  sendToSlackChannel: vi.fn(async (_channel: string, _content: string, _orgId: number, _threadTs?: string): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'posted-ts' })),
+  sendToChannel: vi.fn(async (_channelId: string, _content: string, _orgId: number): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'posted-id' })),
   createComment: vi.fn(async (_params: { owner: string; repo: string; issue_number: number; body: string }) => ({ data: { id: 999 } })),
   getRepoByOwnerAndName: vi.fn(async () => ({ id: 1, org_id: 3, installation_id: 42, auto_deflect_enabled: 0 })),
   updateTicketAIDraftStatus: vi.fn(),
@@ -39,7 +40,7 @@ const {
   assessAnswer: vi.fn(async () => ({ confidence: 0.95, answered_fully: true, reasoning: 'x' })),
   captureUnansweredQuestion: vi.fn(async () => {}),
   createNotification: vi.fn(),
-  postToCirclePost: vi.fn(async (_postId: string, _content: string, _orgId: number): Promise<string | null> => '777'),
+  postToCirclePost: vi.fn(async (_postId: string, _content: string, _orgId: number): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: '777' })),
   saveAssessment: vi.fn(async (_input: Record<string, unknown>, _tx?: unknown) => {}),
   canaryHoldActive: vi.fn(async (_orgId: number) => false),
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
