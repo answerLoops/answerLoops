@@ -57,6 +57,8 @@ vi.mock('@/lib/github/app', () => ({
   getInstallationOctokitById: vi.fn(async () => ({ auth: vi.fn(), rest: { issues: { createComment } } })),
 }))
 vi.mock('@/lib/db/queries/tickets', () => ({
+  claimAIDraftTransition: vi.fn(async () => ({ ticket: {}, previous: {}, sendingSince: new Date() })),
+  restoreAIDraftClaim: vi.fn(async () => true),
   updateTicketAIDraft: vi.fn(),
   updateTicketAIDraftStatus,
   getTicketById: vi.fn(async () => ({ id: 1, source_channel_id: 'owner/repo', source_message_id: 'github-issue-owner-repo-42' })),
