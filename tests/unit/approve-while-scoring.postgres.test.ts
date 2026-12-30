@@ -20,6 +20,7 @@ const run = vi.hoisted(() => {
     withinLimit: true,
     confidence: 0.95,
     refuses: false,
+    queued: false,
     whileScoring: async () => {},
     whileSending: async () => {},
     // Between saving a duplicate notice or a workaround, which are never
@@ -39,7 +40,7 @@ vi.mock('@/lib/discourse/send', () => ({
     if (run.refuses) return { outcome: 'rejected' as const }
     run.posts.push(content)
     if (run.posts.length === 1) await run.whileSending()
-    return { outcome: 'sent' as const, messageId: `p${run.posts.length}` }
+    return run.queued ? { outcome: 'queued' as const } : { outcome: 'sent' as const, messageId: `p${run.posts.length}` }
   }),
 }))
 vi.mock('@/lib/db/queries/integrations', () => ({
@@ -265,6 +266,19 @@ describe.skipIf(!url)('acting on a draft while the AI is still scoring it', () =
     expect(drafts()).toHaveLength(1)
     expect(await status()).toBe('approved')
     expect(await client`SELECT 1 FROM ticket_replies WHERE content = 'the draft'`).toHaveLength(1)
+  })
+
+  it('the forum holds the automatic answer for a moderator: Approve queues no second copy, during or after', async () => {
+    run.queued = true
+    const person = during('whileSending', 'approve')
+    await answer()
+    expect(person.result?.error).toMatch(/already handled/)
+    expect(await status()).toBe('queued')
+    expect((await act('approve'))?.error).toMatch(/already handled/)
+    expect(drafts()).toHaveLength(1)
+    expect(await client`SELECT 1 FROM ticket_replies`).toHaveLength(0)
+    expect(await act('confirm_posted')).toBeNull()
+    expect(await status()).toBe('approved')
   })
 
   it('nobody acts: the automatic answer goes out once and waits for review', async () => {

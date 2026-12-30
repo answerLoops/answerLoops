@@ -538,14 +538,14 @@ export const aiAssessments = pgTable('ai_assessments', {
   // always waits for review. 'language_unconfirmed' when the reviewer could not
   // confirm the draft is in the customer's language (recorded whether or not
   // the channel's switch was on). 'send_unconfirmed' when the answer was sent
-  // automatically but the channel never confirmed it; that one keeps
-  // auto_deflected = 1, because its usage was reserved before the send. NULL
-  // otherwise.
+  // automatically but the channel never confirmed it, and 'send_queued' when
+  // the forum holds it for a moderator; those two keep auto_deflected = 1,
+  // because their usage was reserved before the send. NULL otherwise.
   heldReason: text('held_reason').$type<AssessmentHeldReason>(),
   createdAt: text('created_at').notNull().default(now),
 })
 
-export type AssessmentHeldReason = 'canary_failing' | 'repo_grounded' | 'language_unconfirmed' | 'send_unconfirmed'
+export type AssessmentHeldReason = 'canary_failing' | 'repo_grounded' | 'language_unconfirmed' | 'send_unconfirmed' | 'send_queued'
 
 export const kbSources = pgTable(
   'kb_sources',

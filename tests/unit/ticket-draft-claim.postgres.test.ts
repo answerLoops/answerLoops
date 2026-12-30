@@ -235,7 +235,7 @@ describe.skipIf(!url)('claiming an AI draft on PostgreSQL', () => {
     expect(await finishAIDraftSend(id, 1, second!.sendingSince!, 'approved')).toBe(true)
   })
 
-  it.each(['sending', 'unconfirmed', 'approved', 'overridden'])('background drafting leaves a draft that is %s alone', async (status) => {
+  it.each(['sending', 'unconfirmed', 'queued', 'approved', 'overridden'])('background drafting leaves a draft that is %s alone', async (status) => {
     const id = await seed(status)
     expect(await updateTicketAIDraft(id, 'a new draft')).toBe(false)
     await updateTicketAIDraftStatus(id, 'needs_human')

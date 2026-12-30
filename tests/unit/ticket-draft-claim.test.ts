@@ -107,7 +107,7 @@ describe('updateAIDraftAction: claiming the draft before acting', () => {
   it('a dismissal cannot override a draft a teammate already approved', async () => {
     m.claimAIDraftTransition.mockResolvedValue(null)
     const result = await act({ action: 'override' })
-    expect(m.claimAIDraftTransition).toHaveBeenCalledWith(1, 3, ['posted', 'needs_human'], 'overridden', undefined)
+    expect(m.claimAIDraftTransition).toHaveBeenCalledWith(1, 3, ['posted', 'needs_human', 'queued'], 'overridden', undefined)
     expect(result?.error).toMatch(HANDLED)
   })
 
@@ -182,7 +182,7 @@ describe('updateAIDraftAction: when nobody can tell whether the reply went out',
 describe('updateAIDraftAction: settling an unconfirmed draft', () => {
   it('It was posted approves the draft and keeps it in the conversation without sending', async () => {
     expect(await act({ action: 'confirm_posted' })).toBeNull()
-    expect(m.claimAIDraftTransition).toHaveBeenCalledWith(1, 3, ['unconfirmed'], 'approved', undefined)
+    expect(m.claimAIDraftTransition).toHaveBeenCalledWith(1, 3, ['unconfirmed', 'queued'], 'approved', undefined)
     expect(m.recordAnswerLoopsReply).toHaveBeenCalledWith(1, 'the answer', { messageId: undefined })
     expect(m.postReply).not.toHaveBeenCalled()
   })

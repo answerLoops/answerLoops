@@ -228,11 +228,11 @@ export type TicketCardFilter = 'autoDeflected' | 'needsReview' | 'pendingDraft' 
 export const ticketCardConditions: Record<TicketCardFilter, SQL> = {
   autoDeflected: sql`${tickets.status} != 'duplicate' AND EXISTS (
     SELECT 1 FROM ai_assessments a
-    WHERE a.ticket_id = ${tickets.id} AND a.auto_deflected = 1 AND a.held_reason IS DISTINCT FROM 'send_unconfirmed'
+    WHERE a.ticket_id = ${tickets.id} AND a.auto_deflected = 1 AND COALESCE(a.held_reason, '') NOT IN ('send_unconfirmed', 'send_queued')
   )`,
   needsReview: sql`${tickets.status} = 'open' AND EXISTS (
     SELECT 1 FROM ai_assessments a
-    WHERE a.ticket_id = ${tickets.id} AND (a.auto_deflected = 0 OR a.held_reason = 'send_unconfirmed')
+    WHERE a.ticket_id = ${tickets.id} AND (a.auto_deflected = 0 OR a.held_reason IN ('send_unconfirmed', 'send_queued'))
   )`,
   pendingDraft: sql`${tickets.status} = 'open' AND ${tickets.aiDraftStatus} = 'pending'`,
   // Breached is decided from the deadline as well as the met flags, because
@@ -701,7 +701,7 @@ export async function finishAIDraftSend(
   id: number,
   orgId: number,
   sendingSince: Date,
-  status: 'approved' | 'unconfirmed'
+  status: 'approved' | 'unconfirmed' | 'queued'
 ): Promise<boolean> {
   const rows = await getDb()
     .update(tickets)
