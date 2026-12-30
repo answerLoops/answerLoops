@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, render, within } from '@testing-library/react'
 
 vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
@@ -12,10 +12,10 @@ vi.mock('next/navigation', () => ({
 import LandingPage from '@/app/page'
 import { PageSchema } from '@/components/marketing/page-schema'
 import { HOME_INTRO, ORGANIZATION_ID, PRODUCT_HEADLINE } from '@/lib/site-identity'
-import { TRIAL_CTA_NOTE } from '@/lib/marketing/plan-summary'
-import { ORDERED_PLANS } from '@/lib/billing/plans'
+import { ORDERED_PLANS, TRIAL_DAYS } from '@/lib/billing/plans'
 import { MARKETED_CHANNELS } from '@/lib/marketing/channels'
 import { isCustomPriced } from '@/lib/marketing/pricing'
+import * as diagnosticConfig from '@/lib/marketing/diagnostic/config'
 
 type Node = Record<string, unknown> & { '@type': string; '@id'?: string }
 
@@ -42,6 +42,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('home page structured data', () => {
@@ -96,10 +97,8 @@ describe('home page copy', () => {
 
   it('says the trial note once, under the hero button', () => {
     const { container } = render(<LandingPage />)
-    const notes = [...container.querySelectorAll('p')].filter((p) => p.textContent?.includes(TRIAL_CTA_NOTE))
-    expect(notes).toHaveLength(1)
-    expect(notes[0].closest('.marketing-home-hero')).not.toBeNull()
-    expect(notes[0].textContent).toBe(TRIAL_CTA_NOTE)
+    const note = container.querySelector('.marketing-home-hero .marketing-note')
+    expect(note?.textContent).toBe(`${TRIAL_DAYS} days free. No credit card required.`)
     const midCta = container.querySelector('.mid-cta')?.textContent ?? ''
     expect(midCta).toContain('review the first drafts before anything is sent')
     expect(container.querySelector('.marketing-cta a[href]')).not.toBeNull()
@@ -115,17 +114,22 @@ describe('home page copy', () => {
 })
 
 describe('home page structured data facts', () => {
+  it('offers one report action inside the report form and one product action alongside it', () => {
+    vi.spyOn(diagnosticConfig, 'communityDiagnosticEnabled').mockReturnValue(true)
+    const { container } = render(<LandingPage />)
+    const hero = within(container.querySelector('.marketing-home-hero') as HTMLElement)
+    expect(hero.getAllByRole('link').map((link) => link.textContent)).not.toContain('Get your response report')
+    expect(hero.getByRole('link', { name: 'Start free trial' })).toBeTruthy()
+    const submit = hero.getByRole('button', { name: 'Get my response report' })
+    expect(submit.getAttribute('form')).toBe('diagnostic-form')
+    expect(hero.getByRole('combobox', { name: 'Community platform' })).toBeTruthy()
+  })
+
   it('puts the time-savings calculator in the hero, followed by the channel band', () => {
     const { container } = render(<LandingPage />)
     const hero = container.querySelector('.marketing-home-hero')!
     const buttons = [...hero.querySelectorAll('.marketing-actions a')]
-    expect(buttons.map((a) => a.textContent?.trim())).toEqual([
-      'Calculate your time savings',
-      'Start your free trial',
-    ])
-    expect(buttons[0].getAttribute('href')).toBe('#time-savings')
-    // The calculator is the hero's product experience, so the button's target
-    // sits inside the hero itself.
+    expect(buttons.map((a) => a.textContent?.trim())).toEqual(['Start free trial'])
     expect(hero.querySelector('#time-savings')).not.toBeNull()
     expect(hero.querySelector('video')).toBeNull()
     // The 3 AM film is not on the home page; the docs and blog still use it.

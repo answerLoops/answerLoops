@@ -196,8 +196,8 @@ export function CommunityDiagnostic({ startHref, forumConnectHref = '/integratio
       <div className="diagnostic-heading">
         <div className="diagnostic-heading-icon"><MessageCircle size={22} aria-hidden="true" /></div>
         <div>
-          <h2 id="diagnostic-title">How responsive is your community?</h2>
-          <p>See how quickly people get a first reply in your public community.</p>
+          <h2 id="diagnostic-title">How fast does your community reply?</h2>
+          <p>See how long people wait for a first reply in your public community.</p>
         </div>
       </div>
 
@@ -333,8 +333,8 @@ export function CommunityDiagnostic({ startHref, forumConnectHref = '/integratio
           </>
         ) : (
           <>
-            <button className="diagnostic-cta" type="submit" form="diagnostic-form" disabled={!ready || pending}>
-              {pending ? 'Analyzing your community…' : 'Analyze my community'} {pending ? <LoaderCircle className="diagnostic-spinner" size={17} aria-hidden="true" /> : <ArrowRight size={17} aria-hidden="true" />}
+            <button className="diagnostic-cta diagnostic-cta-secondary" type="submit" form="diagnostic-form" disabled={!ready || pending}>
+              {pending ? 'Analyzing your community…' : 'Get my response report'} {pending ? <LoaderCircle className="diagnostic-spinner" size={17} aria-hidden="true" /> : <ArrowRight size={17} aria-hidden="true" />}
             </button>
             {!pending && <button type="button" className="diagnostic-text-button" onClick={() => {setPrivateEstimate(true);setPanel('estimate')}}>Private community? Estimate support time instead</button>}
           </>

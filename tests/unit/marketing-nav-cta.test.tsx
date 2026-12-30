@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { Nav, navState } from '@/components/marketing/chrome'
-import { SIGNIN_HREF, START_HREF } from '@/components/marketing/nav-shared'
+import { GET_STARTED_HREF } from '@/components/marketing/nav-shared'
 
 /**
  * The marketing header used to decide its call to action from authentication
@@ -73,40 +73,13 @@ describe('the header CTA matches what the visitor can actually do', () => {
     expect(screen.queryByRole('link', { name: /finish setting up/i })).toBeNull()
   })
 
-  it('serves both the new visitor and the returning one, since it cannot tell them apart', () => {
-    // This state covers a brand-new visitor and a returning one whose session
-    // expired, and nothing distinguishes them before they authenticate. A
-    // single button had to pick a side and mislead the other: "Sign in" tells
-    // a new visitor they need an account first, "Create account" tells a
-    // returning one they are about to make a second.
-    //
-    // Two buttons answer both. What must not regress is either one going
-    // missing, or the trial button pointing somewhere that cannot start one.
+  it('sends both new and returning visitors to the shared entry', () => {
     render(<Nav state="anonymous" />)
 
-    const trial = screen.getByRole('link', { name: /^start trial$/i })
-    expect(trial).toHaveTextContent(/^Start trial$/)
-    expect(
-      trial.getAttribute('href'),
-      'trial buttons use the shared campaign entry point',
-    ).toBe(START_HREF)
-
-    const signIn = screen.getByRole('link', { name: /^log in$/i })
-    expect(
-      signIn.getAttribute('href'),
-      'returning users must land on the sign-in framing, not "Create your account"',
-    ).toBe(SIGNIN_HREF)
-
+    const entry = screen.getByRole('link', { name: 'Get started' })
+    expect(entry.getAttribute('href')).toBe(GET_STARTED_HREF)
+    expect(screen.queryByRole('link', { name: /^(log in|start trial)$/i })).toBeNull()
     expect(screen.queryByRole('link', { name: /go to dashboard/i })).toBeNull()
-  })
-
-  it('never leaves a signed-out visitor with only one of the two doors', () => {
-    // The regression this guards is subtle: removing either button still
-    // renders a perfectly reasonable-looking header, and the loss only shows
-    // up as the half of visitors who quietly leave.
-    render(<Nav state="anonymous" />)
-    expect(screen.queryByRole('link', { name: /start trial/i })).not.toBeNull()
-    expect(screen.queryByRole('link', { name: /^log in$/i })).not.toBeNull()
   })
 
   it('does not send a signed-out visitor to a source repository from the header', () => {

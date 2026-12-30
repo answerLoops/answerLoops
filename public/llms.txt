@@ -70,6 +70,8 @@ First-party evidence for evaluating the product: the interactive sample (not a c
 
 ## Integrations
 
+See how channels, AI providers, and knowledge sources connect to answerLoops in the integrations overview: https://answerloops.com/docs/integrations
+
 <!-- BEGIN GENERATED INTEGRATION LINKS -->
 - Discord: https://answerloops.com/docs/integrations/discord
 - Slack: https://answerloops.com/docs/integrations/slack
