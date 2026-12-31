@@ -1173,6 +1173,19 @@ export async function recordAnswerLoopsReply(
 }
 
 /**
+ * Whether this exact answer is already in the customer's conversation. An
+ * automatic reply is only kept there once the channel confirms it.
+ */
+export async function isAnswerPosted(ticketId: number, answer: string): Promise<boolean> {
+  const [reply] = await getDb()
+    .select({ id: ticketReplies.id })
+    .from(ticketReplies)
+    .where(and(eq(ticketReplies.ticketId, ticketId), eq(ticketReplies.authorRole, 'ai'), eq(ticketReplies.content, answer)))
+    .limit(1)
+  return reply !== undefined
+}
+
+/**
  * Whether answerLoops itself posted the message with this channel id, in this
  * workspace and channel: an answer (stored by recordAnswerLoopsReply), a reply
  * a team member sent from the dashboard (addTicketReply keeps the posted id),

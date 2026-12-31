@@ -8,6 +8,7 @@ import {
   recordAnswerLoopsReply,
   claimAIDraftTransition,
   finishAIDraftSend,
+  isAnswerPosted,
   restoreAIDraftClaim,
 } from '@/lib/db/queries/tickets'
 import { postReply, postReplyToGithub } from '@/lib/channels/post-reply'
@@ -261,7 +262,9 @@ export async function updateAIDraftAction(
   if (action === 'confirm_posted') {
     if (draft) await keepPostedAnswer(ticketId, draft)
   } else if (claimed.sendingSince) {
-    if (draft) {
+    // Read after the claim, so an automatic reply can't finish in between.
+    const alreadyPosted = action === 'approve' && !!draft && (await isAnswerPosted(ticketId, draft))
+    if (draft && !alreadyPosted) {
       // An approved draft goes out as it is, on every platform, matching how an
       // automatic answer looks to the customer. An edited one keeps the label
       // each platform has always shown for it.
@@ -275,7 +278,8 @@ export async function updateAIDraftAction(
         prompt = await firstAnswerPrompt({ userId: access.userId, orgId, role: access.role })
       }
     } else {
-      // Nothing was written to send, so approving only settles the draft.
+      // Nothing to send: there is no draft, or the customer already has it from
+      // an automatic reply. Approving only settles it.
       await finishAIDraftSend(ticketId, orgId, claimed.sendingSince, 'approved')
     }
   }

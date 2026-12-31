@@ -24,6 +24,7 @@ vi.mock('@/lib/db/queries/tickets', () => ({
   claimAIDraftTransition: m.claimAIDraftTransition,
   restoreAIDraftClaim: m.restoreAIDraftClaim,
   finishAIDraftSend: m.finishAIDraftSend,
+  isAnswerPosted: vi.fn(async () => false),
   recordAnswerLoopsReply: m.recordAnswerLoopsReply,
 }))
 vi.mock('@/lib/channels/post-reply', () => ({ postReply: m.postReply, postReplyToGithub: vi.fn() }))
