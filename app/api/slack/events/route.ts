@@ -67,7 +67,9 @@ export async function POST(request: Request) {
   let orgId = DEFAULT_ORG_ID
   let webhookSecret: string | null = null
   let botToken: string | null = null
-  let monitoredChannelIds: string[] = []
+  // null until an integration is found: mock mode also handles events without one
+  let monitoredChannelIds: string[] | null = null
+  let channelListUnreadable = false
 
   try {
     if (teamId) {
@@ -77,6 +79,7 @@ export async function POST(request: Request) {
         webhookSecret = integration.webhook_secret
         botToken = integration.bot_token
         monitoredChannelIds = parseChannelIds(integration)
+        channelListUnreadable = monitoredChannelIds.length === 0 && !!integration.channel_ids && integration.channel_ids !== '[]'
       }
     }
 
@@ -143,8 +146,12 @@ export async function POST(request: Request) {
 
       // Slack sends messages from every channel the bot is in, and the bot
       // stays in a channel after an admin deselects it. Only selected channels
-      // open tickets, but a reply on a ticket we already have is kept.
-      if (!isTrackedReply && monitoredChannelIds.length > 0 && !monitoredChannelIds.includes(channelId)) {
+      // open tickets, so an empty list opens none, but a reply on a ticket we
+      // already have is kept.
+      if (!isTrackedReply && monitoredChannelIds && !monitoredChannelIds.includes(channelId)) {
+        if (channelListUnreadable) {
+          logger.warn('slack message skipped: saved channel list could not be read', { module: MOD, requestId: getRequestId(request), orgId, teamId })
+        }
         return Response.json({ ok: true })
       }
 

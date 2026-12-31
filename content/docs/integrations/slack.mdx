@@ -27,7 +27,7 @@ The answerLoops Slack integration turns questions in the Slack channels you choo
     text: 'Slack sends each new message to answerLoops as it is posted. Self-hosted setups without a public webhook can poll the channel instead, every 60 seconds by default.',
   }}
   steps={[
-    { title: 'Create ticket', text: 'The message becomes a ticket, and a reply inside a thread that already has a ticket is added to it. Bot messages, edits, deletions, channel joins, and text-only messages under 10 characters are skipped. So are messages from channels you did not select, but with the webhook a reply on an existing ticket is still added after its channel is deselected.' },
+    { title: 'Create ticket', text: 'The message becomes a ticket, and a reply inside a thread that already has a ticket is added to it. Bot messages, edits, deletions, channel joins, and text-only messages under 10 characters are skipped. So are messages from channels you did not select, and until you save at least one channel nothing becomes a ticket. With the webhook, a reply on an existing ticket is still added after its channel is deselected.' },
     { title: 'Find the answer', text: 'answerLoops searches your knowledge base for what is relevant to the question and drafts an answer grounded in it.' },
     { title: 'Review confidence', text: 'A separate AI reviews the draft and scores how confident it is. Your confidence threshold, 0.8 by default, decides which path the answer takes.' },
   ]}
@@ -211,7 +211,7 @@ Add `{AUTH_URL}/api/slack/callback` to your Slack app's **OAuth & Permissions �
     - **The channel is private.** Slack doesn't allow any bot to self-join a private channel — invite it manually with `/invite @answerLoops` or via that channel's **Integrations → Add apps**, then save the channel list again. The Slack app also needs the `groups:history` scope to read it.
   </Accordion>
   <Accordion title="Tickets show a raw Slack ID (like U0BMB9H6SFQ) instead of a name">
-    The `users:read` scope resolves user IDs to display names via `users.info`. It was added after some workspaces first connected, and OAuth grants aren't retroactive — a workspace that authorized before this scope existed keeps its old-scoped token. Disconnect and reconnect Slack (**Integrations → Slack → Disconnect**, then **Add to Slack** again) to pick up the new scope.
+    The `users:read` scope resolves user IDs to display names via `users.info`. It was added after some workspaces first connected, and OAuth grants aren't retroactive — a workspace that authorized before this scope existed keeps its old-scoped token. Disconnect and reconnect Slack (**Integrations → Slack → Disconnect**, then **Add to Slack** again) to pick up the new scope. Disconnecting clears your saved channels, so pick them again and save, or no new tickets are created.
   </Accordion>
   <Accordion title="Connecting Slack floods the ticket list with old messages">
     This shouldn't happen — a channel's first poll intentionally seeds its cursor to the newest existing message and tickets nothing on that pass, so only messages posted after the connection become tickets. If you're seeing old history come in as tickets, check whether the channel was previously connected and disconnected (the cursor is tied to org + channel and isn't reset on disconnect).
