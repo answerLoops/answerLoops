@@ -81,7 +81,8 @@ describe('community support report', () => {
     fireEvent.scroll(region)
 
     expect(region).toHaveAttribute('tabindex', '0')
-    const cue = screen.getByRole('button', { name: 'Scroll for more' })
+    // The report can be on screen before the scroll listener is attached.
+    const cue = await screen.findByRole('button', { name: 'Scroll for more' })
     expect(cue).toHaveAttribute('aria-controls', region.id)
     const scrollBy = vi.fn<(options: ScrollToOptions) => void>()
     Object.defineProperty(region, 'scrollBy', { configurable: true, value: scrollBy })
