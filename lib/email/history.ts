@@ -19,9 +19,25 @@ export function removeHistory(email: EmailBody): string {
   const kind = emailKind(email)
   if (kind === 'forward') return email.text.trim()
   if (kind === 'new') return stripQuotedReplies(email.text)
+  const text = email.html ? htmlToText(removeQuotedHtml(email.html)) : email.text
+  const own = stripQuotedReplies(stripOutlookHistory(text, email.subject))
   // A reply can be nothing but a quote. Better all of it than none.
-  const text = (email.html && htmlToText(removeQuotedHtml(email.html))) || email.text
-  return stripQuotedReplies(stripOutlookHistory(text, email.subject))
+  return !own || isOnlyQuoteIntro(own, email) ? email.text.trim() : own
+}
+
+const ENGLISH_INTRO_RE = /^On [^\n]*\d[\s\S]* wrote:$/
+
+/**
+ * Whether all that's left is the line a mail client puts above a quote, like
+ * "On Mon, Dec 28, 2026 at 9:14 AM Support wrote:". Gmail and Thunderbird mark
+ * it in the HTML. In plain text it's a paragraph with a time in it, a colon at
+ * the end and nothing but the quote below.
+ */
+function isOnlyQuoteIntro(own: string, { text, html }: EmailBody): boolean {
+  if (own.length > 500 || /\n\s*\n/.test(own)) return false
+  if (ENGLISH_INTRO_RE.test(own)) return true
+  if (html) return !htmlToText(removeQuotedHtml(html, true))
+  return TIME_RE.test(own) && /[:：]$/.test(own) && text.replace(/^>.*$/gm, '').trim() === own
 }
 
 // Mail clients translate these. "VS" is a forward in Danish and a reply in
@@ -51,10 +67,12 @@ function baseSubject(subject: string): string {
 }
 
 // "From:", "*Von:*", "Envoyé :", "发件人：". The value may be on the next line.
-const LABEL_RE = /^\*?\p{L}[\p{L}\p{M} ]{0,24}[:：]\*?/u
+// French puts a non-breaking space before the colon.
+const LABEL_RE = /^\*?\p{L}[\p{L}\p{M}\s]{0,24}[:：]\*?/u
 const FROM_RE =
   /^\*?(?:from|von|de|da|od|van|fra|från|lähettäjä|feladó|kimden|gönderen|expeditor|de la|от|від|από|差出人|发件人|寄件者|보낸 사람)\s?[:：]/iu
-const TIME_RE = /\d[:.h]\d\d/
+// 9:14, 09.14, 09h14, and 09 h 14 in Canadian French.
+const TIME_RE = /\d(?:[:.h]|\sh\s)\d\d/
 // The line Outlook draws, or "-----Original Message-----" in any language.
 const SEPARATOR_RE = /^(?:_{5,}|-{2,}[^-].{2,60}-{2,})$/
 /** How far the sender can be above the subject when the recipient list wraps. */
@@ -83,15 +101,27 @@ function stripOutlookHistory(text: string, subject: string): string {
       value += ` ${lines[next]}`
     }
   }
-  const isAddressLine = (line: string) => FROM_RE.test(line) || (LABEL_RE.test(line) && line.includes('@'))
+  const isAddressLine = (line: string) => LABEL_RE.test(line) && line.includes('@')
 
   for (let subjectAt = 0; subjectAt < lines.length; subjectAt++) {
     if (!hasOwnSubject(subjectAt)) continue
     let start = -1
     let hasTime = false
+    let passedOther = false
+    let gap = false
     for (let i = subjectAt - 1; i >= Math.max(0, subjectAt - HEADER_LINES); i--) {
-      if (hasTime && isAddressLine(lines[i])) start = i
-      else if (start !== -1 && lines[i]) break
+      if (!lines[i]) {
+        gap ||= start !== -1 || passedOther
+        continue
+      }
+      const isSender = FROM_RE.test(lines[i])
+      // The sender is the top line of the header. Other lines with an address can
+      // be the customer's, so the cut never moves up to one of those.
+      if (hasTime && isSender) start = i
+      else if (hasTime && isAddressLine(lines[i])) start = start === -1 && !gap ? i : start
+      else if (start !== -1) break
+      else passedOther ||= hasTime
+      if (isSender && start === i) break
       hasTime ||= TIME_RE.test(lines[i])
     }
     if (start === -1) continue
@@ -111,9 +141,10 @@ const QUOTE_ELEMENT_RE = /\b(?:class\s*=\s*["'][^"']*\b(?:gmail_quote|protonmail
 /**
  * Removes quoted history from an HTML reply, before its tags are stripped and
  * the only thing that marks it as a quote is lost. Outlook doesn't mark it, so
- * its history is left to `stripOutlookHistory`.
+ * its history is left to `stripOutlookHistory`. With `withIntro`,
+ * the "On … wrote:" line that Gmail and Thunderbird put above it goes too.
  */
-function removeQuotedHtml(html: string): string {
+function removeQuotedHtml(html: string, withIntro = false): string {
   let out = ''
   let pos = 0
   let depth = 0
@@ -124,7 +155,10 @@ function removeQuotedHtml(html: string): string {
     if (depth === 0) {
       // Gmail wraps forwards in a gmail_quote div as well, and there the quoted
       // text is the message. Its replies also have a blockquote, so wait for it.
-      const isQuote = !slash && QUOTE_ELEMENT_RE.test(attrs) && !(name === 'div' && /gmail_quote/i.test(attrs))
+      const isQuote =
+        !slash &&
+        ((QUOTE_ELEMENT_RE.test(attrs) && !(name === 'div' && /gmail_quote/i.test(attrs))) ||
+          (withIntro && /\b(?:gmail_attr|moz-cite-prefix)\b/i.test(attrs)))
       if (!isQuote) continue
       out += html.slice(pos, tag.index)
       quoteTag = name

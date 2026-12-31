@@ -105,6 +105,50 @@ describe('quoted history in an HTML-only reply', () => {
   })
 })
 
+describe('a reply with nothing in it but the quote', () => {
+  const quoteLines = (line: string) => [
+    ['Gmail HTML', `<div dir="ltr"><br></div><br><div class="gmail_quote gmail_quote_container"><div dir="ltr" class="gmail_attr">${line}<br></div><blockquote class="gmail_quote"><div>Try again</div><div>Then restart it.</div></blockquote></div>`],
+    ['Thunderbird HTML', `<div class="moz-cite-prefix">${line}<br></div><blockquote type="cite" cite="mid:1@example.com"><p>Try again</p><p>Then restart it.</p></blockquote>`],
+    ['plain text', `\n\n${line.replace('&lt;', '<').replace('&gt;', '>')}\n\n> Try again\n> Then restart it.\n`],
+  ]
+
+  it.each([
+    ...quoteLines('On Mon, Dec 28, 2026 at 9:14 AM Support &lt;help@example.com&gt; wrote:'),
+    ...quoteLines('On Monday, December 28, 2026, Support wrote:'),
+    ...quoteLines('Le lun. 28 déc. 2026 à 09:14, Support &lt;help@example.com&gt; a écrit\u00a0:'),
+    ...quoteLines('Le lun. 28 déc. 2026, à 09\u00a0h\u00a014, Support &lt;help@example.com&gt; a écrit\u00a0:'),
+    ...quoteLines('2026年12月28日(月) 9:14 Support &lt;help@example.com&gt;:'),
+  ])('keeps the whole quote: %s, %#', (_, body) => {
+    const text = body.includes('<div') ? fromHtml(body) : fromText(body)
+    expect(text).toContain('Support')
+    expect(text).toContain('Try again')
+    expect(text).toContain('Then restart it.')
+  })
+
+  it.each(['On Mon, Dec 28, 2026 at 9:14 AM Support <help@example.com> wrote:', 'Le lun. 28 déc. 2026 à 09:14, Support <help@example.com> a écrit :'])(
+    'drops the quote below a message that looks like its first line: %s',
+    (intro) => {
+      const html = `<div dir="ltr">It failed at 10:45, see below:</div><br><div class="gmail_quote"><div class="gmail_attr">${intro.replace('<', '&lt;').replace('>', '&gt;')}<br></div><blockquote class="gmail_quote">Try again</blockquote></div>`
+      for (const text of [fromText(`It failed at 10:45, see below:\n\n${intro}\n\n> Try again`), fromHtml(html)]) {
+        expect(text).toContain('It failed at 10:45, see below:')
+        expect(text).not.toContain('Try again')
+      }
+    },
+  )
+
+  it('drops an Apple Mail quote below a message with an amount and a colon', () => {
+    const html =
+      'You charged me $49.00 for this:<br><div><br><blockquote type="cite"><div>On Dec 28, 2026, at 9:14 AM, Support &lt;help@example.com&gt; wrote:</div>' +
+      '<div>Try again</div></blockquote></div>'
+    expect(fromHtml(html)).toBe('You charged me $49.00 for this:')
+  })
+
+  it('still drops the quote when the customer wrote one word', () => {
+    expect(fromText('Thanks\n\nOn Mon, Dec 28, 2026 at 9:14 AM Support <help@example.com> wrote:\n\n> Try again')).toBe('Thanks')
+    expect(fromHtml('<div dir="ltr">Thanks</div><br><div class="gmail_quote"><div class="gmail_attr">On Mon, Dec 28, 2026 at 9:14 AM Support wrote:<br></div><blockquote class="gmail_quote">Try again</blockquote></div>')).toBe('Thanks')
+  })
+})
+
 describe('Outlook history in a plain-text reply', () => {
   const rule = '_'.repeat(32)
   const header = ['From: Support <help@example.com>', 'Sent: Monday, December 28, 2026 9:14 AM', 'To: Sam Lee', 'Subject: Re: Export']
@@ -131,6 +175,35 @@ describe('Outlook history in a plain-text reply', () => {
   it('keeps the headers of another email, and still finds the history below them', () => {
     const own = ['It bounced again:', '', 'From: billing@example.com', 'Sent: Sunday, December 27, 2026 8:02 PM', 'To: ana@example.com', 'Subject: Your invoice', '', 'Can you check?']
     expect(fromText([...own, '', rule, ...header, '', 'Try again'].join('\n'))).toBe(own.join('\n'))
+  })
+
+  // The last one has a sender line in a language the code doesn't know, and no address on it.
+  it.each([
+    ['From: Support <help@example.com>', 'Sent: Monday, December 28, 2026 9:14 AM', 'To: Sam', 'Subject: Re: Export'],
+    ['De : Support', 'Envoyé : lundi 28 décembre 2026 09:14', 'À : Sam', 'Objet : RE: Export'],
+    ['Từ: Support', 'Đã gửi: Thứ Hai, 28 Tháng Mười Hai 2026 9:14', 'Tới: Sam', 'Chủ đề: Re: Export'],
+  ])('keeps an address the customer typed right above the header: %s', (...block) => {
+    const text = fromText(['Please update my account.', 'New email: sam@new.com', '', ...block, '', 'Try again'].join('\n'))
+    expect(text).toContain('Please update my account.\nNew email: sam@new.com')
+  })
+
+  it('drops the history below a message that ends with a colon', () => {
+    expect(fromText(['Here is what I got at 09:14:', '', ...header, '', 'Try again'].join('\n'))).toBe('Here is what I got at 09:14:')
+  })
+
+  it('stops at the header when no blank line separates it', () => {
+    expect(fromText(['New email: sam@new.com', ...header, '', 'Try again'].join('\n'))).toBe('New email: sam@new.com')
+  })
+
+  it('keeps an address typed right above a header in a language it does not know', () => {
+    const block = ['מאת: Support <help@example.com>', 'נשלח: 28/12/2026 09:14', 'אל: Sam', 'נושא: Export']
+    expect(fromText(['New email: sam@new.com', ...block, '', 'Try again'].join('\n'))).toBe('New email: sam@new.com')
+  })
+
+  it.each(['\u00a0', '\u202f'])('finds a French header with a non-breaking space before the colon (%j)', (space) => {
+    const block = ['De', 'Envoyé', 'À', 'Objet'].map((label, i) => `${label}${space}: ${['Support <help@example.com>', 'lundi 28 décembre 2026 09:14', 'Sam', 'Export'][i]}`)
+    expect(fromText(['Même erreur.', '', ...block, '', 'Réessayez'].join('\n'), 'RE: Export')).toBe('Même erreur.')
+    expect(fromText(['Même erreur.', '', ...block, '', 'Réessayez'].join('\n'), `RE${space}: Export`)).toBe('Même erreur.')
   })
 
   it('keeps a bug report with a line across it', () => {
