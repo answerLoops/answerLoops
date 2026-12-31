@@ -36,6 +36,7 @@ import { TicketThread } from '@/components/tickets/ticket-thread'
 import { parseAttachmentLines } from '@/lib/slack/attachment-lines'
 import { reviewNoticeFor } from '@/lib/tickets/review-notice'
 import { isSafeExternalUrl } from '@/lib/url/safe-external'
+import { conversationUrl } from '@/lib/tickets/conversation-url'
 
 // Always reflect the latest ticket state (drafts, assessments, feedback).
 export const dynamic = 'force-dynamic'
@@ -275,6 +276,7 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
               draft={ticket.ai_draft}
               status={ticket.ai_draft_status}
               sourcePlatform={ticket.source_platform ?? 'discord'}
+              conversationHref={conversationUrl(ticket, resolvedGuildId)}
             />
           )}
           {answerSources && <AnswerSourcesPanel data={answerSources} />}

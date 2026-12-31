@@ -299,6 +299,9 @@ export const tickets = pgTable(
     // predate the column, and whenever the status moves off needs_human.
     aiDraftSkipReason: text('ai_draft_skip_reason'),
     aiDraftPostedAt: text('ai_draft_posted_at'),
+    // Set while the status is 'sending', null otherwise. Also identifies the
+    // send attempt; see claimAIDraftTransition in lib/db/queries/tickets.ts.
+    aiDraftSendingStartedAt: timestamp('ai_draft_sending_started_at', { withTimezone: true }),
     // How many times the stuck-ticket sweep has retried this ticket's draft
     // (the ingest-time run is not counted), and when it last claimed it.
     // Retries stop at MAX_AI_DRAFT_RETRIES (lib/db/queries/tickets.ts), each

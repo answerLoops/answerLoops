@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { SendResult } from '@/lib/channels/send-result'
 
 // Every reply answerLoops posts to a ticket's channel is also kept in the
 // ticket's conversation, as the text the customer read. These drive the part of
@@ -6,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // end, so what is recorded, and when, is checked as behaviour.
 
 const h = vi.hoisted(() => ({
-  postReply: vi.fn(async (..._args: unknown[]): Promise<string | null> => 'posted-1'),
+  postReply: vi.fn(async (..._args: unknown[]): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'posted-1' })),
   sendKeepAlive: vi.fn(async () => undefined),
   mapAnswerMessage: vi.fn(async () => undefined),
   recordAnswerLoopsReply: vi.fn(async (..._args: unknown[]) => true),
@@ -65,7 +66,7 @@ function run(over: { category?: 'bug' | 'feature_request'; duplicates?: never[] 
 
 beforeEach(() => {
   vi.clearAllMocks()
-  h.postReply.mockResolvedValue('posted-1')
+  h.postReply.mockResolvedValue({ outcome: 'sent' as const, messageId: 'posted-1' })
   h.recordAnswerLoopsReply.mockResolvedValue(true)
   h.getIntegration.mockResolvedValue({ escalation_role_id: 'R1', auto_deflect_enabled: 1 })
   h.pickWorkaround.mockImplementation(async (_q, c) => c[0] ?? null)
@@ -125,7 +126,7 @@ describe('runAIAgent keeps what it posted in the ticket conversation', () => {
   })
 
   it('records nothing when the channel gave no id for the post', async () => {
-    h.postReply.mockResolvedValue(null)
+    h.postReply.mockResolvedValue({ outcome: 'rejected' })
     await run()
     expect(h.postReply).toHaveBeenCalledTimes(1)
     expect(h.recordAnswerLoopsReply).not.toHaveBeenCalled()

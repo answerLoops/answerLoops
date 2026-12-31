@@ -49,24 +49,24 @@ describe('postToDiscourseTopic', () => {
 
     const result = await postToDiscourseTopic('42', 'hello', 3)
 
-    expect(result).toBe('mock-discourse-42')
+    expect(result).toEqual({ outcome: 'sent', messageId: 'mock-discourse-42' })
     expect(safeFetch).not.toHaveBeenCalled()
     expect(getIntegration).not.toHaveBeenCalled()
   })
 
-  it('returns null and does not call fetch when the integration is missing', async () => {
+  it('reports a refusal and does not call fetch when the integration is missing', async () => {
     getIntegration.mockResolvedValue(null)
     const { postToDiscourseTopic } = await import('@/lib/discourse/send')
 
-    expect(await postToDiscourseTopic('42', 'hello', 3)).toBeNull()
+    expect(await postToDiscourseTopic('42', 'hello', 3)).toEqual({ outcome: 'rejected' })
     expect(safeFetch).not.toHaveBeenCalled()
   })
 
-  it('returns null when the bot username is not set (partial creds)', async () => {
+  it('reports a refusal when the bot username is not set (partial creds)', async () => {
     getIntegration.mockResolvedValue({ ...FULL_INTEGRATION, bot_username: null })
     const { postToDiscourseTopic } = await import('@/lib/discourse/send')
 
-    expect(await postToDiscourseTopic('42', 'hello', 3)).toBeNull()
+    expect(await postToDiscourseTopic('42', 'hello', 3)).toEqual({ outcome: 'rejected' })
     expect(safeFetch).not.toHaveBeenCalled()
   })
 
@@ -75,7 +75,7 @@ describe('postToDiscourseTopic', () => {
 
     const result = await postToDiscourseTopic('42', 'the answer', 3)
 
-    expect(result).toBe('987')
+    expect(result).toEqual({ outcome: 'sent', messageId: '987' })
     const [url, init] = safeFetch.mock.calls[0]
     expect(url).toBe('https://forum.example.com/posts.json')
     expect(init.method).toBe('POST')
@@ -110,18 +110,29 @@ describe('postToDiscourseTopic', () => {
     expect(again).toBe(first)
   })
 
-  it('returns null when Discourse rejects the write', async () => {
+  it('reports a refusal when Discourse rejects the write', async () => {
     safeFetch.mockResolvedValue({ ok: false, status: 422, text: async () => 'nope' })
     const { postToDiscourseTopic } = await import('@/lib/discourse/send')
 
-    expect(await postToDiscourseTopic('42', 'the answer', 3)).toBeNull()
+    expect(await postToDiscourseTopic('42', 'the answer', 3)).toEqual({ outcome: 'rejected' })
   })
 
-  it('returns null (does not throw) when the site URL is refused', async () => {
+  it('reports a refusal (does not throw) when the site URL is refused', async () => {
     const { UnsafeUrlError } = await import('@/lib/http/safe-url')
     safeFetch.mockRejectedValue(new UnsafeUrlError('nope'))
     const { postToDiscourseTopic } = await import('@/lib/discourse/send')
 
-    expect(await postToDiscourseTopic('42', 'the answer', 3)).toBeNull()
+    expect(await postToDiscourseTopic('42', 'the answer', 3)).toEqual({ outcome: 'rejected' })
+  })
+
+  it.each([
+    ['times out', () => safeFetch.mockRejectedValue(new DOMException('timed out', 'TimeoutError'))],
+    ['answers with a server error', () => safeFetch.mockResolvedValue({ ok: false, status: 502, text: async () => 'bad gateway' })],
+    ['accepts the write without giving an id', () => safeFetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({}) })],
+  ])('says it cannot tell when Discourse %s', async (_name, fail) => {
+    fail()
+    const { postToDiscourseTopic } = await import('@/lib/discourse/send')
+
+    expect(await postToDiscourseTopic('42', 'the answer', 3)).toEqual({ outcome: 'unknown' })
   })
 })

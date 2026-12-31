@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SendResult } from '@/lib/channels/send-result'
 
 // updateAIDraftAction (lib/actions/tickets.ts) returns `prompt` after an
 // approval posts the org's first approved AI answer, so the ticket page can
@@ -10,9 +11,10 @@ const m = vi.hoisted(() => ({
   getTicketById: vi.fn(),
   claimAIDraftTransition: vi.fn(),
   restoreAIDraftClaim: vi.fn(async () => true),
+  finishAIDraftSend: vi.fn(async () => true),
   recordAnswerLoopsReply: vi.fn(async () => true),
-  postReply: vi.fn(async (): Promise<string | null> => 'msg-1'),
-  postReplyToGithub: vi.fn(async (): Promise<string | null> => 'gh-1'),
+  postReply: vi.fn(async (): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'msg-1' })),
+  postReplyToGithub: vi.fn(async (): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'gh-1' })),
   firstAnswerPrompt: vi.fn(async (): Promise<string | null> => 'first_answer'),
   requireOrgAccess: vi.fn(),
 }))
@@ -23,6 +25,7 @@ vi.mock('@/lib/db/queries/tickets', () => ({
   updateTicketStatus: vi.fn(),
   claimAIDraftTransition: m.claimAIDraftTransition,
   restoreAIDraftClaim: m.restoreAIDraftClaim,
+  finishAIDraftSend: m.finishAIDraftSend,
   recordAnswerLoopsReply: m.recordAnswerLoopsReply,
 }))
 vi.mock('@/lib/channels/post-reply', () => ({ postReply: m.postReply, postReplyToGithub: m.postReplyToGithub }))
@@ -52,14 +55,15 @@ const act = async (fields: Record<string, string>) =>
 beforeEach(() => {
   vi.clearAllMocks()
   m.getTicketById.mockResolvedValue(ticket())
-  m.claimAIDraftTransition.mockImplementation(async (_id: number, _org: number, _from: readonly string[], _to: string, newDraft?: string) => {
+  m.claimAIDraftTransition.mockImplementation(async (_id: number, _org: number, _from: readonly string[], to: string, newDraft?: string) => {
     const current = (await m.getTicketById()) as Record<string, unknown>
     return {
       ticket: newDraft !== undefined ? { ...current, ai_draft: newDraft } : current,
       previous: { status: 'posted', draft: (current.ai_draft as string | null) ?? null, skipReason: null },
+      sendingSince: to === 'sending' ? new Date() : null,
     }
   })
-  m.postReply.mockResolvedValue('msg-1')
+  m.postReply.mockResolvedValue({ outcome: 'sent' as const, messageId: 'msg-1' })
   m.firstAnswerPrompt.mockResolvedValue('first_answer')
   m.requireOrgAccess.mockResolvedValue({ ok: true, orgId: 3, userId: 7, role: 'admin', userName: null })
 })
@@ -76,7 +80,7 @@ describe('updateAIDraftAction: the first-answer star prompt', () => {
   })
 
   it('never asks when the answer could not be posted, and reports the failure instead', async () => {
-    m.postReply.mockResolvedValue(null)
+    m.postReply.mockResolvedValue({ outcome: 'rejected' })
     const result = await act({ action: 'approve' })
     expect(result?.error).toMatch(/could not be posted/)
     expect(result).not.toHaveProperty('prompt')
