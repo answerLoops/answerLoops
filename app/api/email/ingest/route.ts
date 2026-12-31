@@ -35,7 +35,7 @@ import { rateLimitShared } from '@/lib/ratelimit'
 import { readBodyCapped, readBodyBytesCapped } from '@/lib/http/read-body-capped'
 import { logger } from '@/lib/logger'
 import { notifyTicketActivity } from '@/lib/tickets/notify-activity'
-import { stripQuotedReplies } from '@/lib/email/quoted-replies'
+import { removeHistory } from '@/lib/email/history'
 import { parseSender } from '@/lib/email/parse-sender'
 
 const MOD = 'api/email/ingest'
@@ -371,7 +371,8 @@ async function processClaimedEmail(input: {
   }
 
   const bodyText = rawText.trim() ? rawText : rawHtml ? htmlToText(rawHtml) : ''
-  const cleanText = stripQuotedReplies(bodyText)
+  const threadIds = collectThreadIds(inReplyToHeader, referencesHeader)
+  const cleanText = removeHistory({ text: bodyText, html: rawText.trim() ? undefined : rawHtml, subject, threadIds })
   const content = subject !== '(no subject)' ? `${subject}\n\n${cleanText}` : cleanText
 
   if (content.trim().length < 10) {
@@ -380,7 +381,6 @@ async function processClaimedEmail(input: {
   }
 
   // Threading: does this reply belong to a ticket we already have open?
-  const threadIds = collectThreadIds(inReplyToHeader, referencesHeader)
   const existingTicketId = threadIds.length > 0 ? await findTicketByMessageIds(threadIds, orgId) : null
 
   // A reply joins an existing ticket only when it comes from the address that

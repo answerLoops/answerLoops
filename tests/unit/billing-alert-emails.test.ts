@@ -59,7 +59,7 @@ describe('sendBudgetAlertEmail', () => {
 describe('sendCapApproachingEmail', () => {
   it('staff copy goes to TRIAL_LIMIT_ALERT_EMAIL', async () => {
     vi.stubEnv('TRIAL_LIMIT_ALERT_EMAIL', 'team@example.com')
-    await sendCapApproachingEmail(7, { used: 2700, limit: 3000, variant: 'trial' })
+    await sendCapApproachingEmail(7, { used: 2700, limit: 3000 })
     const mails = sent()
     expect(mails).toHaveLength(2)
     expect(mails[0].to).toEqual(['owner@example.com', 'admin@example.com'])
@@ -69,20 +69,13 @@ describe('sendCapApproachingEmail', () => {
   })
 
   it('missing staff address still emails owners', async () => {
-    expect(await sendCapApproachingEmail(7, { used: 2700, limit: 3000, variant: 'trial' })).toBe(true)
+    expect(await sendCapApproachingEmail(7, { used: 2700, limit: 3000 })).toBe(true)
     expect(sent()).toHaveLength(1)
     expect(h.logger.warn).toHaveBeenCalled()
   })
 
-  it('trial variant invites a reply for more and can be answered', async () => {
-    await sendCapApproachingEmail(7, { used: 2700, limit: 3000, variant: 'trial' })
-    const mail = sent()[0]
-    expect(text(mail)).toMatch(/reply to this email if you need more/i)
-    expect(mail.replyTo).toBe('support@answerloops.com')
-  })
-
   it('no-card variant asks for a card with a Billing link', async () => {
-    await sendCapApproachingEmail(7, { used: 2700, limit: 3000, variant: 'no_card' })
+    await sendCapApproachingEmail(7, { used: 2700, limit: 3000 })
     const mail = sent()[0]
     expect(text(mail)).toMatch(/add a card to keep answering past it/i)
     expect(text(mail)).toContain('/billing')
@@ -90,8 +83,7 @@ describe('sendCapApproachingEmail', () => {
 
   it('email text contains no reason for the cap', async () => {
     vi.stubEnv('TRIAL_LIMIT_ALERT_EMAIL', 'team@example.com')
-    await sendCapApproachingEmail(7, { used: 2700, limit: 3000, variant: 'trial' })
-    await sendCapApproachingEmail(7, { used: 2700, limit: 3000, variant: 'no_card' })
+    await sendCapApproachingEmail(7, { used: 2700, limit: 3000 })
     await sendBudgetAlertEmail(7, { kind: 'budget_100', spentCents: 5000, budgetCents: 5000, stopped: true })
     for (const mail of sent()) {
       expect(text(mail)).not.toMatch(/abuse|attack|fraud|protect|bill shock|safeguard/i)

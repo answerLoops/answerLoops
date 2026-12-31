@@ -271,54 +271,32 @@ export async function sendBudgetAlertEmail(
   })
 }
 
-/**
- * Tells a workspace's owners and admins that its automated replies are
- * approaching the cap that applies to it: the trial's reply allowance, or the
- * included allowance on a Pro plan with no card to bill overage to. Our team
- * gets a copy at TRIAL_LIMIT_ALERT_EMAIL so the cap can be raised in time.
- *
- * Returns whether the customer email went out.
- */
+/** Tells Pro workspace owners and admins when replies approach their included allowance without a card. */
 export async function sendCapApproachingEmail(
   orgId: number,
-  opts: { used: number; limit: number; variant: 'trial' | 'no_card' },
+  opts: { used: number; limit: number },
 ): Promise<boolean> {
   const to = await getAdminEmails(orgId)
-  const trial = opts.variant === 'trial'
-  const usedLine = trial
-    ? `Your workspace has sent ${count(opts.used)} of the ${count(opts.limit)} automated replies in your trial. When it reaches ${count(opts.limit)}, automated replies pause.`
-    : `Your workspace has sent ${count(opts.used)} of the ${count(opts.limit)} automated replies included this month. When it reaches ${count(opts.limit)}, automated replies pause until next month.`
-
-  const blocks: EmailBlock[] = [
-    { type: 'heading', text: trial ? 'Close to your trial reply limit' : 'Close to your included replies' },
-    { type: 'paragraph', content: usedLine },
-  ]
-  if (trial) {
-    blocks.push({
-      type: 'paragraph',
-      content: ['Reply to this email if you need more, or ', { text: 'choose a plan', href: `${appBase()}/billing` }, ' to keep going.'],
-    })
-  } else {
-    blocks.push(
-      {
-        type: 'paragraph',
-        content: 'Add a card to keep answering past it. Replies past the included allowance are billed in blocks of 100, and you can set a monthly budget on the Billing page.',
-      },
-      { type: 'button', label: 'Add a card', href: `${appBase()}/billing` },
-    )
-  }
-  blocks.push({ type: 'smallprint', content: "You're receiving this because you're an owner or admin of this answerLoops workspace." })
-
   const customerSent = to.length > 0
     ? await sendSystemEmail({
         label: 'reply cap approaching',
-        logContext: { orgId, variant: opts.variant },
+        logContext: { orgId },
         to,
         replyTo: SUPPORT_EMAIL,
-        subject: trial
-          ? 'Your answerLoops trial is close to its reply limit'
-          : 'Your answerLoops workspace is close to its included replies',
-        blocks,
+        subject: 'Your answerLoops workspace is close to its included replies',
+        blocks: [
+          { type: 'heading', text: 'Close to your included replies' },
+          {
+            type: 'paragraph',
+            content: `Your workspace has sent ${count(opts.used)} of the ${count(opts.limit)} automated replies included this month. When it reaches ${count(opts.limit)}, automated replies pause until next month.`,
+          },
+          {
+            type: 'paragraph',
+            content: 'Add a card to keep answering past it. Replies past the included allowance are billed in blocks of 100, and you can set a monthly budget on the Billing page.',
+          },
+          { type: 'button', label: 'Add a card', href: `${appBase()}/billing` },
+          { type: 'smallprint', content: "You're receiving this because you're an owner or admin of this answerLoops workspace." },
+        ],
       })
     : false
 
@@ -329,7 +307,7 @@ export async function sendCapApproachingEmail(
     const org = await getOrg(orgId).catch(() => null)
     await sendSystemEmail({
       label: 'reply cap approaching (team copy)',
-      logContext: { orgId, variant: opts.variant },
+      logContext: { orgId },
       to: staff,
       subject: `Reply cap approaching: ${org?.name ?? 'workspace'} (org ${orgId})`,
       blocks: [
@@ -338,15 +316,13 @@ export async function sendCapApproachingEmail(
           type: 'fields',
           rows: [
             { label: 'Workspace', value: `${org?.name ?? 'Unknown'} (org ${orgId})` },
-            { label: 'Cap', value: trial ? 'Trial reply allowance' : 'Pro without a card' },
+            { label: 'Cap', value: 'Pro without a card' },
             { label: 'Used', value: `${count(opts.used)} of ${count(opts.limit)}` },
           ],
         },
         {
           type: 'paragraph',
-          content: trial
-            ? 'Raise orgs.trial_reply_allowance for this org if the workspace should keep answering.'
-            : 'It stops at the included allowance until the owner adds a card.',
+          content: 'It stops at the included allowance until the owner adds a card.',
         },
       ],
     })

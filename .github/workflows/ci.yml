@@ -388,6 +388,14 @@ jobs:
 
       - run: pnpm test:e2e
 
+      - name: Verify hosted signup through the first AI answer
+        env:
+          E2E_HOSTED_SIGNUP: '1'
+          PGPASSWORD: community
+        run: |
+          psql -h localhost -U community -d community -c "CREATE DATABASE community_hosted_signup_test"
+          pnpm test:e2e
+
       # Keep the traces and failure context from a failed run, so a failure that
       # only shows up now and then can be read afterwards instead of re-run
       # blind. Everything in them comes from this run's throwaway database and

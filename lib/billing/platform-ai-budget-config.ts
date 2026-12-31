@@ -23,7 +23,8 @@ export function parseBudgetUsd(raw: string | undefined): number | null {
   if (raw === undefined || raw.trim() === '') return null
   const usd = Number(raw.trim())
   if (!Number.isFinite(usd) || usd < 0) return null
-  return Math.round(usd * 1_000_000)
+  const micros = Math.round(usd * 1_000_000)
+  return Number.isSafeInteger(micros) ? micros : null
 }
 
 type Budgets = Record<BudgetTier, Record<BudgetKind, number>>
@@ -71,6 +72,18 @@ function logOnce(key: string, level: 'warn' | 'error', message: string, fields: 
   if (logged.has(key)) return
   logged.add(key)
   logger[level](message, { module: MOD, ...fields })
+}
+
+/** Hosted releases need usable included budgets before they can take traffic. */
+export function hasConfiguredTrialBudgets(): boolean {
+  if (getDeploymentMode() !== 'cloud') return true
+
+  const invalid = KINDS.map((kind) => BUDGET_ENV_VARS.trial[kind])
+    .filter((name) => (parseBudgetUsd(process.env[name]) ?? 0) <= 0)
+  if (invalid.length === 0) return true
+
+  logOnce(`trial-readiness:${invalid.join(',')}`, 'error', 'hosted trial requires positive AI budgets for answers and knowledge-base processing', { variables: invalid })
+  return false
 }
 
 /** The paid-plan chat budget with no plan to go by: the single shared variable. */

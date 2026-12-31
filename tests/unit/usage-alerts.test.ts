@@ -39,8 +39,8 @@ import { checkUsageAlerts } from '@/lib/billing/usage-alerts'
 const pro = { planId: 'pro', status: 'active', stripeSubscriptionId: 'sub_1', currentPeriodStart: null, paidStartedAt: null, hasPaymentMethod: true }
 const trial = { planId: 'enterprise', status: 'trialing', stripeSubscriptionId: null, currentPeriodStart: '2026-12-02T00:00:00.000Z', paidStartedAt: null, hasPaymentMethod: false }
 
-function settings(s: Partial<{ budgetCents: number | null; stopAtBudget: boolean; hasPaymentMethod: boolean; trialAllowanceOverride: number | null }>) {
-  h.getOverageSettings.mockResolvedValue({ budgetCents: null, stopAtBudget: false, hasPaymentMethod: true, trialAllowanceOverride: null, ...s })
+function settings(s: Partial<{ budgetCents: number | null; stopAtBudget: boolean; hasPaymentMethod: boolean }>) {
+  h.getOverageSettings.mockResolvedValue({ budgetCents: null, stopAtBudget: false, hasPaymentMethod: true, ...s })
 }
 
 async function at(deflections: number) {
@@ -56,7 +56,6 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-12-15T12:00:00Z'), toFake: ['Date'] })
   vi.stubEnv('DEPLOYMENT_MODE', 'cloud')
   vi.stubEnv('STRIPE_SECRET_KEY', 'stripe-key-for-tests')
-  vi.stubEnv('TRIAL_AI_REPLY_LIMIT', '4321')
   h.claimed.clear()
   h.getSubscription.mockResolvedValue(pro)
   h.createNotification.mockResolvedValue(undefined)
@@ -150,37 +149,16 @@ describe('reply cap warnings', () => {
     await at(2700)
     await at(2950)
     expect(h.sendCapApproachingEmail).toHaveBeenCalledTimes(1)
-    expect(h.sendCapApproachingEmail).toHaveBeenCalledWith(7, { used: 2700, limit: 3000, variant: 'no_card' })
+    expect(h.sendCapApproachingEmail).toHaveBeenCalledWith(7, { used: 2700, limit: 3000 })
     // No card: no budget alerts, whatever budget is stored.
     expect(h.sendBudgetAlertEmail).not.toHaveBeenCalled()
   })
 
-  it('trial cap fires at 90% of override', async () => {
-    h.getSubscription.mockResolvedValue(trial)
-    settings({ trialAllowanceOverride: 8000 })
-    await at(7199)
-    expect(h.sendCapApproachingEmail).not.toHaveBeenCalled()
-    await at(7200)
-    await at(7300)
-    expect(h.sendCapApproachingEmail).toHaveBeenCalledTimes(1)
-    expect(h.sendCapApproachingEmail).toHaveBeenCalledWith(7, { used: 7200, limit: 8000, variant: 'trial' })
-  })
-
-  it('the trial bell notification, which the browser shows, carries no reply counts', async () => {
-    h.getSubscription.mockResolvedValue(trial)
-    settings({ trialAllowanceOverride: 8000 })
-    await at(7200)
-    expect(h.createNotification).toHaveBeenCalledTimes(1)
-    const [type, text] = h.createNotification.mock.calls[0] as unknown as [string, string]
-    expect(type).toBe('billing_alert')
-    expect(text).not.toMatch(/\d/)
-  })
-
-  it('trial with no configured allowance sends nothing', async () => {
-    vi.stubEnv('TRIAL_AI_REPLY_LIMIT', '')
+  it('sends no reply-count email or notification for a trial', async () => {
     h.getSubscription.mockResolvedValue(trial)
     await at(5000)
     expect(h.sendCapApproachingEmail).not.toHaveBeenCalled()
+    expect(h.createNotification).not.toHaveBeenCalled()
   })
 })
 

@@ -17,7 +17,6 @@ interface Status {
   limit: number | null
   cancelAtPeriodEnd: boolean
   currentPeriodEnd: string | null
-  trialRepliesPaused?: boolean
   overage?: BillingOverage | null
 }
 
@@ -325,10 +324,10 @@ describe('billing page trial usage', () => {
     expect(screen.getByText('Overage budgets are available once your trial ends.')).toBeTruthy()
   })
 
-  it('says automated replies are paused when the trial stopped them, without a number', async () => {
-    await renderPage({ ...appTrial(), used: 4321, trialRepliesPaused: true })
-    const notice = screen.getByText(/Automated replies are paused for the rest of your trial/)
-    expect(notice.textContent).not.toMatch(/\d/)
+  it('shows that trial replies use the workspace AI budget, including at zero usage', async () => {
+    await renderPage({ ...appTrial(), used: 0 })
+    expect(screen.getByText('Trial replies use your workspace’s included AI budget.')).toBeInTheDocument()
+    expect(screen.queryByText(/paused for the rest of your trial/)).not.toBeInTheDocument()
   })
 })
 

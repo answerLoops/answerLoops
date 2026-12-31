@@ -6,7 +6,6 @@ import {
   effectiveBudgetCents,
   formatPeriod,
   overageAllows,
-  trialReplyAllowance,
   type OverageSettings,
 } from '@/lib/billing/overage'
 
@@ -71,25 +70,6 @@ describe('budgetThresholdsReached', () => {
   it('treats a $0 budget as reached once anything is spent', () => {
     expect(budgetThresholdsReached(0, 0)).toEqual([])
     expect(budgetThresholdsReached(500, 0)).toEqual(['budget_100'])
-  })
-})
-
-describe('trialReplyAllowance', () => {
-  it('has no allowance when the setting is missing or invalid', () => {
-    vi.stubEnv('TRIAL_AI_REPLY_LIMIT', '')
-    expect(trialReplyAllowance(null)).toBeNull()
-    vi.stubEnv('TRIAL_AI_REPLY_LIMIT', 'abc')
-    expect(trialReplyAllowance(null)).toBeNull()
-    vi.stubEnv('TRIAL_AI_REPLY_LIMIT', '0')
-    expect(trialReplyAllowance(null)).toBeNull()
-    vi.stubEnv('TRIAL_AI_REPLY_LIMIT', '12.5')
-    expect(trialReplyAllowance(null)).toBeNull()
-  })
-
-  it('reads the setting, and an org override wins', () => {
-    vi.stubEnv('TRIAL_AI_REPLY_LIMIT', '4321')
-    expect(trialReplyAllowance(null)).toBe(4321)
-    expect(trialReplyAllowance(8000)).toBe(8000)
   })
 })
 

@@ -3,14 +3,13 @@ import { getDb } from '@/lib/db/drizzle'
 import { getSubscription } from '@/lib/db/queries/billing'
 import {
   getMonthlyApiGenerations,
-  getMonthlyApiGenerationAttempts,
   reserveApiGeneration,
   markApiGenerationBilled,
   deleteApiGeneration,
 } from '@/lib/db/queries/api-generations'
 import { getPlan, isOverLimit, blocksAtLimit, getDeploymentMode, isCloudMisconfigured, hasActiveAccess, type Plan } from './plans'
 import { getOverageSettings } from '@/lib/db/queries/overage-settings'
-import { overageAllows, trialReplyAllowance } from './overage'
+import { overageAllows } from './overage'
 import { isAppManagedTrial } from './trial'
 import { checkUsageAlerts } from './usage-alerts'
 import { logger } from '@/lib/logger'
@@ -38,7 +37,7 @@ export async function getMonthlyDeflections(orgId: number, from?: Date): Promise
 }
 
 /** What is stopping automated replies, for display; null when nothing is. */
-export type ReplyBlocker = 'plan' | 'budget' | 'trial' | null
+export type ReplyBlocker = 'plan' | 'budget' | null
 
 export async function checkDeflectionLimit(orgId: number): Promise<{
   allowed: boolean
@@ -82,12 +81,8 @@ export async function checkDeflectionLimit(orgId: number): Promise<{
 
   // Same decision the reply paths make, read without the lock: this is for
   // display, and the reply paths re-check under it.
-  const gate = await gateReply(getDb(), orgId, sub, plan, periodStart)
-  const blockedBy: ReplyBlocker = gate.allowed
-    ? null
-    : gate.reason === 'trial-limit' ? 'trial' : gate.reason === 'budget-limit' ? 'budget' : 'plan'
-  // For a trial, limit is the reply allowance. It is not shown to customers:
-  // the status route drops it.
+  const gate = await gateReply(getDb(), orgId, plan, periodStart)
+  const blockedBy = gate.allowed ? null : gate.reason === 'budget-limit' ? 'budget' : 'plan'
   return { allowed: gate.allowed, used, limit: gate.limit, planId: plan.id, blockedBy }
 }
 
@@ -155,7 +150,7 @@ async function countAttempts(tx: Executor, orgId: number, periodStart: Date): Pr
 
 export type GenerationReservation =
   | { granted: true; generationId: number }
-  | { granted: false; reason: GenerationRefusal; used: number; limit: number; /** An app trial: its limits are not shown to the caller. */ trial?: true }
+  | { granted: false; reason: GenerationRefusal; used: number; limit: number }
 
 /**
  * Why a generation was turned down.
@@ -163,10 +158,9 @@ export type GenerationReservation =
  * - deflection-limit: no plan access, or a hard-cap plan at its allowance.
  * - budget-limit: a soft-cap plan whose owner's overage budget (or the lack of
  *   a card) stops answers.
- * - trial-limit: the trial's automated reply allowance is used up.
  * - attempt-limit: too many generate_answer calls for the period.
  */
-export type GenerationRefusal = 'deflection-limit' | 'budget-limit' | 'trial-limit' | 'attempt-limit'
+export type GenerationRefusal = 'deflection-limit' | 'budget-limit' | 'attempt-limit'
 
 type ReplyGate =
   | { allowed: true; deflections: number; attemptLimit: number; limit: number | null }
@@ -174,11 +168,8 @@ type ReplyGate =
 
 type Sub = Awaited<ReturnType<typeof getSubscription>>
 
-// The missing-setting error is logged once per process, not once per reply.
-let trialAllowanceMissingLogged = false
-
 /**
- * Whether a metered org (a trial this app runs, or a plan with an allowance)
+ * Whether an org on a metered plan
  * may send one more automated reply, and how many generate_answer attempts its
  * period allows. Callers run it inside the transaction that holds the org's
  * metering lock, so the count and the settings it reads are current.
@@ -186,30 +177,10 @@ let trialAllowanceMissingLogged = false
 async function gateReply(
   tx: Executor,
   orgId: number,
-  sub: Sub,
   plan: Plan,
   periodStart: Date
 ): Promise<ReplyGate> {
   const deflections = await countDeflections(tx, orgId, periodStart)
-
-  if (sub && isAppManagedTrial(sub)) {
-    const settings = await getOverageSettings(tx, orgId)
-    const allowance = trialReplyAllowance(settings.trialAllowanceOverride)
-    if (allowance === null) {
-      if (!trialAllowanceMissingLogged) {
-        trialAllowanceMissingLogged = true
-        logger.error('Trial reply allowance is not configured; refusing automated replies', {
-          module: 'billing/usage',
-          orgId,
-        })
-      }
-      return { allowed: false, reason: 'trial-limit', used: deflections, limit: 0 }
-    }
-    if (deflections >= allowance) {
-      return { allowed: false, reason: 'trial-limit', used: deflections, limit: allowance }
-    }
-    return { allowed: true, deflections, attemptLimit: allowance * GENERATION_ATTEMPT_MULTIPLIER, limit: allowance }
-  }
 
   const included = plan.deflectionsPerMonth
   if (included === null) {
@@ -252,7 +223,8 @@ function checkAlertsAfterGate(orgId: number): void {
 
 /** Whether the org needs the metering lock and count at all. */
 function isMetered(sub: Sub, plan: Plan): boolean {
-  return plan.deflectionsPerMonth !== null || Boolean(sub && isAppManagedTrial(sub))
+  // Card-free trials use the included AI budget enforced by the model layer.
+  return plan.deflectionsPerMonth !== null && !(sub && isAppManagedTrial(sub))
 }
 
 /**
@@ -310,7 +282,7 @@ export async function reserveGeneration(
   const reservation = await getDb().transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${METERING_LOCK_CLASS}, ${orgId})`)
 
-    const gate = await gateReply(tx, orgId, sub, plan, periodStart)
+    const gate = await gateReply(tx, orgId, plan, periodStart)
     if (!gate.allowed) {
       return { granted: false as const, reason: gate.reason, used: gate.used, limit: gate.limit }
     }
@@ -322,7 +294,6 @@ export async function reserveGeneration(
         reason: 'attempt-limit' as const,
         used: attempts,
         limit: gate.attemptLimit,
-        ...(sub && isAppManagedTrial(sub) ? { trial: true as const } : {}),
       }
     }
 
@@ -402,10 +373,10 @@ export async function commitDeflection(orgId: number, generationId: number): Pro
   const counted = await getDb().transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${METERING_LOCK_CLASS}, ${orgId})`)
 
-    // Don't count a slot the plan, the trial allowance or the owner's budget
+    // Don't count a slot the plan or the owner's budget
     // no longer covers. Inside the limits, count it: the reply went out, and
     // the count drives the allowance and the month's overage invoice.
-    const gate = await gateReply(tx, orgId, sub, plan, periodStart)
+    const gate = await gateReply(tx, orgId, plan, periodStart)
     if (!gate.allowed) return { counted: false, budgetRefused: gate.reason === 'budget-limit' }
 
     await markApiGenerationBilled(generationId, tx)
@@ -467,7 +438,7 @@ export async function reserveAutoDeflect(
   const allowed = await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${METERING_LOCK_CLASS}, ${orgId})`)
 
-    const gate = await gateReply(tx, orgId, sub, plan, periodStart)
+    const gate = await gateReply(tx, orgId, plan, periodStart)
     await writeDecision(tx, gate.allowed)
     return gate
   })

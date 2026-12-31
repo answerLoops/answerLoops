@@ -21,9 +21,9 @@ const NEVER_CONNECTED = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EHOS
 
 /** The outcome of a send request that threw instead of returning a response. */
 export function outcomeOfThrownSend(error: unknown): UnsentOutcome {
-  const cause = (error as { cause?: { code?: unknown } } | null)?.cause
-  const code = typeof cause?.code === 'string' ? cause.code : undefined
-  return code && NEVER_CONNECTED.has(code) ? 'not_sent' : 'unknown'
+  // fetch puts the network error in `cause`; node:http (lib/http/safe-fetch.ts) throws it as is.
+  const e = error as { code?: unknown; cause?: { code?: unknown } } | null
+  return [e?.code, e?.cause?.code].some((code) => NEVER_CONNECTED.has(code as string)) ? 'not_sent' : 'unknown'
 }
 
 /**

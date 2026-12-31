@@ -27,8 +27,6 @@ interface BillingData {
   limit: number | null
   cancelAtPeriodEnd: boolean
   currentPeriodEnd: string | null
-  /** App trials only: the trial's reply allowance has stopped automated replies. */
-  trialRepliesPaused?: boolean
   /** Plans with overage only (Pro); null otherwise and during the trial. */
   overage?: BillingOverage | null
 }
@@ -208,10 +206,13 @@ function UsageBar({ used, limit, planId, currentPeriodEnd, cancelAtPeriodEnd, st
       )}
 
       {isAppTrial ? (
-        <div className="flex items-end gap-1.5">
-          <span className="text-3xl font-bold text-gray-900">{used.toLocaleString()}</span>
-          <span className="text-sm text-gray-500 mb-1">AI replies</span>
-        </div>
+        <>
+          <div className="flex items-end gap-1.5">
+            <span className="text-3xl font-bold text-gray-900">{used.toLocaleString()}</span>
+            <span className="text-sm text-gray-500 mb-1">AI replies</span>
+          </div>
+          <p className="mt-2 text-sm text-gray-600">Trial replies use your workspace’s included AI budget.</p>
+        </>
       ) : limit === null ? (
         <div className="flex items-end gap-1.5">
           <span className="text-3xl font-bold text-gray-900">{used.toLocaleString()}</span>
@@ -411,12 +412,6 @@ export default function BillingPage() {
               pending={upgradePending}
               hasPaymentMethod={data.overage?.hasPaymentMethod ?? true}
             />
-          )}
-          {isAppTrial && data.trialRepliesPaused && (
-            <div className="rounded-xl border border-amber-300 bg-amber-50 p-4">
-              <p className="text-sm font-semibold text-amber-800">Automated replies are paused for the rest of your trial.</p>
-              <p className="mt-0.5 text-xs text-amber-700">Choose a plan below to keep answering, or write to{' '}<a className="font-medium underline" href="mailto:support@answerloops.com">support@answerloops.com</a>{' '}if you need more time to evaluate.</p>
-            </div>
           )}
           {isCanceled && <TrialExpiredBanner onUpgrade={upgrade} pending={upgradePending} />}
 

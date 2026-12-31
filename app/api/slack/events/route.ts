@@ -2,7 +2,7 @@ import { verifySlackRequest } from '@/lib/slack/verify'
 import { isIgnoredSlackSubtype } from '@/lib/slack/message-filters'
 import { getSlackPermalink } from '@/lib/slack/permalink'
 import { getSlackDisplayName } from '@/lib/slack/user-info'
-import { getIntegrationByTeamId } from '@/lib/db/queries/integrations'
+import { getIntegrationByTeamId, parseChannelIds } from '@/lib/db/queries/integrations'
 import { getTicketByThreadId } from '@/lib/db/queries/tickets'
 import { processCommunityMessage } from '@/lib/ingest/pipeline'
 import { saveFeedback } from '@/lib/db/queries/feedback'
@@ -67,6 +67,7 @@ export async function POST(request: Request) {
   let orgId = DEFAULT_ORG_ID
   let webhookSecret: string | null = null
   let botToken: string | null = null
+  let monitoredChannelIds: string[] = []
 
   try {
     if (teamId) {
@@ -75,6 +76,7 @@ export async function POST(request: Request) {
         orgId = integration.org_id
         webhookSecret = integration.webhook_secret
         botToken = integration.bot_token
+        monitoredChannelIds = parseChannelIds(integration)
       }
     }
 
@@ -138,6 +140,13 @@ export async function POST(request: Request) {
       // Only messages that would start a brand-new ticket get filtered for
       // being too short to be meaningful.
       const isTrackedReply = threadTs ? !!(await getTicketByThreadId(threadTs, orgId, 'slack')) : false
+
+      // Slack sends messages from every channel the bot is in, and the bot
+      // stays in a channel after an admin deselects it. Only selected channels
+      // open tickets, but a reply on a ticket we already have is kept.
+      if (!isTrackedReply && monitoredChannelIds.length > 0 && !monitoredChannelIds.includes(channelId)) {
+        return Response.json({ ok: true })
+      }
 
       if (!isTrackedReply && !files.length && (!text || text.length < 10)) {
         return Response.json({ ok: true })

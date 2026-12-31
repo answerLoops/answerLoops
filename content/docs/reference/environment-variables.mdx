@@ -142,12 +142,8 @@ Optional, and mainly for self-hosted instances. Each sets one of AI Chat's [rate
 | `BOT_SECRET` | Shared secret between the bot service and the app. Each workspace gets its own in Settings; this is the environment fallback |
 | `BOT_TARGET_URL` | URL of the app as seen from the bot service, e.g. `https://answerloops.com` (no trailing slash). Defaults to `http://localhost:3000` |
 | `KB_SITE_IMPORT_WORKERS` | Number of concurrent website import worker slots in each bot with a registered website processor. Defaults to `2`, also when the variable is set but empty. The per-workspace and per-host limits apply across bot replicas. |
-| `KB_SITE_IMPORT_DAILY_PAGES` | Daily website page allowance per workspace, measured in UTC. |
-| `KB_SITE_IMPORT_TRIAL_PAGES_PER_SITE` | Per-website page limit for workspaces on an application trial. |
-| `KB_SITE_IMPORT_TRIAL_DAILY_PAGES` | Daily website page allowance for a workspace on an application trial. |
-| `KB_SITE_IMPORT_PLATFORM_DAILY_PAGES` | Daily website page allowance shared across the installation. |
 
-Hosted deployments require all four website import allowance settings when running the website import worker. Self-hosted deployments may leave them unset. Each value must be a positive whole number.
+Configure website import allowances on the app service using the URL import settings above.
 
 ### Slack
 
@@ -248,7 +244,7 @@ npx web-push generate-vapid-keys
 | `CLOUDFLARE_WEB_ANALYTICS` | Optional. Set to `true` to allow Cloudflare Web Analytics on pages. Read when the config loads, so set it where the build runs |
 | `NEXT_PUBLIC_POSTHOG_KEY` | Optional. A PostHog project key. Records page views, clicks, scrolling, load speed, browser errors and finished sign-ups on public pages. Nothing is stored in the browser unless a visitor accepts the banner, which adds cookies. Each answer to the banner is recorded in the `consent_events` table, without an IP address, and kept for three years. Read at build time. Leave it unset to send nothing |
 | `NEXT_PUBLIC_POSTHOG_HOST` | Optional. The PostHog ingestion address. Defaults to `https://us.i.posthog.com`. Read at build time |
-| `SITE_CHAT_WIDGET_ID` | Optional. The public name or embed token of a workspace's AI Chat, shown as a chat assistant on the built-in `/docs` pages and on the marketing site's home and pricing pages. Read when each page is requested, so it needs no rebuild. For this chat only, daily totals are kept of how often it was shown, opened and asked a question, split between the website and the docs, with no visitor identity or question text. Nothing renders without it; leave it unset on a self-hosted install |
+| `SITE_CHAT_WIDGET_ID` | Optional. The public name or embed token of a workspace's AI Chat, shown as a chat assistant on the built-in `/docs` pages. Read when each page is requested, so it needs no rebuild. For this chat only, daily totals are kept of how often it was shown, opened and asked a question, with no visitor identity or question text. Nothing renders without it; leave it unset on a self-hosted install |
 | `ALLOW_PRIVATE_OUTBOUND_URLS` | Development only. Set to `true` to let outbound fetches reach private addresses; ignored when `NODE_ENV=production` |
 | `MOCK_EXTERNALS` | Test suites only. Replaces external services with in-process fakes; a production process refuses to run with it set |
 

@@ -13,6 +13,7 @@ import { mapAnswerMessage } from '@/lib/db/queries/feedback'
 import { mapCsatMessage } from '@/lib/db/queries/csat'
 import { assessAnswer, shouldAutoDeflect, AUTO_DEFLECT_THRESHOLD, ASSESS_MODEL } from '@/lib/ai/assess'
 import { postReply, postReplyToGithub, sendKeepAlive, type Platform } from '@/lib/channels/post-reply'
+import { confirmedMessageId } from '@/lib/channels/send-result'
 import { reserveAutoDeflect } from '@/lib/billing/usage'
 import { orgHasFeature } from '@/lib/billing/entitlements-server'
 import { captureUnansweredQuestion } from '@/lib/kb/review-capture'
@@ -53,10 +54,10 @@ async function dispatch(
   if (platform === 'github' && ticketId) {
     const ticket = await getTicketById(ticketId, orgId)
     if (!ticket) return null
-    return postReplyToGithub(ticket, content, orgId)
+    return confirmedMessageId(await postReplyToGithub(ticket, content, orgId))
   }
   // Everything this file posts is sent by answerLoops itself.
-  return postReply(channelId, content, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId, true)
+  return confirmedMessageId(await postReply(channelId, content, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId, true))
 }
 
 // After answerLoops posts a reply to a ticket's channel: remember the message
@@ -212,6 +213,10 @@ export async function runAIAgent(
     logger.info('ticket held for review — skipping automated answer', { module: MOD, ticketId, orgId })
     return
   }
+  if (held?.ai_draft_status === 'sending' || held?.ai_draft_status === 'unconfirmed') {
+    logger.info('a person is sending this ticket\'s draft — skipping automated answer', { module: MOD, ticketId, orgId })
+    return
+  }
 
   // Load escalation config for this platform (github/mcp have no integrations row — returns null)
   const integration = platform === 'github' || platform === 'mcp'
@@ -283,7 +288,7 @@ export async function runAIAgent(
           orgId
         )
         if (autoDeflectEnabled) {
-          await updateTicketAIDraft(ticketId, text)
+          if ((await updateTicketAIDraft(ticketId, text)) === false) return
           const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
           const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
           await recordPostedReply(ticketId, postedMessageId, text)
@@ -311,7 +316,7 @@ export async function runAIAgent(
           orgId
         )
         if (autoDeflectEnabled) {
-          await updateTicketAIDraft(ticketId, text)
+          if ((await updateTicketAIDraft(ticketId, text)) === false) return
           const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
           const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
           await recordPostedReply(ticketId, postedMessageId, text)
@@ -491,7 +496,7 @@ Guidelines:
     })
 
     logger.info('agent answer generated', { module: MOD, ticketId, durationMs: Date.now() - t0 })
-    await updateTicketAIDraft(ticketId, text)
+    if ((await updateTicketAIDraft(ticketId, text)) === false) return
     // The draft is written, so the articles it was grounded on count as used.
     await countArticleUsage(orgId, priorAnswers)
     await recordAnswerSources({ orgId, answerId, ticketId, surface: 'ticket', outcome: 'generated', context: priorAnswers })

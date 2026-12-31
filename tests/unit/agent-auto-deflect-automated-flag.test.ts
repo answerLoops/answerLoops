@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { SendResult } from '@/lib/channels/send-result'
 
 // The email automated reply limit counts only outbound rows recorded as
 // automated. runAIAgent's auto-deflect path is the one sender that answers by
@@ -19,12 +20,11 @@ const {
   generateText,
   assessAnswer,
 } = vi.hoisted(() => ({
-  sendToChannel: vi.fn(async (_channelId: string, _content: string, _orgId: number) => 'posted-id'),
-  sendToTelegramChat: vi.fn(async (_chatId: string, _content: string, _orgId: number) => 'posted-id'),
+  sendToChannel: vi.fn(async (_channelId: string, _content: string, _orgId: number): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'posted-id' })),
+  sendToTelegramChat: vi.fn(async (_chatId: string, _content: string, _orgId: number): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'posted-id' })),
   sendEmailReply: vi.fn(
-    async (_to: string, _content: string, _orgId: number, _ticketId?: number, _automated?: boolean) => 'posted-id'
-  ),
-  sendToGoogleChatSpace: vi.fn(async (_spaceId: string, _content: string, _orgId: number) => 'posted-id'),
+    async (_to: string, _content: string, _orgId: number, _ticketId?: number, _automated?: boolean): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'posted-id' })),
+  sendToGoogleChatSpace: vi.fn(async (_spaceId: string, _content: string, _orgId: number): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'posted-id' })),
   getIntegration: vi.fn(async () => null as { auto_deflect_enabled: number; confidence_threshold: number | null } | null),
   reserveAutoDeflect: vi.fn(async (_orgId: number, cb: (tx: unknown, allowed: boolean) => Promise<void>) => {
     await cb({}, true)

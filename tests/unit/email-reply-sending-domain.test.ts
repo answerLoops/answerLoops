@@ -80,7 +80,7 @@ describe('which domain a reply is sent from', () => {
     await sendEmailReply('member@example.com', 'Hello', 7, 42)
 
     expect(h.getSendingDomain).toHaveBeenCalledWith(7, 'elsewhere.test')
-    expect(h.resendSend).toHaveBeenCalledWith(expect.objectContaining({ from: 'support@help.acme.com' }))
+    expect(h.resendSend).toHaveBeenCalledWith(expect.objectContaining({ from: 'support@help.acme.com' }), expect.anything())
   })
 
   it('adds no display name, whichever address it sends from', async () => {

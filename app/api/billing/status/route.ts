@@ -64,10 +64,7 @@ export async function GET() {
       isAppTrial,
       trialEndsAt: sub?.trialEndsAt ?? null,
       used: usage.used,
-      // A trial's reply allowance is not shown, so its limit never reaches
-      // the browser; trialRepliesPaused says when it has stopped replies.
-      limit: isAppTrial ? null : usage.limit,
-      ...(isAppTrial ? { trialRepliesPaused: usage.blockedBy === 'trial' } : {}),
+      limit: usage.limit,
       cancelAtPeriodEnd: sub?.cancelAtPeriodEnd ?? false,
       currentPeriodEnd: sub?.currentPeriodEnd ?? null,
       overage,

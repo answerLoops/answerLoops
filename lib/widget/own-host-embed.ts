@@ -9,8 +9,8 @@ import { siteChatWidgetId } from '@/lib/site'
  *
  * - A self-hosted instance: yes. The instance's own domain is the operator's
  *   site, so a widget embedded there or opened from Settings needs no setup.
- * - The instance's own site widget (SITE_CHAT_WIDGET_ID), which our docs and
- *   marketing pages embed: yes.
+ * - The instance's own site widget (SITE_CHAT_WIDGET_ID), which our docs
+ *   embed: yes.
  * - Otherwise, only for someone signed in as a member of that workspace, which
  *   is the AI Chat page's preview link. Other widgets on the hosted service
  *   open only on the domains their owner listed.

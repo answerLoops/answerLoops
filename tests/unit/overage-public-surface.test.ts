@@ -87,9 +87,8 @@ describe('cloud-internal trial settings stay out of public docs', () => {
     expect(leaks, `${name} appears in public files`).toEqual([])
   })
 
-  it('the code that reads them is still where this guard expects', () => {
-    // If either variable is renamed, this guard must follow it.
-    expect(read('lib/billing/overage.ts')).toContain('process.env.TRIAL_AI_REPLY_LIMIT')
+  it('the old trial reply setting is retired and the paid alert still uses its configured address', () => {
+    expect(read('lib/billing/usage.ts')).not.toContain('trialReplyAllowance')
     expect(read('lib/email/send.ts')).toContain('process.env.TRIAL_LIMIT_ALERT_EMAIL')
   })
 
