@@ -62,22 +62,6 @@ export function budgetThresholdsReached(costCents: number, budgetCents: number):
   return BUDGET_THRESHOLDS.filter(([, share]) => costCents >= budgetCents * share).map(([kind]) => kind)
 }
 
-/**
- * How many automated replies a trial may send: the org's staff-set override,
- * otherwise the deployment's TRIAL_AI_REPLY_LIMIT.
- *
- * There is deliberately no fallback value. Null means the setting is missing
- * or not a positive whole number, which callers treat as a misconfiguration
- * and refuse, rather than letting trials answer without a limit.
- */
-export function trialReplyAllowance(override: number | null): number | null {
-  if (override !== null) return override
-  const raw = process.env.TRIAL_AI_REPLY_LIMIT?.trim()
-  if (!raw || !/^\d+$/.test(raw)) return null
-  const value = Number(raw)
-  return Number.isSafeInteger(value) && value > 0 ? value : null
-}
-
 /** The usage at which owners are told a reply cap is approaching: 90%. */
 export function capWarningThreshold(limit: number): number {
   return Math.ceil(limit * 0.9)

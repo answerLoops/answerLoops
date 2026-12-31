@@ -9,11 +9,13 @@ import { randomBytes } from 'crypto'
 process.env.E2E_AUTH_SECRET ??= randomBytes(32).toString('hex')
 process.env.E2E_GITHUB_WEBHOOK_SECRET ??= randomBytes(32).toString('hex')
 
-process.env.MOCK_EXTERNALS = '1'
+const hostedSignup = process.env.E2E_HOSTED_SIGNUP === '1'
+
+process.env.MOCK_EXTERNALS = hostedSignup ? '0' : '1'
 process.env.AUTH_SECRET = process.env.E2E_AUTH_SECRET
 process.env.BOT_SECRET = 'test-bot-secret'
 
-const PORT = 3100
+const PORT = hostedSignup ? 3101 : 3100
 const BASE_URL = `http://localhost:${PORT}`
 
 export const STORAGE_STATE = path.join(__dirname, 'e2e', '.tmp', 'state.json')
@@ -23,7 +25,8 @@ export const STORAGE_STATE = path.join(__dirname, 'e2e', '.tmp', 'state.json')
 // meant for prod debugging or another branch would be destructive, not just wrong.
 // If you need a non-default e2e database, set TEST_DATABASE_URL explicitly.
 function resolveTestDatabaseUrl(): string {
-  const url = process.env.TEST_DATABASE_URL ?? 'postgres://community:community@localhost:5432/community_test'
+  const defaultDatabase = hostedSignup ? 'community_hosted_signup_test' : 'community_test'
+  const url = process.env.TEST_DATABASE_URL ?? `postgres://community:community@localhost:5432/${defaultDatabase}`
 
   let parsed: URL
   try {
@@ -95,7 +98,9 @@ process.env.DATABASE_URL = TEST_ENV.DATABASE_URL
 
 export default defineConfig({
   testDir: './e2e',
-  globalSetup: './e2e/global-setup.ts',
+  ...(hostedSignup
+    ? { testMatch: '**/hosted-signup.spec.ts' }
+    : { testIgnore: '**/hosted-signup.spec.ts', globalSetup: './e2e/global-setup.ts' }),
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,
@@ -103,13 +108,16 @@ export default defineConfig({
   reporter: process.env.CI ? 'github' : 'list',
   use: {
     baseURL: BASE_URL,
-    storageState: STORAGE_STATE,
+    ...(hostedSignup ? {} : { storageState: STORAGE_STATE }),
     trace: 'on-first-retry',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'node_modules/.bin/next build && node_modules/.bin/next start -p 3100',
-    url: BASE_URL,
+    // Use the package build so prebuild generates the docs source on a fresh checkout.
+    command: `pnpm build && ${hostedSignup
+      ? `node --require ./e2e/fixtures/hosted-signup-fetch.cjs node_modules/next/dist/bin/next start -p ${PORT}`
+      : `pnpm exec next start -p ${PORT}`}`,
+    url: hostedSignup ? `${BASE_URL}/api/health` : BASE_URL,
     // One limit covers the whole startup: a full `next build`, then `next
     // start` booting and running migrations from instrumentation.ts. On a cold
     // CI runner the build alone has taken most of 180s, and the same commit
@@ -120,7 +128,26 @@ export default defineConfig({
     // of only that it ran out.
     stdout: 'pipe',
     stderr: 'pipe',
-    reuseExistingServer: !process.env.CI,
-    env: TEST_ENV,
+    reuseExistingServer: !hostedSignup && !process.env.CI,
+    env: hostedSignup ? {
+      ...TEST_ENV,
+      APP_URL: BASE_URL,
+      AUTH_COOKIE_DOMAIN: '',
+      AUTH_GOOGLE_ID: '',
+      AUTH_GOOGLE_SECRET: '',
+      AUTH_GITHUB_ID: '<test-github-client-id>',
+      AUTH_GITHUB_SECRET: '<test-github-client-secret>',
+      DEPLOYMENT_MODE: 'cloud',
+      MOCK_EXTERNALS: '0',
+      MOCK_EXTERNALS_E2E: '0',
+      STRIPE_SECRET_KEY: '<test-stripe-key>',
+      OPENAI_API_KEY: '<test-openai-key>',
+      OPENAI_BASE_URL: 'https://api.openai.com/v1',
+      RESEND_API_KEY: '',
+      PLATFORM_AI_TRIAL_CHAT_BUDGET_USD: '1',
+      PLATFORM_AI_TRIAL_EMBEDDING_BUDGET_USD: '1',
+      // This suite intentionally leaves the retired per-trial reply setting empty.
+      TRIAL_AI_REPLY_LIMIT: '',
+    } : TEST_ENV,
   },
 })

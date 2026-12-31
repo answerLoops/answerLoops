@@ -102,6 +102,7 @@ type WebsiteSourceSummary = {
     total: number
     currentItem: string | null
     notBefore: string | null
+    queuedAt: string
     syncedCount: number
     detail: string | null
   } | null
@@ -151,7 +152,7 @@ export async function listWebsiteSources(orgId: number): Promise<WebsiteSourceSu
     LEFT JOIN LATERAL (
       SELECT jsonb_build_object(
         'status', status, 'progress', progress, 'total', total,
-        'currentItem', current_item, 'notBefore', not_before,
+        'currentItem', current_item, 'notBefore', not_before, 'queuedAt', queued_at,
         'syncedCount', synced_count, 'detail', detail
       ) AS job
       FROM kb_sync_jobs

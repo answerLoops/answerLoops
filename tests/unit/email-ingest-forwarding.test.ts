@@ -165,4 +165,43 @@ describe('customer email for a workspace that verified a support subdomain', () 
 
     expect(h.processCommunityMessage).not.toHaveBeenCalled()
   })
+
+  it.each(['Fwd: Export', 'FW: Export', 'WG: Export'])('keeps the message a customer forwarded in the ticket: %s', async (subject) => {
+    const text = [
+      'Can you look at this?',
+      '',
+      '_'.repeat(32),
+      'From: Ana <ana@member.example>',
+      'Sent: Monday, December 28, 2026 9:14 AM',
+      'To: Member <member@member.example>',
+      'Subject: Export',
+      '',
+      'The export stops at 40%.',
+    ].join('\n')
+    const email = retrievedEmail(['support@help.codesocial.example'])
+    const headers = { ...email.data.headers, 'in-reply-to': '<ana-1@member.example>' }
+    h.receivingGet.mockResolvedValue({ ...email, data: { ...email.data, subject, text, headers } })
+    const { POST } = await route()
+
+    await POST(resendReceived({ to: ['support@help.codesocial.example'] }) as never)
+
+    expect(JSON.stringify(h.processCommunityMessage.mock.calls[0])).toContain('The export stops at 40%.')
+  })
+
+  it('leaves the quoted thread out of an HTML-only reply', async () => {
+    // No "Re:" in the subject, so only the thread header says it is a reply.
+    // Only the HTML says where the quote starts.
+    const html =
+      '<div dir="ltr">Still stops at 40%.</div><br><div class="gmail_quote">' +
+      '<div class="gmail_attr">On Mon, Dec 28, 2026 at 9:14 AM Support &lt;support@help.codesocial.example&gt; wrote:<br></div>' +
+      '<blockquote class="gmail_quote"><div>Please clear your cache.</div></blockquote></div>'
+    const email = retrievedEmail(['support@help.codesocial.example'])
+    const headers = { ...email.data.headers, 'in-reply-to': '<answer-1@help.codesocial.example>' }
+    h.receivingGet.mockResolvedValue({ ...email, data: { ...email.data, subject: 'Export', text: '', html, headers } })
+    const { POST } = await route()
+
+    await POST(resendReceived({ to: ['support@help.codesocial.example'] }) as never)
+
+    expect(h.processCommunityMessage).toHaveBeenCalledWith(expect.objectContaining({ content: 'Export\n\nStill stops at 40%.' }), 12)
+  })
 })

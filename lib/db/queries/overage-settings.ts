@@ -5,12 +5,9 @@ import type { OverageSettings } from '@/lib/billing/overage'
 
 type Executor = { execute: (q: ReturnType<typeof sql>) => Promise<unknown> }
 
-export type OrgOverageSettings = OverageSettings & { trialAllowanceOverride: number | null }
-
 type Row = {
   overage_budget_cents: number | null
   overage_stop_at_budget: boolean | null
-  trial_reply_allowance: number | null
   has_payment_method: boolean | null
 }
 
@@ -21,9 +18,9 @@ type Row = {
  * that holds the org's advisory lock: a budget the owner lowers mid-burst then
  * applies to the very next reply.
  */
-export async function getOverageSettings(exec: Executor, orgId: number): Promise<OrgOverageSettings> {
+export async function getOverageSettings(exec: Executor, orgId: number): Promise<OverageSettings> {
   const rows = (await exec.execute(sql`
-    SELECT o.overage_budget_cents, o.overage_stop_at_budget, o.trial_reply_allowance, s.has_payment_method
+    SELECT o.overage_budget_cents, o.overage_stop_at_budget, s.has_payment_method
     FROM orgs o
     LEFT JOIN subscriptions s ON s.org_id = o.id
     WHERE o.id = ${orgId}
@@ -33,7 +30,6 @@ export async function getOverageSettings(exec: Executor, orgId: number): Promise
     budgetCents: row?.overage_budget_cents ?? null,
     stopAtBudget: row?.overage_stop_at_budget ?? false,
     hasPaymentMethod: row?.has_payment_method ?? false,
-    trialAllowanceOverride: row?.trial_reply_allowance ?? null,
   }
 }
 

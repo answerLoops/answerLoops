@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 
 export interface SiteImportJob {
   status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
@@ -7,6 +7,7 @@ export interface SiteImportJob {
   total: number
   currentItem?: string | null
   notBefore?: string | null
+  queuedAt?: string
   syncedCount?: number | null
   detail?: string | null
 }
@@ -22,37 +23,52 @@ function quantity(count: number, noun: string): string {
 }
 
 const UTC_DAY_MS = 86_400_000
+const LONG_QUEUE_WAIT_MS = 5 * 60_000
 
-function getUtcDay(): number {
-  return Math.floor(Date.now() / UTC_DAY_MS)
+type QueueState = 'waiting' | 'queued' | 'delayed'
+
+function getQueueState(at: number, scheduledDay: number, delayedAt: number): QueueState {
+  if (at < scheduledDay) return 'waiting'
+  return at >= delayedAt ? 'delayed' : 'queued'
 }
 
-function getServerUtcDay(): null {
-  return null
+function getServerQueueState(): QueueState {
+  return 'queued'
 }
 
-function subscribeToUtcDay(onChange: () => void): () => void {
-  let timer: ReturnType<typeof setTimeout>
+function QueuedImportStatus({ job, now }: { job: SiteImportJob; now?: Date }) {
+  const scheduledDay = Math.floor(Date.parse(job.notBefore ?? '') / UTC_DAY_MS) * UTC_DAY_MS
+  const delayedAt = Date.parse(job.notBefore ?? job.queuedAt ?? '') + LONG_QUEUE_WAIT_MS
+  const getSnapshot = useCallback(() => getQueueState(Date.now(), scheduledDay, delayedAt), [scheduledDay, delayedAt])
+  const subscribe = useCallback((notify: () => void) => {
+    if (now) return () => {}
 
-  function scheduleNextMidnight() {
-    const now = Date.now()
-    const nextMidnight = (Math.floor(now / UTC_DAY_MS) + 1) * UTC_DAY_MS
-    timer = setTimeout(() => {
-      onChange()
-      scheduleNextMidnight()
-    }, nextMidnight - now)
-  }
+    let timer: ReturnType<typeof setTimeout>
+    function schedule() {
+      const current = Date.now()
+      const next = current < scheduledDay ? scheduledDay : delayedAt
+      if (next > current) {
+        timer = setTimeout(() => {
+          notify()
+          schedule()
+        }, Math.min(next - current, UTC_DAY_MS))
+      }
+    }
 
-  scheduleNextMidnight()
-  return () => clearTimeout(timer)
-}
+    schedule()
+    return () => clearTimeout(timer)
+  }, [now, scheduledDay, delayedAt])
 
-function QueuedImportLabel({ notBefore, now }: { notBefore: string; now?: Date }) {
-  const currentDay = useSyncExternalStore(subscribeToUtcDay, getUtcDay, getServerUtcDay)
-  const referenceDay = now ? Math.floor(now.getTime() / UTC_DAY_MS) : currentDay
-  const scheduledDay = Math.floor(Date.parse(notBefore) / UTC_DAY_MS)
-  const waiting = referenceDay !== null && scheduledDay > referenceDay
-  return waiting ? 'Waiting until tomorrow to read more pages.' : 'Queued…'
+  const currentState = useSyncExternalStore(subscribe, getSnapshot, getServerQueueState)
+  const state = now ? getQueueState(now.getTime(), scheduledDay, delayedAt) : currentState
+  return (
+    <>
+      <p>{state === 'waiting' ? 'Waiting until tomorrow to read more pages.' : 'Queued…'}</p>
+      {state === 'delayed' && (
+        <p>This import is taking longer than expected to start. You can leave it queued and import a single page to start testing.</p>
+      )}
+    </>
+  )
 }
 
 export function SiteImportProgress({
@@ -86,7 +102,6 @@ export function SiteImportProgress({
   let label = 'Finding pages…'
 
   if (job.status === 'cancelled') label = 'Stopped'
-  else if (job.status === 'queued') label = 'Queued…'
   else if (working) {
     label = `${phaseLabel} · ${done} of ${total}`
     if (phase === 'adding' && job.currentItem) label += ` · ${job.currentItem}`
@@ -94,9 +109,9 @@ export function SiteImportProgress({
 
   return (
     <div role="status" className="min-w-0 space-y-1 text-sm text-slate-600">
-      <p className="[overflow-wrap:anywhere]">
-        {job.status === 'queued' && job.notBefore ? <QueuedImportLabel notBefore={job.notBefore} now={now} /> : label}
-      </p>
+      {job.status === 'queued'
+        ? <QueuedImportStatus job={job} now={now} />
+        : <p className="[overflow-wrap:anywhere]">{label}</p>}
       {working && <progress className="block h-2 w-full accent-brand-600" value={done} max={total} aria-label={phaseLabel} />}
     </div>
   )

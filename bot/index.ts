@@ -1251,12 +1251,7 @@ async function main(runSite?: KbSiteSliceProcessor) {
 
 const siteLane = setUpSiteLane(process.env)
 if (!siteLane.start) {
-  logger.error(
-    siteLane.reason === 'budget_settings_missing'
-      ? 'site import lane not started: budget settings missing'
-      : 'site import lane not started: bot secret missing',
-    { module: MOD, ...(siteLane.reason === 'budget_settings_missing' && { missing: siteLane.missing }) },
-  )
+  logger.error('site import lane not started: bot secret missing', { module: MOD })
 }
 
 main(siteLane.start ? siteLane.run : undefined).catch((err) => {
