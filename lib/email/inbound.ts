@@ -2,6 +2,7 @@
 // detection, spam verdict, HTML fallback, Message-ID parsing. No I/O —
 // everything here is directly unit-testable.
 
+import { decodeHtmlEntities } from '@/lib/html/entities'
 import { removeElementBlocks, replaceTags } from '@/lib/html/strip-tags'
 
 interface InboundHeaders {
@@ -84,23 +85,53 @@ export function extractSpamVerdict(headers: InboundHeaders, payload: Record<stri
 
 /**
  * HTML → text fallback for HTML-only emails (very common; previously these
- * produced empty content and were silently dropped). Deliberately simple —
- * block-level tags to newlines, strip the rest, decode common entities.
+ * produced empty content and were silently dropped). Deliberately simple:
+ * block-level tags to newlines, strip the rest, decode character codes, drop
+ * the invisible padding newsletters add.
  */
 export function htmlToText(html: string): string {
   const withoutBlocks = removeElementBlocks(removeElementBlocks(html, 'style'), 'script')
   const withBreaks = withoutBlocks
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|tr|li|h[1-6]|blockquote)>/gi, '\n')
-  return replaceTags(withBreaks, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;/g, "'")
+  return tidySpaces(decodeHtmlEntities(replaceTags(withBreaks, '')))
     .replace(/\n{3,}/g, '\n\n')
     .trim()
+}
+
+// Soft hyphen, grapheme joiner, zero-width space and byte-order mark.
+const INVISIBLE_RE = /\u00ad|\u034f|\u200b|\ufeff/g
+const PADDING_RE = /\u00ad|\u034f|\u200b|\ufeff|\u200c|\u200d/
+const WIDE_SPACE_RE = /[\u00a0\u2000-\u200a\u202f\u205f]/g
+
+/**
+ * Removes the invisible characters newsletters pad the preview line with, and
+ * the spaces they leave at its end. Other lines keep their spacing.
+ */
+function tidySpaces(text: string): string {
+  return text
+    .replace(WIDE_SPACE_RE, ' ')
+    .split('\n')
+    .map((line) => (PADDING_RE.test(line) ? dropPadding(line) : line))
+    .join('\n')
+}
+
+/**
+ * The two joiners (U+200C, U+200D) also hold Persian words and emoji together,
+ * so they go only where a space or a line edge is next to them.
+ */
+function dropPadding(line: string): string {
+  return line.replace(INVISIBLE_RE, '').split(' ').map(trimJoiners).join(' ').trimEnd()
+}
+
+const isJoiner = (char: string) => char === '\u200c' || char === '\u200d'
+
+function trimJoiners(word: string): string {
+  let start = 0
+  let end = word.length
+  while (start < end && isJoiner(word[start])) start++
+  while (end > start && isJoiner(word[end - 1])) end--
+  return word.slice(start, end)
 }
 
 /**
