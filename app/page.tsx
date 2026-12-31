@@ -143,7 +143,7 @@ export default function LandingPage() {
   }
   const showDiagnostic = communityDiagnosticEnabled()
   return (
-    <MarketingPage chat>
+    <MarketingPage>
       <PageSchema
         name={PRODUCT_HEADLINE}
         description={metadata.description!}
