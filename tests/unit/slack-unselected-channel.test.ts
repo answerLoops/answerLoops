@@ -71,7 +71,7 @@ describe('Slack webhook and the saved channel list', () => {
 
   it('ignores a thread in a deselected channel that has no ticket', async () => {
     integration.channel_ids = JSON.stringify(['C_SELECTED'])
-    await post('C_DESELECTED', { thread_ts: '1766000000.000100' })
+    expect((await post('C_DESELECTED', { thread_ts: '1766000000.000100' })).status).toBe(200)
     expect(processCommunityMessage).not.toHaveBeenCalled()
   })
 
