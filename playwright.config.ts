@@ -113,9 +113,10 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: hostedSignup
-      ? `node_modules/.bin/next build && node --require ./e2e/fixtures/hosted-signup-fetch.cjs node_modules/next/dist/bin/next start -p ${PORT}`
-      : `node_modules/.bin/next build && node_modules/.bin/next start -p ${PORT}`,
+    // Use the package build so prebuild generates the docs source on a fresh checkout.
+    command: `pnpm build && ${hostedSignup
+      ? `node --require ./e2e/fixtures/hosted-signup-fetch.cjs node_modules/next/dist/bin/next start -p ${PORT}`
+      : `pnpm exec next start -p ${PORT}`}`,
     url: hostedSignup ? `${BASE_URL}/api/health` : BASE_URL,
     // One limit covers the whole startup: a full `next build`, then `next
     // start` booting and running migrations from instrumentation.ts. On a cold
