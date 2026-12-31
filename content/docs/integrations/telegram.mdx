@@ -47,6 +47,8 @@ answerLoops connects to Telegram through a bot you create and control — there'
 
 Because the bot is per-organization, the token you generate with @BotFather is stored encrypted in your answerLoops database — it's never shared with other orgs, and self-hosted deployments don't need a platform-wide credential to make Telegram work. answerLoops never displays a saved token back to you in full — the Bot Token field shows only the last 4 characters (e.g. `••••wX9k (connected)`) so you can confirm which bot is connected, and typing in it replaces the token rather than editing it.
 
+A long answer can take several messages. When the bot replies directly to a question, only the first message quotes it. The rest follow in the same chat.
+
 <Callout type="info">
   **Automatic replies** is off by default, same as every other channel. While it's off, even a high-confidence answer is held as a draft on the dashboard awaiting Approve/Edit/Dismiss, and the Telegram chat gets no automatic reply. Turn it on in **Integrations → Telegram → Edit → Automatic replies → Save** once you've reviewed enough approved drafts to trust the AI's answers going out unsupervised.
 </Callout>

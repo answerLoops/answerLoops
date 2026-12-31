@@ -12,6 +12,7 @@ import { markSendUnconfirmed, saveAssessment } from '@/lib/db/queries/assessment
 import { mapAnswerMessage } from '@/lib/db/queries/feedback'
 import { mapCsatMessage } from '@/lib/db/queries/csat'
 import { assessAnswer, shouldAutoDeflect, AUTO_DEFLECT_THRESHOLD, ASSESS_MODEL } from '@/lib/ai/assess'
+import { REACTION_FOOTER } from '@/lib/channels/split-reply'
 import { postReply, postReplyToGithub, sendKeepAlive, type Platform } from '@/lib/channels/post-reply'
 import { reserveAutoDeflect } from '@/lib/billing/usage'
 import { orgHasFeature } from '@/lib/billing/entitlements-server'
@@ -284,7 +285,7 @@ export async function runAIAgent(
         )
         if (autoDeflectEnabled) {
           await updateTicketAIDraft(ticketId, text)
-          const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
+          const message = text + REACTION_FOOTER
           const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
           await recordPostedReply(ticketId, postedMessageId, text)
         } else {
@@ -312,7 +313,7 @@ export async function runAIAgent(
         )
         if (autoDeflectEnabled) {
           await updateTicketAIDraft(ticketId, text)
-          const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
+          const message = text + REACTION_FOOTER
           const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
           await recordPostedReply(ticketId, postedMessageId, text)
         } else {
@@ -553,7 +554,7 @@ Guidelines:
     logger.info('assessment complete', { module: MOD, ticketId, confidence: pct, autoDeflect })
 
     if (autoDeflect) {
-      const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
+      const message = text + REACTION_FOOTER
       const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId).catch((err) => {
         logger.warn('automatic answer failed to send', { module: MOD, ticketId, orgId, platform, error: err })
         return null
