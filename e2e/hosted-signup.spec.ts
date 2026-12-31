@@ -70,6 +70,9 @@ test('a new hosted workspace gets its first grounded AI reply on the card-free t
     const status = await page.request.get('/api/billing/status')
     expect(status.ok()).toBe(true)
     expect(await status.json()).toMatchObject({ isAppTrial: true, used: 0, limit: null })
+    await page.goto('/billing')
+    await expect(page.getByTestId('usage-card').getByText('0', { exact: true })).toBeVisible()
+    await expect(page.getByText('Automated replies are paused for the rest of your trial.')).toHaveCount(0)
 
     await page.goto('/dashboard')
     await expect(page.getByRole('heading', { name: 'Try a question from your docs' })).toBeVisible()
@@ -85,6 +88,9 @@ test('a new hosted workspace gets its first grounded AI reply on the card-free t
       const billing = await page.request.get('/api/billing/status')
       return billing.ok() ? (await billing.json()).used : null
     }).toBe(1)
+    await page.goto('/billing')
+    await expect(page.getByTestId('usage-card').getByText('1', { exact: true })).toBeVisible()
+
     await expect.poll(async () => {
       const [spend] = await db`
         SELECT trial_chat_spend_micros > 0 AND trial_embedding_spend_micros > 0 AS recorded
