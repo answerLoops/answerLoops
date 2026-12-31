@@ -7,12 +7,14 @@ const h = vi.hoisted(() => ({
     total: 100, pastTarget: 2, pendingDrafts: 3, needsReview: 4,
   })),
   getUnseenActivityTickets: vi.fn(async (): Promise<{ tickets: never[]; total: number; snapshot?: string }> => ({ tickets: [], total: 0 })),
+  hasPublishedArticles: vi.fn(async () => false),
   activityDisclosure: vi.fn(),
   milestonePrompt: vi.fn(),
   user: { name: 'Sam Lee' } as { id?: string; name: string },
 }))
 
 vi.mock('@/auth', () => ({ auth: async () => ({ orgId: 7, user: h.user }) }))
+vi.mock('@/lib/db/queries/kb', () => ({ hasPublishedArticles: h.hasPublishedArticles }))
 vi.mock('@/lib/db/queries/tickets', () => ({
   getTicketStats: h.getTicketStats,
   getUnseenActivityTickets: h.getUnseenActivityTickets,
@@ -102,5 +104,20 @@ describe('DashboardPage self-hosted prompt', () => {
     const { queryByTestId } = render(await DashboardPage())
     expect(queryByTestId('milestone-prompt')).toBeNull()
     expect(h.milestonePrompt).not.toHaveBeenCalled()
+  })
+})
+
+describe('Getting started in an empty workspace', () => {
+  it.each([
+    [false, 'Open Knowledge Base', '/kb'],
+    [true, 'Open AI Chat', '/ai-chat'],
+  ])('guides an empty ticket queue with published articles=%s to the next step', async (hasKnowledge, label, href) => {
+    h.getTicketStats.mockResolvedValueOnce({ total: 0, pastTarget: 0, pendingDrafts: 0, needsReview: 0 })
+    h.getUnseenActivityTickets.mockResolvedValueOnce({ tickets: [], total: 0 })
+    h.hasPublishedArticles.mockResolvedValueOnce(hasKnowledge)
+    const { getByRole } = render(await DashboardPage())
+    expect(h.hasPublishedArticles).toHaveBeenCalledExactlyOnceWith(7)
+    expect(getByRole('link', { name: label })).toHaveAttribute('href', href)
+    expect(getByRole('region', { name: 'Needs attention' })).toBeInTheDocument()
   })
 })

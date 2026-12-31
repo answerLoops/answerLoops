@@ -12,6 +12,7 @@ import { ToggleSwitch } from '@/components/ui/toggle-switch'
 import { useToast } from '@/components/settings/shared'
 import { DocFolderPicker, DOC_FOLDERS_INTRO } from '@/components/settings/doc-folder-picker'
 import { Modal } from '@/components/ui/modal'
+import { githubConnectionError } from '@/lib/github/connection-feedback'
 import { runKbSync } from '@/lib/kb/sync-client'
 import { PROVIDER_HOSTS, redirectToProvider } from '@/lib/url/provider-redirect'
 
@@ -52,10 +53,10 @@ export function GitHubIntegrationCard() {
 
   useEffect(() => {
     const connected = searchParams.get('github_connected') === '1'
-    const error = searchParams.get('github_error')
+    const error = githubConnectionError(searchParams.get('github_error'))
     if (!connected && !error) return
     if (connected) showToast('GitHub connected')
-    if (error) showToast('GitHub connection failed. Try again.')
+    if (error) showToast(error, 'error')
     // Remove params from URL without page reload — otherwise this effect
     // refires on every re-render (showToast gets a fresh ref each time),
     // showing the toast in an endless loop.

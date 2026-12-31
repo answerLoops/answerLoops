@@ -50,6 +50,8 @@ The GitHub integration does three things:
 2. **Markdown KB sync** — the `.md`, `.mdx`, and `.txt` files in the docs folders you choose are cleaned and embedded into the Knowledge Base. Syncs automatically on every push to the default branch (when enabled) or manually via **Sync now**. Both queue a background job rather than blocking the request.
 3. **Discussions KB sync** — answered GitHub Discussions become first-class KB articles: the discussion title is the question, the accepted answer is the answer, attributed to the answering user. A discussion syncs the moment it's marked answered, and un-marking an answer removes the article. **Sync now** also backfills every already-answered discussion in the repo.
 
+If GitHub returns you to onboarding with a connection error, try again from the GitHub step. Select at least one repository when you grant access. After connecting, add your docs to the Knowledge Base and use **AI Chat → Preview chat** to test an answer.
+
 ## Follow an issue into its pull request
 
 When a pull request in the same connected repository references a tracked issue, the original ticket shows it under **Linked pull requests** with its GitHub status. A closing reference such as `Fixes #716` is labeled **Fixes this issue**. A simple reference such as `See #716` is labeled **References this issue**. A pull request closing or merging updates its displayed status while your team keeps control of the ticket status.

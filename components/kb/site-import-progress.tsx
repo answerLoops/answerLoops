@@ -7,6 +7,7 @@ export interface SiteImportJob {
   total: number
   currentItem?: string | null
   notBefore?: string | null
+  queuedAt?: string
   syncedCount?: number | null
   detail?: string | null
 }
@@ -22,6 +23,7 @@ function quantity(count: number, noun: string): string {
 }
 
 const UTC_DAY_MS = 86_400_000
+const LONG_QUEUE_WAIT_MS = 5 * 60_000
 
 function getUtcDay(): number {
   return Math.floor(Date.now() / UTC_DAY_MS)
@@ -82,6 +84,8 @@ export function SiteImportProgress({
   const done = Math.max(0, Math.min(job.progress, total))
   const phase = job.phase ?? (total > 0 ? (job.currentItem ? 'adding' : 'reading') : 'finding')
   const phaseLabel = phase === 'adding' ? 'Adding to knowledge base' : 'Reading pages'
+  const queuedSince = Date.parse(job.notBefore ?? job.queuedAt ?? '')
+  const delayed = job.status === 'queued' && (now?.getTime() ?? Date.now()) - queuedSince >= LONG_QUEUE_WAIT_MS
   const working = job.status === 'running' && phase !== 'finding' && total > 0
   let label = 'Finding pages…'
 
@@ -97,6 +101,9 @@ export function SiteImportProgress({
       <p className="[overflow-wrap:anywhere]">
         {job.status === 'queued' && job.notBefore ? <QueuedImportLabel notBefore={job.notBefore} now={now} /> : label}
       </p>
+      {delayed && (
+        <p>This import is taking longer than expected to start. You can leave it queued and import a single page to start testing.</p>
+      )}
       {working && <progress className="block h-2 w-full accent-brand-600" value={done} max={total} aria-label={phaseLabel} />}
     </div>
   )

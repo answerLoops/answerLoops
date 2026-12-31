@@ -44,7 +44,6 @@ const trialStatus = {
   trialEndsAt: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
   used: 120,
   limit: null,
-  trialRepliesPaused: true,
   overage: null,
 }
 
@@ -74,7 +73,7 @@ test.describe('billing overage at 375px', () => {
   test('the trial shows the disabled budget card and no reply limit', async ({ page }, info) => {
     await openBilling(page, trialStatus)
     await expect(page.getByText('Overage budgets are available once your trial ends.')).toBeVisible()
-    await expect(page.getByText('Automated replies are paused for the rest of your trial.')).toBeVisible()
+    await expect(page.getByText('Trial replies use your workspace’s included AI budget.')).toBeVisible()
     await expect(page.getByTestId('usage-card')).not.toContainText('/')
     await expectNoSidewaysScroll(page)
     await page.screenshot({ path: info.outputPath('billing-trial-375.png'), fullPage: true })

@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event'
 // import chain still resolves eagerly (e.g. next-auth via the integrations
 // actions), so stub them out rather than let the test load real server code.
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }))
 vi.mock('@/lib/actions/onboarding', () => ({
@@ -27,7 +27,7 @@ vi.mock('@/lib/actions/widget', () => ({
   getWidgetTokenAction: vi.fn(),
 }))
 
-import { GitHubFlow } from '@/app/onboarding/wizard'
+import OnboardingWizard, { GitHubFlow } from '@/app/onboarding/wizard'
 
 // GitHubFlow drives the GitHub App install redirect during onboarding: it
 // calls /api/github/install-url, then hard-navigates to the URL the route
@@ -80,7 +80,7 @@ describe('GitHubFlow — not connected', () => {
 
     await user.click(screen.getByRole('button', { name: 'Connect GitHub' }))
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/github/install-url?from=onboarding')
+    expect(fetchMock).toHaveBeenCalledWith('/api/github/install-url?from=onboarding', { signal: expect.any(AbortSignal) })
     await waitFor(() => {
       expect(window.location.href).toBe('https://github.com/apps/answerloops/installations/new')
     })
@@ -147,4 +147,16 @@ describe('GitHubFlow — connected', () => {
     expect(onDone).toHaveBeenCalledTimes(1)
     expect(fetch).not.toHaveBeenCalled()
   })
+})
+
+it('resumes onboarding on the GitHub step after a failed callback', async () => {
+  window.history.replaceState({}, '', '/onboarding?github_error=no_repositories')
+  try {
+    render(<OnboardingWizard initialName="Test Workspace" />)
+    expect(screen.getByRole('alert')).toHaveTextContent('select at least one repository')
+    expect(screen.getByRole('button', { name: 'Connect GitHub' })).toBeEnabled()
+    expect(window.location.search).toBe('')
+  } finally {
+    window.history.replaceState({}, '', '/')
+  }
 })

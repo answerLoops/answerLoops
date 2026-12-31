@@ -1,4 +1,4 @@
-import { eq, and, desc } from 'drizzle-orm'
+import { eq, and, desc, sql } from 'drizzle-orm'
 import { getDb } from '../drizzle'
 import { githubRepos } from '../schema'
 import type { GitHubRepo, RepoSyncResult } from '@/types'
@@ -33,59 +33,37 @@ export async function getRepos(orgId: number): Promise<GitHubRepo[]> {
   return rows.map(toRepo)
 }
 
-export class GithubRepoTakenError extends Error {
-  constructor(owner: string, repo: string) {
-    super(`GitHub repository ${owner}/${repo} is already connected to another answerLoops org`)
-    this.name = 'GithubRepoTakenError'
-  }
-}
+type InstallationRepo = { owner: string; repo: string; isPrivate: boolean }
 
-/**
- * Connects a repository to an org. A repository belongs to one org (unique on
- * owner + repo): re-adding it for the org that already owns it refreshes the
- * installation id and visibility; if a different org owns it this throws
- * {@link GithubRepoTakenError} rather than touching that org's row.
- */
-export async function addRepo(
+/** Connect repositories in one transaction and refresh only rows this workspace owns. */
+export async function addRepos(
   installationId: number,
-  owner: string,
-  repo: string,
-  isPrivate: boolean,
-  orgId: number
-): Promise<GitHubRepo> {
-  const db = getDb()
-  const [existing] = await db
-    .select()
-    .from(githubRepos)
-    .where(and(eq(githubRepos.owner, owner), eq(githubRepos.repo, repo)))
-    .limit(1)
+  repos: readonly InstallationRepo[],
+  orgId: number,
+): Promise<number> {
+  const uniqueRepos = [...new Map(repos.map((repo) => [`${repo.owner}/${repo.repo}`, repo])).values()]
+  if (uniqueRepos.length === 0) return 0
 
-  if (existing) {
-    if (existing.orgId !== orgId) throw new GithubRepoTakenError(owner, repo)
-    const [row] = await db
-      .update(githubRepos)
-      .set({ installationId, isPrivate: isPrivate ? 1 : 0 })
-      .where(and(eq(githubRepos.id, existing.id), eq(githubRepos.orgId, orgId)))
-      .returning()
-    return toRepo(row)
-  }
+  // Use a consistent lock order across concurrent installs.
+  uniqueRepos.sort((a, b) => a.owner.localeCompare(b.owner) || a.repo.localeCompare(b.repo))
 
-  try {
-    const [row] = await db
-      .insert(githubRepos)
-      .values({ orgId, installationId, owner, repo, isPrivate: isPrivate ? 1 : 0 })
-      .returning()
-    return toRepo(row)
-  } catch (err) {
-    // Lost a race with another org inserting the same repository.
-    const [winner] = await db
-      .select({ orgId: githubRepos.orgId })
-      .from(githubRepos)
-      .where(and(eq(githubRepos.owner, owner), eq(githubRepos.repo, repo)))
-      .limit(1)
-    if (winner && winner.orgId !== orgId) throw new GithubRepoTakenError(owner, repo)
-    throw err
-  }
+  return getDb().transaction(async (tx) => {
+    let connected = 0
+    for (let offset = 0; offset < uniqueRepos.length; offset += 500) {
+      const rows = await tx.insert(githubRepos)
+        .values(uniqueRepos.slice(offset, offset + 500).map(({ owner, repo, isPrivate }) => ({
+          orgId, installationId, owner, repo, isPrivate: isPrivate ? 1 : 0,
+        })))
+        .onConflictDoUpdate({
+          target: [githubRepos.owner, githubRepos.repo],
+          set: { installationId, isPrivate: sql`excluded.is_private` },
+          setWhere: eq(githubRepos.orgId, orgId),
+        })
+        .returning({ id: githubRepos.id })
+      connected += rows.length
+    }
+    return connected
+  })
 }
 
 export async function removeRepo(id: number, orgId: number): Promise<void> {

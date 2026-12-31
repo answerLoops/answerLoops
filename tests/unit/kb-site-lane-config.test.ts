@@ -4,29 +4,13 @@ vi.mock('@/lib/db/drizzle', () => ({ getDb: vi.fn() }))
 
 import { setUpSiteLane } from '../../bot/kb-site-lane-config'
 
-const budgets = {
-  KB_SITE_IMPORT_DAILY_PAGES: '10',
-  KB_SITE_IMPORT_TRIAL_PAGES_PER_SITE: '10',
-  KB_SITE_IMPORT_TRIAL_DAILY_PAGES: '10',
-  KB_SITE_IMPORT_PLATFORM_DAILY_PAGES: '10',
-}
-
 describe('site lane start-up', () => {
   it('starts in a self-hosted install with no budget settings', () => {
-    expect(setUpSiteLane({ BOT_SECRET: 's' }).start).toBe(true)
+    expect(setUpSiteLane({ BOT_SECRET: '<bot-secret>' }).start).toBe(true)
   })
 
-  it('starts in a cloud deployment with all four budget settings', () => {
-    expect(setUpSiteLane({ DEPLOYMENT_MODE: 'cloud', BOT_SECRET: 's', ...budgets }).start).toBe(true)
-  })
-
-  it('does not start in a cloud deployment with one budget setting missing, and names it', () => {
-    const { KB_SITE_IMPORT_TRIAL_DAILY_PAGES: _removed, ...rest } = budgets
-    expect(setUpSiteLane({ DEPLOYMENT_MODE: 'cloud', BOT_SECRET: 's', ...rest })).toEqual({
-      start: false,
-      reason: 'budget_settings_missing',
-      missing: ['KB_SITE_IMPORT_TRIAL_DAILY_PAGES'],
-    })
+  it('starts in cloud without importing the app service’s budget configuration', () => {
+    expect(setUpSiteLane({ DEPLOYMENT_MODE: 'cloud', BOT_SECRET: '<bot-secret>' }).start).toBe(true)
   })
 
   it('does not start without the bot secret', () => {

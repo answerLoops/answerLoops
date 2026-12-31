@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { requireOrgAccess } from '@/lib/auth/org'
 import { clearOAuthNonceCookie, oauthNonceCookieName, verifyOAuthCallback, verifyOAuthState } from '@/lib/oauth/state'
-import { addRepo, GithubRepoTakenError } from '@/lib/db/queries/github'
+import { addRepos } from '@/lib/db/queries/github'
 import { listInstallationRepos } from '@/lib/github/app'
 import { verifyGithubInstallationAccess } from '@/lib/github/user-auth'
 import { logger } from '@/lib/logger'
@@ -60,40 +60,43 @@ export async function GET(req: NextRequest) {
     return errUrl('missing_installation')
   }
 
-  // Confirm the person completing the install can access this installation.
-  const verified = await verifyGithubInstallationAccess({ code: searchParams.get('code'), installationId })
-  if (!verified.ok) {
-    logger.warn('github installation not verified', { module: MOD, orgId, reason: verified.error })
-    return errUrl(verified.error)
-  }
-
+  const startedAt = Date.now()
+  let stage = 'authorization'
   try {
-    const repos = await listInstallationRepos(installationId)
-    let connected = 0
-    const taken: string[] = []
-    for (const { owner, repo, isPrivate } of repos) {
-      try {
-        await addRepo(installationId, owner, repo, isPrivate, orgId)
-        connected++
-      } catch (err) {
-        if (err instanceof GithubRepoTakenError) {
-          taken.push(`${owner}/${repo}`)
-          continue
-        }
-        throw err
-      }
+    const verified = await verifyGithubInstallationAccess({
+      code: searchParams.get('code'),
+      installationId,
+      signal: AbortSignal.timeout(15_000),
+    })
+    if (!verified.ok) {
+      logger.warn('github installation not verified', { module: MOD, orgId, reason: verified.error, elapsedMs: Date.now() - startedAt })
+      return errUrl(verified.error)
     }
+    const verifiedAt = Date.now()
+
+    stage = 'listing'
+    const repos = await listInstallationRepos(installationId)
+    const listedAt = Date.now()
+    if (repos.length === 0) return errUrl('no_repositories')
+
+    stage = 'saving'
+    const connected = await addRepos(installationId, repos, orgId)
+    if (connected === 0) return errUrl('repo_already_connected')
     logger.info('github installation connected', {
       module: MOD,
       installationId,
       repoCount: connected,
-      skippedRepoCount: taken.length,
+      skippedRepoCount: repos.length - connected,
       orgId,
+      authorizationMs: verifiedAt - startedAt,
+      listingMs: listedAt - verifiedAt,
+      savingMs: Date.now() - listedAt,
     })
-    if (taken.length > 0 && connected === 0) return errUrl('repo_already_connected')
   } catch (err) {
-    const cause = err instanceof Error ? { message: err.message, cause: (err as NodeJS.ErrnoException).cause } : err
-    logger.error('github installation failed', { module: MOD, error: cause })
+    logger.error('github installation failed', {
+      module: MOD, orgId, stage, elapsedMs: Date.now() - startedAt,
+      errorName: err instanceof Error ? err.name : typeof err,
+    })
     return errUrl('installation_failed')
   }
 

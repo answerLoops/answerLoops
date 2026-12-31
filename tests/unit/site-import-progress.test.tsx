@@ -87,3 +87,15 @@ describe('website import progress', () => {
     expect(container.querySelector('img')).toBeNull()
   })
 })
+
+it('offers a single-page next step only after a queued import is overdue', () => {
+  const queuedAt = '2026-12-31T10:00:00.000Z'
+  const job = { status: 'queued' as const, progress: 0, total: 0, queuedAt }
+  const counts = { ingested: 0, failed: 0, overCap: 0 }
+  const now = new Date('2026-12-31T10:06:00.000Z')
+  const { rerender } = render(<SiteImportProgress job={{ ...job, notBefore: '2027-01-01T00:00:00.000Z' }} counts={counts} now={now} />)
+  expect(screen.queryByText(/taking longer than expected/)).not.toBeInTheDocument()
+
+  rerender(<SiteImportProgress job={job} counts={counts} now={now} />)
+  expect(screen.getByText(/import a single page to start testing/)).toBeInTheDocument()
+})

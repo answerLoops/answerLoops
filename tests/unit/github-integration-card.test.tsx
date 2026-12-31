@@ -3,10 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+const { router } = vi.hoisted(() => ({
+  router: { replace: vi.fn(), refresh: vi.fn() },
+}))
+
 vi.mock('@/lib/actions/kb-auto-sync', () => ({ setAutoSyncIntervalAction: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  useRouter: () => router,
 }))
 
 import { GitHubIntegrationCard } from '@/components/settings/github'
@@ -48,10 +52,38 @@ const posts = (url: string) =>
 beforeEach(() => {
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
+  router.replace.mockReset().mockImplementation((url: string) => window.history.replaceState({}, '', url))
 })
 afterEach(() => {
   cleanup()
+  window.history.replaceState({}, '', '/')
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+describe('GitHubIntegrationCard — connection recovery', () => {
+  it('explains a callback with no repositories and lets the user restart GitHub setup', async () => {
+    window.history.replaceState({}, '', '/integrations?tab=github&github_error=no_repositories')
+    route([])
+    const base = fetchMock.getMockImplementation()!
+    const installUrl = 'https://github.com/apps/answerloops/installations/new'
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      url === '/api/github/install-url' ? json({ url: installUrl }) : base(url, init)
+    )
+    const redirect = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+
+    render(<GitHubIntegrationCard />)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Connect again and select at least one repository.')
+    expect(window.location.search).toBe('?tab=github')
+    expect(screen.queryByRole('status')).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Connect GitHub' }))
+
+    await waitFor(() => expect(redirect).toHaveBeenCalledExactlyOnceWith(installUrl))
+    expect(fetchMock).toHaveBeenCalledWith('/api/github/install-url')
+  })
 })
 
 describe('GitHubIntegrationCard — Automatic Deflections row on small screens', () => {

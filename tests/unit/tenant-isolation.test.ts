@@ -34,11 +34,11 @@ describe('GitHub repo queries are org-scoped', () => {
     expect(removeBody.slice(0, 300)).toContain('githubRepos.orgId, orgId')
   })
 
-  it('addRepo scopes its upsert lookup by org', () => {
+  it('addRepos scopes its conflict update by org', () => {
     const src = read('lib/db/queries/github.ts')
     const addBody = src.slice(src.indexOf('function addRepo'), src.indexOf('function removeRepo'))
     expect(addBody).toContain('orgId: number')
-    expect(addBody).toContain('eq(githubRepos.orgId, orgId)')
+    expect(addBody).toContain('setWhere: eq(githubRepos.orgId, orgId)')
   })
 
   it('toRepo exposes org_id so callers can verify ownership', () => {
@@ -88,7 +88,7 @@ describe('GitHub repo API routes enforce session org', () => {
 
     const callbackSrc = read('app/api/github/callback/route.ts')
     expect(callbackSrc).toContain("requireOrgAccess(['owner', 'admin'])")
-    expect(callbackSrc).toMatch(/await addRepo\([^)]*orgId\)/)
+    expect(callbackSrc).toMatch(/await addRepos\([^)]*orgId\)/)
 
     const removeSrc = read('app/api/github/repos/[id]/route.ts')
     expect(removeSrc).toContain("requireOrgAccess(['owner', 'admin'])")

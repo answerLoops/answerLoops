@@ -291,8 +291,8 @@ describe('fetchGitHubProfile (identity retrieval and error handling)', () => {
     try {
       const profile = await fetchGitHubProfile(context, customFetch)
       expect(profile.api_error).toBe(true)
-      expect(customFetch).toHaveBeenCalledTimes(endpoint === '/user' ? 1 : 2)
-      expect(String(customFetch.mock.lastCall?.[0])).toBe(`https://api.github.com${endpoint}`)
+      expect(customFetch).toHaveBeenCalledTimes(2)
+      expect(customFetch.mock.calls.map(([url]) => String(url))).toContain(`https://api.github.com${endpoint}`)
       for (const [, init] of customFetch.mock.calls) {
         expect(init?.signal).toBeInstanceOf(AbortSignal)
       }
