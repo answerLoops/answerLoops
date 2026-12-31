@@ -37,7 +37,7 @@ test('a new hosted workspace gets its first grounded AI reply on the card-free t
     await expect(startTrial).toBeDisabled()
     await page.getByRole('checkbox', { name: /I agree to the Terms of Service/ }).check()
     await startTrial.click()
-    await expect(page).toHaveURL(/\/onboarding$/)
+    await expect(page.getByRole('heading', { name: 'Name your workspace' })).toBeVisible()
 
     const [workspace] = await db`
       SELECT m.org_id, s.status, s.stripe_subscription_id
