@@ -1,3 +1,4 @@
+import { splitReply } from '@/lib/channels/split-reply'
 import { MOCK_EXTERNALS } from '@/lib/mock-mode'
 import { getIntegration } from '@/lib/db/queries/integrations'
 import { logger } from '@/lib/logger'
@@ -57,15 +58,6 @@ export async function sendToSlackChannel(
   return lastTs
 }
 
-function splitMessage(content: string, maxLen = 2990): string[] {
-  if (content.length <= maxLen) return [content]
-  const chunks: string[] = []
-  let remaining = content
-  while (remaining.length > maxLen) {
-    const splitAt = remaining.lastIndexOf('\n', maxLen) || maxLen
-    chunks.push(remaining.slice(0, splitAt))
-    remaining = remaining.slice(splitAt)
-  }
-  if (remaining) chunks.push(remaining)
-  return chunks
+function splitMessage(content: string): string[] {
+  return splitReply(content, 'slack')
 }
