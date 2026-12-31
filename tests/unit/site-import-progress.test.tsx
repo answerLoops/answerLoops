@@ -57,6 +57,31 @@ describe('website import progress', () => {
     }
   })
 
+  it('shows the delayed message five minutes after a scheduled job becomes due', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-12-18T10:09:59Z'))
+      render(<SiteImportProgress
+        job={{
+          status: 'queued',
+          progress: 0,
+          total: 0,
+          queuedAt: '2026-12-18T10:00:00Z',
+          notBefore: '2026-12-18T10:05:00Z',
+        }}
+        counts={empty}
+      />)
+      expect(screen.queryByText(/taking longer than expected/)).not.toBeInTheDocument()
+
+      act(() => vi.advanceTimersByTime(1000))
+
+      expect(screen.getByText(/taking longer than expected/)).toBeInTheDocument()
+    } finally {
+      cleanup()
+      vi.useRealTimers()
+    }
+  })
+
   it('reports imported articles, failed pages and capacity exclusions separately', () => {
     render(<SiteImportProgress
       job={{ status: 'succeeded', progress: 11, total: 11, syncedCount: 22 }}

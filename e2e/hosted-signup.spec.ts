@@ -80,6 +80,7 @@ test('a new hosted workspace gets its first grounded AI reply on the card-free t
     const previewLink = page.getByRole('link', { name: /Preview chat/ })
     const [preview] = await Promise.all([page.waitForEvent('popup'), previewLink.click()])
     const input = preview.getByRole('textbox', { name: 'Your question' })
+    await expect(input).toBeVisible()
     await input.fill(question)
     await input.press('Enter')
     await expect(preview.getByTestId('chat-thread').getByText(answer, { exact: true })).toBeVisible({ timeout: 20_000 })
