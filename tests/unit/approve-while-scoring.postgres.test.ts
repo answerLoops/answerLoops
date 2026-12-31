@@ -93,9 +93,9 @@ describe.skipIf(!url)('acting on a draft while the AI is still scoring it', () =
       VALUES (1, 7, 'open', 'Question', 'discourse', '42', '42', 'pending')`
   })
 
-  const act = (action: string) => {
+  const act = (action: string, newDraft = '') => {
     const form = new FormData()
-    for (const [k, v] of Object.entries({ ticketId: '1', action })) form.set(k, v)
+    for (const [k, v] of Object.entries({ ticketId: '1', action, newDraft })) form.set(k, v)
     return updateAIDraftAction(null, form)
   }
   const answer = () => runAIAgent(1, 'Question', '42', [], 1, 'discourse', 'general_question', [], 7)
@@ -122,6 +122,28 @@ describe.skipIf(!url)('acting on a draft while the AI is still scoring it', () =
     await answer()
     expect(run.posts).toEqual(['the draft'])
     expect(await status()).toBe('approved')
+  })
+
+  it.each([
+    ['dismissed', 'override', [], 'overridden'],
+    ['edited', 'edit', ['**[Updated AI Answer]**\nmy own answer'], 'approved'],
+  ])(
+    '%s, then scored too low: no "a team member will follow up" message',
+    async (_name, action, posts, after) => {
+      run.confidence = 0.4
+      run.whileScoring = async () => { expect(await act(action, 'my own answer')).toBeNull() }
+      await answer()
+      expect(run.posts).toEqual(posts)
+      expect(await status()).toBe(after)
+    }
+  )
+
+  it('nobody acts and the score is too low: the customer hears that a person will follow up', async () => {
+    run.confidence = 0.4
+    await answer()
+    expect(run.posts).toHaveLength(1)
+    expect(run.posts[0]).toContain('a team member will follow up shortly')
+    expect(await status()).toBe('needs_human')
   })
 
   it('approved while the automatic answer is on its way: it is not posted twice', async () => {

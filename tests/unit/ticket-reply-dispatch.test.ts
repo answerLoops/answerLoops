@@ -67,7 +67,6 @@ vi.mock('@/lib/db/queries/tickets', () => ({
   claimAIDraftTransition,
   restoreAIDraftClaim,
   finishAIDraftSend,
-  isAnswerPosted: vi.fn(async () => false),
   recordAnswerLoopsReply,
 }))
 vi.mock('next/cache', () => ({ refresh: vi.fn() }))
