@@ -1,4 +1,5 @@
 import { UnsafeUrlError } from '@/lib/http/safe-url'
+import { logger } from '@/lib/logger'
 import { outcomeOfErrorStatus, outcomeOfThrownSend, type UnsentOutcome } from '@/lib/email/send-outcome'
 
 /**
@@ -53,16 +54,21 @@ const PARTS_BUDGET_MS = 60_000
  * Sends the parts of a long reply in order and stops at the first that isn't
  * confirmed. Once a part is up the reply is half posted, so even a refusal of
  * a later part is 'unknown': putting the draft back would post the start twice.
+ * `context` says which sender it was when a part gets no answer.
  */
 export async function sendInParts(
   parts: string[],
-  sendPart: (text: string, index: number) => Promise<SendResult>
+  sendPart: (text: string, index: number) => Promise<SendResult>,
+  context: { module: string; [key: string]: unknown }
 ): Promise<SendResult> {
   const startedAt = Date.now()
   let last: SendResult = REJECTED
   for (const [i, part] of parts.entries()) {
     if (i > 0 && Date.now() - startedAt > PARTS_BUDGET_MS) return UNKNOWN
-    last = await sendPart(part, i).catch(failedWithError)
+    last = await sendPart(part, i).catch((error) => {
+      logger.error('no usable answer to a reply', { ...context, part: i + 1, parts: parts.length, error })
+      return failedWithError(error)
+    })
     if (last.outcome !== 'sent') return i === 0 ? last : UNKNOWN
   }
   return last

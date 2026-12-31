@@ -54,7 +54,7 @@ vi.mock('@/lib/db/queries/integrations', () => ({ getIntegration }))
 vi.mock('@/lib/db/queries/github', () => ({ getRepoByOwnerAndName }))
 vi.mock('@/lib/github/app', () => ({
   getConfiguredRepos: vi.fn(async () => []),
-  getInstallationOctokitById: vi.fn(async () => ({ rest: { issues: { createComment } } })),
+  getInstallationOctokitById: vi.fn(async () => ({ auth: vi.fn(), rest: { issues: { createComment } } })),
 }))
 vi.mock('@/lib/db/queries/tickets', () => ({
   updateTicketAIDraft: vi.fn(),

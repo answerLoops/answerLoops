@@ -126,6 +126,16 @@ describe.each([
     expect(h.recordOutboundEmail).not.toHaveBeenCalled()
   })
 
+  it('counts as sent, and is not sent again, when only keeping a record of it fails', async () => {
+    h.recordOutboundEmail.mockRejectedValueOnce(new Error('database unavailable'))
+
+    const result = await send()
+
+    expect(result.outcome).toBe('sent')
+    expect(sender()).toHaveBeenCalledTimes(1)
+    expect(h.resendSend).not.toHaveBeenCalled()
+  })
+
   it('disconnects the mailbox and tells the admins when the provider says the grant is gone', async () => {
     tokenFn().mockResolvedValue({ error: 'reauth_required' })
 

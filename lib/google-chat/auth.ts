@@ -1,4 +1,5 @@
 import { GoogleAuth } from 'google-auth-library'
+import { GOOGLE_TOKEN_REQUEST } from '@/lib/google-token-request'
 import { logger } from '@/lib/logger'
 
 const MOD = 'google-chat/auth'
@@ -23,6 +24,7 @@ function getAuth(): GoogleAuth {
   auth = new GoogleAuth({
     credentials: JSON.parse(credentialsJson) as Record<string, string>,
     scopes: [CHAT_BOT_SCOPE],
+    clientOptions: { transporterOptions: GOOGLE_TOKEN_REQUEST },
   })
   return auth
 }

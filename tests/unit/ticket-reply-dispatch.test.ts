@@ -58,7 +58,7 @@ vi.mock('@/lib/circle/send', () => ({ postToCirclePost }))
 vi.mock('@/lib/db/queries/github', () => ({ getRepoByOwnerAndName }))
 vi.mock('@/lib/github/graphql', () => ({ githubGraphql }))
 vi.mock('@/lib/github/app', () => ({
-  getInstallationOctokitById: vi.fn(async () => ({ rest: { issues: { createComment } } })),
+  getInstallationOctokitById: vi.fn(async () => ({ auth: vi.fn(), rest: { issues: { createComment } } })),
 }))
 vi.mock('@/lib/db/queries/tickets', () => ({
   getTicketById,

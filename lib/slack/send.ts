@@ -59,7 +59,7 @@ export async function sendToSlackChannel(
       return data.error && SLACK_SERVER_ERRORS.has(data.error) ? UNKNOWN : REJECTED
     }
     return sentAs(data.ts)
-  })
+  }, { module: MOD, channelId, orgId })
 }
 
 function splitMessage(content: string, maxLen = 2990): string[] {

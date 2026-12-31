@@ -51,7 +51,7 @@ export async function sendToChannel(channelId: string, content: string, orgId: n
 
     const data = await res.json() as { id?: string }
     return sentAs(data.id)
-  })
+  }, { module: MOD, channelId, orgId })
 }
 
 function splitMessage(content: string, maxLen = 1990): string[] {

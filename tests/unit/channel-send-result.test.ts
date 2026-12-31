@@ -1,10 +1,11 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { logger } from '@/lib/logger'
 
 // What each sender reports when the platform refuses a reply, and when nobody
 // can tell whether it was posted. Only fetch and the database are replaced, so
 // the real clients (Octokit and Resend included) turn failures into errors.
-// Discourse and Circle have the same cases in their own files.
+// Discourse and Circle have most of their cases in their own files.
 
 const { getIntegration, getRepoByOwnerAndName, fetchMock } = vi.hoisted(() => ({
   getIntegration: vi.fn(),
@@ -46,11 +47,11 @@ const telegram = async (text = 'hi') => (await import('@/lib/telegram/send')).se
 const googleChat = async (text = 'hi') => (await import('@/lib/google-chat/send')).sendToGoogleChatSpace('spaces/1', text)
 
 describe.each([
-  { name: 'Slack', send: slack, ok: { ok: true, ts: '17.1' }, id: '17.1', refusal: () => json({ ok: false, error: 'channel_not_found' }) },
-  { name: 'Discord', send: discord, ok: { id: '99' }, id: '99', refusal: () => json({ message: 'Missing Access' }, 403) },
-  { name: 'Telegram', send: telegram, ok: { ok: true, result: { message_id: 7 } }, id: '7', refusal: () => json({ ok: false }, 400) },
-  { name: 'Google Chat', send: googleChat, ok: { name: 'spaces/1/messages/2' }, id: 'spaces/1/messages/2', refusal: () => json({ error: {} }, 404) },
-])('$name', ({ send, ok, id, refusal }) => {
+  { name: 'Slack', module: 'slack/send', send: slack, ok: { ok: true, ts: '17.1' }, id: '17.1', refusal: () => json({ ok: false, error: 'channel_not_found' }) },
+  { name: 'Discord', module: 'discord/send', send: discord, ok: { id: '99' }, id: '99', refusal: () => json({ message: 'Missing Access' }, 403) },
+  { name: 'Telegram', module: 'telegram/send', send: telegram, ok: { ok: true, result: { message_id: 7 } }, id: '7', refusal: () => json({ ok: false }, 400) },
+  { name: 'Google Chat', module: 'google-chat/send', send: googleChat, ok: { name: 'spaces/1/messages/2' }, id: 'spaces/1/messages/2', refusal: () => json({ error: {} }, 404) },
+])('$name', ({ module, send, ok, id, refusal }) => {
   it('reports the posted message', async () => {
     fetchMock.mockResolvedValue(json(ok))
     expect(await send()).toEqual(SENT(id))
@@ -69,6 +70,18 @@ describe.each([
   ])('cannot tell when %s', async (_name, answer) => {
     fetchMock.mockImplementation(answer)
     expect(await send()).toEqual(UNKNOWN)
+  })
+
+  it.each([
+    ['times out', timedOut, 'TimeoutError'],
+    ['is dropped', async () => { throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }) }, 'TypeError'],
+  ])('logs the error when the request %s', async (_name, answer, errorName) => {
+    fetchMock.mockImplementation(answer)
+    await send()
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ module, error: expect.objectContaining({ name: errorName }) })
+    )
   })
 
   it('cannot tell when a later part of a long reply is refused: the first part is already up', async () => {
@@ -91,7 +104,7 @@ describe('sendInParts', () => {
     try {
       const { sendInParts, sentAs } = await import('@/lib/channels/send-result')
       const sendPart = vi.fn(async () => { vi.advanceTimersByTime(31_000); return sentAs('id') })
-      expect(await sendInParts(['a', 'b', 'c', 'd'], sendPart)).toEqual(UNKNOWN)
+      expect(await sendInParts(['a', 'b', 'c', 'd'], sendPart, { module: 'test' })).toEqual(UNKNOWN)
       expect(sendPart).toHaveBeenCalledTimes(2)
     } finally {
       vi.useRealTimers()
@@ -99,10 +112,20 @@ describe('sendInParts', () => {
   })
 })
 
+describe('Discourse', () => {
+  it('posted nothing when the site refuses the connection', async () => {
+    // The real request, to a port nothing listens on.
+    vi.stubEnv('DEPLOYMENT_MODE', 'self-hosted')
+    getIntegration.mockResolvedValue({ enabled: 1, bot_token: 'key', team_id: 'http://127.0.0.1:1', bot_username: 'support' })
+    const { postToDiscourseTopic } = await import('@/lib/discourse/send')
+    expect(await postToDiscourseTopic('42', 'hi', 3)).toEqual(REJECTED)
+  })
+})
+
 describe('email through Resend', () => {
   const send = async () => (await import('@/lib/email/reply')).sendEmailReply('customer@example.com', 'hi', 3, 1)
   beforeEach(() => {
-    vi.stubEnv('RESEND_API_KEY', 're_test')
+    vi.stubEnv('RESEND_API_KEY', '<your-api-key>')
     getIntegration.mockResolvedValue({ enabled: 1 })
   })
 
@@ -173,6 +196,17 @@ describe('GitHub', () => {
     }))
     expect(await post(issue)).toEqual(UNKNOWN)
     expect(timeout).toHaveBeenCalledWith(30_000)
+  })
+
+  it.each([
+    ['times out', 43, timedOut],
+    ['gets a server error', 44, async () => json({ message: 'oops' }, 502)],
+  ])('posted nothing when the token request %s', async (_name, installation_id, answer) => {
+    // An installation no other test uses: Octokit keeps the tokens it got.
+    getRepoByOwnerAndName.mockResolvedValue({ org_id: 3, installation_id })
+    fetchMock.mockImplementation(answer)
+    expect(await post(issue)).toEqual(REJECTED)
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([expect.stringMatching(/access_tokens$/)])
   })
 
   it('posted nothing when the discussion cannot be looked up', async () => {

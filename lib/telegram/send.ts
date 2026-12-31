@@ -64,5 +64,5 @@ export async function sendToTelegramChat(
 
     const data = await res.json() as { result?: { message_id?: number } }
     return sentAs(data.result?.message_id)
-  })
+  }, { module: MOD, chatId, orgId })
 }

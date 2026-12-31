@@ -218,12 +218,22 @@ describe.skipIf(!url)('claiming an AI draft on PostgreSQL', () => {
     expect(await finishAIDraftSend(id, 1, second!.sendingSince!, 'approved')).toBe(true)
   })
 
-  it.each(['sending', 'unconfirmed'])('background drafting leaves a draft that is %s alone', async (status) => {
+  it.each(['sending', 'unconfirmed', 'approved', 'overridden'])('background drafting leaves a draft that is %s alone', async (status) => {
     const id = await seed(status)
     expect(await updateTicketAIDraft(id, 'a new draft')).toBe(false)
     await updateTicketAIDraftStatus(id, 'needs_human')
     expect(await read(id)).toEqual({ status, draft: 'the draft', reason: null })
     expect(await client`SELECT 1 FROM ticket_events`).toHaveLength(0)
+  })
+
+  it('a low score that arrives after Approve does not bring Approve back', async () => {
+    const id = await seed('pending', 1, null)
+    await updateTicketAIDraft(id, 'the draft')
+    const claimed = await claimAIDraftTransition(id, 1, ACTIONABLE, 'sending')
+    await finishAIDraftSend(id, 1, claimed!.sendingSince!, 'approved')
+    await updateTicketAIDraftStatus(id, 'needs_human')
+    expect((await read(id)).status).toBe('approved')
+    expect(await claimAIDraftTransition(id, 1, ACTIONABLE, 'sending')).toBeNull()
   })
 
   it('background drafting still saves a draft nobody is sending', async () => {

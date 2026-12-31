@@ -150,6 +150,9 @@ export async function postReplyToGithub(
       posting = true
       return await postDiscussionComment(octokit, discussionId, body)
     }
+    // Octokit would get the token as part of the post. Asking first keeps a
+    // failure here apart from one that may have posted. It is kept for the post.
+    await octokit.auth({ type: 'installation' })
     posting = true
     const { data } = await octokit.rest.issues.createComment({ owner, repo, issue_number: number, body })
     return sentAs(data.id)

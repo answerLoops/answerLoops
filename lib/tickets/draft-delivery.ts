@@ -8,10 +8,11 @@ import type { AIDraftStatus } from '@/types'
 export const DRAFT_SENDING_CUTOFF_MS = 2 * 60 * 1000
 
 /**
- * Statuses only the person's own send, or the two buttons on an unconfirmed
- * draft, may change. Background drafting leaves them alone.
+ * Statuses that mean a person has acted on the draft: it is being sent, its
+ * send wasn't confirmed, or it was approved or dismissed. Background drafting
+ * leaves them alone, so a score that arrives late can't bring Approve back.
  */
-export const IN_DELIVERY_STATUSES = ['sending', 'unconfirmed'] as const
+export const ACTED_ON_STATUSES = ['sending', 'unconfirmed', 'approved', 'overridden'] as const
 
 /**
  * The draft's status as of `now`. A send that never recorded how it ended (the

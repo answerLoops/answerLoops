@@ -67,6 +67,18 @@ function replyToAddress(thread: Thread, fromAddress: string): string | null {
  */
 type MailboxSendResult = { rfcMessageId: string } | 'fallback' | 'stop'
 
+/**
+ * Keeps a record of an email the provider accepted. If that fails the email is
+ * still out, so it is logged and the send still counts as sent.
+ */
+async function recordSentEmail(email: Parameters<typeof recordOutboundEmail>[0]): Promise<void> {
+  try {
+    await recordOutboundEmail(email)
+  } catch (err) {
+    logger.error('email sent, but not recorded', { module: MOD, orgId: email.orgId, ticketId: email.ticketId ?? undefined, error: err })
+  }
+}
+
 export async function sendEmailReply(
   channelId: string,
   content: string,
@@ -151,7 +163,6 @@ export async function sendEmailReply(
   const { rfcMessageId, headers, references } = buildThreadingHeaders(fromDomain, thread)
   const replyTo = replyToAddress(thread, fromAddress)
 
-  let accepted = false
   try {
     const resend = new Resend(apiKey)
     const { data, error } = await resend.emails.send({
@@ -168,10 +179,9 @@ export async function sendEmailReply(
       // No status means Resend was never heard from: a timeout or a dropped connection.
       return error.statusCode ? failedWithStatus(error.statusCode) : UNKNOWN
     }
-    accepted = true
 
     if (ticketId) {
-      await recordOutboundEmail({
+      await recordSentEmail({
         orgId,
         rfcMessageId,
         providerMessageId: data?.id ?? null,
@@ -188,8 +198,7 @@ export async function sendEmailReply(
     return sentAs(rfcMessageId)
   } catch (err) {
     logger.error('email reply threw', { module: MOD, orgId, ticketId, error: err })
-    // The email is out; only keeping a record of it failed.
-    return accepted ? sentAs(rfcMessageId) : failedWithError(err)
+    return failedWithError(err)
   }
 }
 
@@ -241,7 +250,7 @@ async function sendViaGmail(
   }
 
   if (ticketId) {
-    await recordOutboundEmail({
+    await recordSentEmail({
       orgId,
       rfcMessageId,
       providerMessageId: null,
@@ -296,7 +305,7 @@ async function sendViaOutlook(
 
   const rfcMessageId = newMessageId('outlook.invalid')
   if (ticketId) {
-    await recordOutboundEmail({
+    await recordSentEmail({
       orgId,
       rfcMessageId,
       providerMessageId: null,

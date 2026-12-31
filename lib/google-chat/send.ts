@@ -70,5 +70,5 @@ export async function sendToGoogleChatSpace(
 
     const data = await res.json() as { name?: string }
     return sentAs(data.name)
-  })
+  }, { module: MOD, spaceName })
 }

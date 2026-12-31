@@ -3,7 +3,7 @@ import { isSourcePlatform } from '@/lib/tickets/platform-label'
 import { slaAnyBreachedSql } from '@/lib/sla/breach-sql'
 import { parseSlaDeadline } from '@/lib/sla/deadline'
 import { ticketActivityMessage } from '@/lib/tickets/activity'
-import { currentDraftStatus, IN_DELIVERY_STATUSES } from '@/lib/tickets/draft-delivery'
+import { currentDraftStatus, ACTED_ON_STATUSES } from '@/lib/tickets/draft-delivery'
 import { getDb } from '../drizzle'
 import { forgetArticleReviewStateCounts } from './kb-list-counts-cache'
 import { lockTicketActivity } from '../locks'
@@ -556,9 +556,8 @@ export async function getTicketByThreadId(threadId: string, orgId: number, platf
 }
 
 /**
- * Saves a drafted answer. Returns false, and changes nothing, while a person's
- * send of the current draft is running or unconfirmed: that draft may already
- * be in front of the customer.
+ * Saves a drafted answer. Returns false, and changes nothing, once a person has
+ * sent, approved or dismissed the current draft.
  */
 export async function updateTicketAIDraft(id: number, draft: string): Promise<boolean> {
   const now = new Date().toISOString()
@@ -566,7 +565,7 @@ export async function updateTicketAIDraft(id: number, draft: string): Promise<bo
   const saved = await db
     .update(tickets)
     .set({ aiDraft: draft, aiDraftStatus: 'posted', aiDraftPostedAt: now, updatedAt: now })
-    .where(and(eq(tickets.id, id), notInArray(tickets.aiDraftStatus, [...IN_DELIVERY_STATUSES])))
+    .where(and(eq(tickets.id, id), notInArray(tickets.aiDraftStatus, [...ACTED_ON_STATUSES])))
     .returning({ id: tickets.id })
   if (saved.length === 0) return false
 
@@ -584,7 +583,7 @@ export async function updateTicketAIDraft(id: number, draft: string): Promise<bo
  * person with no draft. An explicit reason is stored as given; otherwise the
  * stored reason is cleared when the status moves off needs_human, and kept
  * when it stays needs_human so a later status write cannot erase it.
- * Changes nothing while a person's send is running or unconfirmed.
+ * Changes nothing once a person has sent, approved or dismissed the draft.
  */
 export async function updateTicketAIDraftStatus(
   id: number,
@@ -604,7 +603,7 @@ export async function updateTicketAIDraftStatus(
           : {}),
       updatedAt: new Date().toISOString(),
     })
-    .where(and(eq(tickets.id, id), notInArray(tickets.aiDraftStatus, [...IN_DELIVERY_STATUSES])))
+    .where(and(eq(tickets.id, id), notInArray(tickets.aiDraftStatus, [...ACTED_ON_STATUSES])))
 }
 
 /** What a draft looked like before a person's action claimed it. */
