@@ -41,6 +41,12 @@ describe('the generated docs source', () => {
     expect(Object.keys(s)).toContain('prebuild')
   })
 
+  it('uses the package build lifecycle when Playwright starts the app', () => {
+    const playwrightConfig = read('playwright.config.ts')
+    expect(playwrightConfig).toContain('command: `pnpm build &&')
+    expect(playwrightConfig).not.toContain('node_modules/.bin/next build')
+  })
+
   it('is actually depended on, so this is not a precaution against nothing', () => {
     // If the import ever stops existing, the prebuild step can go too — but
     // while it exists, the build genuinely cannot start without the codegen.

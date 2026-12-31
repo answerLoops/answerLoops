@@ -5,7 +5,7 @@ import { createNotification } from '@/lib/db/queries/notifications'
 import { getOverageSettings } from '@/lib/db/queries/overage-settings'
 import { sendBudgetAlertEmail, sendCapApproachingEmail } from '@/lib/email/send'
 import { logger } from '@/lib/logger'
-import { budgetThresholdsReached, capWarningThreshold, formatPeriod, overageAllows, trialReplyAllowance, type BudgetAlertKind } from './overage'
+import { budgetThresholdsReached, capWarningThreshold, formatPeriod, overageAllows, type BudgetAlertKind } from './overage'
 import { usagePeriodStart } from './period'
 import { getDeploymentMode, getPlan, hasActiveAccess, overageCostCents } from './plans'
 import { isAppManagedTrial } from './trial'
@@ -43,8 +43,7 @@ async function email(send: () => Promise<boolean>, orgId: number, what: string):
 
 /**
  * Sends the usage alerts an org has newly reached: 75%, 90% and 100% of the
- * owner's overage budget, and the warning at 90% of a reply cap (the trial's
- * allowance, or the included allowance on Pro without a card). Each goes to
+ * owner's overage budget, and the warning at 90% of the included allowance on Pro without a card. Each goes to
  * the bell and to owners and admins by email, once per threshold per basis.
  *
  * When usage jumps past several thresholds at once, every one is claimed and
@@ -59,26 +58,14 @@ export async function checkUsageAlerts(orgId: number): Promise<void> {
     if (getDeploymentMode() === 'self-hosted') return
 
     const sub = await getSubscription(orgId)
-    if (!sub || !hasActiveAccess(sub.status)) return
+    if (!sub || !hasActiveAccess(sub.status) || isAppManagedTrial(sub)) return
     const plan = getPlan(sub.planId)
     if (!plan) return
 
-    const trial = isAppManagedTrial(sub)
     const softCap = plan.deflectionsPerMonth !== null && plan.overageRatePer100Cents !== null
-    if (!trial && !softCap) return
+    if (!softCap) return
 
     const settings = await getOverageSettings(getDb(), orgId)
-
-    if (trial) {
-      const allowance = trialReplyAllowance(settings.trialAllowanceOverride)
-      if (allowance === null) return
-      const used = await getMonthlyDeflections(orgId, usagePeriodStart(sub))
-      if (used < capWarningThreshold(allowance)) return
-      if (!(await claimBillingAlert(orgId, 'trial', 'cap_90', allowance))) return
-      await bell(orgId, 'Your trial is close to its automated reply limit. Choose a plan on the Billing page to keep answering.')
-      await email(() => sendCapApproachingEmail(orgId, { used, limit: allowance, variant: 'trial' }), orgId, 'cap_90')
-      return
-    }
 
     const included = plan.deflectionsPerMonth as number
     const period = formatPeriod(new Date())
@@ -88,7 +75,7 @@ export async function checkUsageAlerts(orgId: number): Promise<void> {
       if (used < capWarningThreshold(included)) return
       if (!(await claimBillingAlert(orgId, period, 'cap_90', included))) return
       await bell(orgId, `Automated replies are at ${count(used)} of the ${count(included)} included this month. Add a card to keep answering past it.`)
-      await email(() => sendCapApproachingEmail(orgId, { used, limit: included, variant: 'no_card' }), orgId, 'cap_90')
+      await email(() => sendCapApproachingEmail(orgId, { used, limit: included }), orgId, 'cap_90')
       return
     }
 

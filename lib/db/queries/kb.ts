@@ -201,6 +201,16 @@ export async function countArticles(orgId: number): Promise<number> {
   return row?.n ?? 0
 }
 
+/** Whether AI Chat has any published knowledge to draw from. */
+export async function hasPublishedArticles(orgId: number): Promise<boolean> {
+  const [article] = await getDb()
+    .select({ id: kbArticles.id })
+    .from(kbArticles)
+    .where(and(eq(kbArticles.orgId, orgId), eq(kbArticles.published, 1), ne(kbArticles.reviewState, 'superseded')))
+    .limit(1)
+  return Boolean(article)
+}
+
 export async function getArticleBySourceTicket(ticketId: number, orgId: number): Promise<KBArticle | null> {
   const [row] = await getDb()
     .select(kbArticleListColumns)

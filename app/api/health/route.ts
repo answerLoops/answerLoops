@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/drizzle'
+import { hasConfiguredTrialBudgets } from '@/lib/billing/platform-ai-budget-config'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,6 +12,10 @@ export const dynamic = 'force-dynamic'
 // so to ensure it stays healthy, an endpoint needs to touch the
 // database, not just report the process is up.
 export async function GET() {
+  if (!hasConfiguredTrialBudgets()) {
+    return NextResponse.json({ ok: false }, { status: 503 })
+  }
+
   await getDb().execute(sql`select 1`)
   return NextResponse.json({ ok: true })
 }
