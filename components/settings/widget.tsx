@@ -219,7 +219,8 @@ export function WidgetSection() {
               <a
                 href={`/widget/${token}`}
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener"
+                referrerPolicy="same-origin"
                 className="inline-flex items-center gap-1 text-xs text-brand-600 hover:underline"
               >
                 Preview chat ↗

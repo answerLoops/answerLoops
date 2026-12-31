@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Behavioural coverage for the Pro overage controls in lib/billing/usage.ts:
-// the owner's budget stop, the reply cap for orgs without a card, the trial's
-// reply allowance, the attempt ceilings, and UTC/paid-start periods. Same
+// the owner's budget stop, the reply cap for orgs without a card, the trial
+// reply counts, the attempt ceilings, and UTC/paid-start periods. Same
 // pg-proxy harness as tests/unit/metering-reservation.test.ts, so every
 // statement is tagged with the handle (pool or transaction) it ran on.
 
@@ -112,7 +112,6 @@ beforeEach(() => {
   vi.unstubAllEnvs()
   vi.stubEnv('DEPLOYMENT_MODE', 'cloud')
   vi.stubEnv('STRIPE_SECRET_KEY', 'stripe-key-for-tests')
-  vi.stubEnv('TRIAL_AI_REPLY_LIMIT', '4321')
   vi.useRealTimers()
   onSub({ planId: 'pro' })
 })
@@ -191,45 +190,27 @@ describe('no card on file', () => {
   })
 })
 
-describe('trial reply allowance', () => {
-  beforeEach(() => {
-    onSub(appTrial)
-  })
+describe('trial reply usage', () => {
+  beforeEach(() => onSub(appTrial))
 
-  it('app trial stops at env limit', async () => {
-    respond.deflections = 4320
+  it('allows a fresh trial to reply with zero usage and no legacy configuration', async () => {
+    vi.stubEnv('TRIAL_AI_REPLY_LIMIT', undefined)
+    expect(await usage.checkDeflectionLimit(1)).toMatchObject({ allowed: true, used: 0, limit: null, blockedBy: null })
     expect(await usage.reserveGeneration(1)).toMatchObject({ granted: true })
     expect(await autoDeflect()).toBe(true)
-    respond.deflections = 4321
-    expect(await usage.reserveGeneration(1)).toMatchObject({ granted: false, reason: 'trial-limit', limit: 4321 })
-    expect(await autoDeflect()).toBe(false)
-    expect(await usage.commitDeflection(1, 9)).toBe(false)
-    expect(await usage.checkDeflectionLimit(1)).toMatchObject({ allowed: false, blockedBy: 'trial' })
+    expect(await usage.commitDeflection(1, 9)).toBe(true)
+    expect(find('overage_budget_cents')).toHaveLength(0)
+    expect(txOpens.count).toBe(0)
   })
 
-  it('app trial with unset env refuses and logs', async () => {
-    vi.stubEnv('TRIAL_AI_REPLY_LIMIT', '')
-    expect(await usage.reserveGeneration(1)).toMatchObject({ granted: false, reason: 'trial-limit' })
-    expect(await autoDeflect()).toBe(false)
-    expect(logger.error).toHaveBeenCalled()
-  })
-
-  it('trial override raises the limit', async () => {
-    settings({ trial_reply_allowance: 8000 })
-    respond.deflections = 5000
+  it('still counts replies from trial start and ignores the legacy reply and attempt limits', async () => {
+    vi.stubEnv('TRIAL_AI_REPLY_LIMIT', '1')
+    settings({ trial_reply_allowance: 1 })
+    respond.deflections = 20
+    respond.attempts = 200
     expect(await usage.reserveGeneration(1)).toMatchObject({ granted: true })
     expect(await autoDeflect()).toBe(true)
-  })
-
-  it('trial attempt ceiling is 5x allowance', async () => {
-    respond.attempts = 21_604
-    expect(await usage.reserveGeneration(1)).toMatchObject({ granted: true })
-    respond.attempts = 21_605
-    expect(await usage.reserveGeneration(1)).toMatchObject({ granted: false, reason: 'attempt-limit', limit: 21_605, trial: true })
-  })
-
-  it('counts trial replies from the trial start', async () => {
-    await usage.reserveGeneration(1)
+    expect(await usage.checkDeflectionLimit(1)).toMatchObject({ allowed: true, used: 20, limit: null })
     expect(find('ai_assessments')[0].params).toContain('2026-12-02T00:00:00.000Z')
   })
 })
@@ -242,7 +223,6 @@ describe('attempt ceilings', () => {
     respond.attempts = 20_000
     const refused = await usage.reserveGeneration(1)
     expect(refused).toMatchObject({ granted: false, reason: 'attempt-limit', limit: 20_000 })
-    expect(refused).not.toHaveProperty('trial')
   })
 
   it('keeps the included allowance as the floor below it', async () => {

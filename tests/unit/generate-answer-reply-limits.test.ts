@@ -1,12 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-/**
- * generate_answer refusals for the overage budget and the trial's reply
- * allowance. Each needs its own message: neither is a call-count limit, so
- * neither should tell the caller about calls or log the attempt-limit warning,
- * and the trial message never states the allowance.
- */
-
 const h = vi.hoisted(() => ({
   reserve: vi.fn(),
   warn: vi.fn(),
@@ -49,28 +42,8 @@ describe('generate_answer reply-limit refusals', () => {
     expect(h.warn).not.toHaveBeenCalled()
   })
 
-  it('says the trial reply limit is reached without stating it', async () => {
-    h.reserve.mockResolvedValue({ granted: false, reason: 'trial-limit', used: 4321, limit: 4321 })
-    const res = await generate()
-    expect(res.ok).toBe(false)
-    if (res.ok) return
-    expect(res.error.startsWith('Trial reply limit reached')).toBe(true)
-    expect(res.error).not.toMatch(/\d/)
-    expect(h.warn).not.toHaveBeenCalled()
-  })
-
-  it('the trial call limit says so without numbers, and logs them for staff', async () => {
-    h.reserve.mockResolvedValue({ granted: false, reason: 'attempt-limit', used: 200, limit: 200, trial: true })
-    const res = await generate()
-    expect(res.ok).toBe(false)
-    if (res.ok) return
-    expect(res.error.startsWith('Monthly generate_answer call limit reached')).toBe(true)
-    expect(res.error).not.toMatch(/\d/)
-    expect(h.warn).toHaveBeenCalledWith('generate_answer attempt limit reached', expect.objectContaining({ used: 200, limit: 200 }))
-  })
-
   it('a paid plan call limit still shows the count', async () => {
-    h.reserve.mockResolvedValue({ granted: false, reason: 'attempt-limit', used: 15000, limit: 15000, trial: false })
+    h.reserve.mockResolvedValue({ granted: false, reason: 'attempt-limit', used: 15000, limit: 15000 })
     const res = await generate()
     if (res.ok) throw new Error('expected a refusal')
     expect(res.error).toContain('(15000/15000)')

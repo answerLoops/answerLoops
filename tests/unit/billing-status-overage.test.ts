@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({
   role: 'owner',
   sub: null as null | Record<string, unknown>,
   usage: { allowed: true, used: 0, limit: 3000 as number | null, planId: 'pro', blockedBy: null as string | null },
-  settings: { budgetCents: null as number | null, stopAtBudget: false, hasPaymentMethod: true, trialAllowanceOverride: null as number | null },
+  settings: { budgetCents: null as number | null, stopAtBudget: false, hasPaymentMethod: true },
   history: [] as Record<string, unknown>[],
 }))
 
@@ -30,7 +30,7 @@ beforeEach(() => {
   h.role = 'owner'
   h.sub = { planId: 'pro', status: 'active', stripeSubscriptionId: 'sub_1', trialEndsAt: null, cancelAtPeriodEnd: false, currentPeriodEnd: null }
   h.usage = { allowed: true, used: 0, limit: 3000, planId: 'pro', blockedBy: null }
-  h.settings = { budgetCents: null, stopAtBudget: false, hasPaymentMethod: true, trialAllowanceOverride: null }
+  h.settings = { budgetCents: null, stopAtBudget: false, hasPaymentMethod: true }
   h.history = []
 })
 
@@ -75,25 +75,12 @@ describe('GET /api/billing/status overage', () => {
     expect((await status()).overage).toBeNull()
   })
 
-  it('status hides trial limit', async () => {
-    vi.stubEnv('TRIAL_AI_REPLY_LIMIT', '4321')
+  it('shows the actual trial reply count, with no reply quota or overage', async () => {
     h.sub = { planId: 'enterprise', status: 'trialing', stripeSubscriptionId: null, trialEndsAt: '2026-12-20T00:00:00.000Z', cancelAtPeriodEnd: false, currentPeriodEnd: null }
-    h.usage = { allowed: true, used: 120, limit: 4321, planId: 'enterprise', blockedBy: null }
-    const res = await GET()
-    const text = await res.text()
-    const body = JSON.parse(text)
-    expect(body.limit).toBeNull()
-    expect(body.overage).toBeNull()
-    expect(body.isAppTrial).toBe(true)
-    expect(text).not.toContain('4321')
-    expect(text).not.toContain('4,321')
-  })
+    h.usage = { allowed: true, used: 0, limit: null, planId: 'enterprise', blockedBy: null }
 
-  it('a trial stopped at its cap says so without the number', async () => {
-    h.sub = { planId: 'enterprise', status: 'trialing', stripeSubscriptionId: null, trialEndsAt: null, cancelAtPeriodEnd: false, currentPeriodEnd: null }
-    h.usage = { allowed: false, used: 4321, limit: 4321, planId: 'enterprise', blockedBy: 'trial' }
     const body = await status()
-    expect(body.limit).toBeNull()
-    expect(body.trialRepliesPaused).toBe(true)
+    expect(body).toMatchObject({ isAppTrial: true, used: 0, limit: null, overage: null })
+    expect(body).not.toHaveProperty('trialRepliesPaused')
   })
 })

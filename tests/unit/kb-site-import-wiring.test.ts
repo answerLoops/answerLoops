@@ -87,10 +87,8 @@ describe('bot start-up gate for the website import lane', () => {
     expect(src).toContain('setUpSiteLane(process.env)')
   })
 
-  it('logs the reason and the missing names when the lane stays off', () => {
-    expect(src).toContain('site import lane not started: budget settings missing')
+  it('logs the missing app credential when the lane stays off', () => {
     expect(src).toContain('site import lane not started: bot secret missing')
-    expect(src).toContain('missing: siteLane.missing')
   })
 
   it('passes the processor to main only when the lane starts', () => {
@@ -141,13 +139,8 @@ describe('site lane forwarding', () => {
     await expect(setup.run(job, controller.signal)).rejects.toThrow('aborted')
   })
 
-  it('reports settings before the secret when both are missing in a cloud deployment', () => {
-    expect(setUpSiteLane({ DEPLOYMENT_MODE: 'cloud' })).toMatchObject({ start: false, reason: 'budget_settings_missing', missing: SETTINGS })
-  })
-
-  it.each(['0', '-3', '1.5', 'abc', '1e3'])('treats %j as a missing budget setting in a cloud deployment', (bad) => {
-    const env = { DEPLOYMENT_MODE: 'cloud', BOT_SECRET: '<bot-secret>', ...Object.fromEntries(SETTINGS.map((n) => [n, '5'])), KB_SITE_IMPORT_DAILY_PAGES: bad }
-    expect(setUpSiteLane(env)).toEqual({ start: false, reason: 'budget_settings_missing', missing: ['KB_SITE_IMPORT_DAILY_PAGES'] })
+  it('requires the app credential when the bot runs in cloud', () => {
+    expect(setUpSiteLane({ DEPLOYMENT_MODE: 'cloud' })).toEqual({ start: false, reason: 'bot_secret_missing' })
   })
 })
 
@@ -186,14 +179,13 @@ describe('website import settings in the docs', () => {
     expect(read('content/docs/reference/environment-variables.mdx')).toContain(`\`${name}\``)
   })
 
-  it('the production guide explains the lane gate and names the bot secret', () => {
+  it('the production guide separates the bot credential from the app’s website budgets', () => {
     const doc = read('content/docs/self-hosting/production.mdx')
     expect(doc).toContain('`BOT_SECRET`')
-    expect(doc).toContain('`KB_SITE_IMPORT_*`')
-    expect(doc).toMatch(/leaves the lane off/)
+    expect(doc).toContain('Configure website import budgets on the app service')
   })
 
-  it('every setting the lane gate reads is spelled the same in code and docs', () => {
+  it('every setting the app validates is spelled the same in code and docs', () => {
     const code = read('lib/kb/site-limits.ts')
     for (const name of SETTINGS) expect(code).toContain(`'${name}'`)
   })
