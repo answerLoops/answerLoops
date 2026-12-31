@@ -40,11 +40,10 @@ export async function getInstallationOctokitById(installationId: number): Promis
 
 export async function listInstallationRepos(installationId: number): Promise<Array<{ owner: string; repo: string; isPrivate: boolean }>> {
   const installOctokit = await getInstallationOctokitById(installationId)
-  const repos = await installOctokit.paginate(installOctokit.rest.apps.listReposAccessibleToInstallation, {
+  const resp = await installOctokit.request('GET /installation/repositories', {
     per_page: 100,
-    request: { signal: AbortSignal.timeout(15_000) },
   })
-  return repos.map((r) => ({
+  return (resp.data.repositories ?? []).map((r: { full_name: string; private: boolean }) => ({
     owner: r.full_name.split('/')[0],
     repo: r.full_name.split('/')[1],
     isPrivate: r.private,

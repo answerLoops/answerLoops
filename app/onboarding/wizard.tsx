@@ -9,7 +9,6 @@ import { ingestUrlAction } from '@/lib/actions/ingest-url'
 import type { IngestUrlResult } from '@/lib/actions/ingest-url'
 import { getWidgetTokenAction } from '@/lib/actions/widget'
 import { PROVIDER_HOSTS, redirectToProvider } from '@/lib/url/provider-redirect'
-import { githubConnectionError } from '@/lib/github/connection-feedback'
 import { WORKSPACE_NAME_MAX } from '@/lib/workspace/name'
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
@@ -449,17 +448,17 @@ function DiscordFlow({ onDone, onBack, oauthGuildId }: { onDone: () => void; onB
   )
 }
 
-export function GitHubFlow({ onDone, onBack, connected, initialError }: { onDone: () => void; onBack: () => void; connected?: boolean; initialError?: string | null }) {
+export function GitHubFlow({ onDone, onBack, connected }: { onDone: () => void; onBack: () => void; connected?: boolean }) {
   const [connecting, setConnecting] = useState(false)
-  const [error, setError] = useState<string | null>(initialError ?? null)
+  const [error, setError] = useState<string | null>(null)
 
   async function handleConnect() {
     setConnecting(true)
     setError(null)
     try {
-      const res = await fetch('/api/github/install-url?from=onboarding', { signal: AbortSignal.timeout(15_000) })
+      const res = await fetch('/api/github/install-url?from=onboarding')
       const data = await res.json() as { url?: string; error?: string }
-      if (res.ok && data.url && redirectToProvider(data.url, PROVIDER_HOSTS.github)) return
+      if (data.url && redirectToProvider(data.url, PROVIDER_HOSTS.github)) return
       setError(data.error ?? 'Failed to get GitHub install URL')
       setConnecting(false)
     } catch {
@@ -477,7 +476,7 @@ export function GitHubFlow({ onDone, onBack, connected, initialError }: { onDone
           <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-green-100">
             <CheckIcon className="h-3.5 w-3.5 text-green-600" />
           </div>
-          <p className="text-xs font-medium text-ink-700">GitHub connected — new Issues and Discussions from connected repositories can become tickets. Add docs in the next step so AI can draft answers.</p>
+          <p className="text-xs font-medium text-ink-700">GitHub connected — its repos are now watched for Issues and Discussions.</p>
         </div>
         <PrimaryButton type="button" label="Continue →" onClick={onDone} />
       </div>
@@ -491,7 +490,7 @@ export function GitHubFlow({ onDone, onBack, connected, initialError }: { onDone
         <p className="text-sm font-semibold text-ink-800">Install the answerLoops GitHub App</p>
         <p className="text-xs text-ink-500">Turn Issues and Discussions into tickets — you'll pick which repos to grant access to on GitHub's install screen.</p>
       </div>
-      {error && <p role="alert" className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
+      {error && <p className="text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
       <PrimaryButton type="button" pending={connecting} label="Connect GitHub" pendingLabel="Redirecting…" onClick={handleConnect} />
     </div>
   )
@@ -553,11 +552,11 @@ export function WidgetFlow({ onDone, onBack }: { onDone: () => void; onBack: () 
   )
 }
 
-function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected, githubError }: {
-  onDone: (channel: ChannelSetup) => void; oauthGuildId?: string; slackConnected?: boolean; githubConnected?: boolean; githubError?: string | null
+function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected }: {
+  onDone: (channel: ChannelSetup) => void; oauthGuildId?: string; slackConnected?: boolean; githubConnected?: boolean
 }) {
   const [platform, setPlatform] = useState<Platform>(
-    oauthGuildId ? 'discord' : slackConnected ? 'slack' : githubConnected || githubError ? 'github' : null
+    oauthGuildId ? 'discord' : slackConnected ? 'slack' : githubConnected ? 'github' : null
   )
 
   return (
@@ -613,7 +612,7 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected, gi
       )}
 
       {platform === 'github' && (
-        <GitHubFlow onDone={() => onDone('support')} onBack={() => setPlatform(null)} connected={githubConnected} initialError={githubError} />
+        <GitHubFlow onDone={() => onDone('support')} onBack={() => setPlatform(null)} connected={githubConnected} />
       )}
 
       {platform === 'widget' && (
@@ -1039,9 +1038,7 @@ export default function OnboardingWizard({ initialName }: { initialName: string 
   const returnedFromDiscord = searchParams.get('discord_connected') === '1'
   const returnedFromSlack = searchParams.get('slack_connected') === '1'
   const returnedFromGithub = searchParams.get('github_connected') === '1'
-  const githubErrorCode = searchParams.get('github_error')
-  const [githubError] = useState(() => githubConnectionError(githubErrorCode))
-  const returnedFromOAuth = returnedFromDiscord || returnedFromSlack || returnedFromGithub || !!githubErrorCode
+  const returnedFromOAuth = returnedFromDiscord || returnedFromSlack || returnedFromGithub
 
   const [step, setStep] = useState<Step>(returnedFromOAuth ? 'connect' : 'name')
   const [channel, setChannel] = useState<ChannelSetup>(null)
@@ -1054,7 +1051,7 @@ export default function OnboardingWizard({ initialName }: { initialName: string 
 
   // Clean the OAuth return params out of the address bar without a full reload.
   useEffect(() => {
-    if (!returnedFromOAuth) return
+    if (!returnedFromDiscord && !returnedFromSlack && !returnedFromGithub) return
     const url = new URL(window.location.href)
     if (returnedFromDiscord) {
       url.searchParams.delete('discord_connected')
@@ -1065,9 +1062,8 @@ export default function OnboardingWizard({ initialName }: { initialName: string 
       url.searchParams.delete('slack_team')
     }
     if (returnedFromGithub) url.searchParams.delete('github_connected')
-    if (githubErrorCode) url.searchParams.delete('github_error')
     window.history.replaceState({}, '', url.toString())
-  }, [returnedFromOAuth, returnedFromDiscord, returnedFromSlack, returnedFromGithub, githubErrorCode])
+  }, [returnedFromDiscord, returnedFromSlack, returnedFromGithub])
 
   const stepIndex = STEPS.findIndex((s) => s.key === step)
 
@@ -1118,7 +1114,6 @@ export default function OnboardingWizard({ initialName }: { initialName: string 
               oauthGuildId={discordOAuthGuildId}
               slackConnected={slackConnected}
               githubConnected={githubConnected}
-              githubError={githubError}
             />
           )}
           {step === 'seed' && (

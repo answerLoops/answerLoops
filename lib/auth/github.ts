@@ -80,10 +80,7 @@ export async function fetchGitHubProfile(
     }
   }
 
-  const [rawProfile, rawEmails] = await Promise.all([
-    request(provider.userinfo?.url ?? 'https://api.github.com/user', '/user', 'user profile'),
-    request('https://api.github.com/user/emails', '/user/emails', 'user emails'),
-  ])
+  const rawProfile = await request(provider.userinfo?.url ?? 'https://api.github.com/user', '/user', 'user profile')
   if (!rawProfile || typeof rawProfile !== 'object' || Array.isArray(rawProfile)) {
     if (rawProfile !== undefined) {
       logger.error('GitHub user profile response was invalid', { module: 'auth/github', endpoint: '/user' })
@@ -101,6 +98,7 @@ export async function fetchGitHubProfile(
     return apiFailure()
   }
 
+  const rawEmails = await request('https://api.github.com/user/emails', '/user/emails', 'user emails')
   if (!Array.isArray(rawEmails)) {
     if (rawEmails !== undefined) {
       logger.error('GitHub user emails response was not an array', { module: 'auth/github', endpoint: '/user/emails' })

@@ -72,18 +72,13 @@ export async function verifyGithubInstallationAccess(args: {
   code: string | null
   installationId: number
   fetchImpl?: typeof fetch
-  signal?: AbortSignal
 }): Promise<GithubInstallationResult> {
   if (!process.env.GITHUB_APP_CLIENT_ID || !process.env.GITHUB_APP_CLIENT_SECRET) {
     return { ok: false, error: 'server_misconfigured' }
   }
   if (!args.code) return { ok: false, error: 'authorization_required' }
 
-  const fetchImpl = args.fetchImpl ?? fetch
-  const doFetch: typeof fetch = (input, init) => fetchImpl(input, {
-    ...init,
-    signal: AbortSignal.any([args.signal, init?.signal].filter((signal) => signal != null)),
-  })
+  const doFetch = args.fetchImpl ?? fetch
   const token = await exchangeGithubUserCode(args.code, doFetch)
   if (!token) return { ok: false, error: 'authorization_failed' }
 
