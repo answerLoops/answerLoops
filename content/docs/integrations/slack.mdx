@@ -125,8 +125,9 @@ The Events API webhook is what gives OAuth-connected workspaces instant delivery
 2. Subscribe to the `message.channels` and `reaction_added` bot events
 3. Set `SLACK_SIGNING_SECRET` on the server to the value in your Slack app's **Basic Information → Signing Secret**
 4. Save the Request URL in Slack. Slack confirms the URL straight away, and answerLoops answers that check for you
+5. If you haven't saved any channels yet, open **Integrations → Slack → Edit channels**, select at least one and save. Until then, new messages don't open tickets
 
-Once wired up, new messages create tickets in real time, and 👍/👎 or 1️⃣–5️⃣ reactions on a bot reply are read as feedback votes or CSAT ratings respectively.
+Once wired up, new messages in your saved channels create tickets in real time, and 👍/👎 or 1️⃣–5️⃣ reactions on a bot reply are read as feedback votes or CSAT ratings respectively.
 
 ---
 
