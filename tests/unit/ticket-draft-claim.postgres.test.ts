@@ -137,7 +137,7 @@ describe.skipIf(!url)('claiming an AI draft on PostgreSQL', () => {
     expect((await read(id)).reason).toBeNull()
   })
 
-  it('says whether the customer already has this exact answer from an automatic reply', async () => {
+  it('says whether the customer already has the draft from an automatic reply', async () => {
     const answerPosted = async (reply: { role: string; content: string } | null, newDraft?: string) => {
       await client`TRUNCATE tickets, ticket_replies RESTART IDENTITY CASCADE`
       const id = await seed('posted')
@@ -148,7 +148,8 @@ describe.skipIf(!url)('claiming an AI draft on PostgreSQL', () => {
     expect(await answerPosted(null)).toBe(false)
     expect(await answerPosted({ role: 'staff', content: 'the draft' })).toBe(false)
     expect(await answerPosted({ role: 'ai', content: 'an older draft' })).toBe(false)
-    expect(await answerPosted({ role: 'ai', content: 'the draft' }, 'an edited draft')).toBe(false)
+    expect(await answerPosted({ role: 'ai', content: 'the draft' }, 'an edited draft')).toBe(true)
+    expect(await answerPosted(null, 'an edited draft')).toBe(false)
   })
 
   it('restores the draft exactly as it was, including the skip reason', async () => {

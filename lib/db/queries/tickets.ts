@@ -628,9 +628,10 @@ export interface AIDraftSnapshot {
  * Null always means "don't act": the ticket is gone, belongs to another org,
  * or a teammate already handled the draft.
  *
- * `answerPosted` says whether the customer already has this exact answer from
- * an automatic reply. It is read under the row lock, which an automatic reply
- * only lets go of once it is recorded, so one can't finish in between.
+ * `answerPosted` says whether the customer already has the draft, as it was
+ * before this claim, from an automatic reply. It is read under the row lock,
+ * which an automatic reply only lets go of once it is recorded, so one can't
+ * finish in between.
  */
 export async function claimAIDraftTransition(
   id: number,
@@ -663,11 +664,11 @@ export async function claimAIDraftTransition(
       .returning()
     // An automatic reply is only kept in the conversation once the channel
     // confirms it.
-    const [posted] = sendingSince && row.aiDraft
+    const [posted] = sendingSince && current.aiDraft
       ? await tx
           .select({ id: ticketReplies.id })
           .from(ticketReplies)
-          .where(and(eq(ticketReplies.ticketId, id), eq(ticketReplies.authorRole, 'ai'), eq(ticketReplies.content, row.aiDraft)))
+          .where(and(eq(ticketReplies.ticketId, id), eq(ticketReplies.authorRole, 'ai'), eq(ticketReplies.content, current.aiDraft)))
           .limit(1)
       : []
     return {

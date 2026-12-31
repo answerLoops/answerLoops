@@ -69,7 +69,13 @@ async function dispatch(
 // was posted, or the channel doesn't report one).
 async function recordPostedReply(ticketId: number, postedMessageId: string | null, text: string): Promise<void> {
   if (!postedMessageId) return
-  await mapAnswerMessage(postedMessageId, ticketId)
+  // Each on its own: Approve looks for the saved reply to know the customer
+  // already has this answer, so it has to be kept even when the mapping fails.
+  try {
+    await mapAnswerMessage(postedMessageId, ticketId)
+  } catch (err) {
+    logger.warn('could not map the posted reply to its ticket', { module: MOD, ticketId, error: err })
+  }
   try {
     await recordAnswerLoopsReply(ticketId, text, { messageId: postedMessageId })
   } catch (err) {
