@@ -107,7 +107,7 @@ describe('updateAIDraftAction: claiming the draft before acting', () => {
   it('a dismissal cannot override a draft a teammate already approved', async () => {
     m.claimAIDraftTransition.mockResolvedValue(null)
     const result = await act({ action: 'override' })
-    expect(m.claimAIDraftTransition).toHaveBeenCalledWith(1, 3, ['posted', 'needs_human', 'queued'], 'overridden', undefined)
+    expect(m.claimAIDraftTransition).toHaveBeenCalledWith(1, 3, ['posted', 'needs_human'], 'overridden', undefined)
     expect(result?.error).toMatch(HANDLED)
   })
 

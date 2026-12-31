@@ -183,7 +183,7 @@ describe.skipIf(!url).each(['discourse', 'slack'])('approving a draft on %s', (s
       expect(await conversation()).toEqual([])
     })
 
-    it.each(['approve', 'edit', 'post_again'])('cannot be sent again with %s', async (action) => {
+    it.each(['approve', 'edit', 'post_again', 'override'])('is left alone by %s from a page opened before it was approved', async (action) => {
       expect((await act(action, { newDraft: 'better' }))?.error).toMatch(/already handled/)
       expect(platform.posts).toHaveLength(1)
     })
@@ -197,7 +197,7 @@ describe.skipIf(!url).each(['discourse', 'slack'])('approving a draft on %s', (s
     })
 
     it('is dismissed when a person records that it was rejected', async () => {
-      expect(await act('override')).toBeNull()
+      expect(await act('confirm_rejected')).toBeNull()
       expect(await status()).toBe('overridden')
       expect(await conversation()).toEqual([])
     })

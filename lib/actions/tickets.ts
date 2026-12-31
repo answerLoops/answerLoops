@@ -145,7 +145,7 @@ export async function postReplyAction(
 
 const UpdateDraftSchema = z.object({
   ticketId: z.coerce.number(),
-  action: z.enum(['approve', 'override', 'edit', 'confirm_posted', 'post_again']),
+  action: z.enum(['approve', 'override', 'edit', 'confirm_posted', 'confirm_rejected', 'post_again']),
   newDraft: z.string().optional(),
 })
 
@@ -240,9 +240,11 @@ async function sendClaimedDraft(claimed: ClaimedDraft, sendingSince: Date, messa
 const DRAFT_ACTIONS = {
   approve: { from: ACTIONABLE_DRAFT_STATUSES, to: 'sending' },
   edit: { from: ACTIONABLE_DRAFT_STATUSES, to: 'sending' },
-  override: { from: [...ACTIONABLE_DRAFT_STATUSES, 'queued'], to: 'overridden' },
+  override: { from: ACTIONABLE_DRAFT_STATUSES, to: 'overridden' },
   post_again: { from: ['unconfirmed'], to: 'sending' },
   confirm_posted: { from: ['unconfirmed', 'queued'], to: 'approved' },
+  // Not `override`: Dismiss on a page opened before the approval must not drop a reply a moderator can still publish.
+  confirm_rejected: { from: ['queued'], to: 'overridden' },
 } as const
 
 export async function updateAIDraftAction(

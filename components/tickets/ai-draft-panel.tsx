@@ -140,7 +140,7 @@ export function AIDraftPanel({ ticketId, draft, status, sourcePlatform = 'discor
             </form>
             <form action={formAction}>
               <input type="hidden" name="ticketId" value={ticketId} />
-              <input type="hidden" name="action" value="override" />
+              <input type="hidden" name="action" value="confirm_rejected" />
               <Button type="submit" size="sm" variant="ghost" disabled={isPending}>It was rejected</Button>
             </form>
           </div>
