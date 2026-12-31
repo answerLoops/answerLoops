@@ -134,7 +134,7 @@ function stripOutlookHistory(text: string, subject: string): string {
   return text
 }
 
-const TAG_RE = /<(\/?)(blockquote|div)\b([^>]*)>/gi
+const TAG_RE = /<(\/?)(blockquote|div)\b([^<>]*)>/gi
 // Quoted text sits inside one element in Gmail, Apple Mail, Proton and Yahoo.
 const QUOTE_ELEMENT_RE = /\b(?:class\s*=\s*["'][^"']*\b(?:gmail_quote|protonmail_quote|yahoo_quoted)\b|type\s*=\s*["']?cite\b)/i
 
