@@ -10,6 +10,8 @@ import type { IngestUrlResult } from '@/lib/actions/ingest-url'
 import { getWidgetTokenAction } from '@/lib/actions/widget'
 import { PROVIDER_HOSTS, redirectToProvider } from '@/lib/url/provider-redirect'
 import { WORKSPACE_NAME_MAX } from '@/lib/workspace/name'
+import type { KnowledgeReadiness } from '@/lib/kb/readiness'
+import { useKnowledgeReadiness } from './use-knowledge-readiness'
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
 
@@ -173,7 +175,8 @@ function NameStep({ onDone, initialName }: { onDone: () => void; initialName: st
 
 type Platform = 'discord' | 'slack' | 'github' | 'widget' | null
 type ChannelSetup = 'support' | 'widget' | null
-type KnowledgeSetup = 'added' | 'importing' | null
+// 'ready': the workspace could already answer before this step added anything.
+type KnowledgeSetup = 'ready' | 'added' | 'importing' | 'failed' | null
 type DiscordSubStep = 'choose' | 'invite' | 'channels' | 'manual'
 
 interface GuildChannel { id: string; name: string }
@@ -770,18 +773,65 @@ export function SlackFlow({ onDone, onSkip, onBack, slackConnected }: { onDone: 
 
 type SeedMode = 'choose' | 'file' | 'url'
 
-export function SeedStep({ onDone }: { onDone: (knowledge: KnowledgeSetup) => void }) {
+/**
+ * What the knowledge base already holds, however it got there. Shown above the
+ * ways to add a source; nothing for an empty workspace.
+ */
+function KnowledgeStatus({ readiness }: { readiness: Exclude<KnowledgeReadiness, { state: 'ready' | 'empty' }> }) {
+  const { finishSetup, loading, error } = useFinishSetup()
+  const from = readiness.state !== 'not_usable' && readiness.source ? ` from ${readiness.source}` : ''
+  const importing = readiness.state === 'importing'
+  return (
+    <div className={`space-y-2 rounded-lg border px-4 py-3 ${importing ? 'border-brand-100 bg-brand-50' : 'border-amber-200 bg-amber-50'}`}>
+      <div role="status" className={`flex items-start gap-2.5 text-xs ${importing ? 'text-brand-700' : 'text-amber-800'}`}>
+        {importing && <Spinner className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" />}
+        <div className="min-w-0 space-y-1">
+          <p className="break-words font-medium">
+            {readiness.state === 'importing' && `Importing${from}${readiness.total > 0 ? ` (${Math.min(readiness.progress, readiness.total)}/${readiness.total})` : ''}`}
+            {readiness.state === 'failed' && `The import${from} didn’t finish`}
+            {readiness.state === 'not_usable' && 'Nothing here can be used in answers yet'}
+          </p>
+          <p className="break-words">
+            {readiness.state === 'importing' && 'It runs in the background, so you can keep going.'}
+            {readiness.state === 'failed' && (readiness.detail ?? 'See what happened in Knowledge Base, or add another source.')}
+            {readiness.state === 'not_usable' && 'Your last import found no content, or its articles still need to be published. Check them in Knowledge Base, or add another source.'}
+          </p>
+        </div>
+      </div>
+      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+      {/* The dashboard is closed until setup is finished, so this finishes it on the way. */}
+      <button type="button" disabled={loading} onClick={() => finishSetup('/kb')}
+        className="text-left text-xs font-semibold text-[#082e50] underline underline-offset-2 disabled:opacity-60">
+        Finish setup and open Knowledge Base
+      </button>
+    </div>
+  )
+}
+
+export function SeedStep({ onDone, onImportQueued, readiness = null, checking = false }: {
+  onDone: (knowledge: KnowledgeSetup) => void
+  /** A site import was started, so there is something new to read. */
+  onImportQueued?: () => void
+  /** What the workspace already holds; null when it could not be read. */
+  readiness?: KnowledgeReadiness | null
+  /** The first read is still on its way. */
+  checking?: boolean
+}) {
   const [mode, setMode] = useState<SeedMode>('choose')
+  const [addingMore, setAddingMore] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadResult, setUploadResult] = useState<{ error?: string; created?: number; filename?: string } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const [urlMode, setUrlMode] = useState<'page' | 'site'>('site')
+  // Cleared by Back, so the form can be used for another address.
+  const [siteQueued, setSiteQueued] = useState(false)
 
   const [urlResult, urlAction, urlPending] = useActionState<IngestUrlResult, FormData>(
     async (prev, fd) => {
       const r = await ingestUrlAction(prev, fd)
       // A website import runs in the background: stay long enough to say so, and let the person continue.
       if (!r.error && !r.queued) onDone(r.created ? 'added' : null)
+      if (!r.error && r.queued) { setSiteQueued(true); onImportQueued?.() }
       return r
     },
     {}
@@ -808,15 +858,51 @@ export function SeedStep({ onDone }: { onDone: (knowledge: KnowledgeSetup) => vo
     if (file) uploadFile(file)
   }
 
+  const ready = readiness?.state === 'ready'
+  const importing = readiness?.state === 'importing'
+
+  if (mode === 'choose' && checking) {
+    return (
+      <div role="status" className="flex items-center justify-center gap-2.5 py-10 text-sm text-ink-500">
+        <Spinner className="h-4 w-4 text-brand-500" />
+        Checking your knowledge base…
+      </div>
+    )
+  }
+
+  if (mode === 'choose' && !addingMore && ready) {
+    return (
+      <div className="space-y-6">
+        <div role="status" className="space-y-1.5">
+          <h2 className="text-xl font-bold text-ink-900">Your knowledge is ready</h2>
+          <p className="text-sm text-ink-500">answerLoops can already answer from your knowledge base, so there is nothing you need to add.</p>
+        </div>
+        <PrimaryButton type="button" label="Continue →" onClick={() => onDone('ready')} />
+        <button type="button" onClick={() => setAddingMore(true)}
+          className="min-h-11 w-full rounded-lg text-sm font-medium text-ink-600 hover:text-ink-900">
+          Add another source
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <div className="space-y-1.5">
-        <h2 className="text-xl font-bold text-ink-900">Seed your knowledge base</h2>
-        <p className="text-sm text-ink-500">Give the AI something to work from before any tickets arrive.</p>
+        <h2 className="text-xl font-bold text-ink-900">{ready ? 'Add another source' : 'Seed your knowledge base'}</h2>
+        <p className="text-sm text-ink-500">Give the AI {ready ? 'more' : 'something'} to work from before any tickets arrive.</p>
       </div>
+
+      {mode === 'choose' && readiness && readiness.state !== 'ready' && readiness.state !== 'empty' && (
+        <KnowledgeStatus readiness={readiness} />
+      )}
+      {mode === 'choose' && importing && (
+        <PrimaryButton type="button" label="Continue →" onClick={() => onDone('importing')} />
+      )}
 
       {mode === 'choose' && (
         <div className="space-y-3">
+          {importing && <p className="text-xs font-semibold text-ink-500">Or add another source</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button onClick={() => setMode('file')}
               className="flex flex-col items-center gap-2.5 rounded-2xl border-2 border-border bg-white p-5 text-sm font-semibold text-ink-700 transition-all hover:border-brand-300 hover:bg-brand-50/40 hover:shadow-md">
@@ -835,10 +921,13 @@ export function SeedStep({ onDone }: { onDone: (knowledge: KnowledgeSetup) => vo
               <span className="text-[0.625rem] font-normal text-ink-400">Docs site · Wiki · Blog</span>
             </button>
           </div>
-          <button type="button" onClick={() => onDone(null)}
-            className="w-full text-center text-xs text-ink-400 hover:text-ink-600 transition-colors pt-1">
-            Skip for now — add content later in the KB page
-          </button>
+          {/* With an import running, Continue above already moves on. */}
+          {!importing && (
+            <button type="button" onClick={() => onDone(ready ? 'ready' : null)}
+              className="w-full text-center text-xs text-ink-400 hover:text-ink-600 transition-colors pt-1">
+              {ready ? 'Continue without adding more' : 'Skip for now — add content later in the KB page'}
+            </button>
+          )}
         </div>
       )}
 
@@ -880,7 +969,7 @@ export function SeedStep({ onDone }: { onDone: (knowledge: KnowledgeSetup) => vo
 
       {mode === 'url' && (
         <div className="space-y-4">
-          <BackButton onClick={() => setMode('choose')} />
+          <BackButton onClick={() => { setMode('choose'); setSiteQueued(false) }} />
           <form action={urlAction} className="space-y-4">
             <div className="flex flex-wrap gap-4">
               <label className="flex items-center gap-2 py-1.5 text-sm text-ink-700 cursor-pointer">
@@ -913,13 +1002,13 @@ export function SeedStep({ onDone }: { onDone: (knowledge: KnowledgeSetup) => vo
                 <p className="text-xs font-medium text-green-700">{urlResult.created} articles added.</p>
               </div>
             )}
-            {urlResult.queued && !urlResult.error && (
+            {siteQueued && (
               <div className="flex items-center gap-2.5 rounded-lg border border-green-100 bg-green-50 px-4 py-3">
                 <CheckIcon className="h-4 w-4 text-green-600 shrink-0" />
                 <p className="text-xs font-medium text-green-700">Importing in the background. You can keep going.</p>
               </div>
             )}
-            {urlResult.queued && !urlResult.error
+            {siteQueued
               ? <PrimaryButton type="button" label="Continue →" onClick={() => onDone('importing')} />
               : <PrimaryButton pending={urlPending} label="Import URL" pendingLabel="Importing…" />}
           </form>
@@ -931,7 +1020,25 @@ export function SeedStep({ onDone }: { onDone: (knowledge: KnowledgeSetup) => vo
 
 // ── Step 4: Done ───────────────────────────────────────────────────────────────
 
+/**
+ * What the last step goes by: the latest read, so an import that ends while
+ * the person is there is no longer called running. A source they just added
+ * counts as added, and without a read their own choice stands.
+ */
+function latestKnowledge(chosen: KnowledgeSetup, readiness: KnowledgeReadiness | null): KnowledgeSetup {
+  if (chosen === 'added' || !readiness) return chosen
+  return readiness.state === 'not_usable' || readiness.state === 'empty' ? null : readiness.state
+}
+
 function getNextStep(channel: ChannelSetup, knowledge: KnowledgeSetup) {
+  // Knowledge that was there before setup can be tried right away, with or without a channel.
+  if (knowledge === 'ready') {
+    return {
+      label: 'Try a question',
+      href: '/ai-chat',
+      description: 'Your knowledge is ready. Ask something your customers would and see what the assistant answers.',
+    }
+  }
   if (!channel) {
     return {
       label: 'Connect a channel',
@@ -944,6 +1051,13 @@ function getNextStep(channel: ChannelSetup, knowledge: KnowledgeSetup) {
       label: 'Check your import',
       href: '/kb',
       description: 'Your knowledge base import is running in the background. See its progress before testing an answer.',
+    }
+  }
+  if (knowledge === 'failed') {
+    return {
+      label: 'Check your import',
+      href: '/kb',
+      description: 'Your last import didn’t finish. See what happened in Knowledge Base, or add another source there.',
     }
   }
   if (!knowledge) {
@@ -967,13 +1081,13 @@ function getNextStep(channel: ChannelSetup, knowledge: KnowledgeSetup) {
   }
 }
 
-export function DoneStep({ channel, knowledge }: { channel: ChannelSetup; knowledge: KnowledgeSetup }) {
+/** Saves that setup is done, then opens a page. Every other dashboard page sends the person back here until it is saved. */
+function useFinishSetup() {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const nextStep = getNextStep(channel, knowledge)
 
-  async function handleFinish(destination: string) {
+  async function finishSetup(destination: string) {
     setLoading(true)
     setError(null)
     try {
@@ -990,6 +1104,13 @@ export function DoneStep({ channel, knowledge }: { channel: ChannelSetup; knowle
     }
   }
 
+  return { finishSetup, loading, error }
+}
+
+export function DoneStep({ channel, knowledge }: { channel: ChannelSetup; knowledge: KnowledgeSetup }) {
+  const { finishSetup, loading, error } = useFinishSetup()
+  const nextStep = getNextStep(channel, knowledge)
+
   return (
     <div className="space-y-5">
       <div className="space-y-2">
@@ -1002,11 +1123,11 @@ export function DoneStep({ channel, knowledge }: { channel: ChannelSetup; knowle
         label={nextStep.label}
         pendingLabel="Finishing setup…"
         pending={loading}
-        onClick={() => handleFinish(nextStep.href)}
+        onClick={() => finishSetup(nextStep.href)}
       />
       <button
         type="button"
-        onClick={() => handleFinish('/dashboard')}
+        onClick={() => finishSetup('/dashboard')}
         disabled={loading}
         className="min-h-11 w-full rounded-lg text-sm font-medium text-ink-600 hover:text-ink-900 disabled:opacity-60"
       >
@@ -1065,6 +1186,8 @@ export default function OnboardingWizard({ initialName }: { initialName: string 
     window.history.replaceState({}, '', url.toString())
   }, [returnedFromDiscord, returnedFromSlack, returnedFromGithub])
 
+  const { readiness, checking, importQueued } = useKnowledgeReadiness(step === 'seed' || step === 'done' ? step : null)
+
   const stepIndex = STEPS.findIndex((s) => s.key === step)
 
   function advance(from: Step) {
@@ -1117,9 +1240,15 @@ export default function OnboardingWizard({ initialName }: { initialName: string 
             />
           )}
           {step === 'seed' && (
-            <SeedStep onDone={(selectedKnowledge) => { setKnowledge(selectedKnowledge); advance('seed') }} />
+            <SeedStep
+              // Adding a source to knowledge that was already ready leaves it ready.
+              onDone={(selectedKnowledge) => { setKnowledge(readiness?.state === 'ready' ? 'ready' : selectedKnowledge); advance('seed') }}
+              onImportQueued={importQueued}
+              readiness={readiness}
+              checking={checking}
+            />
           )}
-          {step === 'done' && <DoneStep channel={channel} knowledge={knowledge} />}
+          {step === 'done' && <DoneStep channel={channel} knowledge={latestKnowledge(knowledge, readiness)} />}
         </div>
       </div>
     </div>
