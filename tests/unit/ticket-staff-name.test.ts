@@ -55,7 +55,7 @@ beforeEach(() => {
 describe('postReplyAction', () => {
   it('credits the reply to the signed-in person when no name is sent', async () => {
     const { postReplyAction } = await import('@/lib/actions/tickets')
-    expect(await postReplyAction(null, form({ ticketId: '1', content: 'here you go' }))).toBeNull()
+    expect(await postReplyAction(null, form({ ticketId: '1', content: 'here you go' }))).toEqual({ success: true })
     expect(h.addTicketReply).toHaveBeenCalledWith(1, 'Sarah Lee', 'here you go', 'msg-1')
   })
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, useEffect, useRef } from 'react'
+import { useActionState, useRef } from 'react'
 import { postReplyAction } from '@/lib/actions/tickets'
 import { Button } from '@/components/ui/button'
 
@@ -21,12 +21,6 @@ export function ReplyForm({ ticketId, sourcePlatform = 'discord', replyingAs }: 
   const [state, formAction, isPending] = useActionState(postReplyAction, null)
   const labels = PLATFORM_LABELS[sourcePlatform] ?? PLATFORM_LABELS.discord
 
-  useEffect(() => {
-    if (state === null && !isPending) {
-      // initial or post-success
-    }
-  }, [state, isPending])
-
   return (
     <form ref={formRef} action={formAction} className="space-y-3">
       <input type="hidden" name="ticketId" value={ticketId} />
@@ -35,13 +29,9 @@ export function ReplyForm({ ticketId, sourcePlatform = 'discord', replyingAs }: 
         <textarea id={`reply-${ticketId}`} name="content" rows={4} required placeholder="Type your response to the community member…"
           className="w-full rounded-md border border-gray-200 px-3 py-2 text-sm resize-none" />
       </div>
-      {state && 'error' in state && state.error && (
-        <p className="text-xs text-red-600">{state.error}</p>
-      )}
+      {state?.error && <p className="text-xs text-red-600">{state.error}</p>}
       {state?.notice && <p className="text-xs text-amber-700">{state.notice}</p>}
-      {state && !('error' in state) && !state.notice && (
-        <p className="text-xs text-green-600">{labels.success}</p>
-      )}
+      {state?.success && <p className="text-xs text-green-600">{labels.success}</p>}
       <div className="flex items-center gap-2">
         <Button type="submit" disabled={isPending}>
           {isPending ? 'Sending…' : labels.button}

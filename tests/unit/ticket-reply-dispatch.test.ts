@@ -382,7 +382,7 @@ describe('GitHub replies reach the issue or pull request the ticket belongs to',
       expect.objectContaining({ owner: 'answerLoops', repo: 'answerLoops', issue_number: 745, body: expect.stringContaining('thanks for this') })
     )
     expect(addTicketReply).toHaveBeenCalledWith(1, 'Sarah', 'thanks for this', '999')
-    expect(result).toBeNull()
+    expect(result).toEqual({ success: true })
   })
 
   it('handles an owner or repo with hyphens in its name', async () => {
@@ -420,7 +420,7 @@ describe('GitHub replies reach the issue or pull request the ticket belongs to',
       discussionId: 'D_kwDO7',
       body: expect.stringContaining('hi'),
     })
-    expect(result).toBeNull()
+    expect(result).toEqual({ success: true })
   })
 
   it('tells staff when GitHub refuses a discussion reply, for example without the Discussions write permission', async () => {
@@ -501,15 +501,16 @@ describe('a reply that did not reach the person is never shown as sent', () => {
       getTicketById.mockResolvedValue(ticket({ source_platform: platform, ...ids }))
       const result = await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
       expect(result?.error, platform).toContain(text)
+      expect(result, platform).not.toHaveProperty('success')
       expect(result?.error, platform).not.toMatch(/have not seen it|Try again/)
       expect(addTicketReply, platform).toHaveBeenLastCalledWith(1, 'Sarah', 'hi', undefined)
     }
   })
 
-  it('shows nothing extra for an agent-opened ticket, whose replies are only ever saved', async () => {
+  it('reports success for an agent-opened ticket, whose replies are only ever saved', async () => {
     getTicketById.mockResolvedValue(ticket({ source_platform: 'mcp', source_channel_id: 'mcp-msg-1' }))
     const { postReplyAction } = await import('@/lib/actions/tickets')
-    expect(await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))).toBeNull()
+    expect(await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))).toEqual({ success: true })
   })
 
   it('tells staff their own reply waits for a moderator, instead of asking them to try again', async () => {
@@ -519,6 +520,7 @@ describe('a reply that did not reach the person is never shown as sent', () => {
     const { postReplyAction } = await import('@/lib/actions/tickets')
     const result = await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
     expect(result?.error).toBeUndefined()
+    expect(result).not.toHaveProperty('success')
     expect(result?.notice).toMatch(/Discourse is holding it for a moderator.*don't send it again/)
     expect(addTicketReply).toHaveBeenCalledWith(1, 'Sarah', 'hi', undefined)
   })
@@ -549,7 +551,7 @@ describe('Telegram replies reach the chat the ticket came from', () => {
     const { postReplyAction } = await import('@/lib/actions/tickets')
     const result = await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi there' }))
     expect(sendToTelegramChat).toHaveBeenCalledWith('-1001234567890', expect.stringContaining('hi there'), 3, '45')
-    expect(result).toBeNull()
+    expect(result).toEqual({ success: true })
   })
 
   it('sends to the chat itself when the ticket has no thread', async () => {
