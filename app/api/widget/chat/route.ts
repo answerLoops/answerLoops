@@ -26,7 +26,7 @@ import { getWidgetChatMemory } from '@/lib/ai/memory'
 import { rateLimitShared } from '@/lib/ratelimit'
 import { clientIp } from '@/lib/http/client-ip'
 import { verifyOriginProxy } from '@/lib/http/origin-guard'
-import { verifyRenderToken } from '@/lib/widget/render-token'
+import { verifyRenderToken, verifyTestRenderToken } from '@/lib/widget/render-token'
 import { widgetApiCallRejection } from '@/lib/widget/fetch-metadata'
 import { readBodyCapped } from '@/lib/http/read-body-capped'
 import { reserveGeneration, commitDeflection, releaseGeneration } from '@/lib/billing/usage'
@@ -109,6 +109,9 @@ export interface PendingRun {
   // Which widget message this run answers; scopes the lead-capture signal so
   // the client's later lookup can only ever see this turn's own result.
   turnId: string
+  // A member testing their own chat: answered and billed like any other, but
+  // kept out of leads, flags, review capture and article usage.
+  test?: boolean
   model: Awaited<ReturnType<typeof chatModel>>
   query: string
   // What the knowledge base is searched with: the query, plus the previous
@@ -297,7 +300,9 @@ async function validateAndPrepare(request: Request): Promise<Response | Request>
   // The render token is minted only by a panel page render that passed the
   // allowed-domains check (lib/widget/origin.ts), so a reply is generated only
   // for a visitor of a site the owner listed. See lib/widget/render-token.ts.
-  if (!verifyRenderToken(body?.forwardedProps?.renderToken, widgetToken, ip)) {
+  const renderToken = body?.forwardedProps?.renderToken
+  const test = !verifyRenderToken(renderToken, widgetToken, ip)
+  if (test && !verifyTestRenderToken(renderToken, widgetToken, ip)) {
     return new Response('Forbidden', { status: 403 })
   }
   if (!Array.isArray(messages) || messages.length === 0) {
@@ -331,14 +336,15 @@ async function validateAndPrepare(request: Request): Promise<Response | Request>
 
   const dailyLimit = effectiveDailyLimit(org.widget_daily_answer_limit, limits.perWorkspacePerDay)
   const [orgHourly, orgDaily] = await Promise.all([
-    rateLimitShared(`widget-org-hour:${org.id}`, limits.perWorkspacePerHour, ORG_HOURLY_WINDOW_MS),
-    rateLimitShared(`widget-org-day:${org.id}`, dailyLimit, ORG_DAILY_WINDOW_MS),
+    // Tests are counted apart, so they never use up what visitors are allowed.
+    rateLimitShared(`widget-${test ? 'test-' : ''}org-hour:${org.id}`, limits.perWorkspacePerHour, ORG_HOURLY_WINDOW_MS),
+    rateLimitShared(`widget-${test ? 'test-' : ''}org-day:${org.id}`, dailyLimit, ORG_DAILY_WINDOW_MS),
   ])
   // Record that the day's count is at or past 80% of the limit, and at or past
   // the limit, for the next daily email. Each kind is stored once per counter
   // window, so a lowered limit or a run of refused requests repeats nothing.
   // After the response, so the visitor never waits on it; it never throws.
-  const dailyAlerts = dailyLimitAlerts(orgDaily.count, dailyLimit)
+  const dailyAlerts = test ? [] : dailyLimitAlerts(orgDaily.count, dailyLimit)
   if (dailyAlerts.length > 0) {
     const windowResetAt = orgDaily.resetAt
     after(async () => {
@@ -417,6 +423,7 @@ async function validateAndPrepare(request: Request): Promise<Response | Request>
     org,
     widgetToken,
     turnId,
+    test,
     model,
     query,
     lookupText,
@@ -453,7 +460,7 @@ async function runWidgetAgent(ctx: AgentFactoryContext) {
   if (!run) {
     throw new Error('widget chat: run context expired or missing — retry the request')
   }
-  const { org, widgetToken, turnId, model, query, visitorId, reservationId } = run
+  const { org, widgetToken, turnId, model, query, visitorId, reservationId, test = false } = run
 
   // Checked alongside retrieval so the plan lookups add no waiting of their own.
   // Whether visitors can flag this workspace's answers is the same plan check the
@@ -488,7 +495,7 @@ async function runWidgetAgent(ctx: AgentFactoryContext) {
   // resourceId scopes memory to this org+visitor; threadId reuses the same
   // id since the widget has no "start a new conversation" affordance — a
   // visitor has exactly one ongoing thread today.
-  const resourceId = `widget:${org.id}:${visitorId}`
+  const resourceId = `${test ? 'widget-test' : 'widget'}:${org.id}:${visitorId}`
 
   // Agent instantiated per-call — see lib/ai/agent.ts for why (model is
   // resolved per-org, so no single instance is valid across orgs). The
@@ -535,6 +542,7 @@ async function runWidgetAgent(ctx: AgentFactoryContext) {
     // The stream failed after it started: record what was supplied with the
     // outcome failed. If onFinish already recorded this answer, this is a no-op.
     onError: async () => {
+      if (test) return
       await recordAnswerSources({ orgId: org.id, answerId, surface: 'widget', outcome: 'failed', context: turn.articles() })
     },
     // Billed unconditionally once the stream completes — this endpoint has
@@ -553,7 +561,7 @@ async function runWidgetAgent(ctx: AgentFactoryContext) {
       //
       // Only recorded for workspaces that use the on-failure prompt: the other
       // modes never look it up, so there is nothing to hold.
-      if (org.widget_lead_capture_mode === 'on-failure') {
+      if (!test && org.widget_lead_capture_mode === 'on-failure') {
         setLeadSignal(
           widgetToken,
           visitorId,
@@ -577,7 +585,7 @@ async function runWidgetAgent(ctx: AgentFactoryContext) {
       // arrives as soon as the stream closes. Only for a workspace whose plan
       // lets visitors flag, and nothing is kept past that window for an answer
       // nobody flags.
-      if (flagsAvailable) {
+      if (!test && flagsAvailable) {
         setTurnAnswer(widgetToken, visitorId, turnId, {
           answerId,
           question: query,
@@ -588,6 +596,7 @@ async function runWidgetAgent(ctx: AgentFactoryContext) {
       await commitDeflection(org.id, reservationId).catch((e) => {
         logger.error('widget chat commitDeflection failed', { module: MOD, orgId: org.id, error: e })
       })
+      if (test) return
       const supplied = turn.articles()
       await countArticleUsage(org.id, supplied)
       await recordAnswerSources({ orgId: org.id, answerId, surface: 'widget', outcome: 'generated', context: supplied })

@@ -99,11 +99,17 @@ On Standard there is no thumbs-down and no Review queue, so neither is collected
   <TourStep title="Preview and test">
     ### Preview and test
 
-    Select **Preview chat** on the **AI Chat** page to try it without any extra configuration, then ask a question your articles cover. Open **Knowledge Base → Knowledge coverage** (also linked from the **AI Chat** page) to see exactly which articles AI Chat can answer from.
+    Use **Test your chat** on the **AI Chat** page and ask a question your articles cover. It works before you list any domain. Open **Knowledge Base → Knowledge coverage** (also linked from the **AI Chat** page) to see exactly which articles AI Chat can answer from.
 
     **What you should see:** an answer drawn from your articles. If the panel instead says the chat is not enabled for a domain, add that domain under Allowed domains.
   </TourStep>
 </SetupTour>
+
+## Testing your chat
+
+**Test your chat** on the **AI Chat** page is the same chat your visitors get, answering from your published articles with your saved appearance and answer settings. Any workspace member can use it on a plan with active access, including the trial. After you save a setting, select **Restart test chat** to see it.
+
+Test answers count toward your monthly AI usage like any other answer. Testing never asks for an email, creates a lead or sends an alert, and test questions don't appear in flagged answers, visitor reports or article usage counts. With no published articles, the panel links to the Knowledge Base instead.
 
 ## Adding it by platform
 
@@ -270,7 +276,7 @@ docs.example.com
 Subdomains of a listed domain are included, so `example.com` also covers `support.example.com`. Ports are ignored. Each entry must be a site's own domain. An ending that many unrelated sites share, such as `com`, `co.uk`, `github.io` or `vercel.app`, is refused when you save; list your site under it instead, such as `acme.vercel.app`. Embeds on any other domain show a short message explaining that the chat is not enabled there, rather than failing silently.
 
 <Callout type="warn" title="AI Chat will not load until you list a domain">
-  AI Chat will not load anywhere until you list at least one domain. The **Preview chat** link on the **AI Chat** page works without any configuration while you are signed in to the workspace. On a self-hosted instance, the instance's own domain is also always permitted.
+  AI Chat will not load anywhere until you list at least one domain. **Test your chat** on the **AI Chat** page works without any configuration while you are signed in to the workspace. On a self-hosted instance, the instance's own domain is also always permitted.
 </Callout>
 
 If the panel says it could not confirm which site it is embedded on, the page is blocking referrer information; loading the page over HTTPS usually resolves it.
@@ -279,7 +285,7 @@ Only workspace owners and admins can change the allowed domains or regenerate th
 
 ### What the allowed domains control
 
-The allowed-domains list controls which websites can display AI Chat in a browser. The chat panel opens inside the frame the snippet adds to a page on one of your listed domains. Opening the panel's own address as a separate tab, or loading it any other way, shows a short message explaining that the chat opens inside the chat panel on a website. The **Preview chat** link on the **AI Chat** page, and on a self-hosted instance any page on the instance's own domain, can also open the panel as its own tab.
+The allowed-domains list controls which websites can display AI Chat in a browser. The chat panel opens inside the frame the snippet adds to a page on one of your listed domains. Opening the panel's own address as a separate tab, or loading it any other way, shows a short message explaining that the chat opens inside the chat panel on a website. **Test your chat** on the **AI Chat** page shows the same panel, and on a self-hosted instance any page on the instance's own domain can also open it as its own tab.
 
 How much AI Chat is used is bounded separately from the allowed domains, by these limits:
 

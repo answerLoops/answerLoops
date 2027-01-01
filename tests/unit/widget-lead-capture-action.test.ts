@@ -26,6 +26,7 @@ vi.mock('@/lib/db/queries/widget-logos', () => ({
   setWidgetLogo: vi.fn(async () => ({ etag: '0123456789abcdef' })),
   deleteWidgetLogo: vi.fn(async () => undefined),
 }))
+vi.mock('@/lib/db/queries/kb', () => ({ hasPublishedArticles: vi.fn(async () => true) }))
 vi.mock('@/lib/db/queries/widgets', () => ({
   getWidgetAppearance: vi.fn(async () => ({ title: null, welcome: null, brandColor: null })),
   getWidgetDailyAnswerLimit: vi.fn(async () => null),

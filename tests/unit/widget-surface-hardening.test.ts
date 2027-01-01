@@ -155,8 +155,9 @@ describe('widget chat endpoint hardening', () => {
   it('does not check Origin directly, but requires a render token bound to the allowlist check', () => {
     const s = src()
     expect(s).not.toContain('isOriginAllowed')
-    expect(s).toContain("import { verifyRenderToken } from '@/lib/widget/render-token'")
-    expect(s).toContain('verifyRenderToken(body?.forwardedProps?.renderToken, widgetToken, ip)')
+    expect(s).toContain("import { verifyRenderToken, verifyTestRenderToken } from '@/lib/widget/render-token'")
+    expect(s).toContain('const renderToken = body?.forwardedProps?.renderToken')
+    expect(s).toContain('verifyRenderToken(renderToken, widgetToken, ip)')
   })
 
   it('resolves the client IP through the trusted-proxy chain', () => {
@@ -301,7 +302,9 @@ describe('the allowlist is enforced where the parent origin is visible', () => {
   it('the page reads the embed origin from headers only', () => {
     const s = read('app/widget/[widgetToken]/page.tsx')
     expect(s).toContain("resolveEmbedOrigin(headerList.get('referer'))")
-    expect(s).not.toContain('searchParams')
+    // The query string only asks for test mode, and the session decides it.
+    expect(s.match(/await searchParams\)\?\.\w+/g)).toEqual(['await searchParams)?.test'])
+    expect(s).toContain('testMode && !(await isSignedInMember(org.id))')
   })
 })
 

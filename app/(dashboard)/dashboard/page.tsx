@@ -50,7 +50,7 @@ export default async function DashboardPage() {
           </h2>
           <p className="max-w-xl text-sm text-slate-600">
             {hasKnowledge
-              ? 'Open AI Chat and select Preview chat. Ask a question your docs cover, then connect a support channel when you’re ready.'
+              ? 'Open AI Chat and use Test your chat. Ask a question your docs cover, then connect a support channel when you’re ready.'
               : 'Import a help page or write an answer to a common question. If you started a website import, check its progress in the Knowledge Base. Once your content is ready, try a question in AI Chat.'}
           </p>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm font-medium">
