@@ -8,7 +8,8 @@ export type TicketCategory = 'bug' | 'feature_request' | 'documentation' | 'how_
 // non-deflected outcome, so every consumer of this type must handle it.
 // 'sending': a person approved the draft and it is on its way to the platform.
 // 'unconfirmed': the platform never confirmed it, so it may already be posted.
-export type AIDraftStatus = 'pending' | 'needs_human' | 'posted' | 'sending' | 'unconfirmed' | 'approved' | 'overridden'
+// 'queued': the platform holds it for a moderator, so it is not posted yet.
+export type AIDraftStatus = 'pending' | 'needs_human' | 'posted' | 'sending' | 'unconfirmed' | 'queued' | 'approved' | 'overridden'
 // Why a ticket was routed to a person without an AI draft: the workspace hit
 // its included AI limit (monthly or trial), has no active plan, or AI was
 // otherwise unavailable on the platform; or the draft was skipped on purpose
@@ -197,7 +198,7 @@ export interface AIAssessment {
   reasoning: string | null
   model: string | null
   /** Why a confident answer was held although the channel would have sent it ('canary_failing' or 'repo_grounded'), 'language_unconfirmed' when its language could not be confirmed, 'send_unconfirmed' when it was sent automatically and the channel never confirmed it, or null. */
-  held_reason: 'canary_failing' | 'repo_grounded' | 'language_unconfirmed' | 'send_unconfirmed' | null
+  held_reason: 'canary_failing' | 'repo_grounded' | 'language_unconfirmed' | 'send_unconfirmed' | 'send_queued' | null
   created_at: string
 }
 

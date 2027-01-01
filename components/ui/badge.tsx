@@ -29,6 +29,7 @@ const draftColors: Record<AIDraftStatus, string> = {
   posted: 'bg-brand-100 text-brand-800',
   sending: 'bg-gray-100 text-gray-600',
   unconfirmed: 'bg-amber-100 text-amber-800',
+  queued: 'bg-amber-100 text-amber-800',
   approved: 'bg-emerald-100 text-emerald-800',
   overridden: 'bg-gray-100 text-gray-500',
 }
@@ -61,6 +62,7 @@ export function AIDraftBadge({ status }: { status: AIDraftStatus }) {
     posted: 'AI draft posted',
     sending: 'AI draft sending',
     unconfirmed: 'AI reply unconfirmed',
+    queued: 'AI reply awaiting moderator',
     approved: 'AI approved',
     overridden: 'AI overridden',
   }

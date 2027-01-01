@@ -77,12 +77,14 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
         sourcePlatform: ticket.source_platform,
         autoDeflected: assessment.auto_deflected === 1,
         heldReason: assessment.held_reason,
+        draftDismissed: ticket.ai_draft_status === 'overridden',
         sourceIntegration,
       })
     : null
-  // An automatic answer the channel never confirmed is not shown as answered,
+  // An automatic answer the channel never confirmed, or holds for a moderator, is not shown as answered,
   // whatever has happened to its draft since.
-  const autoAnswered = assessment?.auto_deflected === 1 && assessment.held_reason !== 'send_unconfirmed'
+  const autoAnswered = assessment?.auto_deflected === 1 &&
+    assessment.held_reason !== 'send_unconfirmed' && assessment.held_reason !== 'send_queued'
 
   const failedDelivery = emailMessages.find(
     (m) => m.direction === 'out' && (m.status === 'bounced' || m.status === 'delivery_failed')

@@ -2,7 +2,7 @@ import { MOCK_EXTERNALS } from '@/lib/mock-mode'
 import { getIntegration } from '@/lib/db/queries/integrations'
 import { logger } from '@/lib/logger'
 import { discourseFetch } from '@/lib/discourse/client'
-import { failedWithError, failedWithStatus, REJECTED, sentAs, type SendResult } from '@/lib/channels/send-result'
+import { failedWithError, failedWithStatus, QUEUED, REJECTED, sentAs, type SendResult } from '@/lib/channels/send-result'
 
 const MOD = 'discourse/send'
 
@@ -26,8 +26,11 @@ function withTopicMarker(content: string, topicId: string): string {
  * Post a reply into a Discourse topic as the configured bot user. `topicId`
  * is the numeric topic id — `lib/channels/post-reply.ts` always passes the
  * topic id here (every caller resolves `threadId ?? channelId`, and the
- * ingest route sets `threadId` to the topic id). A success without a post id is
- * 'unknown': Discourse took the reply but there is no post to point at.
+ * ingest route sets `threadId` to the topic id).
+ *
+ * When the forum holds posts for approval, Discourse answers 200 with
+ * `action: 'enqueued'` and no post id: that is 'queued'. Any other success
+ * without an id is 'unknown'.
  */
 export async function postToDiscourseTopic(
   topicId: string,
@@ -68,7 +71,11 @@ export async function postToDiscourseTopic(
     return failedWithStatus(res.status)
   }
 
-  const data = (await res.json().catch(() => null)) as { id?: number } | null
+  const data = (await res.json().catch(() => null)) as { id?: number; action?: string } | null
+  if (data?.id == null && data?.action === 'enqueued') {
+    logger.info('Discourse is holding the reply for a moderator', { module: MOD, orgId, topicId })
+    return QUEUED
+  }
   if (data?.id == null) logger.warn('Discourse accepted the reply but returned no post id', { module: MOD, orgId, topicId, status: res.status })
   return sentAs(data?.id)
 }
