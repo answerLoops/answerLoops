@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { parseReadiness, type KnowledgeReadiness } from '@/lib/kb/readiness'
 
 const POLL_MS = 2500
+// The step can't be used while the first check is on its way, so a slow one stops holding it up.
+const CHECK_MS = 5000
 
 /**
  * What the workspace's knowledge base already holds, read from the server each
@@ -39,9 +41,11 @@ export function useKnowledgeReadiness(step: string | null): { readiness: Knowled
       if (last?.state === 'importing') timer = setTimeout(read, POLL_MS)
     }
 
+    const giveUp = setTimeout(() => setChecked(true), CHECK_MS)
     void read()
     return () => {
       abort.abort()
+      clearTimeout(giveUp)
       clearTimeout(timer)
     }
   }, [step])

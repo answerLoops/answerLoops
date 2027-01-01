@@ -163,6 +163,20 @@ describe('onboarding: knowledge the workspace already has', () => {
     expect(button(/skip for now.*add content later/i)).toBeInTheDocument()
   })
 
+  it('stops waiting for a check that never answers, and still takes a later answer', async () => {
+    const waiting: ((r: Response) => void)[] = []
+    reply = () => new Promise((resolve) => { waiting.push(resolve) })
+    await openSeedStep()
+    expect(screen.getByText('Checking your knowledge base…')).toBeInTheDocument()
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect(button(/Upload file/)).toBeInTheDocument()
+    expect(button(/skip for now.*add content later/i)).toBeInTheDocument()
+
+    await act(async () => { waiting[0](Response.json({ state: 'ready' })) })
+    expect(screen.getByRole('heading', { name: 'Your knowledge is ready' })).toBeInTheDocument()
+  })
+
   it('shows that it is checking instead of asking for a file it may not need', async () => {
     let answer!: (r: Response) => void
     reply = () => new Promise((resolve) => { answer = resolve })
