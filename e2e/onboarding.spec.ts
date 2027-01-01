@@ -1,4 +1,6 @@
+import { randomInt, randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '@playwright/test'
+import { encode } from 'next-auth/jwt'
 import postgres from 'postgres'
 import { TEST_ENV } from '../playwright.config'
 
@@ -14,7 +16,36 @@ async function skipChannelAndKnowledge(page: Page) {
   await expect(page.getByRole('heading', { name: 'Your next step' })).toBeVisible()
 }
 
+// Earlier specs leave articles in the seeded workspace, which setup shows as
+// ready knowledge. These tests are about a new one, so each gets a workspace of
+// its own. Global setup clears them before the next run.
+test.use({ storageState: { cookies: [], origins: [] } })
+
 test.describe('onboarding wizard', () => {
+  let sql: postgres.Sql
+  let orgId: number
+
+  test.beforeEach(async ({ context, baseURL }) => {
+    sql = postgres(TEST_ENV.DATABASE_URL, { max: 1, onnotice: () => {} })
+    orgId = randomInt(1_000_000_000, 2_000_000_000)
+    const userId = randomInt(1_000_000_000, 2_000_000_000)
+    const slug = `onboarding-${randomUUID()}`
+    const email = `${slug}@example.test`
+    await sql`INSERT INTO orgs (id, name, slug) VALUES (${orgId}, 'My Workspace', ${slug})`
+    await sql`INSERT INTO users (id, email, name, provider, terms_accepted_at, terms_version)
+      VALUES (${userId}, ${email}, 'New owner', 'test', now(), 'e2e')`
+    await sql`INSERT INTO memberships (user_id, org_id, role) VALUES (${userId}, ${orgId}, 'owner')`
+    const sessionCookie = 'authjs.session-token'
+    const value = await encode({
+      secret: process.env.AUTH_SECRET!,
+      salt: sessionCookie,
+      token: { sub: String(userId), userId: String(userId), orgId, name: 'New owner', email },
+    })
+    await context.addCookies([{ name: sessionCookie, value, url: baseURL!, httpOnly: true }])
+  })
+
+  test.afterEach(async () => { await sql.end({ timeout: 5 }) })
+
   test('renders step 1: workspace name', async ({ page }) => {
     await page.goto('/onboarding')
     // Progress bar shows 4 steps. Exact match: "Workspace" is also a
@@ -105,40 +136,30 @@ test.describe('onboarding wizard', () => {
   })
 
   test('sees a sync through to ready after a reload and opens the AI Chat preview', async ({ page }) => {
-    const sql = postgres(TEST_ENV.DATABASE_URL, { max: 1, onnotice: () => {} })
     const model = 'e2e-readiness-model'
     const openSeedStep = async () => {
       // What the GitHub App install returns to. Nothing from an earlier visit is left in the page.
       await page.goto('/onboarding?github_connected=1')
       await page.getByRole('button', { name: 'Continue →' }).click()
     }
-    const [org] = await sql<{ pinned: string | null }[]>`SELECT embedding_model_in_use AS pinned FROM orgs WHERE id = 1`
     const [repo] = await sql<{ id: number }[]>`
-      INSERT INTO github_repos (org_id, installation_id, owner, repo) VALUES (1, 1, 'acme', 'readiness-docs') RETURNING id`
-    try {
-      await sql`UPDATE orgs SET embedding_model_in_use = ${model} WHERE id = 1`
-      await sql`INSERT INTO kb_sync_jobs (org_id, kind, repo_id, status, progress, total, heartbeat_at)
-        VALUES (1, 'github_repo', ${repo.id}, 'running', 3, 12, now())`
-      await openSeedStep()
-      await expect(page.getByText('Importing from acme/readiness-docs (3/12)')).toBeVisible()
-      await expect(page.getByRole('button', { name: /Upload file/ })).toBeVisible()
+      INSERT INTO github_repos (org_id, installation_id, owner, repo) VALUES (${orgId}, 1, 'acme', ${`docs-${orgId}`}) RETURNING id`
+    await sql`UPDATE orgs SET embedding_model_in_use = ${model} WHERE id = ${orgId}`
+    await sql`INSERT INTO kb_sync_jobs (org_id, kind, repo_id, status, progress, total, heartbeat_at)
+      VALUES (${orgId}, 'github_repo', ${repo.id}, 'running', 3, 12, now())`
+    await openSeedStep()
+    await expect(page.getByText(`Importing from acme/docs-${orgId} (3/12)`)).toBeVisible()
+    await expect(page.getByRole('button', { name: /Upload file/ })).toBeVisible()
 
-      await sql`INSERT INTO kb_articles (org_id, question, answer, embedding, model, embedding_vec)
-        VALUES (1, 'How do I reset my password?', 'Open Settings.', '[]', ${model}, array_fill(0.1::real, ARRAY[1536])::vector)`
-      await expect(page.getByRole('heading', { name: 'Your knowledge is ready' })).toBeVisible()
+    await sql`INSERT INTO kb_articles (org_id, question, answer, embedding, model, embedding_vec)
+      VALUES (${orgId}, 'How do I reset my password?', 'Open Settings.', '[]', ${model}, array_fill(0.1::real, ARRAY[1536])::vector)`
+    await expect(page.getByRole('heading', { name: 'Your knowledge is ready' })).toBeVisible()
 
-      await openSeedStep()
-      await expect(page.getByRole('heading', { name: 'Your knowledge is ready' })).toBeVisible()
-      await page.getByRole('button', { name: 'Continue →' }).click()
-      await page.getByRole('button', { name: 'Try a question' }).click()
-      await expect(page).toHaveURL(/\/ai-chat$/)
-    } finally {
-      await sql`DELETE FROM kb_articles WHERE org_id = 1 AND model = ${model}`
-      await sql`DELETE FROM kb_sync_jobs WHERE org_id = 1 AND repo_id = ${repo.id}`
-      await sql`DELETE FROM github_repos WHERE id = ${repo.id}`
-      await sql`UPDATE orgs SET embedding_model_in_use = ${org.pinned} WHERE id = 1`
-      await sql.end()
-    }
+    await openSeedStep()
+    await expect(page.getByRole('heading', { name: 'Your knowledge is ready' })).toBeVisible()
+    await page.getByRole('button', { name: 'Continue →' }).click()
+    await page.getByRole('button', { name: 'Try a question' }).click()
+    await expect(page).toHaveURL(/\/ai-chat$/)
   })
 
   test('lets the owner finish onboarding and go to the dashboard', async ({ page }) => {
