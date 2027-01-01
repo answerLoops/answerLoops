@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { getDb } from '../db/drizzle'
 import { getIntegration, parseChannelIds } from '../db/queries/integrations'
+import { formatSlackMessageContent, type SlackMessageFile } from './attachment-lines'
 import { isIgnoredSlackSubtype } from './message-filters'
 import { getSlackPermalink } from './permalink'
 import { getSlackDisplayName } from './user-info'
@@ -14,6 +15,7 @@ const DEFAULT_INTERVAL_MS = parseInt(process.env.SLACK_POLL_INTERVAL_SECONDS ?? 
 interface SlackMessage {
   ts: string
   text?: string
+  files?: SlackMessageFile[]
   user?: string
   bot_id?: string
   subtype?: string
@@ -273,7 +275,8 @@ export async function pollChannel(
     // Ignore bot messages plus genuine noise subtypes (edits, deletions,
     // channel-join announcements) — but NOT a real message that just
     // happens to carry a subtype, like `file_share` (an attached file).
-    const wanted = !m.bot_id && !isIgnoredSlackSubtype(m.subtype) && m.user && (m.text?.trim().length ?? 0) >= 10
+    const { content, fileCount } = formatSlackMessageContent(m.text, m.files)
+    const wanted = !m.bot_id && !isIgnoredSlackSubtype(m.subtype) && m.user && Boolean(content) && (fileCount > 0 || (m.text?.trim().length ?? 0) >= 10)
     if (wanted) {
       const outcome = await forwardToIngest(m, channelId, botToken, botSecret, targetUrl)
       if (outcome === 'transient') {
@@ -317,6 +320,7 @@ async function forwardToIngest(
   botSecret: string,
   targetUrl: string
 ): Promise<IngestOutcome> {
+  const { content } = formatSlackMessageContent(msg.text, msg.files)
   try {
     // Resolved best-effort — a failed lookup must never block ticket
     // creation, so getSlackPermalink/getSlackDisplayName already swallow
@@ -342,7 +346,7 @@ async function forwardToIngest(
       },
       body: JSON.stringify({
         message_id: msg.ts,
-        content: msg.text!.trim(),
+        content,
         author_id: msg.user!,
         author_name: displayName ?? msg.user!,
         channel_id: channelId,

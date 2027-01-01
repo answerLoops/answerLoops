@@ -21,6 +21,36 @@ export function isAttachmentHost(url: string): boolean {
   return ATTACHMENT_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))
 }
 
+export interface SlackMessageFile {
+  name?: string
+  permalink?: string
+}
+
+/**
+ * Formats Slack message text and file attachments into ticket content
+ * matching `ATTACHMENT_LINE` (`[Attachment: name] — permalink`).
+ */
+export function formatSlackMessageContent(
+  rawText: string | undefined,
+  files: Array<SlackMessageFile | null | undefined> | undefined
+): { content: string; fileCount: number } {
+  const trimmedText = rawText?.trim() ?? ''
+  const validFiles = Array.isArray(files)
+    ? files.filter((f): f is SlackMessageFile => Boolean(f && typeof f === 'object'))
+    : []
+  const fileLines = validFiles
+    .map((f) => {
+      const name = typeof f.name === 'string' && f.name.trim() ? f.name.trim() : 'file'
+      const permalink = typeof f.permalink === 'string' ? f.permalink.trim() : ''
+      return `[Attachment: ${name}]${permalink ? ` — ${permalink}` : ''}`
+    })
+    .join('\n')
+  return {
+    content: [trimmedText, fileLines].filter(Boolean).join('\n\n'),
+    fileCount: validFiles.length,
+  }
+}
+
 interface ParsedContent {
   text: string
   attachments: { name: string; url: string | null }[]
