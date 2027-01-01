@@ -37,7 +37,7 @@ export function AIDraftPanel({ ticketId, draft, status, sourcePlatform = 'discor
   }
 
   if (status === 'overridden') return null
-  const canReview = status !== 'approved' && status !== 'sending' && status !== 'unconfirmed'
+  const canReview = status !== 'approved' && status !== 'sending' && status !== 'unconfirmed' && status !== 'queued'
 
   return (
     <div className="rounded-lg border border-brand-200 bg-brand-50">
@@ -55,6 +55,9 @@ export function AIDraftPanel({ ticketId, draft, status, sourcePlatform = 'discor
           )}
           {status === 'unconfirmed' && (
             <span className="text-xs font-medium text-amber-700">Not confirmed</span>
+          )}
+          {status === 'queued' && (
+            <span className="text-xs font-medium text-amber-700">Waiting for a moderator</span>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -111,6 +114,34 @@ export function AIDraftPanel({ ticketId, draft, status, sourcePlatform = 'discor
               <input type="hidden" name="ticketId" value={ticketId} />
               <input type="hidden" name="action" value="post_again" />
               <Button type="submit" size="sm" variant="ghost" disabled={isPending}>Post it again</Button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {status === 'queued' && (
+        <div className="space-y-2 border-b border-amber-200 bg-amber-50 px-4 py-3">
+          <p className="text-xs text-amber-900">
+            {platformName} is holding this reply until a moderator approves it, so the customer can&apos;t see it yet. Once it&apos;s decided{' '}
+            {conversationHref ? (
+              <a href={conversationHref} target="_blank" rel="noopener noreferrer" className="font-medium underline">
+                in the topic ↗
+              </a>
+            ) : (
+              'there'
+            )}
+            , record it here.
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <form action={formAction}>
+              <input type="hidden" name="ticketId" value={ticketId} />
+              <input type="hidden" name="action" value="confirm_approved" />
+              <Button type="submit" size="sm" variant="secondary" disabled={isPending}>It was approved</Button>
+            </form>
+            <form action={formAction}>
+              <input type="hidden" name="ticketId" value={ticketId} />
+              <input type="hidden" name="action" value="confirm_rejected" />
+              <Button type="submit" size="sm" variant="ghost" disabled={isPending}>It was rejected</Button>
             </form>
           </div>
         </div>

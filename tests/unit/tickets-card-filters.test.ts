@@ -59,7 +59,7 @@ describe('getTickets card filters', () => {
 
   it('autoDeflected leaves out an automatic answer the channel never confirmed', async () => {
     const { sql } = await whereFor({ autoDeflected: true })
-    expect(sql).toMatch(/a\.auto_deflected = 1 AND a\.held_reason IS DISTINCT FROM 'send_unconfirmed'/)
+    expect(sql).toMatch(/a\.auto_deflected = 1 AND COALESCE\(a\.held_reason, ''\) NOT IN \('send_unconfirmed', 'send_queued'\)/)
   })
 
   it('needsReview keeps open tickets with a non-deflected assessment', async () => {
@@ -70,7 +70,7 @@ describe('getTickets card filters', () => {
 
   it('needsReview also keeps an automatic answer the channel never confirmed', async () => {
     const { sql } = await whereFor({ needsReview: true })
-    expect(sql).toMatch(/\(a\.auto_deflected = 0 OR a\.held_reason = 'send_unconfirmed'\)/)
+    expect(sql).toMatch(/\(a\.auto_deflected = 0 OR a\.held_reason IN \('send_unconfirmed', 'send_queued'\)\)/)
   })
 
   it('pendingDraft keeps open tickets whose AI draft is pending', async () => {

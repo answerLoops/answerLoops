@@ -53,6 +53,7 @@ vi.mock('@/lib/github/app', () => ({
   getInstallationOctokitById: vi.fn(),
 }))
 vi.mock('@/lib/db/queries/tickets', () => ({
+  finishAIDraftSend: vi.fn(async () => true),
   updateTicketAIDraft: vi.fn(),
   updateTicketAIDraftStatus,
   claimAIDraftTransition,
@@ -150,6 +151,12 @@ describe.each(REPLIES)('runAIAgent: a $kind for a bug report', ({ kind, duplicat
     expect(claimAIDraftTransition.mock.calls.at(-1)).toEqual([1, 3, ['posted'], 'needs_human'])
     // The draft is open again before it is handed over.
     expect(restoreAIDraftClaim.mock.invocationCallOrder[0]).toBeLessThan(claimAIDraftTransition.mock.invocationCallOrder.at(-1)!)
+  })
+
+  it('is announced as waiting when the forum holds it for a moderator', async () => {
+    sendToChannel.mockResolvedValue({ outcome: 'queued' } as never)
+    expect(await report()).toEqual([`The ${kind} is waiting for a moderator to approve it — ticket #7`])
+    expect(mapAnswerMessage).not.toHaveBeenCalled()
   })
 
   it('says nothing more when a teammate acts on the draft right after an unconfirmed send', async () => {

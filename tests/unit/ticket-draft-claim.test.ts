@@ -206,3 +206,22 @@ describe('updateAIDraftAction: settling an unconfirmed draft', () => {
     expect(m.recordAnswerLoopsReply).not.toHaveBeenCalled()
   })
 })
+
+describe('updateAIDraftAction: a reply the forum holds for a moderator', () => {
+  it('has its own action, so It was posted on an older page cannot settle it', async () => {
+    await act({ action: 'confirm_posted' })
+    expect(m.claimAIDraftTransition).toHaveBeenLastCalledWith(1, 3, ['unconfirmed'], 'approved', undefined)
+    await act({ action: 'confirm_approved' })
+    expect(m.claimAIDraftTransition).toHaveBeenLastCalledWith(1, 3, ['queued'], 'approved', undefined)
+    expect(m.recordAnswerLoopsReply).toHaveBeenCalledTimes(2)
+    expect(m.postReply).not.toHaveBeenCalled()
+  })
+
+  it('tells staff to wait for the decision when the ticket cannot be updated', async () => {
+    m.postReply.mockResolvedValue({ outcome: 'queued' })
+    m.finishAIDraftSend.mockRejectedValueOnce(new Error('database unavailable'))
+    expect((await act({ action: 'approve' }))?.error).toBe(
+      "The reply is waiting for a moderator, but this ticket couldn't be updated. Don't send it again. Once the moderator has decided, refresh. If they approved it, choose It was posted."
+    )
+  })
+})

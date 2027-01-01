@@ -9,10 +9,20 @@ export const DRAFT_SENDING_CUTOFF_MS = 2 * 60 * 1000
 
 /**
  * Statuses that mean a person has acted on the draft: it is being sent, its
- * send wasn't confirmed, or it was approved or dismissed. Background drafting
- * leaves them alone, so a score that arrives late can't bring Approve back.
+ * send wasn't confirmed, it waits for a moderator, or it was approved or
+ * dismissed. Background drafting leaves them alone, so a score that arrives late can't bring Approve back.
  */
-export const ACTED_ON_STATUSES = ['sending', 'unconfirmed', 'approved', 'overridden'] as const
+export const ACTED_ON_STATUSES = ['sending', 'unconfirmed', 'queued', 'approved', 'overridden'] as const
+
+/**
+ * Statuses only the person's own send, or the buttons on an unconfirmed or
+ * queued draft, may change. Background drafting leaves them alone.
+ */
+export const IN_DELIVERY_STATUSES = ['sending', 'unconfirmed', 'queued'] as const
+
+export function isInDelivery(status: AIDraftStatus): boolean {
+  return (IN_DELIVERY_STATUSES as readonly string[]).includes(status)
+}
 
 /**
  * The draft's status as of `now`. A send that never recorded how it ended (the

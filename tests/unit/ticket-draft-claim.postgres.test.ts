@@ -3,7 +3,7 @@ import { getTableColumns } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ticketEvents, ticketReplies, tickets } from '@/lib/db/schema'
+import { aiAssessments, ticketEvents, ticketReplies, tickets } from '@/lib/db/schema'
 import {
   claimAIDraftTransition,
   finishAIDraftSend,
@@ -45,7 +45,7 @@ describe.skipIf(!url)('claiming an AI draft on PostgreSQL', () => {
       return `"${column.name}" ${column.getSQLType()}`
     })
     await client.unsafe(`CREATE TABLE tickets (${columns.join(', ')})`)
-    for (const [name, table] of [['ticket_events', ticketEvents], ['ticket_replies', ticketReplies]] as const) {
+    for (const [name, table] of [['ticket_events', ticketEvents], ['ticket_replies', ticketReplies], ['ai_assessments', aiAssessments]] as const) {
       const tableColumns = Object.values(getTableColumns(table)).map((column) =>
         column.name === 'id' ? 'id serial primary key' : `"${column.name}" ${column.getSQLType()}`
       )
@@ -235,7 +235,7 @@ describe.skipIf(!url)('claiming an AI draft on PostgreSQL', () => {
     expect(await finishAIDraftSend(id, 1, second!.sendingSince!, 'approved')).toBe(true)
   })
 
-  it.each(['sending', 'unconfirmed', 'approved', 'overridden'])('background drafting leaves a draft that is %s alone', async (status) => {
+  it.each(['sending', 'unconfirmed', 'queued', 'approved', 'overridden'])('background drafting leaves a draft that is %s alone', async (status) => {
     const id = await seed(status)
     expect(await updateTicketAIDraft(id, 'a new draft')).toBe(false)
     expect(await updateTicketAIDraftStatus(id, 'needs_human')).toBe(false)

@@ -18,6 +18,7 @@ const {
   updateTicketAIDraftStatus,
   claimAIDraftTransition,
   restoreAIDraftClaim,
+  finishAIDraftSend,
   markSendUnconfirmed,
   generateText,
   assessAnswer,
@@ -36,6 +37,7 @@ const {
   updateTicketAIDraftStatus: vi.fn(),
   claimAIDraftTransition: vi.fn(async (_id: number, _orgId: number, _from: readonly string[], _to: string): Promise<object | null> => ({ ticket: {}, previous: {}, sendingSince: new Date() })),
   restoreAIDraftClaim: vi.fn(async () => true),
+  finishAIDraftSend: vi.fn(async (_id: number, _orgId: number, _since: Date, _status: string) => true),
   markSendUnconfirmed: vi.fn(async (_ticketId: number) => {}),
   generateText: vi.fn(async () => ({ text: 'a high-confidence draft answer' })),
   assessAnswer: vi.fn(async () => ({ confidence: 0.95, answered_fully: true, reasoning: 'x' })),
@@ -59,6 +61,7 @@ vi.mock('@/lib/db/queries/tickets', () => ({
   updateTicketAIDraftStatus,
   claimAIDraftTransition,
   restoreAIDraftClaim,
+  finishAIDraftSend,
   recordAnswerLoopsReply: vi.fn(async () => true),
   getTicketById: vi.fn(async () => ({ id: 1, source_channel_id: 'C123', source_message_id: 'msg-1' })),
 }))
@@ -177,5 +180,24 @@ describe.each(CHANNELS)('runAIAgent: an automatic answer on $platform', ({ platf
     expect(send).not.toHaveBeenCalled()
     expect(markSendUnconfirmed).not.toHaveBeenCalled()
     expect(updateTicketAIDraftStatus).not.toHaveBeenCalled()
+  })
+})
+
+describe('runAIAgent: an automatic answer the forum holds for a moderator', () => {
+  it('is announced as waiting, not as answered, with no rating prompt and no published message', async () => {
+    vi.clearAllMocks()
+    getIntegration.mockResolvedValue({ auto_deflect_enabled: 1, confidence_threshold: null })
+    postToDiscourseTopic.mockResolvedValueOnce({ outcome: 'queued' })
+    const { mapAnswerMessage } = await import('@/lib/db/queries/feedback')
+
+    expect(await answer('discourse')).toEqual(['Automatic answer (95%) is waiting for a moderator to approve it — ticket #7'])
+
+    expect(postToDiscourseTopic).toHaveBeenCalledTimes(1)
+    expect(mapAnswerMessage).not.toHaveBeenCalled()
+    expect(markSendUnconfirmed).toHaveBeenCalledWith(1, 'send_queued')
+    // It goes from being sent straight to waiting, so nobody can approve it
+    // in between and queue a second copy.
+    expect(finishAIDraftSend).toHaveBeenCalledWith(1, 3, expect.any(Date), 'queued')
+    expect(restoreAIDraftClaim).not.toHaveBeenCalled()
   })
 })

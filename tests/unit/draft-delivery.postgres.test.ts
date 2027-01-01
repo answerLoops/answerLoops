@@ -15,7 +15,7 @@ import { updateAIDraftAction } from '@/lib/actions/tickets'
 const state = vi.hoisted(() => ({ getDb: vi.fn() }))
 const platform = vi.hoisted(() => ({
   posts: [] as string[],
-  answer: 'ok' as 'ok' | 'accepts, then times out' | 'refuses',
+  answer: 'ok' as 'ok' | 'accepts, then times out' | 'refuses' | 'queues',
 }))
 vi.mock('@/lib/db/drizzle', () => state)
 vi.mock('@/lib/mock-mode', () => ({ MOCK_EXTERNALS: false }))
@@ -31,6 +31,7 @@ async function deliver(body: string): Promise<Response> {
   if (platform.answer === 'refuses') return new Response(JSON.stringify({ ok: false, error: 'not_allowed' }), { status: 403 })
   platform.posts.push(body)
   if (platform.answer === 'accepts, then times out') throw new DOMException('The operation timed out', 'TimeoutError')
+  if (platform.answer === 'queues') return new Response(JSON.stringify({ success: true, action: 'enqueued', pending_count: 1 }))
   return new Response(JSON.stringify({ ok: true, id: 900 + platform.posts.length, ts: `17.${platform.posts.length}` }))
 }
 vi.mock('@/lib/discourse/client', () => ({
@@ -165,4 +166,54 @@ describe.skipIf(!url).each(['discourse', 'slack'])('approving a draft on %s', (s
       expect(await act('confirm_posted')).toBeNull()
     }
   )
+
+  // Only Discourse holds replies for a moderator.
+  if (source === 'discourse') describe('when the forum holds it for a moderator', () => {
+    beforeEach(async () => {
+      platform.answer = 'queues'
+      expect(await act('approve')).toBeNull()
+      platform.answer = 'ok'
+    })
+
+    it('waits as queued, with nothing recorded as posted, also after the two minutes', async () => {
+      expect(await status()).toBe('queued')
+      await client`UPDATE tickets SET ai_draft_sending_started_at = now() - interval '1 hour' WHERE id = 1`
+      expect(await status()).toBe('queued')
+      expect((await getTicketById(1, 1))?.ai_draft).toBe('the draft')
+      expect(await conversation()).toEqual([])
+    })
+
+    it.each(['approve', 'edit', 'post_again', 'override', 'confirm_posted'])('is left alone by %s from a page opened before it was approved', async (action) => {
+      expect((await act(action, { newDraft: 'better' }))?.error).toMatch(/already handled/)
+      expect(platform.posts).toHaveLength(1)
+    })
+
+    it('joins the conversation once, when two people record that it was approved', async () => {
+      const results = await Promise.all([act('confirm_approved'), act('confirm_approved')])
+      expect(results.filter((r) => r?.error)).toHaveLength(1)
+      expect(await status()).toBe('approved')
+      expect(await conversation()).toEqual(['the draft'])
+      expect(platform.posts).toHaveLength(1)
+    })
+
+    it('is dismissed when a person records that it was rejected', async () => {
+      expect(await act('confirm_rejected')).toBeNull()
+      expect(await status()).toBe('overridden')
+      expect(await conversation()).toEqual([])
+    })
+  })
+
+  if (source === 'discourse') it('a resend that gets held is not settled by It was posted from before the resend', async () => {
+    platform.answer = 'accepts, then times out'
+    await act('approve')
+    expect(await status()).toBe('unconfirmed')
+    platform.answer = 'queues'
+    expect(await act('post_again')).toBeNull()
+
+    expect((await act('confirm_posted'))?.error).toMatch(/already handled/)
+    expect(await status()).toBe('queued')
+    expect(await conversation()).toEqual([])
+    expect(await act('confirm_approved')).toBeNull()
+    expect(await conversation()).toEqual(['the draft'])
+  })
 })
