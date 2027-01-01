@@ -115,10 +115,10 @@ describe.skipIf(!url).each(['discourse', 'slack'])('approving a draft on %s', (s
     expect(platform.posts).toHaveLength(1)
   })
 
-  it('puts the draft back when the platform refuses it', async () => {
+  it('puts the draft back for review when the platform refuses it', async () => {
     platform.answer = 'refuses'
     expect((await act('edit', { newDraft: 'better' }))?.error).toMatch(/could not be posted/)
-    expect(await status()).toBe('posted')
+    expect(await status()).toBe('needs_human')
     expect((await getTicketById(1, 1))?.ai_draft).toBe('the draft')
   })
 

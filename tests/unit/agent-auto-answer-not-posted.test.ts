@@ -17,6 +17,7 @@ const {
   reserveAutoDeflect,
   updateTicketAIDraftStatus,
   claimAIDraftTransition,
+  restoreAIDraftClaim,
   markSendUnconfirmed,
   generateText,
   assessAnswer,
@@ -33,7 +34,8 @@ const {
     return true
   }),
   updateTicketAIDraftStatus: vi.fn(),
-  claimAIDraftTransition: vi.fn(async (_id: number, _orgId: number, _from: readonly string[], _to: string): Promise<object | null> => ({ ticket: {} })),
+  claimAIDraftTransition: vi.fn(async (_id: number, _orgId: number, _from: readonly string[], _to: string): Promise<object | null> => ({ ticket: {}, previous: {}, sendingSince: new Date() })),
+  restoreAIDraftClaim: vi.fn(async () => true),
   markSendUnconfirmed: vi.fn(async (_ticketId: number) => {}),
   generateText: vi.fn(async () => ({ text: 'a high-confidence draft answer' })),
   assessAnswer: vi.fn(async () => ({ confidence: 0.95, answered_fully: true, reasoning: 'x' })),
@@ -56,6 +58,7 @@ vi.mock('@/lib/db/queries/tickets', () => ({
   updateTicketAIDraft: vi.fn(),
   updateTicketAIDraftStatus,
   claimAIDraftTransition,
+  restoreAIDraftClaim,
   recordAnswerLoopsReply: vi.fn(async () => true),
   getTicketById: vi.fn(async () => ({ id: 1, source_channel_id: 'C123', source_message_id: 'msg-1' })),
 }))
@@ -125,7 +128,8 @@ describe.each(CHANNELS)('runAIAgent: an automatic answer on $platform', ({ platf
     expect(mapAnswerMessage).toHaveBeenCalledWith('answer-id', 1)
     expect(mapCsatMessage).toHaveBeenCalledWith('csat-id', 1)
     expect(updateTicketAIDraftStatus).not.toHaveBeenCalled()
-    expect(claimAIDraftTransition).not.toHaveBeenCalled()
+    expect(claimAIDraftTransition.mock.calls).toEqual([[1, 3, ['posted'], 'sending']])
+    expect(restoreAIDraftClaim).toHaveBeenCalledTimes(1)
     expect(markSendUnconfirmed).not.toHaveBeenCalled()
   })
 
@@ -161,17 +165,17 @@ describe.each(CHANNELS)('runAIAgent: an automatic answer on $platform', ({ platf
     expect(claimAIDraftTransition).toHaveBeenCalledWith(1, 3, ['posted'], 'needs_human')
     // Saved before the draft moves: a teammate's own failed send looks for it.
     expect(markSendUnconfirmed).toHaveBeenCalledWith(1)
-    expect(markSendUnconfirmed.mock.invocationCallOrder[0]).toBeLessThan(claimAIDraftTransition.mock.invocationCallOrder[0])
+    expect(markSendUnconfirmed.mock.invocationCallOrder[0]).toBeLessThan(claimAIDraftTransition.mock.invocationCallOrder.at(-1)!)
     expect(updateTicketAIDraftStatus).not.toHaveBeenCalled()
   })
 
-  it('leaves a draft alone that a teammate approved or dismissed meanwhile, but still records the answer as unconfirmed', async () => {
-    send.mockResolvedValueOnce({ outcome: 'rejected' })
+  it('is not sent when a teammate handled the draft while it was scored', async () => {
     claimAIDraftTransition.mockResolvedValueOnce(null)
 
     expect(await answer(platform)).toEqual([])
 
-    expect(markSendUnconfirmed).toHaveBeenCalledWith(1)
+    expect(send).not.toHaveBeenCalled()
+    expect(markSendUnconfirmed).not.toHaveBeenCalled()
     expect(updateTicketAIDraftStatus).not.toHaveBeenCalled()
   })
 })

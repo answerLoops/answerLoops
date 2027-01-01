@@ -12,8 +12,15 @@ vi.mock('@/lib/db/queries/email-oauth', () => ({ updateOauthAccessToken: vi.fn()
 
 let silent: Server
 const sockets: Socket[] = []
-const realTimeout = AbortSignal.timeout.bind(AbortSignal)
 const timeout = vi.spyOn(AbortSignal, 'timeout')
+
+// The time is up shortly after the request arrives, not after a fixed delay, so
+// a slow machine can't run out of time before it has even connected.
+function runOutOfTimeOnceAsked() {
+  const giveUp = new AbortController()
+  silent.once('connection', () => setTimeout(() => giveUp.abort(new DOMException('timed out', 'TimeoutError')), 50))
+  timeout.mockImplementation(() => giveUp.signal)
+}
 
 beforeAll(async () => {
   silent = createServer((socket) => { sockets.push(socket); socket.on('error', () => {}) })
@@ -34,7 +41,7 @@ afterEach(() => { vi.unstubAllEnvs() })
 
 describe('a Google token request that stalls', () => {
   it('gives up after 10 seconds, asked once, for Gmail', async () => {
-    timeout.mockImplementation(() => realTimeout(50))
+    runOutOfTimeOnceAsked()
     vi.stubEnv('GMAIL_CLIENT_ID', 'client-id')
     vi.stubEnv('GMAIL_CLIENT_SECRET', '<your-client-secret>')
     const { getValidGmailAccessToken } = await import('@/lib/email/gmail')
@@ -47,7 +54,7 @@ describe('a Google token request that stalls', () => {
   })
 
   it('gives up after 10 seconds, asked once, for Google Chat', async () => {
-    timeout.mockImplementation(() => realTimeout(50))
+    runOutOfTimeOnceAsked()
     const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } })
     vi.stubEnv('GOOGLE_CHAT_SERVICE_ACCOUNT_JSON', JSON.stringify({ client_email: 'app@example.com', private_key: privateKey }))
     const { getGoogleChatAccessToken } = await import('@/lib/google-chat/auth')

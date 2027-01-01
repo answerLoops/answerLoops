@@ -18,7 +18,7 @@ import { reserveAutoDeflect } from '@/lib/billing/usage'
 import { orgHasFeature } from '@/lib/billing/entitlements-server'
 import { captureUnansweredQuestion } from '@/lib/kb/review-capture'
 import { getIntegration } from '@/lib/db/queries/integrations'
-import { updateTicketAIDraftStatus, getTicketById, recordAnswerLoopsReply } from '@/lib/db/queries/tickets'
+import { claimAIDraftTransition, updateTicketAIDraftStatus, getTicketById, recordAnswerLoopsReply, restoreAIDraftClaim } from '@/lib/db/queries/tickets'
 import { handOverUnconfirmedAnswer } from '@/lib/tickets/unconfirmed-answer'
 import { logger } from '@/lib/logger'
 import { recordAIDraftFailure } from '@/lib/ai/draft-failure'
@@ -69,7 +69,13 @@ async function dispatch(
 // was posted, or the channel doesn't report one).
 async function recordPostedReply(ticketId: number, postedMessageId: string | null, text: string): Promise<void> {
   if (!postedMessageId) return
-  await mapAnswerMessage(postedMessageId, ticketId)
+  // Each on its own: Approve looks for the saved reply to know the customer
+  // already has this answer, so it has to be kept even when the mapping fails.
+  try {
+    await mapAnswerMessage(postedMessageId, ticketId)
+  } catch (err) {
+    logger.warn('could not map the posted reply to its ticket', { module: MOD, ticketId, error: err })
+  }
   try {
     await recordAnswerLoopsReply(ticketId, text, { messageId: postedMessageId })
   } catch (err) {
@@ -174,6 +180,30 @@ async function postNeedsHumanReview(
     : 'Thanks for reaching out — a team member will follow up shortly.'
   const postedMessageId = await dispatch(channelId, `${acknowledgment}${escalationMention}`, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
   await recordPostedReply(ticketId, postedMessageId, acknowledgment)
+}
+
+/**
+ * Sends a saved draft to the customer without a person. The draft is claimed
+ * first, as it is when a person approves it: whoever acts first wins, and the
+ * other does nothing. Returns false when a person already approved, edited or
+ * dismissed it, otherwise what `send` returned. The draft then waits for
+ * review again, so `send` also has to record the reply: nobody can act on the
+ * draft before that is done.
+ */
+async function sendUnlessHandled<T>(ticketId: number, orgId: number, send: () => Promise<T>): Promise<T | false> {
+  const claimed = await claimAIDraftTransition(ticketId, orgId, ['posted'], 'sending')
+  if (!claimed?.sendingSince) {
+    logger.info('a person already handled the draft — not sending it', { module: MOD, ticketId, orgId })
+    return false
+  }
+  try {
+    return await send()
+  } finally {
+    // If this fails the draft turns 'unconfirmed' by itself after the cutoff.
+    await restoreAIDraftClaim(ticketId, orgId, claimed.sendingSince, claimed.previous).catch((err) => {
+      logger.warn('could not release the draft after sending it', { module: MOD, ticketId, orgId, error: err })
+    })
+  }
 }
 
 export async function runAIAgent(
@@ -290,8 +320,11 @@ export async function runAIAgent(
         if (autoDeflectEnabled) {
           if ((await updateTicketAIDraft(ticketId, text)) === false) return
           const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-          const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
-          await recordPostedReply(ticketId, postedMessageId, text)
+          const sent = await sendUnlessHandled(ticketId, orgId, async () => {
+            const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
+            await recordPostedReply(ticketId, postedMessageId, text)
+          })
+          if (sent === false) return
         } else {
           // Automatic Deflections off — draft stays saved for approval, no real content posts to the channel.
           await updateTicketAIDraftStatus(ticketId, 'needs_human', text)
@@ -318,8 +351,11 @@ export async function runAIAgent(
         if (autoDeflectEnabled) {
           if ((await updateTicketAIDraft(ticketId, text)) === false) return
           const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-          const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
-          await recordPostedReply(ticketId, postedMessageId, text)
+          const sent = await sendUnlessHandled(ticketId, orgId, async () => {
+            const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
+            await recordPostedReply(ticketId, postedMessageId, text)
+          })
+          if (sent === false) return
         } else {
           // Automatic Deflections off — draft stays saved for approval, no real content posts to the channel.
           await updateTicketAIDraftStatus(ticketId, 'needs_human', text)
@@ -545,27 +581,39 @@ Guidelines:
     // Only the auto-deflect path counts against the plan's monthly limit, so
     // only it needs the atomic check-and-write. A non-deflected assessment
     // isn't racing anything and can just be saved directly.
-    const autoDeflect = wantsAutoDeflect
-      ? await reserveAutoDeflect(orgId, (tx, allowed) =>
-          saveAssessment({ ...assessmentFields, autoDeflected: allowed }, tx)
-        )
-      : await saveAssessment({ ...assessmentFields, autoDeflected: false }).then(() => false)
+    const sent = wantsAutoDeflect
+      ? await sendUnlessHandled(ticketId, orgId, async () => {
+          const withinLimit = await reserveAutoDeflect(orgId, (tx, allowed) =>
+            saveAssessment({ ...assessmentFields, autoDeflected: allowed }, tx)
+          )
+          if (!withinLimit) return { withinLimit, messageId: null }
+          const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
+          const messageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId).catch((err) => {
+            logger.warn('automatic answer failed to send', { module: MOD, ticketId, orgId, platform, error: err })
+            return null
+          })
+          await recordPostedReply(ticketId, messageId, text)
+          return { withinLimit, messageId }
+        })
+      : null
+    const autoDeflect = sent ? sent.withinLimit : false
+    if (!sent) await saveAssessment({ ...assessmentFields, autoDeflected: false })
+    // A person approved, edited or dismissed the draft while it was being
+    // scored. The score is kept, but the customer gets nothing more.
+    const handledByPerson = sent === false
+      || (!autoDeflect && !(await claimAIDraftTransition(ticketId, orgId, ['posted'], 'needs_human')))
 
-    if (wantsAutoDeflect && !autoDeflect) {
+    if (sent && !autoDeflect) {
       logger.warn('deflection limit reached — routing to human review', { module: MOD, ticketId, orgId })
     }
 
     logger.info('assessment complete', { module: MOD, ticketId, confidence: pct, autoDeflect })
 
-    if (autoDeflect) {
-      const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-      const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId).catch((err) => {
-        logger.warn('automatic answer failed to send', { module: MOD, ticketId, orgId, platform, error: err })
-        return null
-      })
-
+    if (handledByPerson) {
+      logger.info('a person handled the draft while it was scored', { module: MOD, ticketId, orgId })
+    } else if (sent && autoDeflect) {
+      const postedMessageId = sent.messageId
       if (postedMessageId) {
-        await recordPostedReply(ticketId, postedMessageId, text)
         await createNotification('ai_draft_ready', `Auto-answered (${pct}%) — ticket #${orgTicketNumber}`, ticketId, orgId)
 
         // Post CSAT prompt as follow-up and store its message ID
