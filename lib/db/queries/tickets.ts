@@ -583,15 +583,16 @@ export async function updateTicketAIDraft(id: number, draft: string): Promise<bo
  * person with no draft. An explicit reason is stored as given; otherwise the
  * stored reason is cleared when the status moves off needs_human, and kept
  * when it stays needs_human so a later status write cannot erase it.
- * Changes nothing once a person has sent, approved or dismissed the draft.
+ * Returns false, and changes nothing, once a person has sent, approved or
+ * dismissed the draft.
  */
 export async function updateTicketAIDraftStatus(
   id: number,
   status: string,
   newDraft?: string,
   skipReason?: AIDraftSkipReason
-): Promise<void> {
-  await getDb()
+): Promise<boolean> {
+  const saved = await getDb()
     .update(tickets)
     .set({
       aiDraftStatus: status,
@@ -604,6 +605,8 @@ export async function updateTicketAIDraftStatus(
       updatedAt: new Date().toISOString(),
     })
     .where(and(eq(tickets.id, id), notInArray(tickets.aiDraftStatus, [...ACTED_ON_STATUSES])))
+    .returning({ id: tickets.id })
+  return saved.length > 0
 }
 
 /** What a draft looked like before a person's action claimed it. */

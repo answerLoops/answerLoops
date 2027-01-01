@@ -297,6 +297,39 @@ export async function runAIAgent(
   }
   const autoDeflectEnabled = channelAutoDeflect && !heldByCanary
 
+  // Sends a duplicate notice or a workaround, and tells the team how it ended.
+  // These are never scored, so there is no assessment to record an unconfirmed
+  // send on: the draft goes straight to a person, who is asked to look at the
+  // conversation first. Returns whether the channel confirmed it.
+  const postUnscoredReply = async (text: string, kind: 'duplicate notice' | 'workaround', postedNotice: string): Promise<boolean> => {
+    if ((await updateTicketAIDraft(ticketId, text)) === false) return false
+    const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
+    const sent = await sendUnlessHandled(ticketId, orgId, async () => {
+      const messageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId).catch((err) => {
+        logger.warn(`${kind} failed to send`, { module: MOD, ticketId, orgId, platform, error: err })
+        return null
+      })
+      await recordPostedReply(ticketId, messageId, text)
+      return { messageId }
+    })
+    if (sent === false) return false
+    if (sent.messageId) {
+      await createNotification('ai_draft_ready', postedNotice, ticketId, orgId)
+      return true
+    }
+    // Only while the draft still waits: a teammate may have acted on it since.
+    if (await claimAIDraftTransition(ticketId, orgId, ['posted'], 'needs_human')) {
+      await createNotification(
+        'ai_draft_ready',
+        `The ${kind} may not have been posted. Check the conversation, then reply — ticket #${orgTicketNumber}`,
+        ticketId,
+        orgId
+      )
+    }
+    logger.warn(`${kind} not confirmed as posted — routed to human`, { module: MOD, ticketId, orgId, platform })
+    return false
+  }
+
   // Bug reports and feature requests are not KB-deflectable — the fix or feature
   // doesn't exist yet, so a generated "answer" would either hallucinate a
   // resolution or explain away a real problem. Skip the KB-grounded draft and
@@ -311,23 +344,13 @@ export async function runAIAgent(
         const relatedTicket = await getTicketById(top.related_id, orgId)
         const relatedNumber = relatedTicket?.org_ticket_number ?? top.related_id
         const text = `Thanks for the report — this looks like something we're already tracking as ticket #${relatedNumber}. We'll keep that ticket updated as it progresses.`
-        await createNotification(
-          'ai_draft_ready',
-          `Duplicate report linked to ticket #${relatedNumber} — ticket #${orgTicketNumber}`,
-          ticketId,
-          orgId
-        )
+        const linked = `Duplicate report linked to ticket #${relatedNumber} — ticket #${orgTicketNumber}`
         if (autoDeflectEnabled) {
-          if ((await updateTicketAIDraft(ticketId, text)) === false) return
-          const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-          const sent = await sendUnlessHandled(ticketId, orgId, async () => {
-            const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
-            await recordPostedReply(ticketId, postedMessageId, text)
-          })
-          if (sent === false) return
+          if (!(await postUnscoredReply(text, 'duplicate notice', linked))) return
         } else {
           // Automatic Deflections off — draft stays saved for approval, no real content posts to the channel.
-          await updateTicketAIDraftStatus(ticketId, 'needs_human', text)
+          if ((await updateTicketAIDraftStatus(ticketId, 'needs_human', text)) === false) return
+          await createNotification('ai_draft_ready', linked, ticketId, orgId)
           await sendKeepAlive(platform, channelId, orgId)
         }
         logger.info('bug/feature_request matched to existing ticket', {
@@ -342,23 +365,12 @@ export async function runAIAgent(
       const workaround = priorAnswers.length > 0 ? await pickWorkaround(question, priorAnswers, orgId) : null
       if (workaround) {
         const text = `We don't have a fix for this yet, but as a workaround: ${workaround.answer}\n\nThis isn't a resolution — a team member will follow up on the underlying issue.`
-        await createNotification(
-          'ai_draft_ready',
-          `Workaround posted (no fix yet) — ticket #${orgTicketNumber}`,
-          ticketId,
-          orgId
-        )
         if (autoDeflectEnabled) {
-          if ((await updateTicketAIDraft(ticketId, text)) === false) return
-          const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-          const sent = await sendUnlessHandled(ticketId, orgId, async () => {
-            const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
-            await recordPostedReply(ticketId, postedMessageId, text)
-          })
-          if (sent === false) return
+          if (!(await postUnscoredReply(text, 'workaround', `Workaround posted (no fix yet) — ticket #${orgTicketNumber}`))) return
         } else {
           // Automatic Deflections off — draft stays saved for approval, no real content posts to the channel.
-          await updateTicketAIDraftStatus(ticketId, 'needs_human', text)
+          if ((await updateTicketAIDraftStatus(ticketId, 'needs_human', text)) === false) return
+          await createNotification('ai_draft_ready', `Workaround found (no fix yet), waiting for review — ticket #${orgTicketNumber}`, ticketId, orgId)
           await sendKeepAlive(platform, channelId, orgId)
         }
         logger.info('bug/feature_request offered KB workaround', { module: MOD, ticketId, category, platform, autoDeflectEnabled })
