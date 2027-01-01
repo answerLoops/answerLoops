@@ -123,6 +123,67 @@ describe('onboarding: knowledge the workspace already has', () => {
     expect(button('Try a question')).toBeInTheDocument()
   })
 
+  it.each([
+    [{ state: 'failed', source: 'acme/docs', detail: null }, 'Check your import', /import didn’t finish/],
+    [{ state: 'not_usable' }, 'Add an answer source', /Import your docs/],
+    [{ state: 'empty' }, 'Add an answer source', /Import your docs/],
+  ] as [KnowledgeReadiness, string, RegExp][])('does not say an import is still running on the last step once it is %j', async (state, label, description) => {
+    replyWith(importing())
+    await openSeedStep()
+    await click('Continue →')
+    expect(screen.getByText(/running in the background/)).toBeInTheDocument()
+
+    replyWith(state)
+    await poll()
+    expect(screen.queryByText(/running in the background/)).toBeNull()
+    expect(button(label)).toBeInTheDocument()
+    expect(screen.getByText(description)).toBeInTheDocument()
+  })
+
+  describe('after starting a site import', () => {
+    const startImport = async (url: string) => {
+      fireEvent.change(screen.getByPlaceholderText('https://docs.yourproduct.com'), { target: { value: url } })
+      await act(async () => { fireEvent.submit(screen.getByRole('button', { name: 'Import URL' }).closest('form')!) })
+    }
+
+    beforeEach(async () => {
+      h.ingest.mockReset().mockResolvedValue({ queued: true })
+      replyWith({ state: 'empty' })
+      await openSeedStep()
+      await click(/Crawl a URL/)
+    })
+
+    it('shows the import when the person goes back, and follows it', async () => {
+      replyWith({ state: 'importing', source: 'docs.example.com', progress: 2, total: 9 })
+      await startImport('https://docs.example.com')
+      await click('Back')
+      expect(screen.getByText('Importing from docs.example.com (2/9)')).toBeInTheDocument()
+      expect(button('Continue →')).toBeInTheDocument()
+
+      replyWith({ state: 'ready' })
+      await poll()
+      expect(screen.getByRole('heading', { name: 'Your knowledge is ready' })).toBeInTheDocument()
+    })
+
+    it('shows the import even while the new check fails', async () => {
+      reply = async () => { throw new TypeError('Failed to fetch') }
+      await startImport('https://docs.example.com')
+      await click('Back')
+      expect(screen.getByText('Importing')).toBeInTheDocument()
+    })
+
+    it('lets the person go back and import another address', async () => {
+      replyWith(importing())
+      await startImport('https://docs.example.com')
+      expect(screen.getByText('Importing in the background. You can keep going.')).toBeInTheDocument()
+      await click('Back')
+      await click(/Crawl a URL/)
+      await startImport('https://help.example.com')
+      expect(h.ingest).toHaveBeenCalledTimes(2)
+      expect(screen.getByText('Importing in the background. You can keep going.')).toBeInTheDocument()
+    })
+  })
+
   it('does not take the page away from someone who is adding a source when an import finishes', async () => {
     replyWith(importing())
     await openSeedStep()
@@ -175,6 +236,34 @@ describe('onboarding: knowledge the workspace already has', () => {
     await openSeedStep()
     expect(button(/Upload file/)).toBeInTheDocument()
     expect(button(/skip for now.*add content later/i)).toBeInTheDocument()
+  })
+
+  it('checks again after a failed first check, on Seed KB and on the last step', async () => {
+    const failing = async () => Response.json({ error: 'Internal server error' }, { status: 500 })
+    const retry = () => act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    reply = failing
+    await openSeedStep()
+    replyWith(importing(1, 4))
+    await retry()
+    expect(screen.getByText('Importing from acme/docs (1/4)')).toBeInTheDocument()
+
+    reply = failing
+    await click('Continue →')
+    expect(button('Check your import')).toBeInTheDocument()
+    replyWith({ state: 'ready' })
+    await retry()
+    expect(button('Try a question')).toBeInTheDocument()
+  })
+
+  it('gives up on a check that hangs and starts a new one', async () => {
+    vi.mocked(fetch).mockImplementationOnce((_url, init) => new Promise((_resolve, reject) => {
+      init!.signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+    }))
+    replyWith({ state: 'ready' })
+    await openSeedStep()
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
+    expect(screen.getByRole('heading', { name: 'Your knowledge is ready' })).toBeInTheDocument()
+    expect(reads()).toBe(2)
   })
 
   it('stops waiting for a check that never answers, and still takes a later answer', async () => {

@@ -176,7 +176,7 @@ function NameStep({ onDone, initialName }: { onDone: () => void; initialName: st
 type Platform = 'discord' | 'slack' | 'github' | 'widget' | null
 type ChannelSetup = 'support' | 'widget' | null
 // 'ready': the workspace could already answer before this step added anything.
-type KnowledgeSetup = 'ready' | 'added' | 'importing' | null
+type KnowledgeSetup = 'ready' | 'added' | 'importing' | 'failed' | null
 type DiscordSubStep = 'choose' | 'invite' | 'channels' | 'manual'
 
 interface GuildChannel { id: string; name: string }
@@ -808,8 +808,10 @@ function KnowledgeStatus({ readiness }: { readiness: Exclude<KnowledgeReadiness,
   )
 }
 
-export function SeedStep({ onDone, readiness = null, checking = false }: {
+export function SeedStep({ onDone, onImportQueued, readiness = null, checking = false }: {
   onDone: (knowledge: KnowledgeSetup) => void
+  /** A site import was started, so there is something new to read. */
+  onImportQueued?: () => void
   /** What the workspace already holds; null when it could not be read. */
   readiness?: KnowledgeReadiness | null
   /** The first read is still on its way. */
@@ -821,12 +823,15 @@ export function SeedStep({ onDone, readiness = null, checking = false }: {
   const [uploadResult, setUploadResult] = useState<{ error?: string; created?: number; filename?: string } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const [urlMode, setUrlMode] = useState<'page' | 'site'>('site')
+  // Cleared by Back, so the form can be used for another address.
+  const [siteQueued, setSiteQueued] = useState(false)
 
   const [urlResult, urlAction, urlPending] = useActionState<IngestUrlResult, FormData>(
     async (prev, fd) => {
       const r = await ingestUrlAction(prev, fd)
       // A website import runs in the background: stay long enough to say so, and let the person continue.
       if (!r.error && !r.queued) onDone(r.created ? 'added' : null)
+      if (!r.error && r.queued) { setSiteQueued(true); onImportQueued?.() }
       return r
     },
     {}
@@ -964,7 +969,7 @@ export function SeedStep({ onDone, readiness = null, checking = false }: {
 
       {mode === 'url' && (
         <div className="space-y-4">
-          <BackButton onClick={() => setMode('choose')} />
+          <BackButton onClick={() => { setMode('choose'); setSiteQueued(false) }} />
           <form action={urlAction} className="space-y-4">
             <div className="flex flex-wrap gap-4">
               <label className="flex items-center gap-2 py-1.5 text-sm text-ink-700 cursor-pointer">
@@ -997,13 +1002,13 @@ export function SeedStep({ onDone, readiness = null, checking = false }: {
                 <p className="text-xs font-medium text-green-700">{urlResult.created} articles added.</p>
               </div>
             )}
-            {urlResult.queued && !urlResult.error && (
+            {siteQueued && (
               <div className="flex items-center gap-2.5 rounded-lg border border-green-100 bg-green-50 px-4 py-3">
                 <CheckIcon className="h-4 w-4 text-green-600 shrink-0" />
                 <p className="text-xs font-medium text-green-700">Importing in the background. You can keep going.</p>
               </div>
             )}
-            {urlResult.queued && !urlResult.error
+            {siteQueued
               ? <PrimaryButton type="button" label="Continue →" onClick={() => onDone('importing')} />
               : <PrimaryButton pending={urlPending} label="Import URL" pendingLabel="Importing…" />}
           </form>
@@ -1014,6 +1019,16 @@ export function SeedStep({ onDone, readiness = null, checking = false }: {
 }
 
 // ── Step 4: Done ───────────────────────────────────────────────────────────────
+
+/**
+ * What the last step goes by: the latest read, so an import that ends while
+ * the person is there is no longer called running. A source they just added
+ * counts as added, and without a read their own choice stands.
+ */
+function latestKnowledge(chosen: KnowledgeSetup, readiness: KnowledgeReadiness | null): KnowledgeSetup {
+  if (chosen === 'added' || !readiness) return chosen
+  return readiness.state === 'not_usable' || readiness.state === 'empty' ? null : readiness.state
+}
 
 function getNextStep(channel: ChannelSetup, knowledge: KnowledgeSetup) {
   // Knowledge that was there before setup can be tried right away, with or without a channel.
@@ -1036,6 +1051,13 @@ function getNextStep(channel: ChannelSetup, knowledge: KnowledgeSetup) {
       label: 'Check your import',
       href: '/kb',
       description: 'Your knowledge base import is running in the background. See its progress before testing an answer.',
+    }
+  }
+  if (knowledge === 'failed') {
+    return {
+      label: 'Check your import',
+      href: '/kb',
+      description: 'Your last import didn’t finish. See what happened in Knowledge Base, or add another source there.',
     }
   }
   if (!knowledge) {
@@ -1164,10 +1186,7 @@ export default function OnboardingWizard({ initialName }: { initialName: string 
     window.history.replaceState({}, '', url.toString())
   }, [returnedFromDiscord, returnedFromSlack, returnedFromGithub])
 
-  // Kept up to date on the last step too, so an import that finishes there
-  // turns "Check your import" into "Try a question".
-  const { readiness, checking } = useKnowledgeReadiness(step === 'seed' || step === 'done' ? step : null)
-  const knowledgeNow = readiness?.state === 'ready' && knowledge !== 'added' ? 'ready' : knowledge
+  const { readiness, checking, importQueued } = useKnowledgeReadiness(step === 'seed' || step === 'done' ? step : null)
 
   const stepIndex = STEPS.findIndex((s) => s.key === step)
 
@@ -1224,11 +1243,12 @@ export default function OnboardingWizard({ initialName }: { initialName: string 
             <SeedStep
               // Adding a source to knowledge that was already ready leaves it ready.
               onDone={(selectedKnowledge) => { setKnowledge(readiness?.state === 'ready' ? 'ready' : selectedKnowledge); advance('seed') }}
+              onImportQueued={importQueued}
               readiness={readiness}
               checking={checking}
             />
           )}
-          {step === 'done' && <DoneStep channel={channel} knowledge={knowledgeNow} />}
+          {step === 'done' && <DoneStep channel={channel} knowledge={latestKnowledge(knowledge, readiness)} />}
         </div>
       </div>
     </div>
