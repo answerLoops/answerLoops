@@ -77,6 +77,10 @@ export function CommunityResponseReport({ report, onEvidence }: { report: Respon
   const support = connection ? report.supportLocation : undefined
   const supportSource = httpsLink(support?.sourceUrl)
   const sampledSource = report.sampledSource && sourceNames[report.sampledSource]
+  const example = report.examples.find(question => httpsLink(question.url))
+  const exampleReplyMinutes = example?.firstReplyAt
+    ? (Date.parse(example.firstReplyAt) - Date.parse(example.postedAt)) / 60_000
+    : null
   const forum = report.forumAccess
   const forumLink = httpsLink(forum?.url)
   const githubFallback = Boolean(forumLink && report.sampledSource === 'github')
@@ -106,14 +110,22 @@ export function CommunityResponseReport({ report, onEvidence }: { report: Respon
           : `Viewing conversations from this ${support.channel} link requires access.`}</p>
         {supportSource && <a className="diagnostic-source-link" href={supportSource} target="_blank" rel="noreferrer">View the project’s support information</a>}
       </section>}
-      {sampledSource && (!forumLink || report.threadsRead > 0) && <p className="diagnostic-report-sample">Support questions in this report come from public {sampledSource} threads.</p>}
+      {report.threadsRead > 0 && <p className="diagnostic-report-sample">
+        We sampled {report.eligible} public support {report.eligible === 1 ? 'question' : 'questions'}{sampledSource && <> from {sampledSource}</>} after reviewing {report.threadsRead} {report.threadsRead === 1 ? 'thread' : 'threads'}.{' '}
+        We verified reply history for {measured} {measured === 1 ? 'question' : 'questions'}.
+      </p>}
+      {example && <section aria-labelledby="diagnostic-example-title">
+        <h4 id="diagnostic-example-title" className="font-semibold">Verified public question</h4>
+        <a className="diagnostic-source-link max-w-full wrap-anywhere" href={httpsLink(example.url)} target="_blank" rel="noreferrer">{example.title}</a>
+        <p>{exampleReplyMinutes === null ? 'No public reply observed.' : <>First public reply after {firstReplyDuration(exampleReplyMinutes)}.</>}</p>
+      </section>}
       {!report.grade && <p>There isn’t enough reliable evidence to assign a grade. {report.windowsRead === 0 && !forumLink && (support ? 'We couldn’t measure reply times from public threads for this period.' : 'We couldn’t read the public community history for this report.')} {Boolean(report.classificationUnknown) && 'Some posts could not be reliably identified as support questions.'}</p>}
       {measured > 0 && (
         <>
-          <div className="diagnostic-report-score">
-            {report.grade && <div className="diagnostic-grade-mark"><span>{githubFallback ? 'Public GitHub support grade' : 'Support grade'}</span><strong aria-label={`Response grade ${report.grade}`}>{report.grade}</strong><span>{BENCHMARK.find(([grade]) => grade === report.grade)?.[2]}</span></div>}
+          {report.grade && <div className="diagnostic-report-score">
+            <div className="diagnostic-grade-mark"><span>{githubFallback ? 'Public GitHub support grade' : 'Support grade'}</span><strong aria-label={`Response grade ${report.grade}`}>{report.grade}</strong><span>{BENCHMARK.find(([grade]) => grade === report.grade)?.[2]}</span></div>
             <div className="diagnostic-grade-rate"><b>{percentage.format(report.within24h / measured)}</b><br />Received a first public reply within 24 hours</div>
-          </div>
+          </div>}
           <dl className="diagnostic-report-counts">
             <div><dt>Questions measured</dt><dd>{measured}</dd></div>
             <div><dt>Median first reply</dt><dd>{median == null ? 'Not available' : median < 60 ? `${Math.round(median)} min` : `${(median / 60).toFixed(1)} hrs`}</dd></div>
@@ -131,7 +143,7 @@ export function CommunityResponseReport({ report, onEvidence }: { report: Respon
         </>
       )}
       <p className="diagnostic-report-sample">
-        {report.fixture ? 'Local test fixture · ' : ''}Date-based public sample · {report.threadsRead} threads read · {report.windowsRead} of {report.windowsRequested} date windows read · {report.eligible} eligible support questions.
+        {report.fixture ? 'Local test fixture · ' : ''}Date-based public sample · {report.windowsRead} of {report.windowsRequested} date windows read.
         {Boolean(report.classificationUnknown) && <> Support intent could not be determined for {report.classificationUnknown} sampled posts.</>}
         {report.unknown > 0 && <> Reply timing was unavailable for {report.unknown} {report.unknown === 1 ? 'question' : 'questions'}. {report.unknown === 1 ? 'It was' : 'They were'} excluded from the grade.</>}
       </p>
