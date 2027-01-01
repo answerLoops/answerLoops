@@ -103,7 +103,7 @@ const PostReplySchema = z.object({
 export async function postReplyAction(
   _prevState: unknown,
   formData: FormData
-): Promise<{ error?: string; notice?: string } | null> {
+): Promise<{ error?: string; notice?: string; success?: true } | null> {
   const parsed = PostReplySchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) {
     return { error: 'Invalid input' }
@@ -140,7 +140,7 @@ export async function postReplyAction(
   const notPosted = result.outcome === 'unknown'
     ? unconfirmedMessage(ticket.source_platform)
     : notPostedMessage(ticket.source_platform, postedId)
-  return notPosted ? { error: notPosted } : null
+  return notPosted ? { error: notPosted } : { success: true }
 }
 
 const UpdateDraftSchema = z.object({
