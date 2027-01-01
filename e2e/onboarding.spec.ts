@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
+import postgres from 'postgres'
+import { TEST_ENV } from '../playwright.config'
 
 // Onboarding wizard: 4-step flow (name → connect → seed → done).
 // Tests step rendering, navigation, skip paths.
@@ -100,6 +102,43 @@ test.describe('onboarding wizard', () => {
 
     await connect.click()
     await expect(page).toHaveURL(/\/integrations$/)
+  })
+
+  test('sees a sync through to ready after a reload and opens the AI Chat preview', async ({ page }) => {
+    const sql = postgres(TEST_ENV.DATABASE_URL, { max: 1, onnotice: () => {} })
+    const model = 'e2e-readiness-model'
+    const openSeedStep = async () => {
+      // What the GitHub App install returns to. Nothing from an earlier visit is left in the page.
+      await page.goto('/onboarding?github_connected=1')
+      await page.getByRole('button', { name: 'Continue →' }).click()
+    }
+    const [org] = await sql<{ pinned: string | null }[]>`SELECT embedding_model_in_use AS pinned FROM orgs WHERE id = 1`
+    const [repo] = await sql<{ id: number }[]>`
+      INSERT INTO github_repos (org_id, installation_id, owner, repo) VALUES (1, 1, 'acme', 'readiness-docs') RETURNING id`
+    try {
+      await sql`UPDATE orgs SET embedding_model_in_use = ${model} WHERE id = 1`
+      await sql`INSERT INTO kb_sync_jobs (org_id, kind, repo_id, status, progress, total, heartbeat_at)
+        VALUES (1, 'github_repo', ${repo.id}, 'running', 3, 12, now())`
+      await openSeedStep()
+      await expect(page.getByText('Importing from acme/readiness-docs (3/12)')).toBeVisible()
+      await expect(page.getByRole('button', { name: /Upload file/ })).toBeVisible()
+
+      await sql`INSERT INTO kb_articles (org_id, question, answer, embedding, model, embedding_vec)
+        VALUES (1, 'How do I reset my password?', 'Open Settings.', '[]', ${model}, array_fill(0.1::real, ARRAY[1536])::vector)`
+      await expect(page.getByRole('heading', { name: 'Your knowledge is ready' })).toBeVisible()
+
+      await openSeedStep()
+      await expect(page.getByRole('heading', { name: 'Your knowledge is ready' })).toBeVisible()
+      await page.getByRole('button', { name: 'Continue →' }).click()
+      await page.getByRole('button', { name: 'Try a question' }).click()
+      await expect(page).toHaveURL(/\/ai-chat$/)
+    } finally {
+      await sql`DELETE FROM kb_articles WHERE org_id = 1 AND model = ${model}`
+      await sql`DELETE FROM kb_sync_jobs WHERE org_id = 1 AND repo_id = ${repo.id}`
+      await sql`DELETE FROM github_repos WHERE id = ${repo.id}`
+      await sql`UPDATE orgs SET embedding_model_in_use = ${org.pinned} WHERE id = 1`
+      await sql.end()
+    }
   })
 
   test('lets the owner finish onboarding and go to the dashboard', async ({ page }) => {
