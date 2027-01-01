@@ -113,7 +113,7 @@ describe('onboarding wizard routes 1-click Slack connects to the channel picker'
   it('does not skip past the Connect step to seed on slack_connected=1', () => {
     const src = read('app/onboarding/wizard.tsx')
     expect(src).toContain("searchParams.get('slack_connected') === '1'")
-    expect(src).toContain("useState<Step>(returnedFromOAuth ? 'connect' : 'name')")
+    expect(src).toContain("returnedFromOAuth || connectError ? 'connect' : parseSetupStep(")
     expect(src).not.toContain("setStep('seed')")
     // The return flag reaches SlackFlow as state, so it survives the URL cleanup.
     expect(src).toContain('const [slackConnected] = useState(returnedFromSlack)')

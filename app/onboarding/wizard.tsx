@@ -11,6 +11,7 @@ import { getWidgetTokenAction } from '@/lib/actions/widget'
 import { PROVIDER_HOSTS, redirectToProvider } from '@/lib/url/provider-redirect'
 import { WORKSPACE_NAME_MAX } from '@/lib/workspace/name'
 import type { KnowledgeReadiness } from '@/lib/kb/readiness'
+import { NO_SETUP_CHANNELS, connectErrorMessage, parseSetupStep, type SetupChannels, type SetupStep } from '@/lib/onboarding/setup-state'
 import { useKnowledgeReadiness } from './use-knowledge-readiness'
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
@@ -555,12 +556,35 @@ export function WidgetFlow({ onDone, onBack }: { onDone: () => void; onBack: () 
   )
 }
 
-function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected }: {
+/** A channel that is connected and receiving: nothing left to set up, so nothing here changes it. */
+function ConnectedNote({ name, onDone, onBack }: { name: string; onDone: () => void; onBack: () => void }) {
+  return (
+    <div className="space-y-5">
+      <BackButton onClick={onBack} />
+      <div className="flex items-center gap-2.5 rounded-lg border border-border bg-surface-muted px-4 py-3">
+        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-green-100">
+          <CheckIcon className="h-3.5 w-3.5 text-green-600" />
+        </div>
+        <p className="text-xs font-medium text-ink-700">{name} is connected. You can change its channels later in Integrations.</p>
+      </div>
+      <PrimaryButton type="button" label="Continue →" onClick={onDone} />
+    </div>
+  )
+}
+
+function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected, saved, error }: {
   onDone: (channel: ChannelSetup) => void; oauthGuildId?: string; slackConnected?: boolean; githubConnected?: boolean
+  /** What the workspace had connected when the page loaded. */
+  saved: SetupChannels
+  /** Why the provider sent the person back without connecting. */
+  error: string | null
 }) {
   const [platform, setPlatform] = useState<Platform>(
     oauthGuildId ? 'discord' : slackConnected ? 'slack' : githubConnected ? 'github' : null
   )
+  const anyConnected = saved.github === 'connected' || saved.slack === 'connected' || saved.discord === 'connected'
+  const badge = (state: SetupChannels['github']) =>
+    state === 'connected' ? 'Connected' : state === 'needs_channels' ? 'Pick channels' : '1-click'
 
   return (
     <div className="space-y-6">
@@ -571,11 +595,12 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected }: 
 
       {platform === null && (
         <>
+          {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <PlatformCard
               icon={<DiscordIcon className="h-7 w-7 text-[#5865F2]" />}
               label="Discord"
-              badge="1-click"
+              badge={badge(saved.discord)}
               bg="hover:bg-brand-50/60 bg-white"
               borderColor="border-border hover:border-[#5865F2]/50"
               onClick={() => setPlatform('discord')}
@@ -583,7 +608,7 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected }: 
             <PlatformCard
               icon={<SlackIcon className="h-7 w-7 text-[#4A154B]" />}
               label="Slack"
-              badge="1-click"
+              badge={badge(saved.slack)}
               bg="hover:bg-purple-50/60 bg-white"
               borderColor="border-border hover:border-purple-400/50"
               onClick={() => setPlatform('slack')}
@@ -591,7 +616,7 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected }: 
             <PlatformCard
               icon={<GitHubIcon className="h-7 w-7 text-ink-900" />}
               label="GitHub"
-              badge="1-click"
+              badge={badge(saved.github)}
               bg="hover:bg-surface-muted bg-white"
               borderColor="border-border hover:border-ink-400/50"
               onClick={() => setPlatform('github')}
@@ -604,26 +629,34 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected }: 
               onClick={() => setPlatform('widget')}
             />
           </div>
-          <button type="button" onClick={() => onDone(null)} className="w-full text-center text-xs text-ink-400 hover:text-ink-600 transition-colors pt-1">
-            Skip for now — connect later in Integrations
-          </button>
+          {anyConnected ? (
+            <PrimaryButton type="button" label="Continue →" onClick={() => onDone('support')} />
+          ) : (
+            <button type="button" onClick={() => onDone(null)} className="w-full text-center text-xs text-ink-400 hover:text-ink-600 transition-colors pt-1">
+              Skip for now — connect later in Integrations
+            </button>
+          )}
         </>
       )}
 
-      {platform === 'discord' && (
-        <DiscordFlow onDone={() => onDone('support')} onBack={() => setPlatform(null)} oauthGuildId={oauthGuildId} />
+      {/* A picker opens with nothing ticked and saves what is ticked, so it is
+          never shown for a channel list that is already saved. */}
+      {platform === 'discord' && (saved.discord === 'connected' && !oauthGuildId
+        ? <ConnectedNote name="Discord" onDone={() => onDone('support')} onBack={() => setPlatform(null)} />
+        : <DiscordFlow onDone={() => onDone('support')} onBack={() => setPlatform(null)} oauthGuildId={oauthGuildId ?? saved.discordGuildId ?? undefined} />
       )}
 
       {platform === 'github' && (
-        <GitHubFlow onDone={() => onDone('support')} onBack={() => setPlatform(null)} connected={githubConnected} />
+        <GitHubFlow onDone={() => onDone('support')} onBack={() => setPlatform(null)} connected={githubConnected || saved.github === 'connected'} />
       )}
 
       {platform === 'widget' && (
         <WidgetFlow onDone={() => onDone('widget')} onBack={() => setPlatform(null)} />
       )}
 
-      {platform === 'slack' && (
-        <SlackFlow onDone={() => onDone('support')} onSkip={() => onDone(null)} onBack={() => setPlatform(null)} slackConnected={slackConnected} />
+      {platform === 'slack' && (saved.slack === 'connected'
+        ? <ConnectedNote name="Slack" onDone={() => onDone('support')} onBack={() => setPlatform(null)} />
+        : <SlackFlow onDone={() => onDone('support')} onSkip={() => onDone(null)} onBack={() => setPlatform(null)} slackConnected={slackConnected || saved.slack === 'needs_channels'} />
       )}
     </div>
   )
@@ -1139,16 +1172,14 @@ export function DoneStep({ channel, knowledge }: { channel: ChannelSetup; knowle
 
 // ── Shell ──────────────────────────────────────────────────────────────────────
 
-type Step = 'name' | 'connect' | 'seed' | 'done'
-
-const STEPS: { key: Step; label: string }[] = [
+const STEPS: { key: SetupStep; label: string }[] = [
   { key: 'name',    label: 'Workspace' },
   { key: 'connect', label: 'Connect' },
   { key: 'seed',    label: 'Seed KB' },
   { key: 'done',    label: 'Next step' },
 ]
 
-export default function OnboardingWizard({ initialName }: { initialName: string }) {
+export default function OnboardingWizard({ initialName, savedChannels = NO_SETUP_CHANNELS }: { initialName: string; savedChannels?: SetupChannels }) {
   const searchParams = useSearchParams()
   // Coming back from an OAuth install is a full page load, so the return flags
   // are read once as initial state. After Discord/Slack/GitHub authorizes us,
@@ -1161,8 +1192,15 @@ export default function OnboardingWizard({ initialName }: { initialName: string 
   const returnedFromGithub = searchParams.get('github_connected') === '1'
   const returnedFromOAuth = returnedFromDiscord || returnedFromSlack || returnedFromGithub
 
-  const [step, setStep] = useState<Step>(returnedFromOAuth ? 'connect' : 'name')
-  const [channel, setChannel] = useState<ChannelSetup>(null)
+  const [connectError] = useState(() => connectErrorMessage(searchParams))
+
+  const [step, setStep] = useState<SetupStep>(() =>
+    returnedFromOAuth || connectError ? 'connect' : parseSetupStep(searchParams.get('step')),
+  )
+  const [channel, setChannel] = useState<ChannelSetup>(() =>
+    searchParams.get('channel') === 'widget' ? 'widget'
+    : savedChannels.github === 'connected' || savedChannels.slack === 'connected' || savedChannels.discord === 'connected' ? 'support' : null,
+  )
   const [knowledge, setKnowledge] = useState<KnowledgeSetup>(null)
   const [discordOAuthGuildId] = useState<string | undefined>(() =>
     returnedFromDiscord ? (searchParams.get('guild_id') ?? undefined) : undefined,
@@ -1170,27 +1208,27 @@ export default function OnboardingWizard({ initialName }: { initialName: string 
   const [slackConnected] = useState(returnedFromSlack)
   const [githubConnected] = useState(returnedFromGithub)
 
-  // Clean the OAuth return params out of the address bar without a full reload.
+  // Keep the step in the address, so a refresh comes back to it, and take the
+  // OAuth return params out, so a refresh doesn't act on them again. What was
+  // connected is read from the server on the way in.
   useEffect(() => {
-    if (!returnedFromDiscord && !returnedFromSlack && !returnedFromGithub) return
     const url = new URL(window.location.href)
-    if (returnedFromDiscord) {
-      url.searchParams.delete('discord_connected')
-      url.searchParams.delete('guild_id')
+    for (const param of ['discord_connected', 'guild_id', 'slack_connected', 'slack_team', 'github_connected', 'discord_error', 'slack_error', 'github_error']) {
+      url.searchParams.delete(param)
     }
-    if (returnedFromSlack) {
-      url.searchParams.delete('slack_connected')
-      url.searchParams.delete('slack_team')
-    }
-    if (returnedFromGithub) url.searchParams.delete('github_connected')
-    window.history.replaceState({}, '', url.toString())
-  }, [returnedFromDiscord, returnedFromSlack, returnedFromGithub])
+    if (step === 'name') url.searchParams.delete('step')
+    else url.searchParams.set('step', step)
+    // AI Chat needs no connection, so nothing on the server says it was chosen.
+    if (channel === 'widget') url.searchParams.set('channel', channel)
+    else url.searchParams.delete('channel')
+    if (url.toString() !== window.location.href) window.history.replaceState(null, '', url.toString())
+  }, [step, channel])
 
   const { readiness, checking, importQueued } = useKnowledgeReadiness(step === 'seed' || step === 'done' ? step : null)
 
   const stepIndex = STEPS.findIndex((s) => s.key === step)
 
-  function advance(from: Step) {
+  function advance(from: SetupStep) {
     const next = STEPS[STEPS.findIndex((s) => s.key === from) + 1]
     if (next) setStep(next.key)
   }
@@ -1237,6 +1275,8 @@ export default function OnboardingWizard({ initialName }: { initialName: string 
               oauthGuildId={discordOAuthGuildId}
               slackConnected={slackConnected}
               githubConnected={githubConnected}
+              saved={savedChannels}
+              error={connectError}
             />
           )}
           {step === 'seed' && (

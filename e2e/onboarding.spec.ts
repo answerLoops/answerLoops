@@ -16,9 +16,9 @@ async function skipChannelAndKnowledge(page: Page) {
   await expect(page.getByRole('heading', { name: 'Your next step' })).toBeVisible()
 }
 
-// Earlier specs leave articles in the seeded workspace, which setup shows as
-// ready knowledge. These tests are about a new one, so each gets a workspace of
-// its own. Global setup clears them before the next run.
+// The seeded workspace already has GitHub connected, which setup shows. These
+// tests are about a new one, so each gets a workspace of its own. Global setup
+// clears them before the next run.
 test.use({ storageState: { cookies: [], origins: [] } })
 
 test.describe('onboarding wizard', () => {
@@ -160,6 +160,26 @@ test.describe('onboarding wizard', () => {
     await page.getByRole('button', { name: 'Continue →' }).click()
     await page.getByRole('button', { name: 'Try a question' }).click()
     await expect(page).toHaveURL(/\/ai-chat$/)
+  })
+
+  test('comes back to the same step after a refresh, with GitHub still connected', async ({ page }) => {
+    await page.goto('/onboarding')
+    await page.locator('input[name="name"]').fill('Acme Community')
+    await page.getByRole('button', { name: /^Continue/ }).click()
+    await expect(page.getByRole('heading', { name: 'Connect your community' })).toBeVisible()
+
+    // The install itself happens on GitHub; this is what it leaves behind.
+    await sql`INSERT INTO github_repos (org_id, installation_id, owner, repo) VALUES (${orgId}, 1, 'acme', ${`docs-${orgId}`})`
+    await page.goto('/onboarding?github_connected=1')
+    await expect(page.getByText(/GitHub connected/)).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Connect your community' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Connected GitHub/ })).toBeVisible()
+
+    await page.getByRole('button', { name: /^Continue/ }).click()
+    await expect(page.getByRole('heading', { name: 'Seed your knowledge base' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Seed your knowledge base' })).toBeVisible()
   })
 
   test('lets the owner finish onboarding and go to the dashboard', async ({ page }) => {
