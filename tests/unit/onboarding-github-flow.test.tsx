@@ -140,6 +140,8 @@ describe('GitHubFlow — connected', () => {
     render(<GitHubFlow onDone={onDone} onBack={vi.fn()} connected />)
 
     expect(screen.getByText(/GitHub connected/)).toBeInTheDocument()
+    // Otherwise the owner's own test issue looks like a broken connection.
+    expect(screen.getByText(/open an issue from a GitHub account without access to the repo/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Connect GitHub' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Continue →' }))

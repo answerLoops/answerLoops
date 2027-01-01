@@ -168,6 +168,7 @@ Each Discussions sync builds the replacement for the repo's Discussions alongsid
     - Webhook deliveries show 200 (not 401 or 500)
     - Repo's **Monitored events** in Integrations → GitHub is set to `Issues` or `Both`
     - The GitHub App has **Issues** ticked under **Subscribe to events**
+    - The issue was opened by someone without access to the repo. Your own test issue is skipped if you own the repo, belong to its organization, or are a collaborator. Open it from another GitHub account
   </Accordion>
 
   <Accordion title="Discussions not appearing as tickets, even though Monitored events includes Discussions">

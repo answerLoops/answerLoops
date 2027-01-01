@@ -478,6 +478,10 @@ export function GitHubFlow({ onDone, onBack, connected }: { onDone: () => void; 
           </div>
           <p className="text-xs font-medium text-ink-700">GitHub connected — its repos are now watched for Issues and Discussions.</p>
         </div>
+        {/* The webhook skips these authors (isGithubMaintainer), so a test issue from the person setting up would never appear. */}
+        <p className="text-xs text-ink-500">
+          Posts from people on your side don’t become tickets: repo owners, organization members and collaborators. To test it, open an issue from a GitHub account without access to the repo.
+        </p>
         <PrimaryButton type="button" label="Continue →" onClick={onDone} />
       </div>
     )
