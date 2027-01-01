@@ -324,8 +324,9 @@ export async function deleteOrgWithDependents(tx: Tx, orgId: number): Promise<vo
   // reaches them, and the schema-derived completeness check in
   // tests/unit/org-purge-completeness.test.ts is structurally blind to
   // them (they carry no org_id column). Thread ids are
-  // `widget:<orgId>:<visitorId>`, which is what makes an org's rows
-  // identifiable here at all.
+  // `widget:<orgId>:<visitorId>`, or `widget-test:<orgId>:<visitorId>` for a
+  // member's test chat, which is what makes an org's rows identifiable here
+  // at all.
   //
   // Existence is checked separately rather than inline in a DO block:
   // a DO body is a string literal to the server, so it cannot carry bind
@@ -336,16 +337,17 @@ export async function deleteOrgWithDependents(tx: Tx, orgId: number): Promise<vo
   // cleanup into a total purge failure, which is the exact class of bug
   // this function is being fixed for.
   const threadPrefix = `widget:${orgId}:%`
+  const testThreadPrefix = `widget-test:${orgId}:%`
   const present = (await tx.execute(sql`
     SELECT to_regclass('public.mastra_messages') IS NOT NULL AS has_messages,
            to_regclass('public.mastra_threads')  IS NOT NULL AS has_threads
   `)) as unknown as { has_messages: boolean; has_threads: boolean }[]
 
   if (present[0]?.has_messages) {
-    await tx.execute(sql`DELETE FROM mastra_messages WHERE thread_id LIKE ${threadPrefix}`)
+    await tx.execute(sql`DELETE FROM mastra_messages WHERE thread_id LIKE ${threadPrefix} OR thread_id LIKE ${testThreadPrefix}`)
   }
   if (present[0]?.has_threads) {
-    await tx.execute(sql`DELETE FROM mastra_threads WHERE id LIKE ${threadPrefix}`)
+    await tx.execute(sql`DELETE FROM mastra_threads WHERE id LIKE ${threadPrefix} OR id LIKE ${testThreadPrefix}`)
   }
 
   await tx.delete(orgs).where(eq(orgs.id, orgId))
