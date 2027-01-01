@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   finish: vi.fn<() => Promise<{ error?: string } | null>>(),
   push: vi.fn(),
   searchParams: '',
+  ingest: vi.fn(),
 }))
 
 vi.mock('next/navigation', () => ({
@@ -19,7 +20,7 @@ vi.mock('@/lib/actions/integrations', () => ({
   saveDiscordGuildChannelsAction: vi.fn(),
   saveSlackChannelsAction: vi.fn(),
 }))
-vi.mock('@/lib/actions/ingest-url', () => ({ ingestUrlAction: vi.fn() }))
+vi.mock('@/lib/actions/ingest-url', () => ({ ingestUrlAction: h.ingest }))
 vi.mock('@/lib/actions/widget', () => ({ getWidgetTokenAction: vi.fn() }))
 
 import OnboardingWizard from '@/app/onboarding/wizard'
@@ -76,6 +77,19 @@ describe('onboarding: knowledge the workspace already has', () => {
     expect(button(/Crawl a URL/)).toBeInTheDocument()
 
     await click('Continue without adding more')
+    expect(button('Try a question')).toBeInTheDocument()
+  })
+
+  it('still goes on to try a question when another source was added to ready knowledge', async () => {
+    replyWith({ state: 'ready' })
+    h.ingest.mockResolvedValue({ created: 2 })
+    await openSeedStep()
+    await click('Add another source')
+    await click(/Crawl a URL/)
+    await act(async () => { fireEvent.click(screen.getByLabelText('Single page')) })
+    fireEvent.change(screen.getByPlaceholderText('https://docs.yourproduct.com'), { target: { value: 'https://docs.example.com' } })
+    await act(async () => { fireEvent.submit(screen.getByRole('button', { name: 'Import URL' }).closest('form')!) })
+    expect(screen.getByRole('heading', { name: 'Your next step' })).toBeInTheDocument()
     expect(button('Try a question')).toBeInTheDocument()
   })
 

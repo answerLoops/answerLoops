@@ -1222,7 +1222,8 @@ export default function OnboardingWizard({ initialName }: { initialName: string 
           )}
           {step === 'seed' && (
             <SeedStep
-              onDone={(selectedKnowledge) => { setKnowledge(selectedKnowledge); advance('seed') }}
+              // Adding a source to knowledge that was already ready leaves it ready.
+              onDone={(selectedKnowledge) => { setKnowledge(readiness?.state === 'ready' ? 'ready' : selectedKnowledge); advance('seed') }}
               readiness={readiness}
               checking={checking}
             />
