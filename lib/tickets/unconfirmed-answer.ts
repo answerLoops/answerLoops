@@ -28,3 +28,27 @@ export async function handOverUnconfirmedAnswer(ticketId: number, orgId: number,
   )
   return true
 }
+
+/**
+ * Hands a ticket to the team when the platform refused a teammate's reply and
+ * the customer has no answer yet. The draft was still 'posted', either because
+ * the AI was scoring it or because its automatic reply never went out, so
+ * nobody else knows it needs a person. Does nothing when the answer was sent
+ * automatically, because that send reports how it ended itself, or when an
+ * automatic reply has claimed the draft in the meantime.
+ */
+export async function handOverRefusedReply(ticketId: number, orgId: number, orgTicketNumber: number | null): Promise<boolean> {
+  const assessment = await getAssessment(ticketId)
+  if (assessment?.auto_deflected === 1) return false
+
+  const claimed = await claimAIDraftTransition(ticketId, orgId, ['posted'], 'needs_human')
+  if (!claimed) return false
+
+  await createNotification(
+    'ai_draft_ready',
+    `A reply could not be posted, and the customer has no answer yet — ticket #${orgTicketNumber}`,
+    ticketId,
+    orgId
+  )
+  return true
+}

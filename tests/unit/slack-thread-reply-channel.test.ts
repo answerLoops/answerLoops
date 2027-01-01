@@ -48,6 +48,8 @@ vi.mock('@/lib/telegram/send', () => ({ sendToTelegramChat: vi.fn() }))
 vi.mock('@/lib/email/reply', () => ({ sendEmailReply: vi.fn() }))
 vi.mock('@/lib/db/queries/integrations', () => ({ getIntegration }))
 vi.mock('@/lib/db/queries/tickets', () => ({
+  claimAIDraftTransition: vi.fn(async () => ({ ticket: {}, previous: {}, sendingSince: new Date() })),
+  restoreAIDraftClaim: vi.fn(async () => true),
   updateTicketAIDraft: vi.fn(),
   updateTicketAIDraftStatus: vi.fn(),
   getTicketById: vi.fn(),
