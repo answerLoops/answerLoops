@@ -627,6 +627,11 @@ export interface AIDraftSnapshot {
  * draft as it was before, which `restoreAIDraftClaim` needs to undo the claim.
  * Null always means "don't act": the ticket is gone, belongs to another org,
  * or a teammate already handled the draft.
+ *
+ * `answerPosted` says whether the customer already has the draft, as it was
+ * before this claim, from an automatic reply. It is read under the row lock,
+ * which an automatic reply only lets go of once it is recorded, so one can't
+ * finish in between.
  */
 export async function claimAIDraftTransition(
   id: number,
@@ -634,7 +639,7 @@ export async function claimAIDraftTransition(
   fromStatuses: readonly string[],
   toStatus: string,
   newDraft?: string
-): Promise<{ ticket: Ticket; previous: AIDraftSnapshot; sendingSince: Date | null } | null> {
+): Promise<{ ticket: Ticket; previous: AIDraftSnapshot; sendingSince: Date | null; answerPosted: boolean } | null> {
   return getDb().transaction(async (tx) => {
     const [current] = await tx
       .select()
@@ -657,6 +662,15 @@ export async function claimAIDraftTransition(
       })
       .where(eq(tickets.id, id))
       .returning()
+    // An automatic reply is only kept in the conversation once the channel
+    // confirms it.
+    const [posted] = sendingSince && current.aiDraft
+      ? await tx
+          .select({ id: ticketReplies.id })
+          .from(ticketReplies)
+          .where(and(eq(ticketReplies.ticketId, id), eq(ticketReplies.authorRole, 'ai'), eq(ticketReplies.content, current.aiDraft)))
+          .limit(1)
+      : []
     return {
       ticket: toTicket(row),
       previous: {
@@ -665,6 +679,7 @@ export async function claimAIDraftTransition(
         skipReason: current.aiDraftSkipReason,
       },
       sendingSince,
+      answerPosted: posted !== undefined,
     }
   })
 }

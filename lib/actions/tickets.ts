@@ -16,7 +16,7 @@ import { confirmedMessageId, REJECTED, UNKNOWN, type SendResult } from '@/lib/ch
 import { getTicketById } from '@/lib/db/queries/tickets'
 import { requireOrgAccess } from '@/lib/auth/org'
 import { logger } from '@/lib/logger'
-import { handOverUnconfirmedAnswer } from '@/lib/tickets/unconfirmed-answer'
+import { handOverRefusedReply, handOverUnconfirmedAnswer } from '@/lib/tickets/unconfirmed-answer'
 import { firstAnswerPrompt } from '@/lib/self-host-prompts/server'
 import type { PromptMoment } from '@/lib/self-host-prompts/moments'
 
@@ -163,15 +163,19 @@ const ALREADY_HANDLED = 'A teammate already handled this draft. Refresh to see t
 
 type ClaimedDraft = NonNullable<Awaited<ReturnType<typeof claimAIDraftTransition>>>
 
-// Undoes a claim whose reply was not posted. If the automatic answer to the same
-// question failed while this send was running, nobody has been told yet, so the
-// ticket is handed to the team here.
-async function putDraftBack({ ticket, previous }: ClaimedDraft, sendingSince: Date, orgId: number) {
+// Undoes a claim whose reply was not posted. If the customer has no answer and
+// nobody has been told, the ticket is handed to the team here: the automatic
+// answer failed while this send was running, or this send claimed the draft
+// before the AI finished scoring it, so the AI left it alone.
+async function putDraftBack({ ticket, previous, answerPosted }: ClaimedDraft, sendingSince: Date, orgId: number) {
   const restored = await restoreAIDraftClaim(ticket.id, orgId, sendingSince, previous)
   if (!restored) return
-  await handOverUnconfirmedAnswer(ticket.id, orgId, ticket.org_ticket_number).catch((err) => {
-    logger.warn('could not hand an unconfirmed automatic answer to the team', { module: 'actions/tickets', ticketId: ticket.id, error: err })
-  })
+  try {
+    if (await handOverUnconfirmedAnswer(ticket.id, orgId, ticket.org_ticket_number)) return
+    if (previous.status === 'posted' && !answerPosted) await handOverRefusedReply(ticket.id, orgId, ticket.org_ticket_number)
+  } catch (err) {
+    logger.warn('could not hand a ticket whose reply was not posted to the team', { module: 'actions/tickets', ticketId: ticket.id, error: err })
+  }
 }
 
 // What to say when the send ended but the ticket couldn't be updated. The draft
@@ -261,7 +265,7 @@ export async function updateAIDraftAction(
   if (action === 'confirm_posted') {
     if (draft) await keepPostedAnswer(ticketId, draft)
   } else if (claimed.sendingSince) {
-    if (draft) {
+    if (draft && !(action === 'approve' && claimed.answerPosted)) {
       // An approved draft goes out as it is, on every platform, matching how an
       // automatic answer looks to the customer. An edited one keeps the label
       // each platform has always shown for it.
@@ -275,7 +279,8 @@ export async function updateAIDraftAction(
         prompt = await firstAnswerPrompt({ userId: access.userId, orgId, role: access.role })
       }
     } else {
-      // Nothing was written to send, so approving only settles the draft.
+      // Nothing to send: there is no draft, or the customer already has it from
+      // an automatic reply. Approving only settles it.
       await finishAIDraftSend(ticketId, orgId, claimed.sendingSince, 'approved')
     }
   }

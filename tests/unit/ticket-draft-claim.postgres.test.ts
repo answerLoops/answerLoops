@@ -3,7 +3,7 @@ import { getTableColumns } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ticketEvents, tickets } from '@/lib/db/schema'
+import { ticketEvents, ticketReplies, tickets } from '@/lib/db/schema'
 import {
   claimAIDraftTransition,
   finishAIDraftSend,
@@ -45,10 +45,12 @@ describe.skipIf(!url)('claiming an AI draft on PostgreSQL', () => {
       return `"${column.name}" ${column.getSQLType()}`
     })
     await client.unsafe(`CREATE TABLE tickets (${columns.join(', ')})`)
-    const eventColumns = Object.values(getTableColumns(ticketEvents)).map((column) =>
-      column.name === 'id' ? 'id serial primary key' : `"${column.name}" ${column.getSQLType()}`
-    )
-    await client.unsafe(`CREATE TABLE ticket_events (${eventColumns.join(', ')})`)
+    for (const [name, table] of [['ticket_events', ticketEvents], ['ticket_replies', ticketReplies]] as const) {
+      const tableColumns = Object.values(getTableColumns(table)).map((column) =>
+        column.name === 'id' ? 'id serial primary key' : `"${column.name}" ${column.getSQLType()}`
+      )
+      await client.unsafe(`CREATE TABLE ${name} (${tableColumns.join(', ')})`)
+    }
   })
 
   afterAll(async () => {
@@ -60,7 +62,7 @@ describe.skipIf(!url)('claiming an AI draft on PostgreSQL', () => {
   })
 
   beforeEach(async () => {
-    await client`TRUNCATE tickets, ticket_events RESTART IDENTITY CASCADE`
+    await client`TRUNCATE tickets, ticket_events, ticket_replies RESTART IDENTITY CASCADE`
   })
 
   async function seed(status: string, org = 1, draft: string | null = 'the draft', skipReason: string | null = null) {
@@ -133,6 +135,21 @@ describe.skipIf(!url)('claiming an AI draft on PostgreSQL', () => {
     const claimed = await claimAIDraftTransition(id, 1, ACTIONABLE, 'approved')
     expect(claimed?.previous.skipReason).toBe('low_confidence')
     expect((await read(id)).reason).toBeNull()
+  })
+
+  it('says whether the customer already has the draft from an automatic reply', async () => {
+    const answerPosted = async (reply: { role: string; content: string } | null, newDraft?: string) => {
+      await client`TRUNCATE tickets, ticket_replies RESTART IDENTITY CASCADE`
+      const id = await seed('posted')
+      if (reply) await client`INSERT INTO ticket_replies (ticket_id, author_role, content) VALUES (${id}, ${reply.role}, ${reply.content})`
+      return (await claimAIDraftTransition(id, 1, ACTIONABLE, 'sending', newDraft))!.answerPosted
+    }
+    expect(await answerPosted({ role: 'ai', content: 'the draft' })).toBe(true)
+    expect(await answerPosted(null)).toBe(false)
+    expect(await answerPosted({ role: 'staff', content: 'the draft' })).toBe(false)
+    expect(await answerPosted({ role: 'ai', content: 'an older draft' })).toBe(false)
+    expect(await answerPosted({ role: 'ai', content: 'the draft' }, 'an edited draft')).toBe(true)
+    expect(await answerPosted(null, 'an edited draft')).toBe(false)
   })
 
   it('restores the draft exactly as it was, including the skip reason', async () => {

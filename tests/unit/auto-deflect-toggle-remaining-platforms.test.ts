@@ -49,6 +49,8 @@ vi.mock('@/lib/github/app', () => ({
   getInstallationOctokitById: vi.fn(),
 }))
 vi.mock('@/lib/db/queries/tickets', () => ({
+  claimAIDraftTransition: vi.fn(async () => ({ ticket: {}, previous: {}, sendingSince: new Date() })),
+  restoreAIDraftClaim: vi.fn(async () => true),
   updateTicketAIDraft: vi.fn(),
   updateTicketAIDraftStatus,
   getTicketById: vi.fn(async () => ({ id: 1, source_channel_id: 'C123', source_message_id: 'msg-1' })),

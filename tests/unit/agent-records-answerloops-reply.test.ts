@@ -25,6 +25,8 @@ vi.mock('@/lib/ai/models', () => ({ chatModel: vi.fn(), DEFAULT_CHAT_MODEL: 'm',
 vi.mock('@/lib/github/tools', () => ({ searchCode: vi.fn(), readFile: vi.fn(), listFiles: vi.fn() }))
 vi.mock('@/lib/github/app', () => ({ getConfiguredRepos: vi.fn(async () => []) }))
 vi.mock('@/lib/db/queries/tickets', () => ({
+  claimAIDraftTransition: vi.fn(async () => ({ ticket: {}, previous: {}, sendingSince: new Date() })),
+  restoreAIDraftClaim: vi.fn(async () => true),
   updateTicketAIDraft: h.updateTicketAIDraft,
   updateTicketAIDraftStatus: h.updateTicketAIDraftStatus,
   getTicketById: h.getTicketById,
