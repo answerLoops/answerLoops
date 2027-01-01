@@ -8,6 +8,7 @@ import { aiAssessments, notifications, ticketReplies, tickets } from '@/lib/db/s
 import { markSendUnconfirmed } from '@/lib/db/queries/assessments'
 import { ticketCardConditions, type TicketCardFilter } from '@/lib/db/queries/tickets'
 import { handOverUnconfirmedAnswer } from '@/lib/tickets/unconfirmed-answer'
+import type { SendResult } from '@/lib/channels/send-result'
 import { updateAIDraftAction } from '@/lib/actions/tickets'
 
 // An automatic answer the channel never confirmed, together with what a
@@ -16,7 +17,7 @@ import { updateAIDraftAction } from '@/lib/actions/tickets'
 // orders. Only the channel itself is a mock.
 
 const state = vi.hoisted(() => ({ getDb: vi.fn() }))
-const { postReply } = vi.hoisted(() => ({ postReply: vi.fn(async (): Promise<string | null> => null) }))
+const { postReply } = vi.hoisted(() => ({ postReply: vi.fn(async (): Promise<SendResult> => ({ outcome: 'rejected' })) }))
 vi.mock('@/lib/db/drizzle', () => state)
 vi.mock('@/lib/channels/post-reply', () => ({ postReply, postReplyToGithub: vi.fn() }))
 vi.mock('@/lib/auth/org', () => ({ requireOrgAccess: vi.fn(async () => ({ ok: true, orgId: 1, userId: 1, role: 'owner' })) }))
@@ -62,7 +63,7 @@ describe.skipIf(!url)('an unconfirmed automatic answer on PostgreSQL', () => {
   })
 
   beforeEach(async () => {
-    postReply.mockReset().mockResolvedValue(null)
+    postReply.mockReset().mockResolvedValue({ outcome: 'rejected' })
     await client`TRUNCATE tickets, ai_assessments, notifications, ticket_replies RESTART IDENTITY`
   })
 
@@ -116,7 +117,7 @@ describe.skipIf(!url)('an unconfirmed automatic answer on PostgreSQL', () => {
   it('is still unconfirmed after a teammate approves the draft and it is posted', async () => {
     const id = await answered()
     await automaticSendFails(id)
-    postReply.mockResolvedValue('posted-id')
+    postReply.mockResolvedValue({ outcome: 'sent', messageId: 'posted-id' })
     expect(await act(id, 'approve')).toBeNull()
     expect(await draftStatus(id)).toBe('approved')
     expect(await client`SELECT source_message_id AS id FROM ticket_replies`).toMatchObject([{ id: 'posted-id' }])
@@ -136,7 +137,7 @@ describe.skipIf(!url)('an unconfirmed automatic answer on PostgreSQL', () => {
       postReply.mockImplementation(async () => {
         await automaticSendFails(id)
         expect(await notices()).toEqual([])
-        return null
+        return { outcome: 'rejected' }
       })
       expect(await act(id, 'approve')).toHaveProperty('error')
       await expectHandedOverOnce(id)
@@ -156,7 +157,7 @@ describe.skipIf(!url)('an unconfirmed automatic answer on PostgreSQL', () => {
         const id = await answered()
         let started!: () => void
         const sending = new Promise<void>((resolve) => { started = resolve })
-        postReply.mockImplementation(async () => { started(); return null })
+        postReply.mockImplementation(async () => { started(); return { outcome: 'rejected' } })
         const approval = act(id, 'approve')
         await sending
         await Promise.all([approval, automaticSendFails(id)])

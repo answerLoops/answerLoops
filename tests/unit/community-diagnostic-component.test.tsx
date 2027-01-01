@@ -81,7 +81,8 @@ describe('community support report', () => {
     fireEvent.scroll(region)
 
     expect(region).toHaveAttribute('tabindex', '0')
-    const cue = screen.getByRole('button', { name: 'Scroll for more' })
+    // The report can be on screen before the scroll listener is attached.
+    const cue = await screen.findByRole('button', { name: 'Scroll for more' })
     expect(cue).toHaveAttribute('aria-controls', region.id)
     const scrollBy = vi.fn<(options: ScrollToOptions) => void>()
     Object.defineProperty(region, 'scrollBy', { configurable: true, value: scrollBy })
@@ -113,9 +114,10 @@ describe('community support report', () => {
     expect(screen.queryByRole('button', { name: 'Scroll for more' })).not.toBeInTheDocument()
     expect(within(region).getByRole('heading', { name: /support report card$/i })).toBeVisible()
 
+    // The report can be on screen before the resize listener is attached.
     viewportHeight = 300
     fireEvent(window, new Event('resize'))
-    expect(screen.getByRole('button', { name: 'Scroll for more' })).toBeVisible()
+    expect(await screen.findByRole('button', { name: 'Scroll for more' })).toBeVisible()
   })
   it('keeps feedback and lead capture available for an ungraded platform', async () => {
     setup({ grade: null, within24h: 0, after24h: 0, noPublicReply: 0, eligible: 0, unknown: 0, medianFirstReplyMinutes: null, windowsRead: 0, classificationUnknown: 0 })

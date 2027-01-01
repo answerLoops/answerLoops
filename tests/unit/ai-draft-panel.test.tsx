@@ -145,3 +145,40 @@ describe('AIDraftPanel — a draft a teammate already handled', () => {
     expect(screen.getByText('The AI answer')).toBeTruthy()
   })
 })
+
+describe('AIDraftPanel — a reply that is being sent, or was never confirmed', () => {
+  const noReviewButtons = () => {
+    for (const name of ['Approve', 'Edit', 'Dismiss']) expect(screen.queryByRole('button', { name })).toBeNull()
+  }
+
+  it('offers nothing to act on while the reply is being sent', () => {
+    render(<AIDraftPanel ticketId={1} draft="The AI answer" status="sending" sourcePlatform="slack" />)
+
+    expect(screen.getByText(/Sending to Slack/)).toBeTruthy()
+    noReviewButtons()
+    expect(screen.queryByRole('button', { name: 'Post it again' })).toBeNull()
+  })
+
+  it('warns that it may already be posted, links to the conversation, and offers the two ways out', () => {
+    render(
+      <AIDraftPanel ticketId={1} draft="The AI answer" status="unconfirmed" sourcePlatform="discourse" conversationHref="https://forum.example.com/t/9" />
+    )
+
+    expect(screen.getByText(/couldn't confirm this reply reached Discourse/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: /check the conversation/i }).getAttribute('href')).toBe('https://forum.example.com/t/9')
+    noReviewButtons()
+  })
+
+  it.each([
+    ['It was posted', 'confirm_posted'],
+    ['Post it again', 'post_again'],
+  ])('%s submits its own action', async (name, action) => {
+    const { updateAIDraftAction } = await import('@/lib/actions/tickets')
+    render(<AIDraftPanel ticketId={7} draft="The AI answer" status="unconfirmed" />)
+
+    await userEvent.setup().click(screen.getByRole('button', { name }))
+
+    const sent = vi.mocked(updateAIDraftAction).mock.calls[0][1]
+    expect(Object.fromEntries(sent)).toMatchObject({ ticketId: '7', action })
+  })
+})

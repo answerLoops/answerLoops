@@ -30,7 +30,7 @@ vi.mock('@/lib/db/queries/github', () => ({
 vi.mock('@/lib/db/queries/kb-sync-jobs', () => ({ enqueueKbSyncJob: vi.fn() }))
 vi.mock('@/lib/github/kb-sync', () => ({ syncSingleDiscussionToKB: vi.fn() }))
 vi.mock('@/lib/github/app', () => ({
-  getInstallationOctokitById: vi.fn(async () => ({ rest: { issues: { createComment: h.replyFn } } })),
+  getInstallationOctokitById: vi.fn(async () => ({ auth: vi.fn(), rest: { issues: { createComment: h.replyFn } } })),
 }))
 vi.mock('@/lib/ingest/limits', async (orig) => ({
   ...(await orig<typeof import('@/lib/ingest/limits')>()),

@@ -11,13 +11,15 @@ interface AIDraftPanelProps {
   draft: string
   status: AIDraftStatus
   sourcePlatform?: string
+  /** The conversation on its own platform, when we can link to it. */
+  conversationHref?: string | null
 }
 
 const PLATFORM_NAME: Record<string, string> = {
-  github: 'GitHub', slack: 'Slack', telegram: 'Telegram', email: 'email', discord: 'Discord', mcp: 'the requesting agent', discourse: 'Discourse', circle: 'Circle',
+  github: 'GitHub', slack: 'Slack', telegram: 'Telegram', email: 'email', discord: 'Discord', mcp: 'the requesting agent', discourse: 'Discourse', circle: 'Circle', google_chat: 'Google Chat',
 }
 
-export function AIDraftPanel({ ticketId, draft, status, sourcePlatform = 'discord' }: AIDraftPanelProps) {
+export function AIDraftPanel({ ticketId, draft, status, sourcePlatform = 'discord', conversationHref }: AIDraftPanelProps) {
   const platformName = PLATFORM_NAME[sourcePlatform] ?? 'Discord'
   const [state, formAction, isPending] = useActionState(updateAIDraftAction, null)
   const [editing, setEditing] = useState(false)
@@ -35,6 +37,7 @@ export function AIDraftPanel({ ticketId, draft, status, sourcePlatform = 'discor
   }
 
   if (status === 'overridden') return null
+  const canReview = status !== 'approved' && status !== 'sending' && status !== 'unconfirmed'
 
   return (
     <div className="rounded-lg border border-brand-200 bg-brand-50">
@@ -47,12 +50,18 @@ export function AIDraftPanel({ ticketId, draft, status, sourcePlatform = 'discor
           {status === 'approved' && (
             <span className="text-xs text-green-600 font-medium">Approved</span>
           )}
+          {status === 'sending' && (
+            <span className="text-xs text-brand-500">Sending to {platformName}… Refresh to see how it went.</span>
+          )}
+          {status === 'unconfirmed' && (
+            <span className="text-xs font-medium text-amber-700">Not confirmed</span>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Button size="sm" variant="ghost" onClick={copyDraft}>
             {copied ? 'Copied' : 'Copy draft'}
           </Button>
-          {status !== 'approved' && (
+          {canReview && (
           <>
             <form action={formAction}>
               <input type="hidden" name="ticketId" value={ticketId} />
@@ -75,8 +84,40 @@ export function AIDraftPanel({ ticketId, draft, status, sourcePlatform = 'discor
         </div>
       </div>
 
+      {status === 'unconfirmed' && (
+        <div className="space-y-2 border-b border-amber-200 bg-amber-50 px-4 py-3">
+          <p className="text-xs text-amber-900">
+            {sourcePlatform === 'email'
+              ? "We couldn't confirm this email was sent, so the customer may already have it. "
+              : `We couldn't confirm this reply reached ${platformName}, so it may already be there. `}
+            {conversationHref ? (
+              <>
+                <a href={conversationHref} target="_blank" rel="noopener noreferrer" className="font-medium underline">
+                  Check the conversation ↗
+                </a>{' '}
+                first.
+              </>
+            ) : (
+              'Check before you post it again.'
+            )}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <form action={formAction}>
+              <input type="hidden" name="ticketId" value={ticketId} />
+              <input type="hidden" name="action" value="confirm_posted" />
+              <Button type="submit" size="sm" variant="secondary" disabled={isPending}>It was posted</Button>
+            </form>
+            <form action={formAction}>
+              <input type="hidden" name="ticketId" value={ticketId} />
+              <input type="hidden" name="action" value="post_again" />
+              <Button type="submit" size="sm" variant="ghost" disabled={isPending}>Post it again</Button>
+            </form>
+          </div>
+        </div>
+      )}
+
       <div className="px-4 py-3">
-        {editing ? (
+        {editing && canReview ? (
           <form action={formAction} className="space-y-2">
             <input type="hidden" name="ticketId" value={ticketId} />
             <input type="hidden" name="action" value="edit" />

@@ -6,7 +6,9 @@ export type TicketCategory = 'bug' | 'feature_request' | 'documentation' | 'how_
 // Deflections is off, confidence was below the bar, or no AI provider is
 // configured (in which case ai_draft is null). It is by far the most common
 // non-deflected outcome, so every consumer of this type must handle it.
-export type AIDraftStatus = 'pending' | 'needs_human' | 'posted' | 'approved' | 'overridden'
+// 'sending': a person approved the draft and it is on its way to the platform.
+// 'unconfirmed': the platform never confirmed it, so it may already be posted.
+export type AIDraftStatus = 'pending' | 'needs_human' | 'posted' | 'sending' | 'unconfirmed' | 'approved' | 'overridden'
 // Why a ticket was routed to a person without an AI draft: the workspace hit
 // its included AI limit (monthly or trial), has no active plan, or AI was
 // otherwise unavailable on the platform; or the draft was skipped on purpose

@@ -52,31 +52,31 @@ describe('postToCirclePost', () => {
     mockExternals = true
     const { postToCirclePost } = await import('@/lib/circle/send')
 
-    expect(await postToCirclePost('42', 'hello', 3)).toBe('mock-circle-42')
+    expect(await postToCirclePost('42', 'hello', 3)).toEqual({ outcome: 'sent', messageId: 'mock-circle-42' })
     expect(h.fetch).not.toHaveBeenCalled()
     expect(h.getIntegration).not.toHaveBeenCalled()
   })
 
-  it('returns null without calling Circle when no Admin API token is saved', async () => {
+  it('reports nothing was posted, without calling Circle, when no Admin API token is saved', async () => {
     h.getIntegration.mockResolvedValue(integration({ bot_token: null }))
     const { postToCirclePost } = await import('@/lib/circle/send')
 
-    expect(await postToCirclePost('42', 'hello', 3)).toBeNull()
+    expect(await postToCirclePost('42', 'hello', 3)).toEqual({ outcome: 'rejected' })
     expect(h.fetch).not.toHaveBeenCalled()
   })
 
-  it('returns null without calling Circle when Circle is not connected', async () => {
+  it('reports nothing was posted, without calling Circle, when Circle is not connected', async () => {
     h.getIntegration.mockResolvedValue(null)
     const { postToCirclePost } = await import('@/lib/circle/send')
 
-    expect(await postToCirclePost('42', 'hello', 3)).toBeNull()
+    expect(await postToCirclePost('42', 'hello', 3)).toEqual({ outcome: 'rejected' })
     expect(h.fetch).not.toHaveBeenCalled()
   })
 
-  it('returns null for a post id that is not numeric, without calling Circle', async () => {
+  it('reports nothing was posted for a post id that is not numeric, without calling Circle', async () => {
     const { postToCirclePost } = await import('@/lib/circle/send')
 
-    expect(await postToCirclePost('not-a-post', 'hello', 3)).toBeNull()
+    expect(await postToCirclePost('not-a-post', 'hello', 3)).toEqual({ outcome: 'rejected' })
     expect(h.fetch).not.toHaveBeenCalled()
   })
 
@@ -85,7 +85,7 @@ describe('postToCirclePost', () => {
 
     const result = await postToCirclePost('42', 'the answer', 3)
 
-    expect(result).toBe('777')
+    expect(result).toEqual({ outcome: 'sent', messageId: '777' })
     const [url, init] = h.fetch.mock.calls[0]
     expect(url).toBe('https://app.circle.so/api/admin/v2/comments')
     expect(init.method).toBe('POST')
@@ -106,7 +106,7 @@ describe('postToCirclePost', () => {
     h.fetch.mockResolvedValue(okResponse({ comment: { id: 778, user_id: 31 } }))
     const { postToCirclePost } = await import('@/lib/circle/send')
 
-    expect(await postToCirclePost('42', 'the answer', 3)).toBe('778')
+    expect(await postToCirclePost('42', 'the answer', 3)).toEqual({ outcome: 'sent', messageId: '778' })
   })
 
   it('remembers the member id Circle posted as, so that member’s comments are recognised later', async () => {
@@ -130,48 +130,48 @@ describe('postToCirclePost', () => {
     h.setIntegrationBotUserId.mockRejectedValue(new Error('db down'))
     const { postToCirclePost } = await import('@/lib/circle/send')
 
-    expect(await postToCirclePost('42', 'the answer', 3)).toBe('777')
+    expect(await postToCirclePost('42', 'the answer', 3)).toEqual({ outcome: 'sent', messageId: '777' })
   })
 
-  it('returns null and logs the status when Circle refuses the comment, never the token or the text', async () => {
+  it('reports a refusal and logs the status when Circle refuses the comment, never the token or the text', async () => {
     h.fetch.mockResolvedValue({ ok: false, status: 422, json: async () => ({}) })
     const { postToCirclePost } = await import('@/lib/circle/send')
 
-    expect(await postToCirclePost('42', 'the private answer text', 3)).toBeNull()
+    expect(await postToCirclePost('42', 'the private answer text', 3)).toEqual({ outcome: 'rejected' })
     expect(h.error).toHaveBeenCalled()
     expect(h.error.mock.calls[0][1]).toMatchObject({ status: 422, postId: '42', orgId: 3 })
     expect(everythingLogged()).not.toContain(TOKEN)
     expect(everythingLogged()).not.toContain('the private answer text')
   })
 
-  it('returns null instead of throwing when Circle cannot be reached', async () => {
+  it('says it cannot tell, instead of throwing, when Circle stops answering', async () => {
     h.fetch.mockRejectedValue(new TypeError('fetch failed'))
     const { postToCirclePost } = await import('@/lib/circle/send')
 
-    await expect(postToCirclePost('42', 'the answer', 3)).resolves.toBeNull()
+    await expect(postToCirclePost('42', 'the answer', 3)).resolves.toEqual({ outcome: 'unknown' })
     expect(h.error).toHaveBeenCalled()
     expect(everythingLogged()).not.toContain(TOKEN)
   })
 
-  it('returns null instead of throwing when loading the integration fails', async () => {
+  it('reports nothing was posted, instead of throwing, when loading the integration fails', async () => {
     h.getIntegration.mockRejectedValue(new Error('db down'))
     const { postToCirclePost } = await import('@/lib/circle/send')
 
-    await expect(postToCirclePost('42', 'the answer', 3)).resolves.toBeNull()
+    await expect(postToCirclePost('42', 'the answer', 3)).resolves.toEqual({ outcome: 'rejected' })
     expect(h.fetch).not.toHaveBeenCalled()
   })
 
-  it('returns null when Circle answers OK with a body that has no comment id', async () => {
+  it('says it cannot tell when Circle answers OK with a body that has no comment id', async () => {
     h.fetch.mockResolvedValue(okResponse({ success: true }))
     const { postToCirclePost } = await import('@/lib/circle/send')
 
-    expect(await postToCirclePost('42', 'the answer', 3)).toBeNull()
+    expect(await postToCirclePost('42', 'the answer', 3)).toEqual({ outcome: 'unknown' })
   })
 
-  it('returns null when Circle answers OK with a body that is not JSON', async () => {
+  it('says it cannot tell when Circle answers OK with a body that is not JSON', async () => {
     h.fetch.mockResolvedValue({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad json') } })
     const { postToCirclePost } = await import('@/lib/circle/send')
 
-    await expect(postToCirclePost('42', 'the answer', 3)).resolves.toBeNull()
+    await expect(postToCirclePost('42', 'the answer', 3)).resolves.toEqual({ outcome: 'unknown' })
   })
 })

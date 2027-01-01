@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SendResult } from '@/lib/channels/send-result'
 
 /**
  * Status changes and replies are credited to the signed-in person. The forms
@@ -28,8 +29,8 @@ vi.mock('@/lib/db/queries/tickets', () => ({
 // email instead. Any team email would go through this sender.
 vi.mock('@/lib/email/system', () => ({ sendSystemEmail: h.sendSystemEmail, systemEmailConfigured: () => true }))
 vi.mock('@/lib/channels/post-reply', () => ({
-  postReply: vi.fn(async () => 'msg-1'),
-  postReplyToGithub: vi.fn(async () => 'gh-1'),
+  postReply: vi.fn(async (): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'msg-1' })),
+  postReplyToGithub: vi.fn(async (): Promise<SendResult> => ({ outcome: 'sent' as const, messageId: 'gh-1' })),
 }))
 vi.mock('next/cache', () => ({ refresh: vi.fn() }))
 

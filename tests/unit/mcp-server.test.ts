@@ -544,7 +544,7 @@ describe('SourcePlatform / Platform: mcp is a first-class value everywhere sourc
     // Automatic Deflections toggle — shared by lib/ai/agent.ts and
     // lib/actions/tickets.ts instead of each hand-rolling its own switch.
     const s = readSrc('lib/channels/post-reply.ts')
-    expect(s).toMatch(/if \(platform === 'mcp'\) return null/)
+    expect(s).toMatch(/if \(platform === 'mcp'\) return REJECTED/)
   })
 
   it('staff reply/draft-edit actions also skip posting for mcp tickets — source_channel_id holds a synthetic id, not a real channel', () => {
@@ -556,6 +556,6 @@ describe('SourcePlatform / Platform: mcp is a first-class value everywhere sourc
     const s = readSrc('lib/actions/tickets.ts')
     const fnIdx = s.indexOf('async function sendReply')
     const fnBody = s.slice(fnIdx, s.indexOf('\n}', fnIdx))
-    expect(fnBody).toMatch(/if \(ticket\.source_platform === 'mcp'\) return null/)
+    expect(fnBody).toMatch(/if \(ticket\.source_platform === 'mcp'\) return REJECTED/)
   })
 })

@@ -1,5 +1,6 @@
 import { encodeHeaderWords, sanitizeHeaderValue } from '@/lib/email/headers'
 import { OAuth2Client } from 'google-auth-library'
+import { GOOGLE_TOKEN_REQUEST } from '@/lib/google-token-request'
 import { MOCK_EXTERNALS } from '@/lib/mock-mode'
 import { logger } from '@/lib/logger'
 import type { EmailOauthConnection } from '@/lib/db/queries/email-oauth'
@@ -30,7 +31,7 @@ function client(): OAuth2Client | null {
   const clientId = process.env.GMAIL_CLIENT_ID
   const clientSecret = process.env.GMAIL_CLIENT_SECRET
   if (MOCK_EXTERNALS || !clientId || !clientSecret) return null
-  return new OAuth2Client({ clientId, clientSecret, redirectUri: redirectUri() })
+  return new OAuth2Client({ clientId, clientSecret, redirectUri: redirectUri(), transporterOptions: GOOGLE_TOKEN_REQUEST })
 }
 
 export function buildGmailAuthUrl(state: string): string | { error: string } {

@@ -2,6 +2,21 @@ import type { App } from '@octokit/app'
 import { Octokit } from '@octokit/rest'
 import { getRepos } from '@/lib/db/queries/github'
 
+// Octokit has no timeout of its own, so a call GitHub never answers would hang.
+// Set on fetch, so it also covers getting the installation token. Posting a
+// reply is at most a token and two requests, well inside the two minutes
+// after which a draft still being sent counts as unconfirmed.
+const GITHUB_TIMEOUT_MS = 30_000
+
+const OctokitWithTimeout = Octokit.defaults({
+  request: {
+    fetch: (url: string, init?: RequestInit) => {
+      const timeout = AbortSignal.timeout(GITHUB_TIMEOUT_MS)
+      return fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout })
+    },
+  },
+})
+
 let appInstance: App<{ Octokit: typeof Octokit }> | null = null
 
 async function getApp() {
@@ -11,7 +26,7 @@ async function getApp() {
     appInstance = new App({
       appId: process.env.GITHUB_APP_ID!,
       privateKey,
-      Octokit,
+      Octokit: OctokitWithTimeout,
     })
   }
   return appInstance
