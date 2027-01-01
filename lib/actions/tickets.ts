@@ -132,11 +132,13 @@ export async function postReplyAction(
   const postedId = confirmedMessageId(result)
 
   // Saved either way, so staff keep what they wrote; if it never reached the
-  // person, say so rather than showing it as sent.
+  // person, or nobody can tell, say so rather than showing it as sent.
   await addTicketReply(ticketId, staffName, content, postedId ?? undefined)
 
   refresh()
-  const notPosted = notPostedMessage(ticket.source_platform, postedId)
+  const notPosted = result.outcome === 'unknown'
+    ? unconfirmedMessage(ticket.source_platform)
+    : notPostedMessage(ticket.source_platform, postedId)
   return notPosted ? { error: notPosted } : null
 }
 
