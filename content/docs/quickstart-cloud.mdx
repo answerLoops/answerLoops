@@ -95,6 +95,17 @@ When the project lists a support channel that requires access, the report identi
 
     Wait for the import to complete. The wizard reports how many articles or chunks were added.
 
+    If the workspace already has knowledge, from a GitHub, Notion, or website sync, an uploaded file, or an article someone wrote, this step checks it first:
+
+    | What the workspace has | What the step shows |
+    |---|---|
+    | At least one article answers can use | **Your knowledge is ready**. Select **Continue →**, or **Add another source** |
+    | An import or sync that is still running | Its progress. Select **Continue →** to go on while it runs; the step changes to **Your knowledge is ready** when it finishes |
+    | Only a failed import | What went wrong, with the usual ways to add a source |
+    | Content answers can't use yet, such as unpublished Notion articles | A reminder to check it in **Knowledge Base** |
+
+    Connecting GitHub or Notion is not enough by itself: the step goes by content that is ready to answer from.
+
     <Screenshot
       shot="knowledge-base"
       caption="The Knowledge Base page: add an article, write an answer by hand, and connect a GitHub repository."
@@ -102,7 +113,7 @@ When the project lists a support channel that requires access, the report identi
 
     Notion content is initially unpublished. Review it and publish the intended material before using it for customer answers. See [Knowledge Base](/docs/product/knowledge-base).
 
-    **What you should see:** the **Your next step** screen. It offers one action based on what you did during setup. For example, open **Tickets** to check a connected channel, check the progress of a site import, or preview **AI Chat**. Select **Go to dashboard** if you want to continue later.
+    **What you should see:** the **Your next step** screen. It offers one action based on what you did during setup. For example, open **Tickets** to check a connected channel, check the progress of a site import, or preview **AI Chat**. If your knowledge was already ready, it offers **Try a question**, which opens the AI Chat preview. Select **Go to dashboard** if you want to continue later.
   </Step>
   <Step>
     ### Inspect a draft

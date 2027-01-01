@@ -591,6 +591,24 @@ async function exactSearchRows(
   })
 }
 
+/**
+ * Which of a workspace's articles an answer may draw on. searchArticles filters
+ * with it, and setup reads it to tell whether the workspace can answer yet
+ * (lib/db/queries/kb-readiness.ts), so the two can't disagree.
+ */
+export function answerableArticle(orgId: number): SQL[] {
+  return [
+    eq(kbArticles.published, 1),
+    eq(kbArticles.orgId, orgId),
+    ne(kbArticles.reviewState, 'superseded'),
+    isNotNull(kbArticles.embeddingVec),
+    // Only rows on the workspace's pinned embedding model: a row from any
+    // other model is skipped until the re-embed job moves it, so two
+    // models never meet in one similarity score (lib/ai/embedding-pin.ts).
+    sql`${kbArticles.model} = (SELECT embedding_model_in_use FROM orgs WHERE id = ${orgId})`,
+  ]
+}
+
 // `minScore` defaults to the match bar every answer path uses. Only the
 // website widget asks for less, to find near misses (getWidgetKBContext).
 //
@@ -659,14 +677,7 @@ export async function searchArticles(
         .from(kbArticles)
         .where(
           and(
-            eq(kbArticles.published, 1),
-            eq(kbArticles.orgId, orgId),
-            ne(kbArticles.reviewState, 'superseded'),
-            isNotNull(kbArticles.embeddingVec),
-            // Only rows on the workspace's pinned embedding model: a row from any
-            // other model is skipped until the re-embed job moves it, so two
-            // models never meet in one similarity score (lib/ai/embedding-pin.ts).
-            sql`${kbArticles.model} = (SELECT embedding_model_in_use FROM orgs WHERE id = ${orgId})`,
+            ...answerableArticle(orgId),
             sql`${distance} <= ${maxDistance}`,
             ...(look === 1 ? [] : laterLookFilters(seen, toResults(seen)))
           )
