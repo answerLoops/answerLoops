@@ -159,6 +159,18 @@ describe.skipIf(!url)('claiming an AI draft on PostgreSQL', () => {
     expect(await read(id)).toEqual({ status: 'needs_human', draft: 'held draft', reason: 'low_confidence' })
   })
 
+  it('sends the edited text on approval after a refused edit, even when the earlier answer was posted', async () => {
+    const id = await seed('posted')
+    await client`INSERT INTO ticket_replies (ticket_id, author_role, content) VALUES (${id}, 'ai', 'the draft')`
+    const edit = (await claimAIDraftTransition(id, 1, ACTIONABLE, 'sending', 'edited draft'))!
+    await restoreAIDraftClaim(id, 1, edit.sendingSince!, { ...edit.previous, draft: edit.ticket.ai_draft })
+    expect(await read(id)).toMatchObject({ status: 'posted', draft: 'edited draft' })
+
+    const approval = await claimAIDraftTransition(id, 1, ACTIONABLE, 'sending')
+    expect(approval).toMatchObject({ answerPosted: false, ticket: { ai_draft: 'edited draft' } })
+    expect(await claimAIDraftTransition(id, 1, ACTIONABLE, 'sending')).toBeNull()
+  })
+
   it('lets a restored draft be claimed again', async () => {
     const id = await seed('posted')
     const first = await claimAIDraftTransition(id, 1, ACTIONABLE, 'sending')

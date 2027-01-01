@@ -125,10 +125,13 @@ describe('updateAIDraftAction: undoing a claim whose reply never went out', () =
     expect(m.restoreAIDraftClaim).toHaveBeenCalledWith(1, 3, since, previous)
   })
 
-  it('puts an edit back when the reply could not be posted', async () => {
+  it('puts an edit back with the edited text when the reply could not be posted', async () => {
+    const held = { status: 'needs_human', draft: 'the answer', skipReason: 'low_confidence' }
+    m.claimAIDraftTransition.mockResolvedValue({ ticket: row({ ai_draft: 'better' }), previous: held, sendingSince: since })
     m.postReply.mockResolvedValue({ outcome: 'rejected' })
-    await act({ action: 'edit', newDraft: 'better' })
-    expect(m.restoreAIDraftClaim).toHaveBeenCalledWith(1, 3, since, previous)
+    const result = await act({ action: 'edit', newDraft: 'better' })
+    expect(result?.error).toMatch(/could not be posted/)
+    expect(m.restoreAIDraftClaim).toHaveBeenCalledWith(1, 3, since, { ...held, draft: 'better' })
   })
 
   it('approves the draft once the reply is confirmed, then keeps it in the conversation', async () => {

@@ -166,12 +166,14 @@ const ALREADY_HANDLED = 'A teammate already handled this draft. Refresh to see t
 
 type ClaimedDraft = NonNullable<Awaited<ReturnType<typeof claimAIDraftTransition>>>
 
-// Undoes a claim whose reply was not posted. If the customer has no answer and
+// Undoes a claim whose reply was not posted. The draft goes back to its earlier
+// status, and an edited one keeps the new text, so a reload doesn't lose what a
+// person wrote and approving it sends that text. If the customer has no answer and
 // nobody has been told, the ticket is handed to the team here: the automatic
 // answer failed while this send was running, or this send claimed the draft
 // before the AI finished scoring it, so the AI left it alone.
 async function putDraftBack({ ticket, previous, answerPosted }: ClaimedDraft, sendingSince: Date, orgId: number) {
-  const restored = await restoreAIDraftClaim(ticket.id, orgId, sendingSince, previous)
+  const restored = await restoreAIDraftClaim(ticket.id, orgId, sendingSince, { ...previous, draft: ticket.ai_draft })
   if (!restored) return
   try {
     if (await handOverUnconfirmedAnswer(ticket.id, orgId, ticket.org_ticket_number)) return
