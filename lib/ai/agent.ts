@@ -605,6 +605,13 @@ Guidelines:
             return UNKNOWN
           })
           await recordPostedReply(ticketId, result, text)
+          // Recorded while the draft is still being sent, so it can't land after
+          // a person has recorded the moderator's decision.
+          if (result.outcome === 'queued') {
+            await markSendUnconfirmed(ticketId, 'send_queued').catch((err) => {
+              logger.warn('could not record that the answer waits for a moderator', { module: MOD, ticketId, orgId, error: err })
+            })
+          }
           return { withinLimit, result }
         })
       : null
@@ -639,7 +646,6 @@ Guidelines:
       } else if (result.outcome === 'queued') {
         // The customer can't see it until a moderator approves it, so there is
         // nothing to rate yet and it isn't announced as answered.
-        await markSendUnconfirmed(ticketId, 'send_queued')
         await createNotification('ai_draft_ready', `Automatic answer (${pct}%) is waiting for a moderator to approve it — ticket #${orgTicketNumber}`, ticketId, orgId)
         logger.info('automatic answer held for a moderator', { module: MOD, ticketId, orgId, confidence: pct, platform })
       } else {

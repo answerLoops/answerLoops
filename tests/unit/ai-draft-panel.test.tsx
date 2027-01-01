@@ -177,7 +177,7 @@ describe('AIDraftPanel — a reply that is being sent, or was never confirmed', 
     noReviewButtons()
     expect(screen.queryByRole('button', { name: 'Post it again' })).toBeNull()
     await userEvent.setup().click(screen.getByRole('button', { name: 'It was approved' }))
-    expect(Object.fromEntries(vi.mocked(updateAIDraftAction).mock.calls[0][1])).toMatchObject({ ticketId: '7', action: 'confirm_posted' })
+    expect(Object.fromEntries(vi.mocked(updateAIDraftAction).mock.calls[0][1])).toMatchObject({ ticketId: '7', action: 'confirm_approved' })
   })
 
   it.each([

@@ -135,7 +135,7 @@ export function AIDraftPanel({ ticketId, draft, status, sourcePlatform = 'discor
           <div className="flex flex-wrap gap-1.5">
             <form action={formAction}>
               <input type="hidden" name="ticketId" value={ticketId} />
-              <input type="hidden" name="action" value="confirm_posted" />
+              <input type="hidden" name="action" value="confirm_approved" />
               <Button type="submit" size="sm" variant="secondary" disabled={isPending}>It was approved</Button>
             </form>
             <form action={formAction}>

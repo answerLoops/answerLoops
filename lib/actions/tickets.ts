@@ -145,7 +145,7 @@ export async function postReplyAction(
 
 const UpdateDraftSchema = z.object({
   ticketId: z.coerce.number(),
-  action: z.enum(['approve', 'override', 'edit', 'confirm_posted', 'confirm_rejected', 'post_again']),
+  action: z.enum(['approve', 'override', 'edit', 'confirm_posted', 'confirm_approved', 'confirm_rejected', 'post_again']),
   newDraft: z.string().optional(),
 })
 
@@ -187,7 +187,7 @@ async function putDraftBack({ ticket, previous, answerPosted }: ClaimedDraft, se
 const NOT_SAVED: Record<SendResult['outcome'], string> = {
   sent: "The reply was posted, but this ticket couldn't be updated. Don't send it again: in two minutes, refresh and choose It was posted.",
   rejected: "The reply was not posted, and this ticket couldn't be updated. In two minutes, refresh and choose Post it again.",
-  queued: "The reply is waiting for a moderator, but this ticket couldn't be updated. Don't send it again: in two minutes, refresh and choose It was posted.",
+  queued: "The reply is waiting for a moderator, but this ticket couldn't be updated. Don't send it again. Once the moderator has decided, refresh. If they approved it, choose It was posted.",
   unknown: "We couldn't confirm the reply was posted, and this ticket couldn't be updated. In two minutes, refresh, then check the conversation before sending it again.",
 }
 
@@ -242,8 +242,10 @@ const DRAFT_ACTIONS = {
   edit: { from: ACTIONABLE_DRAFT_STATUSES, to: 'sending' },
   override: { from: ACTIONABLE_DRAFT_STATUSES, to: 'overridden' },
   post_again: { from: ['unconfirmed'], to: 'sending' },
-  confirm_posted: { from: ['unconfirmed', 'queued'], to: 'approved' },
-  // Not `override`: Dismiss on a page opened before the approval must not drop a reply a moderator can still publish.
+  confirm_posted: { from: ['unconfirmed'], to: 'approved' },
+  // A held reply has its own two, so It was posted or Dismiss on a page opened
+  // earlier can't settle one a moderator hasn't decided on.
+  confirm_approved: { from: ['queued'], to: 'approved' },
   confirm_rejected: { from: ['queued'], to: 'overridden' },
 } as const
 
@@ -276,7 +278,7 @@ export async function updateAIDraftAction(
   // person may be asked to star the repository (self-hosted installs only).
   let prompt: PromptMoment | null = null
 
-  if (action === 'confirm_posted') {
+  if (action === 'confirm_posted' || action === 'confirm_approved') {
     if (draft) await keepPostedAnswer(ticketId, draft)
   } else if (claimed.sendingSince) {
     if (draft && !(action === 'approve' && claimed.answerPosted)) {

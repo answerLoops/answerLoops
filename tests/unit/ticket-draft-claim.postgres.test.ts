@@ -3,7 +3,7 @@ import { getTableColumns } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ticketEvents, ticketReplies, tickets } from '@/lib/db/schema'
+import { aiAssessments, ticketEvents, ticketReplies, tickets } from '@/lib/db/schema'
 import {
   claimAIDraftTransition,
   finishAIDraftSend,
@@ -45,7 +45,7 @@ describe.skipIf(!url)('claiming an AI draft on PostgreSQL', () => {
       return `"${column.name}" ${column.getSQLType()}`
     })
     await client.unsafe(`CREATE TABLE tickets (${columns.join(', ')})`)
-    for (const [name, table] of [['ticket_events', ticketEvents], ['ticket_replies', ticketReplies]] as const) {
+    for (const [name, table] of [['ticket_events', ticketEvents], ['ticket_replies', ticketReplies], ['ai_assessments', aiAssessments]] as const) {
       const tableColumns = Object.values(getTableColumns(table)).map((column) =>
         column.name === 'id' ? 'id serial primary key' : `"${column.name}" ${column.getSQLType()}`
       )

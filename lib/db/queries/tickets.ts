@@ -628,6 +628,9 @@ export interface AIDraftSnapshot {
  * Null always means "don't act": the ticket is gone, belongs to another org,
  * or a teammate already handled the draft.
  *
+ * When the draft ends as 'approved', an automatic answer the platform held for
+ * a moderator counts as answered from then on.
+ *
  * `answerPosted` says whether the customer already has the draft, as it was
  * before this claim, from an automatic reply. It is read under the row lock,
  * which an automatic reply only lets go of once it is recorded, so one can't
@@ -662,6 +665,12 @@ export async function claimAIDraftTransition(
       })
       .where(eq(tickets.id, id))
       .returning()
+    if (toStatus === 'approved') {
+      await tx
+        .update(aiAssessments)
+        .set({ heldReason: null })
+        .where(and(eq(aiAssessments.ticketId, id), eq(aiAssessments.heldReason, 'send_queued')))
+    }
     // An automatic reply is only kept in the conversation once the channel
     // confirms it.
     const [posted] = sendingSince && current.aiDraft

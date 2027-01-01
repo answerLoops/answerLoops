@@ -5,7 +5,7 @@ import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { aiAssessments, ticketReplies, tickets } from '@/lib/db/schema'
-import { getTicketById } from '@/lib/db/queries/tickets'
+import { getTicketById, ticketCardConditions } from '@/lib/db/queries/tickets'
 import { updateAIDraftAction } from '@/lib/actions/tickets'
 
 // The draft is on the ticket, with its buttons, while the AI is still scoring
@@ -277,8 +277,35 @@ describe.skipIf(!url)('acting on a draft while the AI is still scoring it', () =
     expect((await act('approve'))?.error).toMatch(/already handled/)
     expect(drafts()).toHaveLength(1)
     expect(await client`SELECT 1 FROM ticket_replies`).toHaveLength(0)
-    expect(await act('confirm_posted')).toBeNull()
+    expect(await act('confirm_approved')).toBeNull()
     expect(await status()).toBe('approved')
+  })
+
+  describe('once the moderator has decided on an automatic answer', () => {
+    const shownAs = async () => {
+      const on = async (card: 'needsReview' | 'autoDeflected') =>
+        (await state.getDb().select({ id: tickets.id }).from(tickets).where(ticketCardConditions[card])).length === 1
+      return { needsReview: await on('needsReview'), autoAnswered: await on('autoDeflected') }
+    }
+    const heldReason = async () => (await client`SELECT held_reason FROM ai_assessments`)[0].held_reason
+
+    beforeEach(async () => {
+      run.queued = true
+      await answer()
+      expect(await heldReason()).toBe('send_queued')
+      expect(await shownAs()).toEqual({ needsReview: true, autoAnswered: false })
+    })
+
+    it('approved: the ticket counts as answered and nothing is left to check', async () => {
+      expect(await act('confirm_approved')).toBeNull()
+      expect(await heldReason()).toBeNull()
+      expect(await shownAs()).toEqual({ needsReview: false, autoAnswered: true })
+    })
+
+    it('rejected: the customer has no answer, so it still needs review', async () => {
+      expect(await act('confirm_rejected')).toBeNull()
+      expect(await shownAs()).toEqual({ needsReview: true, autoAnswered: false })
+    })
   })
 
   it('nobody acts: the automatic answer goes out once and waits for review', async () => {

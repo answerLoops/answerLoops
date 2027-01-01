@@ -183,13 +183,13 @@ describe.skipIf(!url).each(['discourse', 'slack'])('approving a draft on %s', (s
       expect(await conversation()).toEqual([])
     })
 
-    it.each(['approve', 'edit', 'post_again', 'override'])('is left alone by %s from a page opened before it was approved', async (action) => {
+    it.each(['approve', 'edit', 'post_again', 'override', 'confirm_posted'])('is left alone by %s from a page opened before it was approved', async (action) => {
       expect((await act(action, { newDraft: 'better' }))?.error).toMatch(/already handled/)
       expect(platform.posts).toHaveLength(1)
     })
 
     it('joins the conversation once, when two people record that it was approved', async () => {
-      const results = await Promise.all([act('confirm_posted'), act('confirm_posted')])
+      const results = await Promise.all([act('confirm_approved'), act('confirm_approved')])
       expect(results.filter((r) => r?.error)).toHaveLength(1)
       expect(await status()).toBe('approved')
       expect(await conversation()).toEqual(['the draft'])
@@ -201,5 +201,19 @@ describe.skipIf(!url).each(['discourse', 'slack'])('approving a draft on %s', (s
       expect(await status()).toBe('overridden')
       expect(await conversation()).toEqual([])
     })
+  })
+
+  if (source === 'discourse') it('a resend that gets held is not settled by It was posted from before the resend', async () => {
+    platform.answer = 'accepts, then times out'
+    await act('approve')
+    expect(await status()).toBe('unconfirmed')
+    platform.answer = 'queues'
+    expect(await act('post_again')).toBeNull()
+
+    expect((await act('confirm_posted'))?.error).toMatch(/already handled/)
+    expect(await status()).toBe('queued')
+    expect(await conversation()).toEqual([])
+    expect(await act('confirm_approved')).toBeNull()
+    expect(await conversation()).toEqual(['the draft'])
   })
 })

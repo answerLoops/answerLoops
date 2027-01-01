@@ -77,6 +77,7 @@ export default async function TicketDetailPage(props: { params: Promise<{ id: st
         sourcePlatform: ticket.source_platform,
         autoDeflected: assessment.auto_deflected === 1,
         heldReason: assessment.held_reason,
+        draftDismissed: ticket.ai_draft_status === 'overridden',
         sourceIntegration,
       })
     : null
