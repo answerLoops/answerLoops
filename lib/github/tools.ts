@@ -26,15 +26,21 @@ function failure(tool: string, repo: string, orgId: number, err: unknown, extra:
   return { error: status === 404 && tool !== 'searchCode' ? NOT_FOUND : REPO_UNAVAILABLE }
 }
 
+// The repository is chosen by the caller, never by the search text.
+function withoutScopeQualifiers(query: string): string {
+  return query.replace(/(^|\s)-?(repo|org|user):("[^"]*"|\S*)/gi, '$1').trim()
+}
+
 export async function searchCode(query: string, repo: string, orgId: number) {
   const [owner, name] = repo.split('/')
   try {
     const octokit = await getInstallationOctokit(owner, name, orgId)
     const { data } = await octokit.rest.search.code({
-      q: `${query} repo:${repo}`,
+      q: `${withoutScopeQualifiers(query)} repo:${repo}`,
       per_page: 5,
     })
-    return data.items.map((item) => ({
+    const inRepo = data.items.filter((item) => item.repository?.full_name.toLowerCase() === repo.toLowerCase())
+    return inRepo.map((item) => ({
       path: item.path,
       url: item.html_url,
       sha: item.sha,
