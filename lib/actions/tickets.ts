@@ -11,7 +11,7 @@ import {
   restoreAIDraftClaim,
 } from '@/lib/db/queries/tickets'
 import { postReply, postReplyToGithub } from '@/lib/channels/post-reply'
-import { notPostedMessage, refusedAgainMessage, unconfirmedMessage } from '@/lib/channels/not-posted'
+import { notPostedMessage, queuedMessage, refusedAgainMessage, unconfirmedMessage } from '@/lib/channels/not-posted'
 import { confirmedMessageId, REJECTED, UNKNOWN, type SendResult } from '@/lib/channels/send-result'
 import { getTicketById } from '@/lib/db/queries/tickets'
 import { requireOrgAccess } from '@/lib/auth/org'
@@ -103,7 +103,7 @@ const PostReplySchema = z.object({
 export async function postReplyAction(
   _prevState: unknown,
   formData: FormData
-): Promise<{ error?: string } | null> {
+): Promise<{ error?: string; notice?: string } | null> {
   const parsed = PostReplySchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) {
     return { error: 'Invalid input' }
@@ -136,6 +136,7 @@ export async function postReplyAction(
   await addTicketReply(ticketId, staffName, content, postedId ?? undefined)
 
   refresh()
+  if (result.outcome === 'queued') return { notice: queuedMessage(ticket.source_platform) }
   const notPosted = result.outcome === 'unknown'
     ? unconfirmedMessage(ticket.source_platform)
     : notPostedMessage(ticket.source_platform, postedId)
@@ -144,7 +145,7 @@ export async function postReplyAction(
 
 const UpdateDraftSchema = z.object({
   ticketId: z.coerce.number(),
-  action: z.enum(['approve', 'override', 'edit', 'confirm_posted', 'post_again']),
+  action: z.enum(['approve', 'override', 'edit', 'confirm_posted', 'confirm_approved', 'confirm_rejected', 'post_again']),
   newDraft: z.string().optional(),
 })
 
@@ -186,16 +187,18 @@ async function putDraftBack({ ticket, previous, answerPosted }: ClaimedDraft, se
 const NOT_SAVED: Record<SendResult['outcome'], string> = {
   sent: "The reply was posted, but this ticket couldn't be updated. Don't send it again: in two minutes, refresh and choose It was posted.",
   rejected: "The reply was not posted, and this ticket couldn't be updated. In two minutes, refresh and choose Post it again.",
+  queued: "The reply is waiting for a moderator, but this ticket couldn't be updated. Don't send it again. Once the moderator has decided, refresh. If they approved it, choose It was posted.",
   unknown: "We couldn't confirm the reply was posted, and this ticket couldn't be updated. In two minutes, refresh, then check the conversation before sending it again.",
 }
 
 /**
  * Sends a draft claimed as 'sending' and records how that ended: approved when
- * the platform confirmed it, put back when it refused, and unconfirmed when
- * nobody can tell. `text` is what joins the conversation, `message` what the
- * customer is sent. Returns an error for staff, or null when it was posted.
+ * the platform confirmed it, put back when it refused, queued when it waits for
+ * a moderator, and unconfirmed when nobody can tell. `text` is what joins the conversation, `message` what the
+ * customer is sent. Returns whether it was posted, with an error for staff when
+ * something needs their attention.
  */
-async function sendClaimedDraft(claimed: ClaimedDraft, sendingSince: Date, message: string, text: string, orgId: number): Promise<string | null> {
+async function sendClaimedDraft(claimed: ClaimedDraft, sendingSince: Date, message: string, text: string, orgId: number): Promise<{ posted: boolean; error?: string }> {
   const { ticket } = claimed
   const platform = ticket.source_platform
   const result = await sendReply(ticket, message, orgId).catch((err) => {
@@ -209,30 +212,41 @@ async function sendClaimedDraft(claimed: ClaimedDraft, sendingSince: Date, messa
       // that outlived the cutoff can't add it next to a person's own decision.
       const current = await finishAIDraftSend(ticket.id, orgId, sendingSince, 'approved')
       if (current) await keepPostedAnswer(ticket.id, text, result.messageId)
-      return null
+      return { posted: true }
+    }
+    if (result.outcome === 'queued') {
+      // Not an error, and nothing is posted yet: the ticket shows it as waiting.
+      await finishAIDraftSend(ticket.id, orgId, sendingSince, 'queued')
+      return { posted: false }
     }
     if (result.outcome === 'unknown') {
       await finishAIDraftSend(ticket.id, orgId, sendingSince, 'unconfirmed')
-      return unconfirmedMessage(platform)
+      return { posted: false, error: unconfirmedMessage(platform) }
     }
     const notPosted = notPostedMessage(platform, null)
     // An agent's ticket has nowhere to post: the approved draft is the reply.
     if (!notPosted) await finishAIDraftSend(ticket.id, orgId, sendingSince, 'approved')
     else await putDraftBack(claimed, sendingSince, orgId)
-    return notPosted && claimed.previous.status === 'unconfirmed' ? refusedAgainMessage(platform) : notPosted
+    return { posted: false, error: (notPosted && claimed.previous.status === 'unconfirmed' ? refusedAgainMessage(platform) : notPosted) ?? undefined }
   } catch (err) {
     logger.error('could not record how sending a draft ended', { module: 'actions/tickets', orgId, ticketId: ticket.id, outcome: result.outcome, error: err })
-    return NOT_SAVED[result.outcome]
+    return { posted: result.outcome === 'sent', error: NOT_SAVED[result.outcome] }
   }
 }
 
 // Which statuses each action may start from, and where its claim leaves the draft.
+// A queued draft can be settled either way once a moderator has decided, but
+// never sent again from here: that would queue a second copy.
 const DRAFT_ACTIONS = {
   approve: { from: ACTIONABLE_DRAFT_STATUSES, to: 'sending' },
   edit: { from: ACTIONABLE_DRAFT_STATUSES, to: 'sending' },
   override: { from: ACTIONABLE_DRAFT_STATUSES, to: 'overridden' },
   post_again: { from: ['unconfirmed'], to: 'sending' },
   confirm_posted: { from: ['unconfirmed'], to: 'approved' },
+  // A held reply has its own two, so It was posted or Dismiss on a page opened
+  // earlier can't settle one a moderator hasn't decided on.
+  confirm_approved: { from: ['queued'], to: 'approved' },
+  confirm_rejected: { from: ['queued'], to: 'overridden' },
 } as const
 
 export async function updateAIDraftAction(
@@ -259,12 +273,12 @@ export async function updateAIDraftAction(
   // The draft used from here on is the one the claim saw, not the earlier read,
   // which a teammate may have edited since.
   const draft = claimed.ticket.ai_draft
-  let error: string | null = null
+  let error: string | undefined
   // Set when this approval posted the org's first approved AI answer and the
   // person may be asked to star the repository (self-hosted installs only).
   let prompt: PromptMoment | null = null
 
-  if (action === 'confirm_posted') {
+  if (action === 'confirm_posted' || action === 'confirm_approved') {
     if (draft) await keepPostedAnswer(ticketId, draft)
   } else if (claimed.sendingSince) {
     if (draft && !(action === 'approve' && claimed.answerPosted)) {
@@ -276,8 +290,9 @@ export async function updateAIDraftAction(
         : ticket.source_platform === 'google_chat'
           ? `[Updated AI Answer]\n${draft}`
           : `**[Updated AI Answer]**\n${draft}`
-      error = await sendClaimedDraft(claimed, claimed.sendingSince, message, draft, orgId)
-      if (!error && action === 'approve' && ticket.source_platform !== 'mcp') {
+      const sent = await sendClaimedDraft(claimed, claimed.sendingSince, message, draft, orgId)
+      error = sent.error
+      if (sent.posted && action === 'approve') {
         prompt = await firstAnswerPrompt({ userId: access.userId, orgId, role: access.role })
       }
     } else {

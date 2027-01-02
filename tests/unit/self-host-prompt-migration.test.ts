@@ -232,6 +232,6 @@ describe('counts', () => {
     expect(sql).toMatch(/"tickets"\."status" <> \$2/)
     expect(params).toEqual([3, 'duplicate'])
     expect(sql).toMatch(/"tickets"\."ai_draft_status" = 'approved' OR EXISTS/)
-    expect(sql).toMatch(/a\.auto_deflected = 1 AND a\.held_reason IS DISTINCT FROM 'send_unconfirmed'/)
+    expect(sql).toMatch(/a\.auto_deflected = 1 AND COALESCE\(a\.held_reason, ''\) NOT IN \('send_unconfirmed', 'send_queued'\)/)
   })
 })

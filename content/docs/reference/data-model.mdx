@@ -47,7 +47,7 @@ The diagram shows the key relationships only. The link from an article to its im
 | `ticket_replies` | Every message in a ticket's conversation after the first: staff replies, customer follow-ups, replies answerLoops posted, and maintainer messages kept for context. Each row records who wrote it (`author_role`) and the channel's own message id, which makes redeliveries harmless and lets a reply to a reply find its ticket. |
 | `ticket_events` | Recorded changes in the ticket's history. |
 | `ticket_links` | Relationships between tickets. |
-| `ai_assessments` | Results of AI assessment. `held_reason` says why an answer that scored high enough was held: `canary_failing` when a canary question was failing, `repo_grounded` when the draft used code from a connected repository, and `language_unconfirmed` when the draft could not be confirmed to be in the customer's language. `send_unconfirmed` means the answer was sent automatically but the channel did not confirm it. It is null otherwise. |
+| `ai_assessments` | Results of AI assessment. `held_reason` says why an answer that scored high enough was held: `canary_failing` when a canary question was failing, `repo_grounded` when the draft used code from a connected repository, and `language_unconfirmed` when the draft could not be confirmed to be in the customer's language. `send_unconfirmed` means the answer was sent automatically but the channel did not confirm it. `send_queued` means the forum is holding an automatic answer for a moderator, or the moderator rejected it; it is cleared when someone records that it was approved. It is null otherwise. |
 | `ticket_feedback` | Positive and negative answer feedback. |
 | `csat_ratings` | Customer satisfaction ratings. |
 

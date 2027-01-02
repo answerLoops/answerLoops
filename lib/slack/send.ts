@@ -36,7 +36,7 @@ export async function sendToSlackChannel(
   }
 
   // Slack messages max 3000 chars per block — split if needed
-  return sendInParts(splitMessage(content), async (text) => {
+  return sendInParts(splitMessage(plainGroupMentions(content)), async (text) => {
     const res = await fetch(`${SLACK_API}/chat.postMessage`, {
       method: 'POST',
       headers: {
@@ -60,6 +60,12 @@ export async function sendToSlackChannel(
     }
     return sentAs(data.ts)
   }, { module: MOD, channelId, orgId })
+}
+
+// A reply addresses the conversation it is in, so channel-wide mention tokens
+// are sent as plain words. User group mentions (the escalation ping) are kept.
+function plainGroupMentions(content: string): string {
+  return content.replace(/<!(channel|here|everyone|group)(\|[^>]*)?>/gi, '@$1')
 }
 
 function splitMessage(content: string, maxLen = 2990): string[] {
