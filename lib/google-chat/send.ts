@@ -25,6 +25,12 @@ function splitMessage(content: string, maxLen = MAX_MESSAGE_LENGTH): string[] {
   return chunks
 }
 
+// A reply addresses the conversation it is in, so the space-wide mention token
+// is sent as plain words.
+function plainGroupMentions(content: string): string {
+  return content.replace(/<users\/all>/gi, '@all')
+}
+
 /**
  * Posts a reply into a Google Chat space. `spaceName` is the space's
  * resourceName (e.g. `spaces/AAAA...`) — what we store as a ticket's
@@ -48,7 +54,7 @@ export async function sendToGoogleChatSpace(
     return REJECTED
   }
 
-  return sendInParts(splitMessage(content), async (text) => {
+  return sendInParts(splitMessage(plainGroupMentions(content)), async (text) => {
     const url = threadName
       ? `${CHAT_API}/${spaceName}/messages?messageReplyOption=REPLY_MESSAGE_OR_FAIL`
       : `${CHAT_API}/${spaceName}/messages`
