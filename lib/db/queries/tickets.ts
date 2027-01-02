@@ -725,7 +725,7 @@ export async function finishAIDraftSend(
 
 /**
  * Undoes a claim whose reply never reached the customer, so the draft goes
- * back to where it was and a person can try again. Only applies to the send
+ * back to waiting and a person can try again. Only applies to the send
  * attempt the claim started; if anyone has acted on the draft since, it is
  * left alone. Returns true when the draft was restored.
  */

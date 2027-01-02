@@ -120,7 +120,8 @@ describe.skipIf(!url).each(['discourse', 'slack'])('approving a draft on %s', (s
     platform.answer = 'refuses'
     expect((await act('edit', { newDraft: 'better' }))?.error).toMatch(/could not be posted/)
     expect(await status()).toBe('needs_human')
-    expect((await getTicketById(1, 1))?.ai_draft).toBe('the draft')
+    // The edit is kept, so it can be sent again after a reload.
+    expect((await getTicketById(1, 1))?.ai_draft).toBe('better')
   })
 
   it('It was posted, clicked twice at once, settles the draft once and posts nothing', async () => {
