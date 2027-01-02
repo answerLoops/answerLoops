@@ -23,12 +23,18 @@ import crypto from 'crypto'
  */
 const RENDER_TOKEN_TTL_MS = 5 * 60_000
 
-function deriveKey(): Buffer {
+// A test render (the "Test your chat" panel, members only) is signed under its
+// own label, so its token fails verifyRenderToken and is refused by every route
+// that does not ask for it by name.
+const VISITOR_KEY_LABEL = 'widget-render-token-v1'
+const TEST_KEY_LABEL = 'widget-test-render-token-v1'
+
+function deriveKey(label: string): Buffer {
   const secret = process.env.AUTH_SECRET
   if (!secret) {
     throw new Error('AUTH_SECRET is not set — cannot mint or verify widget render tokens.')
   }
-  return crypto.createHmac('sha256', secret).update('widget-render-token-v1').digest()
+  return crypto.createHmac('sha256', secret).update(label).digest()
 }
 
 function sign(key: Buffer, payload: string): string {
@@ -80,7 +86,16 @@ function bindingTag(key: Buffer, ip: string | undefined): string {
  * address (see verifyRenderToken).
  */
 export function mintRenderToken(widgetToken: string, ip?: string): string {
-  const key = deriveKey()
+  return mint(VISITOR_KEY_LABEL, widgetToken, ip)
+}
+
+/** As mintRenderToken, for a signed-in member testing their own chat. */
+export function mintTestRenderToken(widgetToken: string, ip?: string): string {
+  return mint(TEST_KEY_LABEL, widgetToken, ip)
+}
+
+function mint(label: string, widgetToken: string, ip?: string): string {
+  const key = deriveKey(label)
   const expiresAt = Date.now() + RENDER_TOKEN_TTL_MS
   const payload = `${widgetToken}.${expiresAt}.${bindingTag(key, ip)}`
   const payloadB64 = Buffer.from(payload, 'utf8').toString('base64url')
@@ -93,6 +108,15 @@ export function mintRenderToken(widgetToken: string, ip?: string): string {
  * without an address only verifies when no `ip` is supplied.
  */
 export function verifyRenderToken(token: unknown, widgetToken: string, ip?: string): boolean {
+  return verify(VISITOR_KEY_LABEL, token, widgetToken, ip)
+}
+
+/** As verifyRenderToken, for a token from mintTestRenderToken only. */
+export function verifyTestRenderToken(token: unknown, widgetToken: string, ip?: string): boolean {
+  return verify(TEST_KEY_LABEL, token, widgetToken, ip)
+}
+
+function verify(label: string, token: unknown, widgetToken: string, ip?: string): boolean {
   if (typeof token !== 'string' || !token) return false
 
   const parts = token.split('.')
@@ -116,7 +140,7 @@ export function verifyRenderToken(token: unknown, widgetToken: string, ip?: stri
 
   let key: Buffer
   try {
-    key = deriveKey()
+    key = deriveKey(label)
   } catch {
     return false
   }

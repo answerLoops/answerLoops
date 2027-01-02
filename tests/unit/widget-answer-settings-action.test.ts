@@ -24,6 +24,7 @@ vi.mock('@/lib/db/queries/widget-logos', () => ({
   setWidgetLogo: vi.fn(async () => ({ etag: '0123456789abcdef' })),
   deleteWidgetLogo: vi.fn(async () => undefined),
 }))
+vi.mock('@/lib/db/queries/kb-readiness', () => ({ getKnowledgeReadiness: vi.fn(async () => ({ state: 'ready' })) }))
 vi.mock('@/lib/db/queries/widgets', () => ({
   getWidgetAppearance: vi.fn(async () => ({ title: null, welcome: null, brandColor: null })),
   getWidgetDailyAnswerLimit: vi.fn(async () => null),
@@ -142,6 +143,16 @@ describe('getWidgetTokenAction for a member who is not an owner or admin', () =>
 })
 
 describe('getWidgetTokenAction', () => {
+  it.each([['ready', true], ['importing', false], ['failed', false], ['not_usable', false], ['empty', false]])(
+    'reports hasKnowledge for a knowledge base that is %s as %s',
+    async (state, hasKnowledge) => {
+      const { getKnowledgeReadiness } = await import('@/lib/db/queries/kb-readiness')
+      vi.mocked(getKnowledgeReadiness).mockResolvedValueOnce({ state } as never)
+      const { getWidgetTokenAction } = await import('@/lib/actions/widget')
+      expect((await getWidgetTokenAction()).hasKnowledge).toBe(hasKnowledge)
+    },
+  )
+
   it('reports the answer scope and the note, so Settings shows what is saved', async () => {
     const { getWidgetTokenAction } = await import('@/lib/actions/widget')
     const result = await getWidgetTokenAction()

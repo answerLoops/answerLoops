@@ -59,7 +59,8 @@ import {
   type WidgetLeadSignal,
 } from '@/lib/widget/lead-capture'
 import {
-  VISITOR_ID_STORAGE_KEY,
+  visitorIdKey,
+  testStorageKey,
   beginRecovery,
   clearDraft,
   loadDraft,
@@ -77,6 +78,8 @@ interface WidgetChatProps {
   orgName: string
   showBranding: boolean
   isSelfPreview: boolean
+  /** The AI Chat page's test panel: keeps its saved conversation apart from a visitor's. */
+  testMode?: boolean
   leadCaptureMode: WidgetLeadCaptureMode
   /** The owner's chat title, or null for "<name> Support". Shown as plain text. */
   title?: string | null
@@ -107,12 +110,12 @@ interface WidgetChatProps {
  * fresh id every render if localStorage is unavailable (private browsing,
  * SSR) rather than throwing; the conversation just won't persist that time.
  */
-function getOrCreateVisitorId(): string {
+function getOrCreateVisitorId(key: string): string {
   try {
-    const existing = localStorage.getItem(VISITOR_ID_STORAGE_KEY)
+    const existing = localStorage.getItem(key)
     if (existing) return existing
     const fresh = crypto.randomUUID()
-    localStorage.setItem(VISITOR_ID_STORAGE_KEY, fresh)
+    localStorage.setItem(key, fresh)
     return fresh
   } catch {
     return crypto.randomUUID()
@@ -523,6 +526,7 @@ export function WidgetChat({
   orgName,
   showBranding,
   isSelfPreview,
+  testMode = false,
   leadCaptureMode,
   title = null,
   welcome = null,
@@ -532,7 +536,10 @@ export function WidgetChat({
   answerFlagsEnabled = false,
   sourceLinksEnabled = false,
 }: WidgetChatProps) {
-  const visitorId = useMemo(() => getOrCreateVisitorId(), [])
+  const visitorId = useMemo(
+    () => getOrCreateVisitorId(visitorIdKey(testMode ? testStorageKey(widgetToken) : widgetToken)),
+    [testMode, widgetToken]
+  )
 
   return (
     <CopilotKitProvider
@@ -548,6 +555,7 @@ export function WidgetChat({
         showBranding={showBranding}
         visitorId={visitorId}
         isSelfPreview={isSelfPreview}
+        testMode={testMode}
         leadCaptureMode={leadCaptureMode}
         title={title}
         welcome={welcome}
@@ -568,6 +576,7 @@ function WidgetChatBody({
   showBranding,
   visitorId,
   isSelfPreview,
+  testMode,
   leadCaptureMode,
   title,
   welcome,
@@ -583,6 +592,7 @@ function WidgetChatBody({
   showBranding: boolean
   visitorId: string
   isSelfPreview: boolean
+  testMode: boolean
   leadCaptureMode: WidgetLeadCaptureMode
   title: string | null
   welcome: string | null
@@ -636,11 +646,13 @@ function WidgetChatBody({
   const [answerTokens, setAnswerTokens] = useState<Record<string, string>>({})
 
   const { agent } = useAgent()
+  // What this browser saves the conversation under.
+  const storageKey = testMode ? testStorageKey(widgetToken) : widgetToken
   // What this browser saved of an earlier conversation. Read through the
   // external-store hook so the server-rendered page (which has no browser
   // storage) and the first client render agree, then the client updates.
   const storedRef = useRef<StoredChat | null>(null)
-  const readStored = useCallback(() => (storedRef.current ??= readStoredChat(widgetToken)), [widgetToken])
+  const readStored = useCallback(() => (storedRef.current ??= readStoredChat(storageKey)), [storageKey])
   const stored = useSyncExternalStore(subscribeNever, readStored, readStoredOnServer)
   const ready = stored.loaded
   const input = typed ?? stored.draft
@@ -680,7 +692,7 @@ function WidgetChatBody({
 
   function changeInput(value: string) {
     setTyped(value)
-    saveDraft(widgetToken, value)
+    saveDraft(storageKey, value)
   }
 
   // Put the cursor in the question box when the panel opens, on a device with
@@ -851,9 +863,9 @@ function WidgetChatBody({
           const thread = agent.messages
           const lastUser = thread.map((m) => m.role).lastIndexOf('user')
           const question = lastUser === -1 ? undefined : thread[lastUser].content
-          if (typeof question === 'string' && beginRecovery(widgetToken, question)) {
+          if (typeof question === 'string' && beginRecovery(storageKey, question)) {
             recoveringRef.current = true
-            saveTranscript(widgetToken, thread.slice(0, lastUser))
+            saveTranscript(storageKey, thread.slice(0, lastUser))
             window.location.reload()
             return
           }
@@ -867,7 +879,7 @@ function WidgetChatBody({
       },
     })
     return unsubscribe
-  }, [agent, checkLeadSignal, widgetToken])
+  }, [agent, checkLeadSignal, storageKey])
 
   // Keep the conversation once a turn is finished (not on every streamed token).
   useEffect(() => {
@@ -875,8 +887,8 @@ function WidgetChatBody({
     // Nothing has happened since the restore: nothing new to keep, and merely
     // opening the chat must not extend how long it is kept.
     if (liveMessages === null) return
-    saveTranscript(widgetToken, liveMessages)
-  }, [ready, isLoading, liveMessages, widgetToken])
+    saveTranscript(storageKey, liveMessages)
+  }, [ready, isLoading, liveMessages, storageKey])
 
   useGenuiRenderers()
 
@@ -947,7 +959,7 @@ function WidgetChatBody({
       // Tells the embed script a question was asked, for its usage totals. The
       // message says only whether it was a starter button, never the text.
       // A resend after a reload was already reported the first time.
-      if (!alreadyReported && window.parent !== window) {
+      if (!testMode && !alreadyReported && window.parent !== window) {
         window.parent.postMessage({ type: 'answerloops:question', starter: starterQuestions.includes(text) }, '*')
       }
       // The visitor's own message always brings the view to the bottom.
@@ -965,7 +977,7 @@ function WidgetChatBody({
       setMessages([...agent.messages])
       runTurn()
     },
-    [agent, isLoading, seedRestored, followNow, runTurn, starterQuestions]
+    [agent, isLoading, seedRestored, followNow, runTurn, starterQuestions, testMode]
   )
 
   // Sends the question that failed again. It is still the last message in the
@@ -1018,14 +1030,14 @@ function WidgetChatBody({
 
   function handleNewChat() {
     recoveringRef.current = true
-    startNewChat(widgetToken)
+    startNewChat(storageKey)
     window.location.reload()
   }
 
   function handleSend(question: string) {
     if (!question.trim() || isLoading) return
     setTyped('')
-    clearDraft(widgetToken)
+    clearDraft(storageKey)
     sendMessage(question)
   }
 

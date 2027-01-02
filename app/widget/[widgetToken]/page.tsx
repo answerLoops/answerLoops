@@ -7,7 +7,7 @@ import {
   parseAllowedOrigins,
   resolveEmbedOrigin,
 } from '@/lib/widget/origin'
-import { mintRenderToken } from '@/lib/widget/render-token'
+import { mintRenderToken, mintTestRenderToken } from '@/lib/widget/render-token'
 import { isWidgetPageLoad, readFetchMetadata } from '@/lib/widget/fetch-metadata'
 import { WidgetChat } from './widget-chat'
 import { EmbedRefused } from './embed-refused'
@@ -17,7 +17,7 @@ import { orgHasFeature } from '@/lib/billing/entitlements-server'
 import { getWidgetLogoVersion } from '@/lib/db/queries/widget-logos'
 import { widgetLogoPath } from '@/lib/widget/logo'
 import { brandPalette } from '@/lib/widget/appearance'
-import { mayOpenOnOwnHost } from '@/lib/widget/own-host-embed'
+import { isSignedInMember, mayOpenOnOwnHost } from '@/lib/widget/own-host-embed'
 import { widgetUsageLimits } from '@/lib/widget/usage-limits'
 
 export const dynamic = 'force-dynamic'
@@ -34,9 +34,10 @@ const WIDGET_TOKEN_PATTERN = /^[0-9a-f]{48}$/
 
 interface Props {
   params: Promise<{ widgetToken: string }>
+  searchParams?: Promise<{ test?: string }>
 }
 
-export default async function WidgetPage({ params }: Props) {
+export default async function WidgetPage({ params, searchParams }: Props) {
   const { widgetToken } = await params
   if (!WIDGET_TOKEN_PATTERN.test(widgetToken)) notFound()
   const org = await getOrgByWidgetToken(widgetToken)
@@ -56,6 +57,21 @@ export default async function WidgetPage({ params }: Props) {
   // its listed domains alone.
   if (decision.viaOwnHost && !(await mayOpenOnOwnHost(org, widgetToken))) {
     decision = isEmbedAllowed(embedOrigin, allowedOrigins, null)
+  }
+
+  // The AI Chat page's test panel asks for test mode with ?test=1, and only the
+  // session decides whether it gets it. Refused rather than served as a normal
+  // chat, so an expired sign-in never turns test questions into visitor ones.
+  // Checked ahead of the domain list, so the message says to sign in.
+  const testMode = (await searchParams)?.test === '1'
+  if (testMode && !(await isSignedInMember(org.id))) {
+    return (
+      <div className="flex h-full items-center justify-center bg-white p-6">
+        <p className="max-w-xs text-center text-sm text-gray-600">
+          Sign in to this workspace again to test the chat.
+        </p>
+      </div>
+    )
   }
 
   if (!decision.allowed) {
@@ -118,7 +134,7 @@ export default async function WidgetPage({ params }: Props) {
   // why the allowlist above otherwise gates nothing but this page's own render.
   // Bound to this client address: the iframe's later fetches come from the
   // same browser, so a token copied elsewhere does not verify.
-  const renderToken = mintRenderToken(widgetToken, ip)
+  const renderToken = testMode ? mintTestRenderToken(widgetToken, ip) : mintRenderToken(widgetToken, ip)
 
   // Visitors can flag an answer on the plans that have the Review queue, which
   // is where those flags are read. Not in the owner's own preview, where a test
@@ -129,7 +145,7 @@ export default async function WidgetPage({ params }: Props) {
   // also "self" by referer, but is a real visitor in an iframe, so it keeps the
   // thumbs. The browser sets this header and a page cannot change it.
   const openedAsOwnTab = isSelfPreview && fetchMetadata.dest === 'document'
-  const answerFlagsEnabled = !openedAsOwnTab && (await orgHasFeature(org.id, 'kb_review_queue'))
+  const answerFlagsEnabled = !testMode && !openedAsOwnTab && (await orgHasFeature(org.id, 'kb_review_queue'))
 
   return (
     <WidgetChat
@@ -137,8 +153,9 @@ export default async function WidgetPage({ params }: Props) {
       renderToken={renderToken}
       orgName={org.name}
       showBranding={!whiteLabel}
-      isSelfPreview={isSelfPreview}
-      leadCaptureMode={org.widget_lead_capture_mode}
+      isSelfPreview={isSelfPreview || testMode}
+      testMode={testMode}
+      leadCaptureMode={testMode ? 'off' : org.widget_lead_capture_mode}
       title={appearance?.title ?? null}
       welcome={appearance?.welcome ?? null}
       starterQuestions={appearance?.starterEnabled ? appearance.starterQuestions : []}

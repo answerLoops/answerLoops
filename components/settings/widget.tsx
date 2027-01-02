@@ -8,6 +8,7 @@ import { WidgetAnswersSettings } from '@/components/settings/widget-answers'
 import { WidgetDailyLimitSettings } from '@/components/settings/widget-daily-limit'
 import { WidgetAppearanceSettings } from '@/components/settings/widget-appearance'
 import { EMPTY_WIDGET_APPEARANCE, type WidgetAppearance } from '@/lib/widget/appearance'
+import { WidgetTestPanel } from '@/components/settings/widget-test'
 import { Button } from '@/components/ui/button'
 import { WidgetBrandingUpsell } from '@/components/billing/widget-branding-upsell'
 
@@ -36,6 +37,7 @@ export function WidgetSection() {
   const [appearance, setAppearance] = useState<WidgetAppearance>(EMPTY_WIDGET_APPEARANCE)
   const [customizationAvailable, setCustomizationAvailable] = useState(false)
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
+  const [hasKnowledge, setHasKnowledge] = useState(false)
   const [orgName, setOrgName] = useState<string | null>(null)
   // The saved slug is what the snippet carries; the draft is what's in the box.
   const [slug, setSlug] = useState<string | null>(null)
@@ -122,6 +124,7 @@ export function WidgetSection() {
           setCustomizationAvailable(result.customizationAvailable === true)
           setLogoUrl(result.logoUrl ?? null)
           setOrgName(result.orgName ?? null)
+          setHasKnowledge(result.hasKnowledge === true)
           setSlug(result.slug ?? null)
           setSlugDraft(result.slug ?? '')
         }
@@ -201,6 +204,8 @@ export function WidgetSection() {
             </div>
           )}
 
+          <WidgetTestPanel token={token} hasKnowledge={hasKnowledge} />
+
           <div>
             <p className="text-xs font-medium text-gray-600 mb-1.5">Paste this before <code className="text-brand-600">&lt;/body&gt;</code></p>
             <div className="relative">
@@ -216,15 +221,6 @@ export function WidgetSection() {
 
           <div className="flex items-center justify-between">
             <div className="space-y-0.5">
-              <a
-                href={`/widget/${token}`}
-                target="_blank"
-                rel="noopener"
-                referrerPolicy="same-origin"
-                className="inline-flex items-center gap-1 text-xs text-brand-600 hover:underline"
-              >
-                Preview chat ↗
-              </a>
               {expiresAt && (
                 <p className={`text-[0.625rem] ${expiringSoon ? 'text-amber-600 font-medium' : 'text-gray-400'}`}>
                   Expires {new Date(expiresAt).toLocaleDateString()} ({daysLeft}d left)
@@ -289,7 +285,7 @@ export function WidgetSection() {
               <p className="text-[0.6875rem] text-gray-500">
                 The embed token is visible in your page source, so anyone can copy it. List the domains
                 you embed on — AI Chat will not load anywhere else. Subdomains are included. The
-                preview link works without setup while you are signed in.
+                test chat above works without setup.
               </p>
             </div>
             {canManage ? (

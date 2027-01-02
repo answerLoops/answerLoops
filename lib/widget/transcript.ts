@@ -33,6 +33,13 @@ export const PENDING_MAX_AGE_MS = 2 * 60 * 1000
 /** A second refused call this soon after an automatic recovery stops retrying. */
 export const RECOVERY_WINDOW_MS = 60 * 1000
 
+/** The storage name for the test panel's conversation, apart from a visitor's on the same origin. */
+export const testStorageKey = (widgetToken: string) => `test:${widgetToken}`
+
+/** Where the visitor id is kept. Test conversations have their own, so restarting one leaves the visitor's alone. */
+export const visitorIdKey = (storageKey: string) =>
+  storageKey.startsWith('test:') ? 'al_test_visitor_id' : VISITOR_ID_STORAGE_KEY
+
 const transcriptKey = (widgetToken: string) => `al_chat:${widgetToken}`
 const pendingKey = (widgetToken: string) => `al_pending:${widgetToken}`
 const recoveryKey = (widgetToken: string) => `al_recovered:${widgetToken}`
@@ -167,7 +174,7 @@ export function saveTranscript(widgetToken: string, messages: Message[], now: nu
 export function startNewChat(widgetToken: string): void {
   try {
     local()?.removeItem(transcriptKey(widgetToken))
-    local()?.setItem(VISITOR_ID_STORAGE_KEY, crypto.randomUUID())
+    local()?.setItem(visitorIdKey(widgetToken), crypto.randomUUID())
     session()?.removeItem(pendingKey(widgetToken))
     session()?.removeItem(recoveryKey(widgetToken))
   } catch {

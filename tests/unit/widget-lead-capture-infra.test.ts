@@ -541,6 +541,6 @@ describe('app/widget/[widgetToken]/page.tsx: passes the org\'s mode through to W
     // source-level too. Matching that convention rather than inventing a new
     // harness for one prop.
     const src = fs.readFileSync(path.join(ROOT, 'app/widget/[widgetToken]/page.tsx'), 'utf-8')
-    expect(src).toMatch(/leadCaptureMode=\{org\.widget_lead_capture_mode\}/)
+    expect(src).toMatch(/leadCaptureMode=\{testMode \? 'off' : org\.widget_lead_capture_mode\}/)
   })
 })

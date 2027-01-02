@@ -23,10 +23,14 @@ export async function mayOpenOnOwnHost(org: { id: number; widget_slug: string | 
     return true
   }
 
-  // Loaded only on this path: every other widget render (a visitor on a
-  // customer's site) never needs the session.
+  return isSignedInMember(org.id)
+}
+
+/** Whether this request is signed in as a member of the workspace. */
+export async function isSignedInMember(orgId: number): Promise<boolean> {
+  // Loaded only here: a visitor's widget render never needs the session.
   const { auth } = await import('@/auth')
   const session = await auth()
   const userId = session?.user?.id
-  return userId ? isOrgMember(userId, org.id) : false
+  return userId ? isOrgMember(userId, orgId) : false
 }

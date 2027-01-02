@@ -77,13 +77,12 @@ test('a new hosted workspace gets its first grounded AI reply on the card-free t
     await page.goto('/dashboard')
     await expect(page.getByRole('heading', { name: 'Try a question from your docs' })).toBeVisible()
     await page.getByRole('link', { name: 'Open AI Chat' }).click()
-    const previewLink = page.getByRole('link', { name: /Preview chat/ })
-    const [preview] = await Promise.all([page.waitForEvent('popup'), previewLink.click()])
-    const input = preview.getByRole('textbox', { name: 'Your question' })
-    await expect(input).toBeVisible()
+    const testChat = page.frameLocator('iframe[title="Test your chat"]')
+    const input = testChat.getByRole('textbox', { name: 'Your question' })
+    await expect(input).toBeVisible({ timeout: 20_000 })
     await input.fill(question)
     await input.press('Enter')
-    await expect(preview.getByTestId('chat-thread').getByText(answer, { exact: true })).toBeVisible({ timeout: 20_000 })
+    await expect(testChat.getByTestId('chat-thread').getByText(answer, { exact: true })).toBeVisible({ timeout: 20_000 })
 
     await expect.poll(async () => {
       const billing = await page.request.get('/api/billing/status')

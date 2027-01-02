@@ -28,6 +28,7 @@ vi.mock('@/lib/db/queries/widget-logos', () => ({
   setWidgetLogo: vi.fn(async () => ({ etag: '0123456789abcdef' })),
   deleteWidgetLogo: h.deleteWidgetLogo,
 }))
+vi.mock('@/lib/db/queries/kb-readiness', () => ({ getKnowledgeReadiness: vi.fn(async () => ({ state: 'ready' })) }))
 vi.mock('@/lib/db/queries/widgets', () => ({
   setWidgetAppearance: h.setWidgetAppearance,
   getWidgetAppearance: h.getWidgetAppearance,
