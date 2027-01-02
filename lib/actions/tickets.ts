@@ -172,7 +172,15 @@ type ClaimedDraft = NonNullable<Awaited<ReturnType<typeof claimAIDraftTransition
 // answer failed while this send was running, or this send claimed the draft
 // before the AI finished scoring it, so the AI left it alone.
 async function putDraftBack({ ticket, previous, answerPosted }: ClaimedDraft, sendingSince: Date, orgId: number) {
-  const restored = await restoreAIDraftClaim(ticket.id, orgId, sendingSince, { ...previous, draft: ticket.ai_draft })
+  // The customer has the earlier text from an automatic reply, but not this
+  // edit, so 'posted' would be wrong above it. The team isn't notified: the
+  // customer does have an answer.
+  const unsentEdit = answerPosted && ticket.ai_draft !== previous.draft
+  const restored = await restoreAIDraftClaim(ticket.id, orgId, sendingSince, {
+    ...previous,
+    draft: ticket.ai_draft,
+    status: unsentEdit ? 'needs_human' : previous.status,
+  })
   if (!restored) return
   try {
     if (await handOverUnconfirmedAnswer(ticket.id, orgId, ticket.org_ticket_number)) return

@@ -78,14 +78,25 @@ describe.skipIf(!url)('a refused edit on PostgreSQL', () => {
     expect(await saved(id)).toEqual({ draft: 'the draft', status: 'needs_human' })
   })
 
-  it('is kept, and can be sent, after an automatic reply already gave the customer the earlier draft', async () => {
+  it('goes to AI needs review after an automatic reply already gave the customer the earlier draft, and can be sent', async () => {
     const id = await seed('posted')
     await recordAnswerLoopsReply(id, 'the draft', { messageId: 'auto-1' })
     await act(id, { action: 'edit', newDraft: 'my edit' })
-    expect(await saved(id)).toEqual({ draft: 'my edit', status: 'posted' })
+    expect(await saved(id)).toEqual({ draft: 'my edit', status: 'needs_human' })
 
     h.postReply.mockResolvedValueOnce({ outcome: 'sent', messageId: 'msg-2' })
     await act(id, { action: 'approve' })
     expect(h.postReply.mock.calls.at(-1)?.[1]).toBe('my edit')
+  })
+
+  // A duplicate notice or a workaround is recorded as a reply, but its ticket
+  // has no automatic answer on its assessment, unlike a scored AI answer.
+  it.each(['approve', 'edit'])('never says the customer has no answer when the edit is refused again by %s after a duplicate notice', async (again) => {
+    const id = await seed('posted')
+    await recordAnswerLoopsReply(id, 'the draft', { messageId: 'auto-2' })
+    await act(id, { action: 'edit', newDraft: 'my edit' })
+    await act(id, { action: again, newDraft: 'my second edit' })
+    expect(await saved(id)).toEqual({ draft: again === 'edit' ? 'my second edit' : 'my edit', status: 'needs_human' })
+    expect(await client`SELECT message FROM notifications WHERE ticket_id = ${id}`).toHaveLength(0)
   })
 })

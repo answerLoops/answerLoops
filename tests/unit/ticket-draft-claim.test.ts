@@ -133,11 +133,11 @@ describe('updateAIDraftAction: undoing a claim whose reply never went out', () =
     expect(m.restoreAIDraftClaim).toHaveBeenCalledWith(1, 3, since, { ...previous, draft: 'better' })
   })
 
-  it('keeps the edited text when an automatic reply already gave the customer the earlier draft', async () => {
+  it('keeps the edited text for review when an automatic reply already gave the customer the earlier draft', async () => {
     m.claimAIDraftTransition.mockResolvedValueOnce({ ticket: row({ ai_draft: 'better' }), previous, sendingSince: since, answerPosted: true })
     m.postReply.mockResolvedValue({ outcome: 'rejected' })
     await act({ action: 'edit', newDraft: 'better' })
-    expect(m.restoreAIDraftClaim).toHaveBeenCalledWith(1, 3, since, { ...previous, draft: 'better' })
+    expect(m.restoreAIDraftClaim).toHaveBeenCalledWith(1, 3, since, { ...previous, draft: 'better', status: 'needs_human' })
   })
 
   it('approves the draft once the reply is confirmed, then keeps it in the conversation', async () => {
