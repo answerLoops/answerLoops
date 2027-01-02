@@ -152,12 +152,12 @@ describe('runAIAgent: an automatic answer on Discord goes under the customer’s
     const { runAIAgent } = await import('@/lib/ai/agent')
     await runAIAgent(1, 'a question', 'C123', [], 3, 'discord', 'general_question', [], 1, 'C123', undefined, '999')
     expect(sendToChannel).toHaveBeenCalled()
-    expect(sendToChannel.mock.calls[0]).toEqual(['C123', expect.stringContaining('a high-confidence draft answer'), 3, '999'])
+    expect(sendToChannel.mock.calls[0]).toEqual(['C123', expect.stringContaining('a high-confidence draft answer'), 3, '999', undefined])
   })
 
   it('posts plainly into a thread the ticket already has', async () => {
     const { runAIAgent } = await import('@/lib/ai/agent')
     await runAIAgent(1, 'a question', 'T555', [], 3, 'discord', 'general_question', [], 1, 'C123', 'T555', undefined)
-    expect(sendToChannel.mock.calls[0]).toEqual(['T555', expect.stringContaining('a high-confidence draft answer'), 3, undefined])
+    expect(sendToChannel.mock.calls[0]).toEqual(['T555', expect.stringContaining('a high-confidence draft answer'), 3, undefined, undefined])
   })
 })

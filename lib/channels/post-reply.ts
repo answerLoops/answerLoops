@@ -42,7 +42,9 @@ export async function postReply(
   // True when answerLoops sends this by itself (the auto-deflect path), not a
   // team member sending or approving it. Email records it, so its automated
   // reply limit counts only these.
-  automated = false
+  automated = false,
+  // Discord-only: the escalation role this message is meant to notify.
+  mentionRoleId?: string
 ): Promise<SendResult> {
   if (platform === 'slack') return sendToSlackChannel(slackChannelId ?? channelId, content, orgId, slackThreadTs ?? replyToMessageId)
   if (platform === 'google_chat') {
@@ -87,7 +89,7 @@ export async function postReply(
   // integration configured) or 404 against Discord's API using an
   // "owner/repo" string as a channel id.
   if (platform === 'github') return REJECTED
-  return sendToChannel(channelId, content, orgId, replyToMessageId)
+  return sendToChannel(channelId, content, orgId, replyToMessageId, mentionRoleId)
 }
 
 // Google Chat's own client shows "[App] is not responding" to everyone in

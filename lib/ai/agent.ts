@@ -14,6 +14,7 @@ import { mapCsatMessage } from '@/lib/db/queries/csat'
 import { assessAnswer, shouldAutoDeflect, AUTO_DEFLECT_THRESHOLD, ASSESS_MODEL } from '@/lib/ai/assess'
 import { isInDelivery } from '@/lib/tickets/draft-delivery'
 import { postReply, postReplyToGithub, sendKeepAlive, type Platform } from '@/lib/channels/post-reply'
+import { getDiscordGuildByGuildId } from '@/lib/db/queries/discord-guilds'
 import { confirmedMessageId, REJECTED, UNKNOWN, type SendResult } from '@/lib/channels/send-result'
 import { reserveAutoDeflect } from '@/lib/billing/usage'
 import { orgHasFeature } from '@/lib/billing/entitlements-server'
@@ -50,7 +51,8 @@ async function dispatch(
   ticketId?: number,
   slackChannelId?: string,
   slackThreadTs?: string,
-  replyToMessageId?: string
+  replyToMessageId?: string,
+  mentionRoleId?: string
 ): Promise<SendResult> {
   if (platform === 'github' && ticketId) {
     const ticket = await getTicketById(ticketId, orgId)
@@ -58,7 +60,7 @@ async function dispatch(
     return postReplyToGithub(ticket, content, orgId)
   }
   // Everything this file posts is sent by answerLoops itself.
-  return postReply(channelId, content, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId, true)
+  return postReply(channelId, content, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId, true, mentionRoleId)
 }
 
 // After answerLoops posts a reply to a ticket's channel: remember the message
@@ -180,7 +182,7 @@ async function postNeedsHumanReview(
   const acknowledgment = postDraftPublicly
     ? `${bodyText}\n\n*A team member will follow up shortly.*`
     : 'Thanks for reaching out — a team member will follow up shortly.'
-  const result = await dispatch(channelId, `${acknowledgment}${escalationMention}`, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
+  const result = await dispatch(channelId, `${acknowledgment}${escalationMention}`, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId, platform === 'discord' ? escalationRoleId ?? undefined : undefined)
   await recordPostedReply(ticketId, result, acknowledgment)
 }
 
@@ -266,7 +268,17 @@ export async function runAIAgent(
   // time, so a role id saved before a downgrade (or set before this gate
   // existed) stops being honored the moment the org's entitlement lapses —
   // not just for newly-configured roles.
-  const rawEscalationRoleId = integration?.escalation_role_id ?? null
+  // A connected Discord server has its own escalation role; the platform-wide
+  // one applies where a server has none.
+  const guildRoleId = platform === 'discord' && held?.discord_guild_id
+    ? await getDiscordGuildByGuildId(held.discord_guild_id)
+      .then((guild) => (guild?.org_id === orgId ? guild.escalation_role_id : null))
+      .catch((error) => {
+        logger.warn('could not read the server escalation role', { module: MOD, ticketId, orgId, error })
+        return null
+      })
+    : null
+  const rawEscalationRoleId = guildRoleId || integration?.escalation_role_id || null
   const escalationRoleId = rawEscalationRoleId && (await orgHasFeature(orgId, 'human_escalation'))
     ? rawEscalationRoleId
     : null

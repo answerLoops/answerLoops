@@ -100,6 +100,8 @@ If something goes wrong while connecting, the reason is shown at the top of **In
 
 You're not limited to one Discord server. Click **"Add answerLoops to Discord"** again from **Integrations → Discord** to connect another — each server gets its own card with its own channel picker and its own escalation role, and can be removed independently without affecting the others. A server can only be connected to one answerLoops account at a time; if you try to connect a server that's already linked elsewhere, you'll see an error instead of it silently switching ownership.
 
+For the escalation mention to notify your team, the role has to be mentionable: in Discord, open **Server Settings → Roles**, pick the role and turn on **Allow anyone to @mention this role**. Giving the bot's own role the **Mention @everyone, @here, and All Roles** permission also works.
+
 To stop answerLoops listening on a single server, use **Remove** on that server's card. **Disconnect** removes Discord from your account entirely: every connected server is removed along with the connection, the bot stops forwarding their messages straight away, and any of those servers can then be connected to a different answerLoops account.
 
 ---
