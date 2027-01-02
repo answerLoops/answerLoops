@@ -5,7 +5,7 @@ import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { aiAssessments, ticketReplies, tickets } from '@/lib/db/schema'
-import { getTicketById } from '@/lib/db/queries/tickets'
+import { getTicketById, ticketCardConditions } from '@/lib/db/queries/tickets'
 import { updateAIDraftAction } from '@/lib/actions/tickets'
 
 // The draft is on the ticket, with its buttons, while the AI is still scoring
@@ -20,6 +20,7 @@ const run = vi.hoisted(() => {
     withinLimit: true,
     confidence: 0.95,
     refuses: false,
+    queued: false,
     whileScoring: async () => {},
     whileSending: async () => {},
     // Between saving a duplicate notice or a workaround, which are never
@@ -39,7 +40,7 @@ vi.mock('@/lib/discourse/send', () => ({
     if (run.refuses) return { outcome: 'rejected' as const }
     run.posts.push(content)
     if (run.posts.length === 1) await run.whileSending()
-    return { outcome: 'sent' as const, messageId: `p${run.posts.length}` }
+    return run.queued ? { outcome: 'queued' as const } : { outcome: 'sent' as const, messageId: `p${run.posts.length}` }
   }),
 }))
 vi.mock('@/lib/db/queries/integrations', () => ({
@@ -265,6 +266,46 @@ describe.skipIf(!url)('acting on a draft while the AI is still scoring it', () =
     expect(drafts()).toHaveLength(1)
     expect(await status()).toBe('approved')
     expect(await client`SELECT 1 FROM ticket_replies WHERE content = 'the draft'`).toHaveLength(1)
+  })
+
+  it('the forum holds the automatic answer for a moderator: Approve queues no second copy, during or after', async () => {
+    run.queued = true
+    const person = during('whileSending', 'approve')
+    await answer()
+    expect(person.result?.error).toMatch(/already handled/)
+    expect(await status()).toBe('queued')
+    expect((await act('approve'))?.error).toMatch(/already handled/)
+    expect(drafts()).toHaveLength(1)
+    expect(await client`SELECT 1 FROM ticket_replies`).toHaveLength(0)
+    expect(await act('confirm_approved')).toBeNull()
+    expect(await status()).toBe('approved')
+  })
+
+  describe('once the moderator has decided on an automatic answer', () => {
+    const shownAs = async () => {
+      const on = async (card: 'needsReview' | 'autoDeflected') =>
+        (await state.getDb().select({ id: tickets.id }).from(tickets).where(ticketCardConditions[card])).length === 1
+      return { needsReview: await on('needsReview'), autoAnswered: await on('autoDeflected') }
+    }
+    const heldReason = async () => (await client`SELECT held_reason FROM ai_assessments`)[0].held_reason
+
+    beforeEach(async () => {
+      run.queued = true
+      await answer()
+      expect(await heldReason()).toBe('send_queued')
+      expect(await shownAs()).toEqual({ needsReview: true, autoAnswered: false })
+    })
+
+    it('approved: the ticket counts as answered and nothing is left to check', async () => {
+      expect(await act('confirm_approved')).toBeNull()
+      expect(await heldReason()).toBeNull()
+      expect(await shownAs()).toEqual({ needsReview: false, autoAnswered: true })
+    })
+
+    it('rejected: the customer has no answer, so it still needs review', async () => {
+      expect(await act('confirm_rejected')).toBeNull()
+      expect(await shownAs()).toEqual({ needsReview: true, autoAnswered: false })
+    })
   })
 
   it('nobody acts: the automatic answer goes out once and waits for review', async () => {

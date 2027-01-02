@@ -512,6 +512,17 @@ describe('a reply that did not reach the person is never shown as sent', () => {
     expect(await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))).toBeNull()
   })
 
+  it('tells staff their own reply waits for a moderator, instead of asking them to try again', async () => {
+    const { addTicketReply } = await import('@/lib/db/queries/tickets')
+    postToDiscourseTopic.mockResolvedValueOnce({ outcome: 'queued' })
+    getTicketById.mockResolvedValue(ticket({ source_platform: 'discourse', source_channel_id: '12', source_thread_id: '345' }))
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    const result = await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(result?.error).toBeUndefined()
+    expect(result?.notice).toMatch(/Discourse is holding it for a moderator.*don't send it again/)
+    expect(addTicketReply).toHaveBeenCalledWith(1, 'Sarah', 'hi', undefined)
+  })
+
   it('tells staff when an approved or edited draft could not be posted', async () => {
     createComment.mockRejectedValueOnce(Object.assign(new Error('Not Found'), { status: 404 }))
     getTicketById.mockResolvedValue(ticket({ source_platform: 'github', source_channel_id: 'owner/repo', source_message_id: 'github-issue-owner-repo-42' }))

@@ -2,7 +2,9 @@ interface ReviewNoticeInput {
   sourcePlatform: string | null
   autoDeflected: boolean
   /** Why a confident answer was held although the channel would have sent it, when recorded. */
-  heldReason?: 'canary_failing' | 'repo_grounded' | 'language_unconfirmed' | 'send_unconfirmed' | null
+  heldReason?: 'canary_failing' | 'repo_grounded' | 'language_unconfirmed' | 'send_unconfirmed' | 'send_queued' | null
+  /** The draft was dismissed. For an answer held for a moderator, that records a rejection. */
+  draftDismissed?: boolean
   /** The source channel's integration row, or null when there is none (never connected, or disconnected). */
   sourceIntegration: { auto_deflect_enabled: number } | null
 }
@@ -20,11 +22,16 @@ interface ReviewNoticeInput {
  * automatic answer the channel never confirmed gets one too: it may or may not
  * have reached the customer.
  */
-export function reviewNoticeFor({ sourcePlatform, autoDeflected, heldReason, sourceIntegration }: ReviewNoticeInput): string | null {
-  // Checked first: this one was sent automatically, so autoDeflected is true.
-  // It also has to read correctly after the draft was approved or dismissed.
+export function reviewNoticeFor({ sourcePlatform, autoDeflected, heldReason, draftDismissed, sourceIntegration }: ReviewNoticeInput): string | null {
+  // Checked first: these two were sent automatically, so autoDeflected is true.
+  // They also have to read correctly after the draft was approved or dismissed.
   if (heldReason === 'send_unconfirmed') {
     return 'This answer was sent automatically, but the channel did not confirm it, so it may not have been posted. Check the conversation before you send anything else.'
+  }
+  if (heldReason === 'send_queued') {
+    return draftDismissed
+      ? "This answer was sent automatically, but the moderator rejected it, so the customer hasn't seen it. Reply manually."
+      : 'This answer was sent automatically, and the forum held it for a moderator. Check the topic to see whether it has been approved.'
   }
   if (autoDeflected) return null
   if (heldReason === 'canary_failing') {

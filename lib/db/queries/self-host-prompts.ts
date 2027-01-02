@@ -115,7 +115,7 @@ export async function countAIAnsweredQuestions(orgId: number): Promise<number> {
         ne(tickets.status, 'duplicate'),
         sql`(${tickets.aiDraftStatus} = 'approved' OR EXISTS (
           SELECT 1 FROM ai_assessments a
-          WHERE a.ticket_id = ${tickets.id} AND a.auto_deflected = 1 AND a.held_reason IS DISTINCT FROM 'send_unconfirmed'
+          WHERE a.ticket_id = ${tickets.id} AND a.auto_deflected = 1 AND COALESCE(a.held_reason, '') NOT IN ('send_unconfirmed', 'send_queued')
         ))`,
       ),
     )
