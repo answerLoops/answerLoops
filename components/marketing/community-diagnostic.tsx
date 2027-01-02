@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, LoaderCircle, MessageCircle, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
+import { track } from '@/lib/analytics/events'
+import { diagnosticCommunityProperties } from '@/lib/marketing/diagnostic/analytics'
 import { BOOKING_URL } from '@/lib/site'
 import type { DiagnosticReportPlatform, DiagnosticProgress, DiagnosticResult, ReportPeriod, ResponseReport } from '@/lib/marketing/diagnostic/types'
 import { createDiagnosticAgent, type DiagnosticAgentState } from './diagnostic-agent'
@@ -38,6 +40,7 @@ function feedbackEmail(communityUrl: string) {
 
 export function CommunityDiagnostic({ startHref, forumConnectHref = '/integrations?tab=discourse', leadEnabled = false }: { startHref?: string; forumConnectHref?: string; leadEnabled?: boolean } = {}) {
   const activeRun = useRef<ReturnType<typeof createDiagnosticAgent> | null>(null)
+  const diagnosticRunId = useRef<string | undefined>(undefined)
   const bodyRef = useRef<HTMLDivElement>(null)
   const ready = useSyncExternalStore(noSubscription, () => true, () => false)
   const [platform, setPlatform] = useState<CommunityPlatform>('')
@@ -72,6 +75,7 @@ export function CommunityDiagnostic({ startHref, forumConnectHref = '/integratio
   }, [])
 
   function resetResult() {
+    diagnosticRunId.current = undefined
     setResult(null)
     setProgress([])
     setError('')
@@ -96,6 +100,10 @@ export function CommunityDiagnostic({ startHref, forumConnectHref = '/integratio
     const agent = createDiagnosticAgent()
     activeRun.current = agent
     resetResult()
+    const runId = globalThis.crypto?.randomUUID?.()
+    diagnosticRunId.current = runId
+    const analytics = { platform: input.platform, period: input.period, ...(runId && { diagnostic_run_id: runId }) }
+    track('diagnostic_report_started', { properties: analytics })
     setPending(true)
     try {
       await agent.runAgent({ forwardedProps: { diagnosticInput: input } }, {
@@ -108,6 +116,18 @@ export function CommunityDiagnostic({ startHref, forumConnectHref = '/integratio
       if (state.error) throw new Error(state.error)
       if (!state.result) throw new Error('The preview was interrupted. Please try again.')
       setResult(state.result)
+      const report = state.result.responseReport
+      if (report) {
+        track('diagnostic_report_completed', {
+          properties: {
+            ...analytics,
+            measured_questions: report.within24h + report.after24h + report.noPublicReply,
+            incomplete: Boolean(state.result.incomplete || report.windowsRead < report.windowsRequested),
+            graded: report.grade !== null,
+          },
+          consentedProperties: diagnosticCommunityProperties(report),
+        })
+      }
     } catch (err) {
       if (activeRun.current === agent) setError(err instanceof Error ? err.message : 'The preview is temporarily unavailable. Please try again.')
     } finally {
@@ -117,6 +137,30 @@ export function CommunityDiagnostic({ startHref, forumConnectHref = '/integratio
         bodyRef.current?.scrollTo?.({ top: 0 })
       }
     }
+  }
+
+  function openEvidence() {
+    if (diagnosticRunId.current) {
+      track('diagnostic_evidence_opened', { properties: { diagnostic_run_id: diagnosticRunId.current } })
+    }
+    setPanel('evidence')
+  }
+
+  function calculateSavings() {
+    if (!estimate) return
+    track('diagnostic_estimate_calculated', {
+      properties: {
+        private_community: privateEstimate,
+        ...(diagnosticRunId.current && { diagnostic_run_id: diagnosticRunId.current }),
+      },
+      consentedProperties: {
+        monthly_questions: estimate.questions,
+        guide_coverage_percent: estimate.coverage,
+        manual_minutes: estimate.manual,
+        review_minutes: estimate.review,
+      },
+    })
+    setPanel('savings')
   }
 
   const reportCard = result?.responseReport ?? progress.find(item => item.stage === 'report')?.report
@@ -211,7 +255,7 @@ export function CommunityDiagnostic({ startHref, forumConnectHref = '/integratio
       >
         {pending || result || reportCard || privateEstimate ? (
           <div className="diagnostic-results" aria-live="polite">
-            {reportCard && panel === 'report' && <CommunityResponseReport report={reportCard} onEvidence={() => setPanel('evidence')} />}
+            {reportCard && panel === 'report' && <CommunityResponseReport report={reportCard} onEvidence={openEvidence} />}
             {reportCard && panel === 'evidence' && <CommunityReportEvidence report={reportCard} />}
             {pending && <output className="diagnostic-progress-current">
               <LoaderCircle className="diagnostic-spinner" size={22} aria-hidden="true" />
@@ -317,7 +361,7 @@ export function CommunityDiagnostic({ startHref, forumConnectHref = '/integratio
               <a href={reportTrialHref} className="diagnostic-cta" aria-describedby="diagnostic-trial-context">Start your free trial <ArrowRight size={17} aria-hidden="true" /></a>
             </>}
             {(panel === 'report' || panel === 'evidence') && !reportTrialHref && !showForumSetup && <button type="button" className="diagnostic-cta" onClick={() => setPanel('estimate')}>Show my estimated time spent <ArrowRight size={17} aria-hidden="true" /></button>}
-            {panel === 'estimate' && <button type="button" className="diagnostic-cta" disabled={!estimate} onClick={() => setPanel('savings')}>Calculate time savings <ArrowRight size={17} aria-hidden="true" /></button>}
+            {panel === 'estimate' && <button type="button" className="diagnostic-cta" disabled={!estimate} onClick={calculateSavings}>Calculate time savings <ArrowRight size={17} aria-hidden="true" /></button>}
             {panel === 'savings' && startHref && <a href={startHref} className="diagnostic-cta">Start your free 14-day trial <ArrowRight size={17} aria-hidden="true" /></a>}
             {panel === 'email' && (leadStatus === 'sent' || leadStatus === 'partial' ? (startHref && <a href={startHref} className="diagnostic-cta">Start your free 14-day trial <ArrowRight size={17} aria-hidden="true" /></a>) : <button form="diagnostic-email-form" type="submit" className="diagnostic-cta" disabled={leadStatus === 'sending'}>{leadStatus === 'sending' ? 'Sending…' : 'Email my report card'}</button>)}
             <div className="diagnostic-result-links">

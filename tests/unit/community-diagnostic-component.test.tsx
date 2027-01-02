@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CommunityDiagnostic } from '@/components/marketing/community-diagnostic'
+import { TRACK_EVENT, type TrackedAction } from '@/lib/analytics/events'
 import type { DiagnosticResult, ResponseReport } from '@/lib/marketing/diagnostic/types'
 
 const communityUrl = 'https://forum.example.org/'
@@ -31,6 +32,30 @@ function submit(platform = 'discourse', url = communityUrl) {
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 describe('community support report', () => {
+  it('ties a submission, completed report, and evidence open to one analytics run', async () => {
+    const actions: TrackedAction[] = []
+    const listen = (event: Event) => actions.push((event as CustomEvent<TrackedAction>).detail)
+    window.addEventListener(TRACK_EVENT, listen)
+    try {
+      setup({ sampledSource: 'discourse' })
+      submit()
+      await screen.findByRole('button', { name: 'Analyze another community' })
+      fireEvent.click(screen.getByRole('button', { name: 'View evidence & grading criteria' }))
+      const runId = expect.any(String)
+      expect(actions).toEqual([
+        { name: 'diagnostic_report_started', properties: { diagnostic_run_id: runId, platform: 'discourse', period: '60d' } },
+        { name: 'diagnostic_report_completed', properties: {
+          diagnostic_run_id: runId, platform: 'discourse', period: '60d', measured_questions: 10, incomplete: false, graded: true,
+        } },
+        { name: 'diagnostic_evidence_opened', properties: { diagnostic_run_id: runId } },
+      ])
+      const ids = actions.map(action => typeof action === 'string' ? undefined : action.properties?.diagnostic_run_id)
+      expect(new Set(ids).size).toBe(1)
+    } finally {
+      window.removeEventListener(TRACK_EVENT, listen)
+    }
+  })
+
   it('defaults to 90 days, shows deterministic metrics, and never renders a draft', async () => {
     const fetch = setup()
     const period = screen.getByRole('combobox', { name: 'Analysis period' })

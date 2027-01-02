@@ -1,4 +1,5 @@
 import { BOOKING_URL } from '@/lib/site'
+import { cookiesAllowed } from '@/lib/analytics/consent'
 
 // Named actions worth counting on their own, so they can be used in funnels
 // without depending on a button's wording or position.
@@ -11,15 +12,28 @@ export const TRACKED_EVENTS = [
   'demo_video_clicked',
   'newsletter_signup',
   'signed_up',
+  'diagnostic_report_started',
+  'diagnostic_report_completed',
+  'diagnostic_evidence_opened',
+  'diagnostic_estimate_calculated',
 ] as const
 
 export type TrackedEvent = (typeof TRACKED_EVENTS)[number]
 
 export const TRACK_EVENT = 'answerloops:track'
 
+type EventProperties = Record<string, string | number | boolean>
+type ActionProperties = { properties?: EventProperties; consentedProperties?: EventProperties }
+export type TrackedAction = TrackedEvent | ({ name: TrackedEvent } & ActionProperties)
+
 /** Reports a named action. Does nothing when analytics is off. */
-export function track(name: TrackedEvent): void {
-  window.dispatchEvent(new CustomEvent(TRACK_EVENT, { detail: name }))
+export function track(name: TrackedEvent, data?: ActionProperties): void {
+  const detail: TrackedAction = data ? {
+    name, properties: data.properties,
+    ...(data.consentedProperties && cookiesAllowed(document.cookie, navigator)
+      ? { consentedProperties: data.consentedProperties } : {}),
+  } : name
+  window.dispatchEvent(new CustomEvent(TRACK_EVENT, { detail }))
 }
 
 // Booking a call leaves the site, so it is recognized by its address.

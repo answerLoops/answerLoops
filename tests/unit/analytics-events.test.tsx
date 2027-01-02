@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach } from 'vitest'
-import { eventForClick, track, TRACK_EVENT } from '@/lib/analytics/events'
+import { eventForClick, track, TRACK_EVENT, type TrackedAction } from '@/lib/analytics/events'
+import { diagnosticCommunityProperties } from '@/lib/marketing/diagnostic/analytics'
+import type { ResponseReport } from '@/lib/marketing/diagnostic/types'
 
 function element(html: string): Element {
   document.body.innerHTML = html
@@ -10,6 +12,7 @@ function element(html: string): Element {
 describe('named analytics events', () => {
   afterEach(() => {
     document.body.innerHTML = ''
+    document.cookie = 'al_analytics_consent=; Max-Age=0; Path=/'
   })
 
   it.each([
@@ -34,5 +37,36 @@ describe('named analytics events', () => {
     track('newsletter_signup')
     window.removeEventListener(TRACK_EVENT, listen)
     expect(seen).toEqual(['newsletter_signup'])
+  })
+
+  it('counts a report without consent and only includes submitted community details after consent', () => {
+    const seen: TrackedAction[] = []
+    const listen = (e: Event) => seen.push((e as CustomEvent<TrackedAction>).detail)
+    const data = {
+      properties: { platform: 'github', period: '90d' },
+      consentedProperties: { community_host: 'github.com', github_repository: 'project/framework' },
+    }
+    window.addEventListener(TRACK_EVENT, listen)
+    try {
+      track('diagnostic_report_completed', data)
+      document.cookie = 'al_analytics_consent=granted; Path=/'
+      track('diagnostic_report_completed', data)
+    } finally {
+      window.removeEventListener(TRACK_EVENT, listen)
+    }
+    expect(seen).toEqual([
+      { name: 'diagnostic_report_completed', properties: data.properties },
+      { name: 'diagnostic_report_completed', ...data },
+    ])
+  })
+
+  it('only derives a hostname and recognized public GitHub repository from report evidence', () => {
+    const report = {
+      sourceUrl: 'https://github.com/Project/Framework/discussions?ref=example#anchor', threadsRead: 14, sampledSource: 'github',
+    } as ResponseReport
+    expect(diagnosticCommunityProperties(report)).toEqual({ community_host: 'github.com', github_repository: 'project/framework' })
+    expect(diagnosticCommunityProperties({ ...report, sourceUrl: 'https://forum.example.org/community/join/invite?ref=example' }))
+      .toEqual({ community_host: 'forum.example.org' })
+    expect(diagnosticCommunityProperties({ ...report, threadsRead: 0 })).toEqual({})
   })
 })

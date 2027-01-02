@@ -150,6 +150,7 @@ export default function PrivacyPolicyPage() {
           </Section>
 
           <Section id="diagnostic-follow-up" title="Community diagnostic report delivery and follow-up">
+            <p>Website analytics counts report requests, completed reports, evidence opens, and time estimates calculated. For requests and completed reports, analytics records the selected platform and analysis period. If you accept analytics, it also records the public community hostname, the public GitHub repository when available, and the numbers you submit to calculate an estimate. We omit link queries, fragments, and email addresses from these events.</p>
             <p>If you request a report card by email, we receive your email address, selected platform, public community URL, assessment metrics and any team time estimate you entered. We use these details to deliver the requested report by email. If you separately opt in to a personal review, we also notify the answerLoops team so they can review your assessment and contact you. Requesting a report alone does not opt you in to personal follow-up or our newsletter. We do not include private community question text in these emails. You can ask us to delete your request by contacting us below.</p>
           </Section>
 
