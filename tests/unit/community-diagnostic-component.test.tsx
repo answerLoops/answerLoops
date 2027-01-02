@@ -117,6 +117,29 @@ describe('community support report', () => {
     expect(await screen.findByRole('heading', { name: 'appwrite support report card' })).toBeVisible()
     expect(screen.queryByRole('heading', { name: 'CopilotKit support report card' })).toBeNull()
   })
+  it('shows the support location, sample size, and public example on an ungraded report', async () => {
+    const sourceUrl = 'https://github.com/CopilotKit/CopilotKit'
+    const title = 'How should long threads be replayed?'
+    const url = `${sourceUrl}/discussions/8241`
+    setup({
+      sourceUrl, sampledSource: 'github', threadsRead: 51, eligible: 1,
+      supportLocation: { channel: 'Discord', evidence: 'official', sourceUrl },
+      grade: null, within24h: 0, after24h: 1, noPublicReply: 0, unknown: 0, medianFirstReplyMinutes: 3714,
+      examples: [{ title, url, postedAt: '2026-05-09T00:00:00Z', firstReplyAt: '2026-05-11T13:54:00Z', status: 'after-24h' }],
+    })
+    submit('github', sourceUrl)
+
+    const card = await screen.findByRole('article', { name: 'CopilotKit support report card' })
+    expect(within(card).getByRole('heading', { name: 'Private support history · Discord' })).toBeVisible()
+    expect(card).toHaveTextContent('We sampled 1 public support question from GitHub after reviewing 51 threads.')
+    expect(card).toHaveTextContent('We verified reply history for 1 question.')
+    const example = within(within(card).getByRole('region', { name: 'Slowest measured first reply' }))
+    expect(example.getByRole('link', { name: title })).toHaveAttribute('href', url)
+    expect(example.getByText('First public reply after 2.6 days.')).toBeVisible()
+    expect(within(card).getByText('2.6 days', { exact: true })).toBeVisible()
+    expect(card).toHaveTextContent('There isn’t enough reliable evidence to assign a grade.')
+    expect(card).not.toHaveTextContent('0%')
+  })
   it('offers a keyboard-accessible way to scroll a long report and hides the cue at the end', async () => {
     const user = userEvent.setup()
     setup()
@@ -335,6 +358,21 @@ describe('community support report', () => {
     expect(screen.getByText('No verified question examples are available for this sample.')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Back to report card' }))
     expect(screen.getByRole('article', { name: /support report card$/i })).toBeVisible()
+  })
+  it('shows an unanswered public example without replacing the metrics on a graded report', async () => {
+    const title = 'How do I export my settings?'
+    const url = new URL('t/12', communityUrl).href
+    setup({
+      examples: [{ title, url, postedAt: '2026-06-09T00:00:00Z', firstReplyAt: null, status: 'no-public-reply' }],
+    })
+    submit()
+
+    const card = within(await screen.findByRole('article', { name: /support report card$/i }))
+    const example = within(card.getByRole('region', { name: 'Public question with no observed reply' }))
+    expect(example.getByRole('link', { name: title })).toHaveAttribute('href', url)
+    expect(example.getByText('No public reply observed.')).toBeVisible()
+    expect(card.getByLabelText('Response grade C')).toBeVisible()
+    expect(card.getByText('70%')).toBeVisible()
   })
   it('offers a calculator to private communities without running a public assessment', async () => {
     const fetch=setup()
