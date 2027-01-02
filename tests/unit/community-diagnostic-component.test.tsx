@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CommunityDiagnostic } from '@/components/marketing/community-diagnostic'
+import { TRACK_EVENT, type TrackedAction } from '@/lib/analytics/events'
 import type { DiagnosticResult, ResponseReport } from '@/lib/marketing/diagnostic/types'
 
 const communityUrl = 'https://forum.example.org/'
@@ -31,6 +32,55 @@ function submit(platform = 'discourse', url = communityUrl) {
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 describe('community support report', () => {
+  it('ties a submission, completed report, and evidence open to one analytics run with cookies declined', async () => {
+    const actions: TrackedAction[] = []
+    const listen = (event: Event) => actions.push((event as CustomEvent<TrackedAction>).detail)
+    window.addEventListener(TRACK_EVENT, listen)
+    try {
+      document.cookie = 'al_analytics_consent=denied; Path=/'
+      setup({ sampledSource: 'discourse' })
+      submit('discourse', 'https://forum.example.org/?ref=example#latest')
+      await screen.findByRole('button', { name: 'Analyze another community' })
+      fireEvent.click(screen.getByRole('button', { name: 'View evidence & grading criteria' }))
+      const runId = expect.any(String)
+      expect(actions).toEqual([
+        { name: 'diagnostic_report_started', properties: {
+          diagnostic_run_id: runId, platform: 'discourse', period: '60d', community_host: 'forum.example.org',
+        } },
+        { name: 'diagnostic_report_completed', properties: {
+          diagnostic_run_id: runId, platform: 'discourse', period: '60d', community_host: 'forum.example.org',
+          measured_questions: 10, incomplete: false, graded: true,
+        } },
+        { name: 'diagnostic_evidence_opened', properties: { diagnostic_run_id: runId } },
+      ])
+      const ids = actions.map(action => typeof action === 'string' ? undefined : action.properties?.diagnostic_run_id)
+      expect(new Set(ids).size).toBe(1)
+    } finally {
+      window.removeEventListener(TRACK_EVENT, listen)
+      document.cookie = 'al_analytics_consent=; Max-Age=0; Path=/'
+    }
+  })
+
+  it('counts a failed report for the searched community without recording the error text', async () => {
+    const actions: TrackedAction[] = []
+    const listen = (event: Event) => actions.push((event as CustomEvent<TrackedAction>).detail)
+    window.addEventListener(TRACK_EVENT, listen)
+    try {
+      const fetch = setup()
+      fetch.mockResolvedValueOnce(Response.json({ error: 'The preview is temporarily unavailable.' }, { status: 503 }))
+      submit('github', 'https://github.com/Example/Project')
+      await screen.findByText('The preview is temporarily unavailable.', { selector: '[role="alert"]' })
+      expect(actions).toHaveLength(2)
+      expect(actions[1]).toEqual({
+        name: 'diagnostic_report_failed', properties: {
+          diagnostic_run_id: expect.any(String), platform: 'github', period: '60d', community_host: 'github.com', github_repository: 'example/project',
+        },
+      })
+    } finally {
+      window.removeEventListener(TRACK_EVENT, listen)
+    }
+  })
+
   it('defaults to 90 days, shows deterministic metrics, and never renders a draft', async () => {
     const fetch = setup()
     const period = screen.getByRole('combobox', { name: 'Analysis period' })
@@ -66,6 +116,29 @@ describe('community support report', () => {
     submit('github', 'https://github.com/appwrite/appwrite')
     expect(await screen.findByRole('heading', { name: 'appwrite support report card' })).toBeVisible()
     expect(screen.queryByRole('heading', { name: 'CopilotKit support report card' })).toBeNull()
+  })
+  it('shows the support location, sample size, and public example on an ungraded report', async () => {
+    const sourceUrl = 'https://github.com/CopilotKit/CopilotKit'
+    const title = 'How should long threads be replayed?'
+    const url = `${sourceUrl}/discussions/8241`
+    setup({
+      sourceUrl, sampledSource: 'github', threadsRead: 51, eligible: 1,
+      supportLocation: { channel: 'Discord', evidence: 'official', sourceUrl },
+      grade: null, within24h: 0, after24h: 1, noPublicReply: 0, unknown: 0, medianFirstReplyMinutes: 3714,
+      examples: [{ title, url, postedAt: '2026-05-09T00:00:00Z', firstReplyAt: '2026-05-11T13:54:00Z', status: 'after-24h' }],
+    })
+    submit('github', sourceUrl)
+
+    const card = await screen.findByRole('article', { name: 'CopilotKit support report card' })
+    expect(within(card).getByRole('heading', { name: 'Private support history · Discord' })).toBeVisible()
+    expect(card).toHaveTextContent('We sampled 1 public support question from GitHub after reviewing 51 threads.')
+    expect(card).toHaveTextContent('We verified reply history for 1 question.')
+    const example = within(within(card).getByRole('region', { name: 'Slowest measured first reply' }))
+    expect(example.getByRole('link', { name: title })).toHaveAttribute('href', url)
+    expect(example.getByText('First public reply after 2.6 days.')).toBeVisible()
+    expect(within(card).getByText('2.6 days', { exact: true })).toBeVisible()
+    expect(card).toHaveTextContent('There isn’t enough reliable evidence to assign a grade.')
+    expect(card).not.toHaveTextContent('0%')
   })
   it('offers a keyboard-accessible way to scroll a long report and hides the cue at the end', async () => {
     const user = userEvent.setup()
@@ -285,6 +358,21 @@ describe('community support report', () => {
     expect(screen.getByText('No verified question examples are available for this sample.')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Back to report card' }))
     expect(screen.getByRole('article', { name: /support report card$/i })).toBeVisible()
+  })
+  it('shows an unanswered public example without replacing the metrics on a graded report', async () => {
+    const title = 'How do I export my settings?'
+    const url = new URL('t/12', communityUrl).href
+    setup({
+      examples: [{ title, url, postedAt: '2026-06-09T00:00:00Z', firstReplyAt: null, status: 'no-public-reply' }],
+    })
+    submit()
+
+    const card = within(await screen.findByRole('article', { name: /support report card$/i }))
+    const example = within(card.getByRole('region', { name: 'Public question with no observed reply' }))
+    expect(example.getByRole('link', { name: title })).toHaveAttribute('href', url)
+    expect(example.getByText('No public reply observed.')).toBeVisible()
+    expect(card.getByLabelText('Response grade C')).toBeVisible()
+    expect(card.getByText('70%')).toBeVisible()
   })
   it('offers a calculator to private communities without running a public assessment', async () => {
     const fetch=setup()

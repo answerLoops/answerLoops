@@ -426,7 +426,7 @@ describe('GitHub replies reach the issue or pull request the ticket belongs to',
   it('tells staff when GitHub refuses a discussion reply, for example without the Discussions write permission', async () => {
     githubGraphql
       .mockResolvedValueOnce({ repository: { discussion: { id: 'D_kwDO7' } } })
-      .mockRejectedValueOnce(new Error('Resource not accessible by integration'))
+      .mockRejectedValueOnce(Object.assign(new Error('Resource not accessible by integration'), { status: 422 }))
     getTicketById.mockResolvedValue(
       ticket({ source_platform: 'github', source_channel_id: 'owner/repo', source_message_id: 'github-discussion-owner-repo-7' })
     )
@@ -450,7 +450,7 @@ describe('a reply that did not reach the person is never shown as sent', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it('keeps the reply on the ticket and tells staff it was not posted when GitHub refuses it', async () => {
-    createComment.mockRejectedValueOnce(new Error('Not Found'))
+    createComment.mockRejectedValueOnce(Object.assign(new Error('Not Found'), { status: 404 }))
     getTicketById.mockResolvedValue(ticket({ source_platform: 'github', source_channel_id: 'owner/repo', source_message_id: 'github-issue-owner-repo-42' }))
     const { postReplyAction } = await import('@/lib/actions/tickets')
     const { addTicketReply } = await import('@/lib/db/queries/tickets')
@@ -461,13 +461,13 @@ describe('a reply that did not reach the person is never shown as sent', () => {
     })
   })
 
-  it('says so on every chat platform when the send fails', async () => {
+  it('says so on every chat platform when it refuses the reply', async () => {
     const cases: [string, Record<string, unknown>, () => void, string][] = [
-      ['slack', { source_channel_id: 'C1', source_thread_id: '17.1' }, () => sendToSlackChannel.mockRejectedValueOnce(new Error('unavailable')), 'Slack'],
-      ['discord', { source_channel_id: 'D1', source_thread_id: 'T1' }, () => sendToChannel.mockRejectedValueOnce(new Error('unavailable')), 'Discord'],
-      ['telegram', { source_channel_id: '-100' }, () => sendToTelegramChat.mockRejectedValueOnce(new Error('unavailable')), 'Telegram'],
-      ['discourse', { source_channel_id: '12', source_thread_id: '345' }, () => postToDiscourseTopic.mockRejectedValueOnce(new Error('unavailable')), 'Discourse'],
-      ['circle', { source_channel_id: '9', source_thread_id: '55' }, () => postToCirclePost.mockRejectedValueOnce(new Error('unavailable')), 'Circle'],
+      ['slack', { source_channel_id: 'C1', source_thread_id: '17.1' }, () => sendToSlackChannel.mockResolvedValueOnce({ outcome: 'rejected' }), 'Slack'],
+      ['discord', { source_channel_id: 'D1', source_thread_id: 'T1' }, () => sendToChannel.mockResolvedValueOnce({ outcome: 'rejected' }), 'Discord'],
+      ['telegram', { source_channel_id: '-100' }, () => sendToTelegramChat.mockResolvedValueOnce({ outcome: 'rejected' }), 'Telegram'],
+      ['discourse', { source_channel_id: '12', source_thread_id: '345' }, () => postToDiscourseTopic.mockResolvedValueOnce({ outcome: 'rejected' }), 'Discourse'],
+      ['circle', { source_channel_id: '9', source_thread_id: '55' }, () => postToCirclePost.mockResolvedValueOnce({ outcome: 'rejected' }), 'Circle'],
     ]
     const { postReplyAction } = await import('@/lib/actions/tickets')
     for (const [platform, ids, fail, name] of cases) {
@@ -481,17 +481,46 @@ describe('a reply that did not reach the person is never shown as sent', () => {
   })
 
   it('names email plainly when the email could not be sent', async () => {
-    sendEmailReply.mockRejectedValueOnce(new Error('unavailable'))
+    sendEmailReply.mockResolvedValueOnce({ outcome: 'rejected' })
     getTicketById.mockResolvedValue(ticket({ source_platform: 'email', source_channel_id: 'help@acme.test', source_thread_id: '<m1@acme.test>' }))
     const { postReplyAction } = await import('@/lib/actions/tickets')
     const result = await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
     expect(result?.error).toBe('Saved on the ticket, but the email could not be sent, so they have not seen it yet. Try again, or email them directly.')
   })
 
+  it('says the reply may already be there, and never "try again", when the platform did not answer', async () => {
+    const cases: [string, Record<string, unknown>, () => void, string][] = [
+      ['discourse', { source_channel_id: '12', source_thread_id: '345' }, () => postToDiscourseTopic.mockResolvedValueOnce({ outcome: 'unknown' }), "Discourse didn't confirm this reply"],
+      ['slack', { source_channel_id: 'C1', source_thread_id: '17.1' }, () => sendToSlackChannel.mockRejectedValueOnce(new Error('timed out')), "Slack didn't confirm this reply"],
+      ['email', { source_channel_id: 'help@acme.test', source_thread_id: '<m1@acme.test>' }, () => sendEmailReply.mockResolvedValueOnce({ outcome: 'unknown' }), "The email provider didn't confirm this reply"],
+    ]
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    const { addTicketReply } = await import('@/lib/db/queries/tickets')
+    for (const [platform, ids, lose, text] of cases) {
+      lose()
+      getTicketById.mockResolvedValue(ticket({ source_platform: platform, ...ids }))
+      const result = await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+      expect(result?.error, platform).toContain(text)
+      expect(result?.error, platform).not.toMatch(/have not seen it|Try again/)
+      expect(addTicketReply, platform).toHaveBeenLastCalledWith(1, 'Sarah', 'hi', undefined)
+    }
+  })
+
   it('shows nothing extra for an agent-opened ticket, whose replies are only ever saved', async () => {
     getTicketById.mockResolvedValue(ticket({ source_platform: 'mcp', source_channel_id: 'mcp-msg-1' }))
     const { postReplyAction } = await import('@/lib/actions/tickets')
     expect(await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))).toBeNull()
+  })
+
+  it('tells staff their own reply waits for a moderator, instead of asking them to try again', async () => {
+    const { addTicketReply } = await import('@/lib/db/queries/tickets')
+    postToDiscourseTopic.mockResolvedValueOnce({ outcome: 'queued' })
+    getTicketById.mockResolvedValue(ticket({ source_platform: 'discourse', source_channel_id: '12', source_thread_id: '345' }))
+    const { postReplyAction } = await import('@/lib/actions/tickets')
+    const result = await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
+    expect(result?.error).toBeUndefined()
+    expect(result?.notice).toMatch(/Discourse is holding it for a moderator.*don't send it again/)
+    expect(addTicketReply).toHaveBeenCalledWith(1, 'Sarah', 'hi', undefined)
   })
 
   it('tells staff when an approved or edited draft could not be posted', async () => {

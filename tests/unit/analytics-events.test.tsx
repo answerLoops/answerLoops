@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach } from 'vitest'
-import { eventForClick, track, TRACK_EVENT } from '@/lib/analytics/events'
+import { eventForClick, track, TRACK_EVENT, type TrackedAction } from '@/lib/analytics/events'
+import { diagnosticCommunityProperties } from '@/lib/marketing/diagnostic/analytics'
 
 function element(html: string): Element {
   document.body.innerHTML = html
@@ -10,6 +11,7 @@ function element(html: string): Element {
 describe('named analytics events', () => {
   afterEach(() => {
     document.body.innerHTML = ''
+    document.cookie = 'al_analytics_consent=; Max-Age=0; Path=/'
   })
 
   it.each([
@@ -34,5 +36,36 @@ describe('named analytics events', () => {
     track('newsletter_signup')
     window.removeEventListener(TRACK_EVENT, listen)
     expect(seen).toEqual(['newsletter_signup'])
+  })
+
+  it('counts an estimate without cookies and only includes its submitted figures after consent', () => {
+    const seen: TrackedAction[] = []
+    const listen = (e: Event) => seen.push((e as CustomEvent<TrackedAction>).detail)
+    const data = {
+      properties: { private_community: true },
+      consentedProperties: { monthly_questions: 100, manual_minutes: 8 },
+    }
+    window.addEventListener(TRACK_EVENT, listen)
+    try {
+      document.cookie = 'al_analytics_consent=denied; Path=/'
+      track('diagnostic_estimate_calculated', data)
+      document.cookie = 'al_analytics_consent=granted; Path=/'
+      track('diagnostic_estimate_calculated', data)
+    } finally {
+      window.removeEventListener(TRACK_EVENT, listen)
+    }
+    expect(seen).toEqual([
+      { name: 'diagnostic_estimate_calculated', properties: data.properties },
+      { name: 'diagnostic_estimate_calculated', ...data },
+    ])
+  })
+
+  it('only derives a hostname and recognized GitHub repository from the submitted address', () => {
+    expect(diagnosticCommunityProperties('github.com/Project/Framework/discussions?ref=example#anchor'))
+      .toEqual({ community_host: 'github.com', github_repository: 'project/framework' })
+    expect(diagnosticCommunityProperties('https://forum.example.org/community/join/invite?ref=example'))
+      .toEqual({ community_host: 'forum.example.org' })
+    expect(diagnosticCommunityProperties('https://localhost/')).toEqual({})
+    expect(diagnosticCommunityProperties('https://<user>@forum.example.org/')).toEqual({})
   })
 })
