@@ -102,7 +102,12 @@ export function CommunityDiagnostic({ startHref, forumConnectHref = '/integratio
     resetResult()
     const runId = globalThis.crypto?.randomUUID?.()
     diagnosticRunId.current = runId
-    const analytics = { platform: input.platform, period: input.period, ...(runId && { diagnostic_run_id: runId }) }
+    const analytics = {
+      platform: input.platform,
+      period: input.period,
+      ...diagnosticCommunityProperties(input.communityUrl),
+      ...(runId && { diagnostic_run_id: runId }),
+    }
     track('diagnostic_report_started', { properties: analytics })
     setPending(true)
     try {
@@ -114,22 +119,22 @@ export function CommunityDiagnostic({ startHref, forumConnectHref = '/integratio
       if (activeRun.current !== agent) return
       const state = agent.state as DiagnosticAgentState
       if (state.error) throw new Error(state.error)
-      if (!state.result) throw new Error('The preview was interrupted. Please try again.')
+      const report = state.result?.responseReport
+      if (!report) throw new Error('The preview was interrupted. Please try again.')
       setResult(state.result)
-      const report = state.result.responseReport
-      if (report) {
-        track('diagnostic_report_completed', {
-          properties: {
-            ...analytics,
-            measured_questions: report.within24h + report.after24h + report.noPublicReply,
-            incomplete: Boolean(state.result.incomplete || report.windowsRead < report.windowsRequested),
-            graded: report.grade !== null,
-          },
-          consentedProperties: diagnosticCommunityProperties(report),
-        })
-      }
+      track('diagnostic_report_completed', {
+        properties: {
+          ...analytics,
+          measured_questions: report.within24h + report.after24h + report.noPublicReply,
+          incomplete: Boolean(state.result?.incomplete || report.windowsRead < report.windowsRequested),
+          graded: report.grade !== null,
+        },
+      })
     } catch (err) {
-      if (activeRun.current === agent) setError(err instanceof Error ? err.message : 'The preview is temporarily unavailable. Please try again.')
+      if (activeRun.current === agent) {
+        track('diagnostic_report_failed', { properties: analytics })
+        setError(err instanceof Error ? err.message : 'The preview is temporarily unavailable. Please try again.')
+      }
     } finally {
       if (activeRun.current === agent) {
         activeRun.current = null

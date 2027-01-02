@@ -14,6 +14,7 @@ export const TRACKED_EVENTS = [
   'signed_up',
   'diagnostic_report_started',
   'diagnostic_report_completed',
+  'diagnostic_report_failed',
   'diagnostic_evidence_opened',
   'diagnostic_estimate_calculated',
 ] as const

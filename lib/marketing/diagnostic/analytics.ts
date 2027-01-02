@@ -1,17 +1,14 @@
 import { getDomain } from 'tldts'
-import type { ResponseReport } from './types'
 
-/** Use report evidence to identify a public source without forwarding a submitted link. */
-export function diagnosticCommunityProperties(report: ResponseReport): Record<string, string> {
-  if (!report.sampledSource || report.threadsRead === 0) return {}
+/** Identify the searched community without forwarding the URL or arbitrary path data. */
+export function diagnosticCommunityProperties(value: string): Record<string, string> {
   try {
-    const url = new URL(report.sourceUrl)
+    const url = new URL(value.includes('://') ? value : `https://${value}`)
     if (url.protocol !== 'https:' || url.username || url.password || url.port ||
         !getDomain(url.hostname, { allowPrivateDomains: true })) return {}
-    if (report.supportLocation?.evidence === 'submitted') return {}
 
-    const repository = report.sampledSource === 'github' && url.hostname === 'github.com'
-      ? /^\/([a-z0-9-]+\/[a-z0-9._-]+)(?:\/(?:issues|discussions))?\/?$/i.exec(url.pathname)?.[1]
+    const repository = url.hostname === 'github.com'
+      ? /^\/([a-z0-9-]{1,39}\/[a-z0-9._-]{1,100})(?:\/(?:issues|discussions))?\/?$/i.exec(url.pathname)?.[1]
       : undefined
     return {
       community_host: url.hostname,

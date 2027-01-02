@@ -2,7 +2,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { eventForClick, track, TRACK_EVENT, type TrackedAction } from '@/lib/analytics/events'
 import { diagnosticCommunityProperties } from '@/lib/marketing/diagnostic/analytics'
-import type { ResponseReport } from '@/lib/marketing/diagnostic/types'
 
 function element(html: string): Element {
   document.body.innerHTML = html
@@ -39,34 +38,34 @@ describe('named analytics events', () => {
     expect(seen).toEqual(['newsletter_signup'])
   })
 
-  it('counts a report without consent and only includes submitted community details after consent', () => {
+  it('counts an estimate without cookies and only includes its submitted figures after consent', () => {
     const seen: TrackedAction[] = []
     const listen = (e: Event) => seen.push((e as CustomEvent<TrackedAction>).detail)
     const data = {
-      properties: { platform: 'github', period: '90d' },
-      consentedProperties: { community_host: 'github.com', github_repository: 'project/framework' },
+      properties: { private_community: true },
+      consentedProperties: { monthly_questions: 100, manual_minutes: 8 },
     }
     window.addEventListener(TRACK_EVENT, listen)
     try {
-      track('diagnostic_report_completed', data)
+      document.cookie = 'al_analytics_consent=denied; Path=/'
+      track('diagnostic_estimate_calculated', data)
       document.cookie = 'al_analytics_consent=granted; Path=/'
-      track('diagnostic_report_completed', data)
+      track('diagnostic_estimate_calculated', data)
     } finally {
       window.removeEventListener(TRACK_EVENT, listen)
     }
     expect(seen).toEqual([
-      { name: 'diagnostic_report_completed', properties: data.properties },
-      { name: 'diagnostic_report_completed', ...data },
+      { name: 'diagnostic_estimate_calculated', properties: data.properties },
+      { name: 'diagnostic_estimate_calculated', ...data },
     ])
   })
 
-  it('only derives a hostname and recognized public GitHub repository from report evidence', () => {
-    const report = {
-      sourceUrl: 'https://github.com/Project/Framework/discussions?ref=example#anchor', threadsRead: 14, sampledSource: 'github',
-    } as ResponseReport
-    expect(diagnosticCommunityProperties(report)).toEqual({ community_host: 'github.com', github_repository: 'project/framework' })
-    expect(diagnosticCommunityProperties({ ...report, sourceUrl: 'https://forum.example.org/community/join/invite?ref=example' }))
+  it('only derives a hostname and recognized GitHub repository from the submitted address', () => {
+    expect(diagnosticCommunityProperties('github.com/Project/Framework/discussions?ref=example#anchor'))
+      .toEqual({ community_host: 'github.com', github_repository: 'project/framework' })
+    expect(diagnosticCommunityProperties('https://forum.example.org/community/join/invite?ref=example'))
       .toEqual({ community_host: 'forum.example.org' })
-    expect(diagnosticCommunityProperties({ ...report, threadsRead: 0 })).toEqual({})
+    expect(diagnosticCommunityProperties('https://localhost/')).toEqual({})
+    expect(diagnosticCommunityProperties('https://<user>@forum.example.org/')).toEqual({})
   })
 })
