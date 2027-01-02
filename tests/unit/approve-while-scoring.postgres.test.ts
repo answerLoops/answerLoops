@@ -207,12 +207,12 @@ describe.skipIf(!url)('acting on a draft while the AI is still scoring it', () =
       expect(notices()).toEqual([expect.stringContaining('could not be posted')])
     })
 
-    it('after an automatic answer: an edit that is refused leaves the ticket answered', async () => {
+    it('after an automatic answer: an edit that is refused needs review, and nobody is told the customer has no answer', async () => {
       await answer()
       vi.mocked(createNotification).mockClear()
       run.refuses = true
       expect((await act('edit', 'my own answer'))?.error).toBeTruthy()
-      expect(await status()).toBe('posted')
+      expect(await status()).toBe('needs_human')
       expect(notices()).toEqual([])
     })
   })
