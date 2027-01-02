@@ -347,7 +347,7 @@ describe('Slack and Discord replies stay with the customer’s message', () => {
     )
     const { postReplyAction } = await import('@/lib/actions/tickets')
     await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
-    expect(sendToChannel).toHaveBeenCalledWith('111', expect.stringContaining('hi'), 3, '999')
+    expect(sendToChannel).toHaveBeenCalledWith('111', expect.stringContaining('hi'), 3, '999', undefined)
   })
 
   it('Discord: posts into the thread or forum post a ticket already has, without a reply reference', async () => {
@@ -356,7 +356,7 @@ describe('Slack and Discord replies stay with the customer’s message', () => {
     )
     const { postReplyAction } = await import('@/lib/actions/tickets')
     await postReplyAction(null, formData({ ticketId: '1', staffName: 'Sarah', content: 'hi' }))
-    expect(sendToChannel).toHaveBeenCalledWith('222', expect.stringContaining('hi'), 3, undefined)
+    expect(sendToChannel).toHaveBeenCalledWith('222', expect.stringContaining('hi'), 3, undefined, undefined)
   })
 })
 

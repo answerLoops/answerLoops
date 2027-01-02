@@ -26,7 +26,7 @@ describe('lib/ai/agent.ts — human_escalation entitlement', () => {
 
   it('gates escalationRoleId on the human_escalation entitlement before it can be used', () => {
     const s = src()
-    const rawIdx = s.indexOf('const rawEscalationRoleId = integration?.escalation_role_id ?? null')
+    const rawIdx = s.indexOf('const rawEscalationRoleId = guildRoleId || integration?.escalation_role_id || null')
     const gateIdx = s.indexOf("orgHasFeature(orgId, 'human_escalation')")
     expect(rawIdx).toBeGreaterThan(-1)
     expect(gateIdx).toBeGreaterThan(rawIdx)
@@ -43,7 +43,7 @@ describe('lib/ai/agent.ts — human_escalation entitlement', () => {
 
   it('falls back to null (no mention) rather than the raw role id when the entitlement is missing', () => {
     const s = src()
-    const rawIdx = s.indexOf('const rawEscalationRoleId = integration?.escalation_role_id ?? null')
+    const rawIdx = s.indexOf('const rawEscalationRoleId = guildRoleId || integration?.escalation_role_id || null')
     const block = s.slice(rawIdx, rawIdx + 220)
     expect(block).toMatch(/rawEscalationRoleId\s*&&\s*\(await orgHasFeature\(orgId, 'human_escalation'\)\)\s*\n\s*\?\s*rawEscalationRoleId\s*\n\s*:\s*null/)
   })

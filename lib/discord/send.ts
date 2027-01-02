@@ -16,9 +16,16 @@ async function resolveToken(orgId: number): Promise<string | null> {
  * Posts `content` to a Discord channel or thread, split into Discord-sized
  * messages. With `replyToMessageId`, the first message is a reply to that
  * message, so it shows under the customer's question; if that message is gone
- * it is still posted, just not as a reply.
+ * it is still posted, just not as a reply. `mentionRoleId` is the one role the
+ * message may notify: the team's configured escalation role.
  */
-export async function sendToChannel(channelId: string, content: string, orgId: number, replyToMessageId?: string): Promise<SendResult> {
+export async function sendToChannel(
+  channelId: string,
+  content: string,
+  orgId: number,
+  replyToMessageId?: string,
+  mentionRoleId?: string
+): Promise<SendResult> {
   if (MOCK_EXTERNALS) {
     return sentAs(`mock-msg-${channelId}`)
   }
@@ -29,9 +36,12 @@ export async function sendToChannel(channelId: string, content: string, orgId: n
     return REJECTED
   }
 
+  // Discord refuses the whole message if a listed id is not numeric.
+  const roles = mentionRoleId && /^\d{1,20}$/.test(mentionRoleId) ? [mentionRoleId] : []
+
   return sendInParts(splitMessage(content), async (chunk, i) => {
-    // No mention in the text notifies anyone; the reply's own ping to the asker stays on.
-    const message: Record<string, unknown> = { content: chunk, allowed_mentions: { parse: [], replied_user: true } }
+    // Of the mentions in the text only the listed role notifies; the reply's own ping to the asker stays on.
+    const message: Record<string, unknown> = { content: chunk, allowed_mentions: { parse: [], ...(roles.length ? { roles } : {}), replied_user: true } }
     if (i === 0 && replyToMessageId) message.message_reference = { message_id: replyToMessageId, fail_if_not_exists: false }
     const res = await fetch(`${DISCORD_API}/channels/${channelId}/messages`, {
       method: 'POST',
