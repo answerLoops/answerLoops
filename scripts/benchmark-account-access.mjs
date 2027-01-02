@@ -31,7 +31,7 @@ const blob = data => createHash('sha1').update(`blob ${data.length}\0`).update(d
 const source = read('lib/ai/triage.ts')
 const fixtures = {
   messages: 'a10ffe6f5f7fe07a4e662e0a10ed1994947471a9',
-  unseen: '94eb04b31c47c411e0d6dd6d4524e9596141ae2c',
+  unseen: 'b9fdefd8ca27245dd00bcb5188045616854a9c75',
 }
 const cases = process.env.CASES || 'messages'
 assert.ok(Object.hasOwn(fixtures, cases), 'Set CASES to one of: ' + Object.keys(fixtures).join(', '))
@@ -192,6 +192,8 @@ async function run(arm) {
   const resultsPath = resolve(outputDir,'cases.jsonl')
   const metadata = {arm, modelId, digest, runtime, baseURL, repeats, cases: messages.length,
     baselineBlob: expectedSource, fixtureBlob: expectedFixture, lockfileBlob: blob(read('pnpm-lock.yaml')), schemaKeys: Object.keys(schema.shape),
+    // How the second question was worded, so runs with different wording can be told apart. Null for arms without one.
+    accessCall: askAccess ? {instructions: askAccess.instructions, answerFields: z.toJSONSchema(askAccess.schema).properties} : null,
     generationSettings:'Same Agent.generate options and provider defaults as production; serial requests; no seed/temperature override',
     environment:{node:process.version,platform:platform(),arch:arch(),cpus:cpus().length,cpu:cpus()[0]?.model,memoryBytes:totalmem()},
     startedAt:new Date().toISOString()}

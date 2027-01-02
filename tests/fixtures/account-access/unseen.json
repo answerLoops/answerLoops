@@ -75,7 +75,7 @@
       "id": 11,
       "group": "lockout",
       "message": "No puedo entrar a mi cuenta, me dice que el usuario no existe.",
-      "category": "how_to",
+      "category": "bug",
       "accountAccessFloor": true
     },
     {
@@ -145,7 +145,7 @@
       "id": 21,
       "group": "control",
       "message": "What happens to my data if I forget my password one day?",
-      "category": "general_question",
+      "category": "how_to",
       "accountAccessFloor": false
     },
     {
