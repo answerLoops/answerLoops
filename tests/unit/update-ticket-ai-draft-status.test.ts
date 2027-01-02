@@ -6,7 +6,7 @@ import { drizzle } from 'drizzle-orm/pg-proxy'
 // connection): an explicit reason is written, a move off needs_human clears
 // it, and a later needs_human write without a reason leaves it alone.
 
-async function compile(run: (update: typeof import('@/lib/db/queries/tickets').updateTicketAIDraftStatus) => Promise<void>) {
+async function compile(run: (update: typeof import('@/lib/db/queries/tickets').updateTicketAIDraftStatus) => Promise<unknown>) {
   const calls: { sql: string; params: unknown[] }[] = []
   const fakeDb = drizzle(async (sqlText: string, params: unknown[]) => {
     calls.push({ sql: sqlText, params })

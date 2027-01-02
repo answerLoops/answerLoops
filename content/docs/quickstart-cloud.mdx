@@ -31,7 +31,7 @@ The [homepage community response report](https://answerloops.com/#community-diag
 
 Choose **Another platform** for communities with supported public question-and-reply history. If there is not enough measurable history, the report does not assign a grade. A grade requires at least eight measured questions across two date windows, with measurable reply histories for at least 75% of eligible questions in the sample. You can also send us an integration request from the preview or browse the [answerLoops integrations](/docs/integrations).
 
-When the project lists a support channel that requires access, the report identifies the channel and explains which public threads it was able to measure. A public GitHub issue sample can show how long the first public reply took even when the sample has too few support questions for a grade. If you manage a private community or support inbox, you can start a trial and connect it to answerLoops.
+The diagnostic checks a project's official support information to find where its community asks questions. It samples a readable public source and shows how many support questions it found, how many reply histories it verified, and a link to a verified example when available. When the project lists a support channel that requires access, the report identifies that channel and labels any public evidence separately. A public GitHub issue sample can show first-reply timing even when there are too few support questions for a grade. If you manage a private community or support inbox, you can start a trial and connect it to answerLoops.
 
 ## Why start on Cloud
 
@@ -95,6 +95,17 @@ When the project lists a support channel that requires access, the report identi
 
     Wait for the import to complete. The wizard reports how many articles or chunks were added.
 
+    If the workspace already has knowledge, from a GitHub, Notion, or website sync, an uploaded file, or an article someone wrote, this step checks it first:
+
+    | What the workspace has | What the step shows |
+    |---|---|
+    | At least one article answers can use | **Your knowledge is ready**. Select **Continue →**, or **Add another source** |
+    | An import or sync that is still running | Its progress. Select **Continue →** to go on while it runs; the step changes to **Your knowledge is ready** when it finishes |
+    | Only a failed import | What went wrong, with the usual ways to add a source |
+    | Content answers can't use yet, such as unpublished Notion articles | A reminder to check it in **Knowledge Base** |
+
+    Connecting GitHub or Notion is not enough by itself: the step goes by content that is ready to answer from.
+
     <Screenshot
       shot="knowledge-base"
       caption="The Knowledge Base page: add an article, write an answer by hand, and connect a GitHub repository."
@@ -102,7 +113,7 @@ When the project lists a support channel that requires access, the report identi
 
     Notion content is initially unpublished. Review it and publish the intended material before using it for customer answers. See [Knowledge Base](/docs/product/knowledge-base).
 
-    **What you should see:** the **Your next step** screen. It offers one action based on what you did during setup. For example, open **Tickets** to check a connected channel, check the progress of a site import, or preview **AI Chat**. Select **Go to dashboard** if you want to continue later.
+    **What you should see:** the **Your next step** screen. It offers one action based on what you did during setup. For example, open **Tickets** to check a connected channel, check the progress of a site import, or preview **AI Chat**. If your knowledge was already ready, it offers **Try a question**, which opens the AI Chat preview. Select **Go to dashboard** if you want to continue later.
   </Step>
   <Step>
     ### Inspect a draft

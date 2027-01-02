@@ -12,13 +12,14 @@ import { markSendUnconfirmed, saveAssessment } from '@/lib/db/queries/assessment
 import { mapAnswerMessage } from '@/lib/db/queries/feedback'
 import { mapCsatMessage } from '@/lib/db/queries/csat'
 import { assessAnswer, shouldAutoDeflect, AUTO_DEFLECT_THRESHOLD, ASSESS_MODEL } from '@/lib/ai/assess'
+import { isInDelivery } from '@/lib/tickets/draft-delivery'
 import { postReply, postReplyToGithub, sendKeepAlive, type Platform } from '@/lib/channels/post-reply'
-import { confirmedMessageId } from '@/lib/channels/send-result'
+import { confirmedMessageId, REJECTED, UNKNOWN, type SendResult } from '@/lib/channels/send-result'
 import { reserveAutoDeflect } from '@/lib/billing/usage'
 import { orgHasFeature } from '@/lib/billing/entitlements-server'
 import { captureUnansweredQuestion } from '@/lib/kb/review-capture'
 import { getIntegration } from '@/lib/db/queries/integrations'
-import { updateTicketAIDraftStatus, getTicketById, recordAnswerLoopsReply } from '@/lib/db/queries/tickets'
+import { claimAIDraftTransition, finishAIDraftSend, updateTicketAIDraftStatus, getTicketById, recordAnswerLoopsReply, restoreAIDraftClaim } from '@/lib/db/queries/tickets'
 import { handOverUnconfirmedAnswer } from '@/lib/tickets/unconfirmed-answer'
 import { logger } from '@/lib/logger'
 import { recordAIDraftFailure } from '@/lib/ai/draft-failure'
@@ -50,14 +51,14 @@ async function dispatch(
   slackChannelId?: string,
   slackThreadTs?: string,
   replyToMessageId?: string
-): Promise<string | null> {
+): Promise<SendResult> {
   if (platform === 'github' && ticketId) {
     const ticket = await getTicketById(ticketId, orgId)
-    if (!ticket) return null
-    return confirmedMessageId(await postReplyToGithub(ticket, content, orgId))
+    if (!ticket) return REJECTED
+    return postReplyToGithub(ticket, content, orgId)
   }
   // Everything this file posts is sent by answerLoops itself.
-  return confirmedMessageId(await postReply(channelId, content, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId, true))
+  return postReply(channelId, content, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId, true)
 }
 
 // After answerLoops posts a reply to a ticket's channel: remember the message
@@ -66,10 +67,17 @@ async function dispatch(
 // customer reads, without any mention or reaction footer. Best-effort: it runs
 // beside a reply that has already gone out, so a failure is logged and never
 // thrown. Nothing is recorded when the channel gave no id for the post (nothing
-// was posted, or the channel doesn't report one).
-async function recordPostedReply(ticketId: number, postedMessageId: string | null, text: string): Promise<void> {
+// was posted, or it isn't confirmed or approved yet).
+async function recordPostedReply(ticketId: number, result: SendResult, text: string): Promise<void> {
+  const postedMessageId = confirmedMessageId(result)
   if (!postedMessageId) return
-  await mapAnswerMessage(postedMessageId, ticketId)
+  // Each on its own: Approve looks for the saved reply to know the customer
+  // already has this answer, so it has to be kept even when the mapping fails.
+  try {
+    await mapAnswerMessage(postedMessageId, ticketId)
+  } catch (err) {
+    logger.warn('could not map the posted reply to its ticket', { module: MOD, ticketId, error: err })
+  }
   try {
     await recordAnswerLoopsReply(ticketId, text, { messageId: postedMessageId })
   } catch (err) {
@@ -172,8 +180,40 @@ async function postNeedsHumanReview(
   const acknowledgment = postDraftPublicly
     ? `${bodyText}\n\n*A team member will follow up shortly.*`
     : 'Thanks for reaching out — a team member will follow up shortly.'
-  const postedMessageId = await dispatch(channelId, `${acknowledgment}${escalationMention}`, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
-  await recordPostedReply(ticketId, postedMessageId, acknowledgment)
+  const result = await dispatch(channelId, `${acknowledgment}${escalationMention}`, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
+  await recordPostedReply(ticketId, result, acknowledgment)
+}
+
+/**
+ * Sends a saved draft to the customer without a person. The draft is claimed
+ * first, as it is when a person approves it: whoever acts first wins, and the
+ * other does nothing. Returns false when a person already approved, edited or
+ * dismissed it, otherwise what `send` returned. The draft then waits for
+ * review again, or for a moderator when the platform queued the reply, so
+ * `send` also has to record the reply: nobody can act on the draft before that
+ * is done.
+ */
+async function sendUnlessHandled<T extends { result: SendResult }>(ticketId: number, orgId: number, send: () => Promise<T>): Promise<T | false> {
+  const claimed = await claimAIDraftTransition(ticketId, orgId, ['posted'], 'sending')
+  if (!claimed?.sendingSince) {
+    logger.info('a person already handled the draft — not sending it', { module: MOD, ticketId, orgId })
+    return false
+  }
+  const { sendingSince, previous } = claimed
+  let queued = false
+  try {
+    const sent = await send()
+    queued = sent.result.outcome === 'queued'
+    return sent
+  } finally {
+    // If this fails the draft turns 'unconfirmed' by itself after the cutoff.
+    await (queued
+      ? finishAIDraftSend(ticketId, orgId, sendingSince, 'queued')
+      : restoreAIDraftClaim(ticketId, orgId, sendingSince, previous)
+    ).catch((err) => {
+      logger.warn('could not release the draft after sending it', { module: MOD, ticketId, orgId, error: err })
+    })
+  }
 }
 
 export async function runAIAgent(
@@ -213,8 +253,8 @@ export async function runAIAgent(
     logger.info('ticket held for review — skipping automated answer', { module: MOD, ticketId, orgId })
     return
   }
-  if (held?.ai_draft_status === 'sending' || held?.ai_draft_status === 'unconfirmed') {
-    logger.info('a person is sending this ticket\'s draft — skipping automated answer', { module: MOD, ticketId, orgId })
+  if (held && isInDelivery(held.ai_draft_status)) {
+    logger.info('this ticket\'s draft is being sent or waiting to be settled — skipping automated answer', { module: MOD, ticketId, orgId })
     return
   }
 
@@ -267,6 +307,43 @@ export async function runAIAgent(
   }
   const autoDeflectEnabled = channelAutoDeflect && !heldByCanary
 
+  // Sends a duplicate notice or a workaround, and tells the team how it ended.
+  // These are never scored, so there is no assessment to record an unconfirmed
+  // send on: the draft goes straight to a person, who is asked to look at the
+  // conversation first. Returns whether the channel confirmed it.
+  const postUnscoredReply = async (text: string, kind: 'duplicate notice' | 'workaround', postedNotice: string): Promise<boolean> => {
+    if ((await updateTicketAIDraft(ticketId, text)) === false) return false
+    const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
+    const sent = await sendUnlessHandled(ticketId, orgId, async () => {
+      const result = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId).catch((err) => {
+        logger.warn(`${kind} failed to send`, { module: MOD, ticketId, orgId, platform, error: err })
+        return UNKNOWN
+      })
+      await recordPostedReply(ticketId, result, text)
+      return { result }
+    })
+    if (sent === false) return false
+    if (sent.result.outcome === 'sent') {
+      await createNotification('ai_draft_ready', postedNotice, ticketId, orgId)
+      return true
+    }
+    if (sent.result.outcome === 'queued') {
+      await createNotification('ai_draft_ready', `The ${kind} is waiting for a moderator to approve it — ticket #${orgTicketNumber}`, ticketId, orgId)
+      return false
+    }
+    // Only while the draft still waits: a teammate may have acted on it since.
+    if (await claimAIDraftTransition(ticketId, orgId, ['posted'], 'needs_human')) {
+      await createNotification(
+        'ai_draft_ready',
+        `The ${kind} may not have been posted. Check the conversation, then reply — ticket #${orgTicketNumber}`,
+        ticketId,
+        orgId
+      )
+    }
+    logger.warn(`${kind} not confirmed as posted — routed to human`, { module: MOD, ticketId, orgId, platform })
+    return false
+  }
+
   // Bug reports and feature requests are not KB-deflectable — the fix or feature
   // doesn't exist yet, so a generated "answer" would either hallucinate a
   // resolution or explain away a real problem. Skip the KB-grounded draft and
@@ -281,20 +358,13 @@ export async function runAIAgent(
         const relatedTicket = await getTicketById(top.related_id, orgId)
         const relatedNumber = relatedTicket?.org_ticket_number ?? top.related_id
         const text = `Thanks for the report — this looks like something we're already tracking as ticket #${relatedNumber}. We'll keep that ticket updated as it progresses.`
-        await createNotification(
-          'ai_draft_ready',
-          `Duplicate report linked to ticket #${relatedNumber} — ticket #${orgTicketNumber}`,
-          ticketId,
-          orgId
-        )
+        const linked = `Duplicate report linked to ticket #${relatedNumber} — ticket #${orgTicketNumber}`
         if (autoDeflectEnabled) {
-          if ((await updateTicketAIDraft(ticketId, text)) === false) return
-          const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-          const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
-          await recordPostedReply(ticketId, postedMessageId, text)
+          if (!(await postUnscoredReply(text, 'duplicate notice', linked))) return
         } else {
           // Automatic Deflections off — draft stays saved for approval, no real content posts to the channel.
-          await updateTicketAIDraftStatus(ticketId, 'needs_human', text)
+          if ((await updateTicketAIDraftStatus(ticketId, 'needs_human', text)) === false) return
+          await createNotification('ai_draft_ready', linked, ticketId, orgId)
           await sendKeepAlive(platform, channelId, orgId)
         }
         logger.info('bug/feature_request matched to existing ticket', {
@@ -309,20 +379,12 @@ export async function runAIAgent(
       const workaround = priorAnswers.length > 0 ? await pickWorkaround(question, priorAnswers, orgId) : null
       if (workaround) {
         const text = `We don't have a fix for this yet, but as a workaround: ${workaround.answer}\n\nThis isn't a resolution — a team member will follow up on the underlying issue.`
-        await createNotification(
-          'ai_draft_ready',
-          `Workaround posted (no fix yet) — ticket #${orgTicketNumber}`,
-          ticketId,
-          orgId
-        )
         if (autoDeflectEnabled) {
-          if ((await updateTicketAIDraft(ticketId, text)) === false) return
-          const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-          const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
-          await recordPostedReply(ticketId, postedMessageId, text)
+          if (!(await postUnscoredReply(text, 'workaround', `Workaround posted (no fix yet) — ticket #${orgTicketNumber}`))) return
         } else {
           // Automatic Deflections off — draft stays saved for approval, no real content posts to the channel.
-          await updateTicketAIDraftStatus(ticketId, 'needs_human', text)
+          if ((await updateTicketAIDraftStatus(ticketId, 'needs_human', text)) === false) return
+          await createNotification('ai_draft_ready', `Workaround found (no fix yet), waiting for review — ticket #${orgTicketNumber}`, ticketId, orgId)
           await sendKeepAlive(platform, channelId, orgId)
         }
         logger.info('bug/feature_request offered KB workaround', { module: MOD, ticketId, category, platform, autoDeflectEnabled })
@@ -545,35 +607,61 @@ Guidelines:
     // Only the auto-deflect path counts against the plan's monthly limit, so
     // only it needs the atomic check-and-write. A non-deflected assessment
     // isn't racing anything and can just be saved directly.
-    const autoDeflect = wantsAutoDeflect
-      ? await reserveAutoDeflect(orgId, (tx, allowed) =>
-          saveAssessment({ ...assessmentFields, autoDeflected: allowed }, tx)
-        )
-      : await saveAssessment({ ...assessmentFields, autoDeflected: false }).then(() => false)
+    const sent = wantsAutoDeflect
+      ? await sendUnlessHandled(ticketId, orgId, async () => {
+          const withinLimit = await reserveAutoDeflect(orgId, (tx, allowed) =>
+            saveAssessment({ ...assessmentFields, autoDeflected: allowed }, tx)
+          )
+          if (!withinLimit) return { withinLimit, result: REJECTED }
+          const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
+          const result = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId).catch((err) => {
+            logger.warn('automatic answer failed to send', { module: MOD, ticketId, orgId, platform, error: err })
+            return UNKNOWN
+          })
+          await recordPostedReply(ticketId, result, text)
+          // Recorded while the draft is still being sent, so it can't land after
+          // a person has recorded the moderator's decision.
+          if (result.outcome === 'queued') {
+            await markSendUnconfirmed(ticketId, 'send_queued').catch((err) => {
+              logger.warn('could not record that the answer waits for a moderator', { module: MOD, ticketId, orgId, error: err })
+            })
+          }
+          return { withinLimit, result }
+        })
+      : null
+    const autoDeflect = sent ? sent.withinLimit : false
+    if (!sent) await saveAssessment({ ...assessmentFields, autoDeflected: false })
+    // A person approved, edited or dismissed the draft while it was being
+    // scored. The score is kept, but the customer gets nothing more.
+    const handledByPerson = sent === false
+      || (!autoDeflect && !(await claimAIDraftTransition(ticketId, orgId, ['posted'], 'needs_human')))
 
-    if (wantsAutoDeflect && !autoDeflect) {
+    if (sent && !autoDeflect) {
       logger.warn('deflection limit reached — routing to human review', { module: MOD, ticketId, orgId })
     }
 
     logger.info('assessment complete', { module: MOD, ticketId, confidence: pct, autoDeflect })
 
-    if (autoDeflect) {
-      const message = `${text}\n\n*React 👍 / 👎 if this helped. A team member will follow up if not.*`
-      const postedMessageId = await dispatch(channelId, message, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId).catch((err) => {
-        logger.warn('automatic answer failed to send', { module: MOD, ticketId, orgId, platform, error: err })
-        return null
-      })
-
-      if (postedMessageId) {
-        await recordPostedReply(ticketId, postedMessageId, text)
+    if (handledByPerson) {
+      logger.info('a person handled the draft while it was scored', { module: MOD, ticketId, orgId })
+    } else if (sent && sent.withinLimit) {
+      const { result } = sent
+      if (result.outcome === 'sent') {
         await createNotification('ai_draft_ready', `Auto-answered (${pct}%) — ticket #${orgTicketNumber}`, ticketId, orgId)
 
         // Post CSAT prompt as follow-up and store its message ID
         const csatPrompt = `*How would you rate this answer?*\n1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣\n_(React with a number to rate)_`
-        const csatMessageId = await dispatch(channelId, csatPrompt, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
+        const csatMessageId = confirmedMessageId(
+          await dispatch(channelId, csatPrompt, orgId, platform, ticketId, slackChannelId, slackThreadTs, replyToMessageId)
+        )
         if (csatMessageId) await mapCsatMessage(csatMessageId, ticketId)
 
         logger.info('auto-deflected', { module: MOD, ticketId, confidence: pct, platform })
+      } else if (result.outcome === 'queued') {
+        // The customer can't see it until a moderator approves it, so there is
+        // nothing to rate yet and it isn't announced as answered.
+        await createNotification('ai_draft_ready', `Automatic answer (${pct}%) is waiting for a moderator to approve it — ticket #${orgTicketNumber}`, ticketId, orgId)
+        logger.info('automatic answer held for a moderator', { module: MOD, ticketId, orgId, confidence: pct, platform })
       } else {
         // No id back means the answer isn't confirmed as delivered. It may
         // still have arrived (a timeout, or the first part of a long Discord

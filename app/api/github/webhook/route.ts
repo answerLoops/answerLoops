@@ -6,7 +6,6 @@ import { processCommunityMessage, recordThreadContextMessage } from '@/lib/inges
 import { githubThreadId } from '@/lib/ingest/thread-keys'
 import { getTicketByThreadId } from '@/lib/db/queries/tickets'
 import { syncSingleDiscussionToKB } from '@/lib/github/kb-sync'
-import { getInstallationOctokitById } from '@/lib/github/app'
 import {
   handleGithubPullComment,
   isGithubMaintainer,
@@ -175,10 +174,6 @@ export async function POST(req: NextRequest) {
       authorName: issue.user.login,
       channelId: `${owner}/${repoName}`,
       orgId: actualOrgId,
-      replyFn: async (text) => {
-        const octokit = await getInstallationOctokitById(dbRepo.installation_id)
-        await octokit.rest.issues.createComment({ owner, repo: repoName, issue_number: issue.number, body: text })
-      },
     })
   } else if (event === 'issue_comment' && action === 'created') {
     if (monitored !== 'issues' && monitored !== 'both') return NextResponse.json({ ok: true })
@@ -209,10 +204,6 @@ export async function POST(req: NextRequest) {
       authorName: comment.user.login,
       channelId: `${owner}/${repoName}`,
       orgId: actualOrgId,
-      replyFn: async (text) => {
-        const octokit = await getInstallationOctokitById(dbRepo.installation_id)
-        await octokit.rest.issues.createComment({ owner, repo: repoName, issue_number: issue.number, body: text })
-      },
     })
   } else if (event === 'discussion' && action === 'created') {
     if (monitored !== 'discussions' && monitored !== 'both') return NextResponse.json({ ok: true })
@@ -226,7 +217,6 @@ export async function POST(req: NextRequest) {
       authorName: discussion.user.login,
       channelId: `${owner}/${repoName}`,
       orgId: actualOrgId,
-      replyFn: null, // Discussion comment replies require GraphQL — skip auto-reply for now
     })
   } else if (event === 'discussion_comment' && action === 'created') {
     if (monitored !== 'discussions' && monitored !== 'both') return NextResponse.json({ ok: true })
@@ -250,7 +240,6 @@ export async function POST(req: NextRequest) {
       authorName: comment.user.login,
       channelId: `${owner}/${repoName}`,
       orgId: actualOrgId,
-      replyFn: null,
     })
   }
 
@@ -265,7 +254,6 @@ async function handleTicket({
   authorName,
   channelId,
   orgId,
-  replyFn,
 }: {
   messageId: string
   // Set for a comment: the issue or discussion it sits under, which is also
@@ -276,7 +264,6 @@ async function handleTicket({
   authorName: string
   channelId: string
   orgId: number
-  replyFn: ((text: string) => Promise<void>) | null
 }) {
   try {
     // A short comment ("thanks, that fixed it") is worth keeping when it
@@ -290,7 +277,7 @@ async function handleTicket({
       return
     }
 
-    const result = await processCommunityMessage({
+    await processCommunityMessage({
       messageId,
       threadId,
       content,
@@ -299,26 +286,6 @@ async function handleTicket({
       channelId,
       platform: 'github',
     }, orgId)
-
-    // Post AI draft back to GitHub if confidence is high enough
-    // An appended comment continues a ticket we already answered; the AI
-    // draft is not re-posted into a live conversation.
-    if (replyFn && result && !result.duplicate && !result.appended) {
-      const { getDb } = await import('@/lib/db/drizzle')
-      const { tickets } = await import('@/lib/db/schema')
-      const { eq } = await import('drizzle-orm')
-      const [ticket] = await getDb()
-        .select({ aiDraft: tickets.aiDraft, aiDraftStatus: tickets.aiDraftStatus, severityScore: tickets.severityScore })
-        .from(tickets)
-        .where(eq(tickets.id, result.ticket_id))
-        .limit(1)
-
-      if (ticket?.aiDraft && ticket.aiDraftStatus === 'posted') {
-        await replyFn(ticket.aiDraft).catch((err) =>
-          logger.warn('github reply failed', { module: MOD, error: err })
-        )
-      }
-    }
   } catch (err) {
     logger.error('github ticket processing failed', { module: MOD, messageId, error: err })
   }

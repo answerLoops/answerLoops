@@ -44,3 +44,8 @@ export function refusedAgainMessage(platform: string): string {
     ? 'This time the email could not be sent, but the first one may have gone out. Check with them before sending it again.'
     : `${where} refused the reply this time, but the first one may still be there. Check the conversation before sending it again.`
 }
+
+/** What staff are told when their own reply is waiting for a moderator. */
+export function queuedMessage(platform: string): string {
+  return `Saved on the ticket. ${PLATFORM_NAMES[platform] ?? 'The platform'} is holding it for a moderator and will show it once it's approved, so don't send it again.`
+}

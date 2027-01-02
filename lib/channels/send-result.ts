@@ -12,14 +12,18 @@ import { outcomeOfErrorStatus, outcomeOfThrownSend, type UnsentOutcome } from '@
  *   server error, a success without an id), or only the first part of a long
  *   reply went out. The customer may already have it, so sending it again can
  *   post it twice.
+ * - 'queued': the platform took it but holds it for a moderator (Discourse).
+ *   There is no post yet, so no id, and sending it again would queue a copy.
  */
 export type SendResult =
   | { outcome: 'sent'; messageId: string }
   | { outcome: 'rejected' }
   | { outcome: 'unknown' }
+  | { outcome: 'queued' }
 
 export const REJECTED: SendResult = { outcome: 'rejected' }
 export const UNKNOWN: SendResult = { outcome: 'unknown' }
+export const QUEUED: SendResult = { outcome: 'queued' }
 
 /** A successful response. Without an id there is no proof the reply is up. */
 export function sentAs(messageId: string | number | null | undefined): SendResult {

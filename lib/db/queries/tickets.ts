@@ -228,11 +228,11 @@ export type TicketCardFilter = 'autoDeflected' | 'needsReview' | 'pendingDraft' 
 export const ticketCardConditions: Record<TicketCardFilter, SQL> = {
   autoDeflected: sql`${tickets.status} != 'duplicate' AND EXISTS (
     SELECT 1 FROM ai_assessments a
-    WHERE a.ticket_id = ${tickets.id} AND a.auto_deflected = 1 AND a.held_reason IS DISTINCT FROM 'send_unconfirmed'
+    WHERE a.ticket_id = ${tickets.id} AND a.auto_deflected = 1 AND COALESCE(a.held_reason, '') NOT IN ('send_unconfirmed', 'send_queued')
   )`,
   needsReview: sql`${tickets.status} = 'open' AND EXISTS (
     SELECT 1 FROM ai_assessments a
-    WHERE a.ticket_id = ${tickets.id} AND (a.auto_deflected = 0 OR a.held_reason = 'send_unconfirmed')
+    WHERE a.ticket_id = ${tickets.id} AND (a.auto_deflected = 0 OR a.held_reason IN ('send_unconfirmed', 'send_queued'))
   )`,
   pendingDraft: sql`${tickets.status} = 'open' AND ${tickets.aiDraftStatus} = 'pending'`,
   // Breached is decided from the deadline as well as the met flags, because
@@ -583,15 +583,16 @@ export async function updateTicketAIDraft(id: number, draft: string): Promise<bo
  * person with no draft. An explicit reason is stored as given; otherwise the
  * stored reason is cleared when the status moves off needs_human, and kept
  * when it stays needs_human so a later status write cannot erase it.
- * Changes nothing once a person has sent, approved or dismissed the draft.
+ * Returns false, and changes nothing, once a person has sent, approved or
+ * dismissed the draft.
  */
 export async function updateTicketAIDraftStatus(
   id: number,
   status: string,
   newDraft?: string,
   skipReason?: AIDraftSkipReason
-): Promise<void> {
-  await getDb()
+): Promise<boolean> {
+  const saved = await getDb()
     .update(tickets)
     .set({
       aiDraftStatus: status,
@@ -604,6 +605,8 @@ export async function updateTicketAIDraftStatus(
       updatedAt: new Date().toISOString(),
     })
     .where(and(eq(tickets.id, id), notInArray(tickets.aiDraftStatus, [...ACTED_ON_STATUSES])))
+    .returning({ id: tickets.id })
+  return saved.length > 0
 }
 
 /** What a draft looked like before a person's action claimed it. */
@@ -627,6 +630,14 @@ export interface AIDraftSnapshot {
  * draft as it was before, which `restoreAIDraftClaim` needs to undo the claim.
  * Null always means "don't act": the ticket is gone, belongs to another org,
  * or a teammate already handled the draft.
+ *
+ * When the draft ends as 'approved', an automatic answer the platform held for
+ * a moderator counts as answered from then on.
+ *
+ * `answerPosted` says whether the customer already has the draft, as it was
+ * before this claim, from an automatic reply. It is read under the row lock,
+ * which an automatic reply only lets go of once it is recorded, so one can't
+ * finish in between.
  */
 export async function claimAIDraftTransition(
   id: number,
@@ -634,7 +645,7 @@ export async function claimAIDraftTransition(
   fromStatuses: readonly string[],
   toStatus: string,
   newDraft?: string
-): Promise<{ ticket: Ticket; previous: AIDraftSnapshot; sendingSince: Date | null } | null> {
+): Promise<{ ticket: Ticket; previous: AIDraftSnapshot; sendingSince: Date | null; answerPosted: boolean } | null> {
   return getDb().transaction(async (tx) => {
     const [current] = await tx
       .select()
@@ -657,6 +668,21 @@ export async function claimAIDraftTransition(
       })
       .where(eq(tickets.id, id))
       .returning()
+    if (toStatus === 'approved') {
+      await tx
+        .update(aiAssessments)
+        .set({ heldReason: null })
+        .where(and(eq(aiAssessments.ticketId, id), eq(aiAssessments.heldReason, 'send_queued')))
+    }
+    // An automatic reply is only kept in the conversation once the channel
+    // confirms it.
+    const [posted] = sendingSince && current.aiDraft
+      ? await tx
+          .select({ id: ticketReplies.id })
+          .from(ticketReplies)
+          .where(and(eq(ticketReplies.ticketId, id), eq(ticketReplies.authorRole, 'ai'), eq(ticketReplies.content, current.aiDraft)))
+          .limit(1)
+      : []
     return {
       ticket: toTicket(row),
       previous: {
@@ -665,6 +691,7 @@ export async function claimAIDraftTransition(
         skipReason: current.aiDraftSkipReason,
       },
       sendingSince,
+      answerPosted: posted !== undefined,
     }
   })
 }
@@ -686,7 +713,7 @@ export async function finishAIDraftSend(
   id: number,
   orgId: number,
   sendingSince: Date,
-  status: 'approved' | 'unconfirmed'
+  status: 'approved' | 'unconfirmed' | 'queued'
 ): Promise<boolean> {
   const rows = await getDb()
     .update(tickets)

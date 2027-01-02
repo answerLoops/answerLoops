@@ -196,12 +196,12 @@ For most tickets the AI has already written a draft by the time you open it. Wha
     The **AI Draft Answer** panel shows the draft. The **AI Confidence** card underneath shows a percentage and a short explanation of the score.
   </Step>
   <Step title="Choose what to do with it">
-    - **Approve** posts the draft as it is to the source platform.
+    - **Approve** posts the draft as it is to the source platform. If it already went out as an automatic reply, Approve only marks it as approved and nothing is sent again.
     - **Edit** opens the draft in a text field. **Save & post** sends your edited version.
     - **Dismiss** hides the draft without posting anything. The ticket's status does not change.
     - **Copy draft** copies the text, useful when you want to paste it somewhere yourself.
 
-    If a teammate has already approved, edited or dismissed the draft, your action does nothing and the panel tells you so, so the customer only ever gets one reply. If the platform refuses the reply, the draft goes back to waiting so you can try again.
+    If a teammate has already approved, edited or dismissed the draft, your action does nothing and the panel tells you so, so the customer only ever gets one reply. If the platform refuses the reply, the draft goes back to waiting so you can try again. If the customer has no answer yet, the ticket also moves to **AI needs review** and your team is notified.
   </Step>
   <Step title="Update the ticket">
     Under **Update Status**, pick the new status, add optional resolution notes, and select **Update status**. The change is recorded under your name in the ticket's activity.
@@ -222,6 +222,10 @@ Sometimes the platform doesn't answer after a draft is sent, for example because
 A long reply goes out in several messages, and sometimes only the first ones arrive. If the start is there, choose **It was posted** and send the rest as a reply.
 
 While a reply is on its way the ticket shows **AI draft sending**. If that takes longer than two minutes, it counts as unconfirmed.
+
+### When a forum holds a reply for a moderator
+
+A Discourse forum can be set to hold new posts until a moderator approves them. The ticket then shows **AI reply awaiting moderator** and can't be sent again, so the moderator only sees one copy. answerLoops isn't told what the moderator decides. Once it's decided, choose **It was approved** to add the reply to the ticket's conversation, or **It was rejected** to dismiss the draft. An automatic answer then counts as answered if it was approved, and still needs review if it was rejected.
 
 ### See which articles the draft was given
 
@@ -245,7 +249,7 @@ The **Reply** form sends a message back to the person who asked. Type your messa
 
 Replies go to the original thread on the source platform, not only into answerLoops. On Slack, a reply to a question asked in the channel goes in a thread under it; on Discord, it is a reply to the question. Later replies stay in the same place. On GitHub, a reply is a comment on the issue, pull request or discussion the ticket belongs to, including when a comment opened the ticket; replying to a discussion needs the GitHub App's **Discussions** permission set to **Read & write** (see [GitHub](/docs/integrations/github)). On Circle, a reply is a comment on the member's post. On Telegram, a reply to a ticket that started as a reply in a group is sent as a reply to that message. For tickets opened by an AI agent there is no chat channel, so the reply is saved on the ticket for the agent to read through the API.
 
-If a reply can't be delivered, for example because the platform refused it or the integration was disconnected, it is still saved on the ticket, and the form says it wasn't posted so you know the person hasn't seen it. Try again, or reply on the platform directly.
+If a reply can't be delivered, for example because the platform refused it or the integration was disconnected, it is still saved on the ticket, and the form says it wasn't posted so you know the person hasn't seen it. Try again, or reply on the platform directly. If the platform never confirms it, the form says it may already be posted, so check the conversation first.
 
 ### Turn a good answer into knowledge
 
@@ -298,7 +302,7 @@ Category changes what the AI does next:
   3. **Neither.** It acknowledges the report and routes the ticket straight to a person. No generated answer is posted.
 
 <Callout type="info">
-  These automated replies follow the same Automatic replies setting as every other reply. When it is off for a channel, they are saved as drafts for you to approve and nothing is posted.
+  These automated replies follow the same Automatic replies setting as every other reply. When it is off for a channel, they are saved as drafts for you to approve and nothing is posted. If the channel doesn't confirm that a duplicate notice or a workaround was posted, the ticket moves to **AI needs review** and your team is asked to check the conversation before replying.
 </Callout>
 
 ## Export your tickets
