@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CommunityDiagnostic } from '@/components/marketing/community-diagnostic'
+import { TRACK_EVENT, type TrackedAction } from '@/lib/analytics/events'
 import type { DiagnosticResult, ResponseReport } from '@/lib/marketing/diagnostic/types'
 
 const communityUrl = 'https://forum.example.org/'
@@ -31,6 +32,55 @@ function submit(platform = 'discourse', url = communityUrl) {
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 describe('community support report', () => {
+  it('ties a submission, completed report, and evidence open to one analytics run with cookies declined', async () => {
+    const actions: TrackedAction[] = []
+    const listen = (event: Event) => actions.push((event as CustomEvent<TrackedAction>).detail)
+    window.addEventListener(TRACK_EVENT, listen)
+    try {
+      document.cookie = 'al_analytics_consent=denied; Path=/'
+      setup({ sampledSource: 'discourse' })
+      submit('discourse', 'https://forum.example.org/?ref=example#latest')
+      await screen.findByRole('button', { name: 'Analyze another community' })
+      fireEvent.click(screen.getByRole('button', { name: 'View evidence & grading criteria' }))
+      const runId = expect.any(String)
+      expect(actions).toEqual([
+        { name: 'diagnostic_report_started', properties: {
+          diagnostic_run_id: runId, platform: 'discourse', period: '60d', community_host: 'forum.example.org',
+        } },
+        { name: 'diagnostic_report_completed', properties: {
+          diagnostic_run_id: runId, platform: 'discourse', period: '60d', community_host: 'forum.example.org',
+          measured_questions: 10, incomplete: false, graded: true,
+        } },
+        { name: 'diagnostic_evidence_opened', properties: { diagnostic_run_id: runId } },
+      ])
+      const ids = actions.map(action => typeof action === 'string' ? undefined : action.properties?.diagnostic_run_id)
+      expect(new Set(ids).size).toBe(1)
+    } finally {
+      window.removeEventListener(TRACK_EVENT, listen)
+      document.cookie = 'al_analytics_consent=; Max-Age=0; Path=/'
+    }
+  })
+
+  it('counts a failed report for the searched community without recording the error text', async () => {
+    const actions: TrackedAction[] = []
+    const listen = (event: Event) => actions.push((event as CustomEvent<TrackedAction>).detail)
+    window.addEventListener(TRACK_EVENT, listen)
+    try {
+      const fetch = setup()
+      fetch.mockResolvedValueOnce(Response.json({ error: 'The preview is temporarily unavailable.' }, { status: 503 }))
+      submit('github', 'https://github.com/Example/Project')
+      await screen.findByText('The preview is temporarily unavailable.', { selector: '[role="alert"]' })
+      expect(actions).toHaveLength(2)
+      expect(actions[1]).toEqual({
+        name: 'diagnostic_report_failed', properties: {
+          diagnostic_run_id: expect.any(String), platform: 'github', period: '60d', community_host: 'github.com', github_repository: 'example/project',
+        },
+      })
+    } finally {
+      window.removeEventListener(TRACK_EVENT, listen)
+    }
+  })
+
   it('defaults to 90 days, shows deterministic metrics, and never renders a draft', async () => {
     const fetch = setup()
     const period = screen.getByRole('combobox', { name: 'Analysis period' })
