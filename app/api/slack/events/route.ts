@@ -1,4 +1,5 @@
 import { verifySlackRequest } from '@/lib/slack/verify'
+import { formatSlackMessageContent, type SlackMessageFile } from '@/lib/slack/attachment-lines'
 import { isIgnoredSlackSubtype } from '@/lib/slack/message-filters'
 import { getSlackPermalink } from '@/lib/slack/permalink'
 import { getSlackDisplayName } from '@/lib/slack/user-info'
@@ -120,17 +121,15 @@ export async function POST(request: Request) {
         return Response.json({ ok: true })
       }
 
-      const rawText = (ev.text as string | undefined)?.trim() ?? ''
-
       // file_share (and any message with an image/attachment dropped in) often
       // carries little or no `text` — the content IS the file. Represent each
-      // attached file as a permalink line so it survives into ticket content,
-      // same as any other Slack message text.
-      const files = (ev.files as Array<{ name?: string; permalink?: string }> | undefined) ?? []
-      const fileLines = files
-        .map((f) => `[Attachment: ${f.name ?? 'file'}]${f.permalink ? ` — ${f.permalink}` : ''}`)
-        .join('\n')
-      const text = [rawText, fileLines].filter(Boolean).join('\n\n')
+      // attached file as a permalink line (shortening message text if needed
+      // to stay within MAX_INGEST_CONTENT_CHARS) so it survives into ticket
+      // content, same as polled Slack messages.
+      const { content: text, fileCount } = formatSlackMessageContent(
+        ev.text as string | undefined,
+        ev.files as SlackMessageFile[] | undefined
+      )
 
       const channelId = ev.channel as string
       const userId = ev.user as string
@@ -155,7 +154,7 @@ export async function POST(request: Request) {
         return Response.json({ ok: true })
       }
 
-      if (!isTrackedReply && !files.length && (!text || text.length < 10)) {
+      if (!isTrackedReply && fileCount === 0 && (!text || text.length < 10)) {
         return Response.json({ ok: true })
       }
       if (!text) {

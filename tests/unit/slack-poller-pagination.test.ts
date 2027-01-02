@@ -382,4 +382,21 @@ describe('pollChannel forwards Slack file attachments', () => {
       { message_id: tsFor(4), content: 'see attached log file please\n\n[Attachment: file]' },
     ])
   })
+
+  it('shortens long message text so message plus attachment lines stay within MAX_INGEST_CONTENT_CHARS', async () => {
+    db.cursor = tsFor(0)
+    const bodyText = 'x'.repeat(7900)
+    const longUrl = 'https://files.slack.com/files-pri/T1-F1/' + 'a'.repeat(120) + '/shot.png'
+    channel = [
+      { ts: tsFor(1), user: 'U1', text: bodyText, files: [{ name: 'shot.png', permalink: longUrl }] },
+    ]
+
+    await poll()
+
+    expect(ingestedPayloads).toHaveLength(1)
+    const forwarded = ingestedPayloads[0].content
+    expect(forwarded.length).toBeLessThanOrEqual(8000)
+    expect(forwarded).toContain(`[Attachment: shot.png] — ${longUrl}`)
+    expect(forwarded.startsWith('x'.repeat(100))).toBe(true)
+  })
 })

@@ -1,3 +1,5 @@
+import { MAX_INGEST_CONTENT_CHARS } from '@/lib/ingest/limits'
+
 // Slack file attachments are folded into ticket content as plain text lines
 // (see app/api/slack/events/route.ts) since there's no dedicated attachment
 // column/table — `[Attachment: name] — permalink`. This parses that format
@@ -26,9 +28,34 @@ export interface SlackMessageFile {
   permalink?: string
 }
 
+function sliceSafeChars(text: string, maxChars: number): string {
+  if (maxChars <= 0 || text.length <= maxChars) return maxChars <= 0 ? '' : text
+  let end = maxChars
+  const code = text.charCodeAt(end - 1)
+  if (code >= 0xd800 && code <= 0xdbff) end--
+  return text.slice(0, end).trimEnd()
+}
+
+function capAttachmentLines(lines: string[], maxChars: number): string {
+  const joined = lines.join('\n')
+  if (joined.length <= maxChars) return joined
+  const kept: string[] = []
+  let len = 0
+  for (const line of lines) {
+    const add = (kept.length > 0 ? 1 : 0) + line.length
+    if (len + add > maxChars) break
+    kept.push(line)
+    len += add
+  }
+  if (kept.length > 0) return kept.join('\n')
+  return sliceSafeChars(lines[0], maxChars)
+}
+
 /**
  * Formats Slack message text and file attachments into ticket content
- * matching `ATTACHMENT_LINE` (`[Attachment: name] — permalink`).
+ * matching `ATTACHMENT_LINE` (`[Attachment: name] — permalink`). When attachments
+ * are present, shortens message text if needed so the combined content fits
+ * within MAX_INGEST_CONTENT_CHARS.
  */
 export function formatSlackMessageContent(
   rawText: string | undefined,
@@ -38,15 +65,30 @@ export function formatSlackMessageContent(
   const validFiles = Array.isArray(files)
     ? files.filter((f): f is SlackMessageFile => Boolean(f && typeof f === 'object'))
     : []
-  const fileLines = validFiles
-    .map((f) => {
-      const name = typeof f.name === 'string' && f.name.trim() ? f.name.trim() : 'file'
-      const permalink = typeof f.permalink === 'string' ? f.permalink.trim() : ''
-      return `[Attachment: ${name}]${permalink ? ` — ${permalink}` : ''}`
-    })
-    .join('\n')
+  if (validFiles.length === 0) {
+    return { content: trimmedText, fileCount: 0 }
+  }
+
+  const fileLineList = validFiles.map((f) => {
+    const name = typeof f.name === 'string' && f.name.trim() ? f.name.trim() : 'file'
+    const permalink = typeof f.permalink === 'string' ? f.permalink.trim() : ''
+    return `[Attachment: ${name}]${permalink ? ` — ${permalink}` : ''}`
+  })
+  const boundedFiles = capAttachmentLines(fileLineList, MAX_INGEST_CONTENT_CHARS)
+
+  if (!trimmedText) {
+    return { content: boundedFiles, fileCount: validFiles.length }
+  }
+
+  const combined = `${trimmedText}\n\n${boundedFiles}`
+  if (combined.length <= MAX_INGEST_CONTENT_CHARS) {
+    return { content: combined, fileCount: validFiles.length }
+  }
+
+  const textBudget = MAX_INGEST_CONTENT_CHARS - 2 - boundedFiles.length
+  const shortenedText = sliceSafeChars(trimmedText, textBudget)
   return {
-    content: [trimmedText, fileLines].filter(Boolean).join('\n\n'),
+    content: shortenedText ? `${shortenedText}\n\n${boundedFiles}` : boundedFiles,
     fileCount: validFiles.length,
   }
 }
