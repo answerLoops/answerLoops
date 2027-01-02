@@ -115,7 +115,7 @@ export function CommunityResponseReport({ report, onEvidence }: { report: Respon
         We verified reply history for {measured} {measured === 1 ? 'question' : 'questions'}.
       </p>}
       {example && <section aria-labelledby="diagnostic-example-title">
-        <h4 id="diagnostic-example-title" className="font-semibold">Verified public question</h4>
+        <h4 id="diagnostic-example-title" className="font-semibold">{exampleReplyMinutes === null ? 'Public question with no observed reply' : 'Slowest measured first reply'}</h4>
         <a className="diagnostic-source-link max-w-full wrap-anywhere" href={httpsLink(example.url)} target="_blank" rel="noreferrer">{example.title}</a>
         <p>{exampleReplyMinutes === null ? 'No public reply observed.' : <>First public reply after {firstReplyDuration(exampleReplyMinutes)}.</>}</p>
       </section>}
@@ -128,7 +128,7 @@ export function CommunityResponseReport({ report, onEvidence }: { report: Respon
           </div>}
           <dl className="diagnostic-report-counts">
             <div><dt>Questions measured</dt><dd>{measured}</dd></div>
-            <div><dt>Median first reply</dt><dd>{median == null ? 'Not available' : median < 60 ? `${Math.round(median)} min` : `${(median / 60).toFixed(1)} hrs`}</dd></div>
+            <div><dt>Median first reply</dt><dd>{median == null ? 'Not available' : firstReplyDuration(median)}</dd></div>
             <div><dt>Within 24 hours</dt><dd>{report.within24h}</dd></div>
             <div><dt>After 24 hours</dt><dd>{report.after24h}</dd></div>
             <div><dt>No public reply observed</dt><dd>{report.noPublicReply}</dd></div>
