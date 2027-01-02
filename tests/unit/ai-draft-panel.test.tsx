@@ -169,6 +169,17 @@ describe('AIDraftPanel — a reply that is being sent, or was never confirmed', 
     noReviewButtons()
   })
 
+  it('says a queued reply waits for a moderator, and never offers to send it again', async () => {
+    const { updateAIDraftAction } = await import('@/lib/actions/tickets')
+    render(<AIDraftPanel ticketId={7} draft="The AI answer" status="queued" sourcePlatform="discourse" conversationHref="https://forum.example.com/t/9" />)
+
+    expect(screen.getByText(/Discourse is holding this reply until a moderator approves it/)).toBeTruthy()
+    noReviewButtons()
+    expect(screen.queryByRole('button', { name: 'Post it again' })).toBeNull()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'It was approved' }))
+    expect(Object.fromEntries(vi.mocked(updateAIDraftAction).mock.calls[0][1])).toMatchObject({ ticketId: '7', action: 'confirm_approved' })
+  })
+
   it.each([
     ['It was posted', 'confirm_posted'],
     ['Post it again', 'post_again'],

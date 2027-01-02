@@ -38,7 +38,8 @@ export function ReplyForm({ ticketId, sourcePlatform = 'discord', replyingAs }: 
       {state && 'error' in state && state.error && (
         <p className="text-xs text-red-600">{state.error}</p>
       )}
-      {state && !('error' in state) && (
+      {state?.notice && <p className="text-xs text-amber-700">{state.notice}</p>}
+      {state && !('error' in state) && !state.notice && (
         <p className="text-xs text-green-600">{labels.success}</p>
       )}
       <div className="flex items-center gap-2">
