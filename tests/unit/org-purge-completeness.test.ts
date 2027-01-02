@@ -111,7 +111,9 @@ describe('hardPurgeOrg deletes every org-scoped table', () => {
     // lib/ai/memory.ts stores widget conversations in Mastra-managed tables
     // (mastra_threads / mastra_messages). They carry no org_id column, so the
     // schema-derived check above is structurally blind to them — the org is
-    // encoded in the thread id (`widget:<orgId>:<visitorId>`) instead.
+    // encoded in the thread id (`widget:<orgId>:<visitorId>`, or
+    // `widget-test:…` for a member's test chat) instead. The delete itself is
+    // run in widget-test-purge.postgres.test.ts.
     const src = fs.readFileSync(
       path.join(process.cwd(), 'lib/db/queries/orgs.ts'),
       'utf-8',
@@ -121,7 +123,8 @@ describe('hardPurgeOrg deletes every org-scoped table', () => {
     expect(purgeBody).toContain('mastra_messages')
     expect(purgeBody).toContain('mastra_threads')
     // Scoped to this org, never a bare unscoped DELETE.
-    expect(purgeBody).toMatch(/widget:\$\{orgId\}:/)
+    expect(purgeBody).toMatch(/`widget:\$\{orgId\}:/)
+    expect(purgeBody).toMatch(/`widget-test:\$\{orgId\}:/)
     // Guarded, because Mastra creates these lazily: an unguarded DELETE against
     // a non-existent table aborts the transaction and purges nothing.
     expect(purgeBody).toContain('to_regclass')

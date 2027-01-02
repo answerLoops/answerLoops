@@ -20,7 +20,7 @@ import {
 } from '@/lib/db/queries/widgets'
 import { normalizeDailyLimit, widgetUsageLimits } from '@/lib/widget/usage-limits'
 import { getOrg } from '@/lib/db/queries/orgs'
-import { hasPublishedArticles } from '@/lib/db/queries/kb'
+import { getKnowledgeReadiness } from '@/lib/db/queries/kb-readiness'
 import { orgHasFeature } from '@/lib/billing/entitlements-server'
 import { deleteWidgetLogo, getWidgetLogoVersion } from '@/lib/db/queries/widget-logos'
 import { widgetLogoPath } from '@/lib/widget/logo'
@@ -73,7 +73,7 @@ interface WidgetTokenResult {
   dailyAnswerLimit?: number | null
   /** The most answers a day this instance allows any workspace. */
   dailyAnswerCeiling?: number
-  /** Whether any published article exists for AI Chat to answer from. */
+  /** Whether there is an article AI Chat can answer from: published, current and embedded. */
   hasKnowledge?: boolean
   /** The workspace's name, for the default chat title in the appearance preview; null if it could not be read. */
   orgName?: string | null
@@ -102,7 +102,7 @@ export async function getWidgetTokenAction(): Promise<WidgetTokenResult> {
   const orgName = await getOrg(access.orgId)
     .then((org) => org?.name ?? null)
     .catch(() => null)
-  const hasKnowledge = await hasPublishedArticles(access.orgId)
+  const hasKnowledge = (await getKnowledgeReadiness(access.orgId)).state === 'ready'
   return {
     orgName,
     hasKnowledge,

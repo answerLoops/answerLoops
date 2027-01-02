@@ -47,7 +47,7 @@ export function WidgetTestPanel({ token, hasKnowledge }: { token: string; hasKno
         />
       ) : (
         <p className="text-xs text-gray-700">
-          There are no published articles to answer from yet.{' '}
+          There are no published articles ready to answer from yet.{' '}
           <Link href="/kb" className="font-medium text-brand-600 hover:underline">
             Add one in the Knowledge Base
           </Link>
