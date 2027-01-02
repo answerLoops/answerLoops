@@ -39,7 +39,7 @@ vi.mock('@/lib/db/drizzle', async () => {
 
 import { pollChannel, resetSlackPollerState, compareSlackTs, MAX_HISTORY_PAGES_PER_POLL } from '@/lib/slack/poller'
 
-type Msg = { ts: string; text: string; user?: string; bot_id?: string }
+type Msg = { ts: string; text?: string; user?: string; bot_id?: string; subtype?: string; files?: Array<{ name?: string; permalink?: string } | null> }
 
 function tsFor(i: number): string {
   return `${1700000000 + i}.000100`
@@ -57,6 +57,7 @@ function makeMessages(count: number, start = 1): Msg[] {
 let channel: Msg[] = []
 let historyCalls: URL[] = []
 let ingestSent: string[] = []
+let ingestedPayloads: Array<{ message_id: string; content: string }> = []
 let ingestStatus: (ts: string) => number | 'throw' = () => 200
 let historyOverride: ((url: URL) => Response | undefined) | null = null
 
@@ -93,16 +94,18 @@ beforeEach(() => {
   channel = []
   historyCalls = []
   ingestSent = []
+  ingestedPayloads = []
   ingestStatus = () => 200
   historyOverride = null
   resetSlackPollerState()
   global.fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input))
     if (url.pathname === '/api/ingest') {
-      const body = JSON.parse(String(init!.body)) as { message_id: string }
+      const body = JSON.parse(String(init!.body)) as { message_id: string; content: string }
       const status = ingestStatus(body.message_id)
       if (status === 'throw') throw new Error('connect ECONNREFUSED')
       ingestSent.push(body.message_id)
+      ingestedPayloads.push({ message_id: body.message_id, content: body.content })
       return jsonResponse(status)
     }
     if (url.pathname === '/api/conversations.history') {
@@ -358,5 +361,42 @@ describe('compareSlackTs', () => {
     expect(compareSlackTs('1700000000.000100', '1700000000.000100')).toBe(0)
     expect(compareSlackTs('999999999.999999', '1700000000.000000')).toBe(-1)
     expect(compareSlackTs('1700000000.5', '1700000000.400000')).toBe(1)
+  })
+})
+
+describe('pollChannel forwards Slack file attachments', () => {
+  it('forwards file_share messages with empty or short text and sanitizes attachment metadata', async () => {
+    db.cursor = tsFor(0)
+    channel = [
+      { ts: tsFor(1), user: 'U1', text: 'hi', files: [] },
+      { ts: tsFor(2), user: 'U1', subtype: 'file_share', files: [{ name: 'shot.png', permalink: 'https://x.slack.com/files/1/shot.png' }] },
+      { ts: tsFor(3), user: 'U1', subtype: 'file_share', text: 'help?', files: [{ name: 'trace.txt', permalink: 'https://x.slack.com/files/2/trace.txt' }] },
+      { ts: tsFor(4), user: 'U1', text: 'see attached log file please', files: [{ name: '   ', permalink: '   ' }, null] },
+    ]
+
+    await poll()
+
+    expect(ingestedPayloads).toEqual([
+      { message_id: tsFor(2), content: '[Attachment: shot.png] — https://x.slack.com/files/1/shot.png' },
+      { message_id: tsFor(3), content: 'help?\n\n[Attachment: trace.txt] — https://x.slack.com/files/2/trace.txt' },
+      { message_id: tsFor(4), content: 'see attached log file please\n\n[Attachment: file]' },
+    ])
+  })
+
+  it('shortens long message text so message plus attachment lines stay within MAX_INGEST_CONTENT_CHARS', async () => {
+    db.cursor = tsFor(0)
+    const bodyText = 'x'.repeat(7900)
+    const longUrl = 'https://files.slack.com/files-pri/T1-F1/' + 'a'.repeat(120) + '/shot.png'
+    channel = [
+      { ts: tsFor(1), user: 'U1', text: bodyText, files: [{ name: 'shot.png', permalink: longUrl }] },
+    ]
+
+    await poll()
+
+    expect(ingestedPayloads).toHaveLength(1)
+    const forwarded = ingestedPayloads[0].content
+    expect(forwarded.length).toBeLessThanOrEqual(8000)
+    expect(forwarded).toContain(`[Attachment: shot.png] — ${longUrl}`)
+    expect(forwarded.startsWith('x'.repeat(100))).toBe(true)
   })
 })

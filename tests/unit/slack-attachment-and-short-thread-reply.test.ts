@@ -128,4 +128,24 @@ describe('app/api/slack/events/route.ts — attachment content + short-thread-re
 
     expect(processCommunityMessage).not.toHaveBeenCalled()
   })
+
+  it('a 7,900-char message with an attached file shortens text so the combined content fits within MAX_INGEST_CONTENT_CHARS', async () => {
+    const { POST } = await import('@/app/api/slack/events/route')
+    const url = 'https://files.slack.com/files-pri/T1-F1/' + 'b'.repeat(120) + '/trace.log'
+    await POST(makeRequest({
+      type: 'message',
+      subtype: 'file_share',
+      channel: 'C1',
+      user: 'U1',
+      ts: '888.999',
+      text: 'y'.repeat(7900),
+      files: [{ name: 'trace.log', permalink: url }],
+    }))
+
+    expect(processCommunityMessage).toHaveBeenCalledTimes(1)
+    const [payload] = processCommunityMessage.mock.calls[0]
+    expect(payload.content.length).toBeLessThanOrEqual(8000)
+    expect(payload.content).toContain(`[Attachment: trace.log] — ${url}`)
+    expect(payload.content.startsWith('y'.repeat(100))).toBe(true)
+  })
 })
