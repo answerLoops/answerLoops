@@ -38,11 +38,15 @@ import { getSetupChannels } from '@/lib/onboarding/setup-channels'
 
 const button = (name: string | RegExp) => screen.queryByRole('button', { name })
 const click = (name: string | RegExp) => act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
+const wizard = (saved: Partial<SetupChannels>) => <OnboardingWizard initialName="Test Workspace" savedChannels={{ ...NO_SETUP_CHANNELS, ...saved }} />
+let page: ReturnType<typeof render>
 const open = async (query: string, saved: Partial<SetupChannels> = {}) => {
   cleanup()
   window.history.replaceState(null, '', `/onboarding${query}`)
-  await act(async () => { render(<OnboardingWizard initialName="Test Workspace" savedChannels={{ ...NO_SETUP_CHANNELS, ...saved }} />) })
+  await act(async () => { page = render(wizard(saved)) })
 }
+/** What an action's refresh() does: new data from the server, same wizard. */
+const newData = (saved: Partial<SetupChannels>) => act(async () => { page.rerender(wizard(saved)) })
 /** Loads the page again at whatever address the wizard left behind. */
 const refresh = (saved: Partial<SetupChannels> = {}) => open(window.location.search, saved)
 
@@ -102,6 +106,35 @@ describe('onboarding after a refresh', () => {
     await click(/^Pick channels Discord$/)
     expect(await screen.findByRole('checkbox', { name: '# support' })).toBeInTheDocument()
     expect(fetch).toHaveBeenLastCalledWith('/api/discord/guilds?guild_id=42')
+  })
+
+  it.each([
+    ['right after installing Slack', '?slack_connected=1&slack_team=Acme', false],
+    ['from the Slack card after a refresh', '?step=connect', true],
+  ])('keeps the warning about a Slack channel the bot can’t join until the person moves on, %s', async (_when, query, card) => {
+    h.saveSlack.mockResolvedValue({ warning: 'answerLoops could not join 1 of 1 channels.' })
+    await open(query, { slack: 'needs_channels' })
+    if (card) await click(/^Pick channels Slack$/)
+    await act(async () => { fireEvent.click(await screen.findByRole('checkbox', { name: '# help' })) })
+    await click('Connect 1 channel')
+    await newData({ slack: 'connected' })
+    expect(screen.getByRole('status')).toHaveTextContent('answerLoops could not join 1 of 1 channels.')
+    expect(screen.getByRole('checkbox', { name: '# help' })).toBeChecked()
+
+    await click('Continue')
+    expect(screen.getByRole('heading', { name: 'Seed your knowledge base' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['before connecting Slack', {}, 'Slack', /^Skip — I.ll connect Slack/],
+    ['at the channel picker', { slack: 'needs_channels' }, /^Pick channels Slack$/, /^Skip — I.ll pick channels later/],
+  ] as const)('keeps GitHub as the connected channel when Slack is skipped %s', async (_where, slack, card, skip) => {
+    await open('?step=connect', { github: 'connected', ...slack })
+    await click(typeof card === 'string' ? /Slack$/ : card)
+    await click(skip)
+    await click(/skip for now.*add content later/i)
+    expect(button('Add an answer source')).toBeInTheDocument()
+    expect(button('Connect a channel')).toBeNull()
   })
 
   it.each([['Slack', { slack: 'connected' }], ['Discord', { discord: 'connected' }]] as const)('does not offer to replace the channels already saved for %s', async (name, saved) => {

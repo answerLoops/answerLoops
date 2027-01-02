@@ -574,7 +574,7 @@ function ConnectedNote({ name, onDone, onBack }: { name: string; onDone: () => v
 
 function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected, saved, error }: {
   onDone: (channel: ChannelSetup) => void; oauthGuildId?: string; slackConnected?: boolean; githubConnected?: boolean
-  /** What the workspace had connected when the page loaded. */
+  /** What the workspace has connected. Saving channels refreshes it. */
   saved: SetupChannels
   /** Why the provider sent the person back without connecting. */
   error: string | null
@@ -582,6 +582,11 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected, sa
   const [platform, setPlatform] = useState<Platform>(
     oauthGuildId ? 'discord' : slackConnected ? 'slack' : githubConnected ? 'github' : null
   )
+  // A platform keeps the view it was opened with. Saving Slack channels can
+  // come back with a warning, and the refresh that follows must not swap the
+  // picker, and the warning with it, for "Slack is connected".
+  const [savedAtOpen, setSavedAtOpen] = useState(saved)
+  const open = (next: Platform) => { setSavedAtOpen(saved); setPlatform(next) }
   const anyConnected = saved.github === 'connected' || saved.slack === 'connected' || saved.discord === 'connected'
   const badge = (state: SetupChannels['github']) =>
     state === 'connected' ? 'Connected' : state === 'needs_channels' ? 'Pick channels' : '1-click'
@@ -603,7 +608,7 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected, sa
               badge={badge(saved.discord)}
               bg="hover:bg-brand-50/60 bg-white"
               borderColor="border-border hover:border-[#5865F2]/50"
-              onClick={() => setPlatform('discord')}
+              onClick={() => open('discord')}
             />
             <PlatformCard
               icon={<SlackIcon className="h-7 w-7 text-[#4A154B]" />}
@@ -611,7 +616,7 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected, sa
               badge={badge(saved.slack)}
               bg="hover:bg-purple-50/60 bg-white"
               borderColor="border-border hover:border-purple-400/50"
-              onClick={() => setPlatform('slack')}
+              onClick={() => open('slack')}
             />
             <PlatformCard
               icon={<GitHubIcon className="h-7 w-7 text-ink-900" />}
@@ -619,14 +624,14 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected, sa
               badge={badge(saved.github)}
               bg="hover:bg-surface-muted bg-white"
               borderColor="border-border hover:border-ink-400/50"
-              onClick={() => setPlatform('github')}
+              onClick={() => open('github')}
             />
             <PlatformCard
               icon={<WidgetIcon className="h-7 w-7 text-brand-500" />}
               label="AI Chat"
               bg="hover:bg-brand-50/60 bg-white"
               borderColor="border-border hover:border-brand-400/50"
-              onClick={() => setPlatform('widget')}
+              onClick={() => open('widget')}
             />
           </div>
           {anyConnected ? (
@@ -641,9 +646,9 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected, sa
 
       {/* A picker opens with nothing ticked and saves what is ticked, so it is
           never shown for a channel list that is already saved. */}
-      {platform === 'discord' && (saved.discord === 'connected' && !oauthGuildId
+      {platform === 'discord' && (savedAtOpen.discord === 'connected' && !oauthGuildId
         ? <ConnectedNote name="Discord" onDone={() => onDone('support')} onBack={() => setPlatform(null)} />
-        : <DiscordFlow onDone={() => onDone('support')} onBack={() => setPlatform(null)} oauthGuildId={oauthGuildId ?? saved.discordGuildId ?? undefined} />
+        : <DiscordFlow onDone={() => onDone('support')} onBack={() => setPlatform(null)} oauthGuildId={oauthGuildId ?? savedAtOpen.discordGuildId ?? undefined} />
       )}
 
       {platform === 'github' && (
@@ -654,9 +659,9 @@ function ConnectStep({ onDone, oauthGuildId, slackConnected, githubConnected, sa
         <WidgetFlow onDone={() => onDone('widget')} onBack={() => setPlatform(null)} />
       )}
 
-      {platform === 'slack' && (saved.slack === 'connected'
+      {platform === 'slack' && (savedAtOpen.slack === 'connected'
         ? <ConnectedNote name="Slack" onDone={() => onDone('support')} onBack={() => setPlatform(null)} />
-        : <SlackFlow onDone={() => onDone('support')} onSkip={() => onDone(null)} onBack={() => setPlatform(null)} slackConnected={slackConnected || saved.slack === 'needs_channels'} />
+        : <SlackFlow onDone={() => onDone('support')} onSkip={() => onDone(anyConnected ? 'support' : null)} onBack={() => setPlatform(null)} slackConnected={slackConnected || savedAtOpen.slack === 'needs_channels'} />
       )}
     </div>
   )
