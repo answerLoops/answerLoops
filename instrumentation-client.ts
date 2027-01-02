@@ -1,4 +1,4 @@
-import { eventForClick, track, TRACK_EVENT } from '@/lib/analytics/events'
+import { eventForClick, track, TRACK_EVENT, type TrackedAction } from '@/lib/analytics/events'
 import { browserDeclines, hasOptedOut } from '@/lib/analytics/opt-out'
 import { cookiesAllowed, subscribeConsent } from '@/lib/analytics/consent'
 import { filterAnalyticsEvent } from '@/lib/analytics/web'
@@ -14,7 +14,7 @@ const key = process.env.NEXT_PUBLIC_POSTHOG_KEY
 const host = process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com'
 const declined = () => browserDeclines(navigator) || hasOptedOut(document.cookie)
 
-async function start(projectKey: string, pending: string[]) {
+async function start(projectKey: string, pending: TrackedAction[]) {
   // These parts are bundled with the app rather than fetched from PostHog, so
   // the content security policy does not have to allow remote scripts.
   const [{ default: posthog }] = await Promise.all([
@@ -61,9 +61,16 @@ async function start(projectKey: string, pending: string[]) {
   applyConsent()
   subscribeConsent(applyConsent)
 
-  const send = (name: string) => posthog.capture(name, undefined, { send_instantly: true })
+  const send = (action: TrackedAction) => {
+    const name = typeof action === 'string' ? action : action.name
+    const properties = typeof action === 'string' ? undefined : {
+      ...action.properties,
+      ...(cookiesAllowed(document.cookie, navigator) && action.consentedProperties),
+    }
+    posthog.capture(name, properties, { send_instantly: true })
+  }
   pending.splice(0).forEach(send)
-  window.addEventListener(TRACK_EVENT, (e) => send((e as CustomEvent<string>).detail))
+  window.addEventListener(TRACK_EVENT, (e) => send((e as CustomEvent<TrackedAction>).detail))
   document.addEventListener(
     'click',
     (e) => {
@@ -76,8 +83,8 @@ async function start(projectKey: string, pending: string[]) {
 
 if (key && !declined()) {
   // A page can report an action before the library has loaded. Hold those.
-  const pending: string[] = []
-  const hold = (e: Event) => pending.push((e as CustomEvent<string>).detail)
+  const pending: TrackedAction[] = []
+  const hold = (e: Event) => pending.push((e as CustomEvent<TrackedAction>).detail)
   window.addEventListener(TRACK_EVENT, hold)
   start(key, pending).then(() => window.removeEventListener(TRACK_EVENT, hold)).catch(() => {
     // Blocked or offline: the site works the same without analytics.

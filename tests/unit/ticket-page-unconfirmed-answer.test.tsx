@@ -60,4 +60,17 @@ describe('ticket page: an automatic answer', () => {
     expect(text).toContain('Needs review 95%')
     expect(text).toContain('may not have been posted. Check the conversation before you send anything else')
   })
+
+  it('asks for a look at the topic while a moderator decides', async () => {
+    const text = await pageText('queued', 'send_queued')
+    expect(text).toContain('Needs review 95%')
+    expect(text).toContain('Check the topic to see whether it has been approved')
+  })
+
+  it('says the customer has no answer once the moderator rejected it', async () => {
+    const text = await pageText('overridden', 'send_queued')
+    expect(text).toContain('Needs review 95%')
+    expect(text).toContain("the moderator rejected it, so the customer hasn&#x27;t seen it")
+    expect(text).not.toContain('Check the topic')
+  })
 })

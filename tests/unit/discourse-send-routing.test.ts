@@ -125,6 +125,14 @@ describe('postToDiscourseTopic', () => {
     expect(await postToDiscourseTopic('42', 'the answer', 3)).toEqual({ outcome: 'rejected' })
   })
 
+  // The answer a forum that holds posts for approval gives (Discourse 2027.1).
+  it('reports a reply the forum holds for a moderator as queued', async () => {
+    safeFetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ action: 'enqueued', success: true, pending_count: 1 }) })
+    const { postToDiscourseTopic } = await import('@/lib/discourse/send')
+
+    expect(await postToDiscourseTopic('42', 'the answer', 3)).toEqual({ outcome: 'queued' })
+  })
+
   it.each([
     ['times out', () => safeFetch.mockRejectedValue(new DOMException('timed out', 'TimeoutError'))],
     ['answers with a server error', () => safeFetch.mockResolvedValue({ ok: false, status: 502, text: async () => 'bad gateway' })],

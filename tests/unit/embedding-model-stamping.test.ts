@@ -56,8 +56,13 @@ describe('rewriting a vector discards anything the re-embed job staged for that 
 describe('search only compares vectors on the workspace pin', () => {
   it('searchArticles filters kb_articles.model by the org pin', () => {
     const s = read('lib/db/queries/kb.ts')
-    const fn = s.slice(s.indexOf('export async function searchArticles'))
-    expect(fn.slice(0, fn.indexOf('\n}\n'))).toMatch(/kbArticles\.model[\s\S]*embedding_model_in_use/)
+    const body = (start: string) => {
+      const fn = s.slice(s.indexOf(start))
+      return fn.slice(0, fn.indexOf('\n}\n'))
+    }
+    // The filter is shared with setup's readiness check, so it has a function of its own.
+    expect(body('export async function searchArticles')).toContain('...answerableArticle(orgId)')
+    expect(body('export function answerableArticle')).toMatch(/kbArticles\.model[\s\S]*embedding_model_in_use/)
   })
 
   it('getCandidateVectors filters ticket_embeddings.model by the org pin', () => {
